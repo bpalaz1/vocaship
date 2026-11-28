@@ -135,15 +135,15 @@ function SmartBoardConsoleContent() {
         <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
           <AlertCircle className="w-6 h-6" />
         </div>
-        <h2 className="text-base sm:text-lg font-bold">Sınıf kimliği (classId) bulunamadı</h2>
+        <h2 className="text-base sm:text-lg font-bold">{t("brd_no_class_title", "Sınıf kimliği (classId) bulunamadı")}</h2>
         <p className="text-xs sm:text-sm text-slate-400 max-w-md">
-          Geçerli bir sınıf seçilmeden canlı ders odasına girilemez. Sınıflarım sayfasına yönlendiriliyorsunuz...
+          {t("brd_no_class_desc", "Geçerli bir sınıf seçilmeden canlı ders odasına girilemez. Sınıflarım sayfasına yönlendiriliyorsunuz...")}
         </p>
         <Link
           href="/classroom"
           className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
         >
-          ← Sınıflarım Sayfasına Dön
+          {t("brd_back_classes", "← Sınıflarım Sayfasına Dön")}
         </Link>
       </div>
     );
@@ -2322,16 +2322,16 @@ function SmartBoardConsoleInner({
 
           {!isTeacher && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black tracking-wide shrink-0">
-              <span>🟢 Canlı Ders İzleniyor</span>
+              <span>{t("brd_watching_live", "🟢 Canlı Ders İzleniyor")}</span>
               {isRealtimeConnected && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />}
             </div>
           )}
 
           <div
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-slate-800/90 border border-slate-700/80 text-slate-200 text-xs font-bold shrink-0"
-            title={`Oda: ${liveKitRoomName || `vocaship-room-${classId.toLowerCase()}`}`}
+            title={`${liveKitRoomName || `vocaship-room-${classId.toLowerCase()}`}`}
           >
-            <span>👥 {liveParticipantsCount} Kişi Odada • #{roomSuffix}</span>
+            <span>{t("brd_people_in_room", "👥 {count} Kişi Odada • #{room}", { count: liveParticipantsCount, room: roomSuffix })}</span>
           </div>
 
           {liveJoinCode && (
@@ -2354,13 +2354,13 @@ function SmartBoardConsoleInner({
               {isScreenSharing ? (
                 <div className="flex items-center gap-1.5 bg-indigo-950/90 border border-indigo-500/50 py-1.5 px-3 rounded-xl text-xs text-indigo-200">
                   <MonitorUp className="w-3.5 h-3.5 text-indigo-400 animate-pulse shrink-0" />
-                  <span className="font-bold hidden sm:inline">🖥️ Canlı Pencere Yansıtılıyor</span>
+                  <span className="font-bold hidden sm:inline">{t("brd_screen_sharing", "🖥️ Canlı Pencere Yansıtılıyor")}</span>
                   <button
                     type="button"
                     onClick={toggleScreenShare}
                     className="ml-1.5 px-2 py-0.5 rounded-lg bg-rose-500/20 border border-rose-500/40 text-[11px] font-bold text-rose-300 hover:text-white hover:bg-rose-600 transition cursor-pointer"
                   >
-                    ⏹️ Paylaşımı Bitir
+                    {t("brd_stop_share", "⏹️ Paylaşımı Bitir")}
                   </button>
                 </div>
               ) : (
@@ -2388,7 +2388,7 @@ function SmartBoardConsoleInner({
                       title={t("brd_upload_pdf_tip", "PDF Aç")}
                     >
                       <FileText className="w-3.5 h-3.5 text-indigo-400" />
-                      <span className="hidden sm:inline">📄 PDF Aç</span>
+                      <span className="hidden sm:inline">{t("brd_open_pdf", "📄 PDF Aç")}</span>
                       <span className="sm:hidden">📄 PDF</span>
                     </button>
                   )}
@@ -2451,7 +2451,7 @@ function SmartBoardConsoleInner({
                       ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                       : "text-slate-400 hover:text-white hover:bg-slate-800"
                   }`}
-                  title="🖐️ Gezinme & Pan Modu"
+                  title={t("brd_tool_pan", "🖐️ Gezinme & Pan Modu")}
                 >
                   <Hand className="w-4 h-4" />
                 </button>
@@ -2467,7 +2467,7 @@ function SmartBoardConsoleInner({
                       ? "bg-rose-600/30 text-rose-300 border border-rose-500/50 shadow-md"
                       : "text-slate-400 hover:text-rose-400 hover:bg-slate-800"
                   }`}
-                  title="🔴 Lazer İşaretçi"
+                  title={t("brd_tool_laser", "🔴 Lazer İşaretçi")}
                 >
                   <Crosshair className="w-4 h-4" />
                 </button>
@@ -2487,7 +2487,7 @@ function SmartBoardConsoleInner({
                       ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
                       : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
                   }`}
-                  title="🟡 Fosforlu Kalem"
+                  title={t("brd_tool_highlight", "🟡 Fosforlu Kalem")}
                 >
                   <Highlighter className="w-4 h-4" />
                 </button>
@@ -2505,7 +2505,7 @@ function SmartBoardConsoleInner({
                         ? "bg-slate-800 text-white border border-indigo-400/60 shadow-md"
                         : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
-                    title="✏️ Kalem (Renk Seç)"
+                    title={t("brd_tool_pen", "✏️ Kalem (Renk Seç)")}
                   >
                     <PenTool className="w-4 h-4" />
                     <span
@@ -2517,10 +2517,10 @@ function SmartBoardConsoleInner({
                   {isPenPopoverOpen && (
                     <div className="absolute left-13 top-1/2 -translate-y-1/2 z-40 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
                       {[
-                        { color: "#ef4444", label: "Kırmızı" },
-                        { color: "#3b82f6", label: "Mavi" },
-                        { color: "#0f172a", label: "Siyah" },
-                        { color: "#10b981", label: "Yeşil" },
+                        { color: "#ef4444", label: t("brd_color_red", "Kırmızı") },
+                        { color: "#3b82f6", label: t("brd_color_blue", "Mavi") },
+                        { color: "#0f172a", label: t("brd_color_black", "Siyah") },
+                        { color: "#10b981", label: t("brd_color_green", "Yeşil") },
                       ].map((c) => (
                         <button
                           key={c.color}
@@ -2555,7 +2555,7 @@ function SmartBoardConsoleInner({
                       ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                       : "text-slate-400 hover:text-white hover:bg-slate-800"
                   }`}
-                  title="🔤 Metin Kutusu (T)"
+                  title={t("brd_tool_text", "🔤 Metin Kutusu (T)")}
                 >
                   <Type className="w-4 h-4" />
                 </button>
@@ -2579,7 +2579,7 @@ function SmartBoardConsoleInner({
                         ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                         : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
-                    title="⬜ Şekiller (Çizgi, Daire, Kare, Ok)"
+                    title={t("brd_tool_shapes", "⬜ Şekiller (Çizgi, Daire, Kare, Ok)")}
                   >
                     {lastShapeTool === "line" && <Ruler className="w-4 h-4" />}
                     {lastShapeTool === "circle" && <Circle className="w-4 h-4" />}
@@ -2591,10 +2591,10 @@ function SmartBoardConsoleInner({
                     <div className="absolute left-13 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-2 p-2.5 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
                       <div className="flex items-center gap-1">
                         {[
-                          { id: "line" as const, icon: Ruler, label: "Çizgi" },
-                          { id: "circle" as const, icon: Circle, label: "Daire" },
-                          { id: "rect" as const, icon: Square, label: "Kare" },
-                          { id: "arrow" as const, icon: ArrowUpRight, label: "Ok" },
+                          { id: "line" as const, icon: Ruler, label: t("brd_shape_line", "Çizgi") },
+                          { id: "circle" as const, icon: Circle, label: t("brd_shape_circle", "Daire") },
+                          { id: "rect" as const, icon: Square, label: t("brd_shape_rect", "Kare") },
+                          { id: "arrow" as const, icon: ArrowUpRight, label: t("brd_shape_arrow", "Ok") },
                         ].map((sh) => {
                           const Icon = sh.icon;
                           return (
@@ -2650,7 +2650,7 @@ function SmartBoardConsoleInner({
                       ? "bg-slate-700 text-white border border-slate-500 shadow-md"
                       : "text-slate-400 hover:text-white hover:bg-slate-800"
                   }`}
-                  title="🧹 Silgi"
+                  title={t("brd_tool_eraser", "🧹 Silgi")}
                 >
                   <Eraser className="w-4 h-4" />
                 </button>
@@ -2658,7 +2658,7 @@ function SmartBoardConsoleInner({
                   type="button"
                   onClick={handleClearCanvas}
                   className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer"
-                  title="🗑️ Sayfayı Temizle"
+                  title={t("brd_tool_clear", "🗑️ Sayfayı Temizle")}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -2670,13 +2670,13 @@ function SmartBoardConsoleInner({
               <div className="fixed top-20 right-4 sm:right-6 md:right-[340px] z-50 px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-amber-400/60 shadow-2xl backdrop-blur-md flex items-center gap-2.5 animate-in fade-in slide-in-from-top-2 duration-200">
                 <span className="text-base leading-none">✋</span>
                 <span className="text-xs font-bold text-amber-200">
-                  {raiseHandToast.name} söz istiyor
+                  {t("brd_raise_hand_msg", "{name} söz istiyor", { name: raiseHandToast.name })}
                 </span>
                 <button
                   type="button"
                   onClick={() => setRaiseHandToast(null)}
                   className="p-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                  aria-label="Kapat"
+                  aria-label={t("close", "Kapat")}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2691,7 +2691,7 @@ function SmartBoardConsoleInner({
                     <Mic className="w-4 h-4" />
                   </div>
                   <p className="text-xs font-bold text-white leading-snug">
-                    🎤 Eğitmen size söz verdi — Mikrofonunuzu açıp konuşabilirsiniz.
+                    {t("brd_speak_granted", "🎤 Eğitmen size söz verdi — Mikrofonunuzu açıp konuşabilirsiniz.")}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -2704,13 +2704,13 @@ function SmartBoardConsoleInner({
                     className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-md transition cursor-pointer active:scale-95 whitespace-nowrap"
                   >
                     <Mic className="w-3.5 h-3.5" />
-                    <span>Mikrofonu Aç</span>
+                    <span>{t("brd_mic_on", "Mikrofonu Aç")}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setSpeakGrantToast(null)}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                    aria-label="Kapat"
+                    aria-label={t("close", "Kapat")}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2724,13 +2724,13 @@ function SmartBoardConsoleInner({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 text-indigo-300 font-bold text-xs">
                     <Paperclip className="w-4 h-4 shrink-0" />
-                    <span>📎 Eğitmen Materyal Paylaştı</span>
+                    <span>{t("brd_mat_shared_hdr", "📎 Eğitmen Materyal Paylaştı")}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIncomingMaterial(null)}
                     className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                    aria-label="Kapat"
+                    aria-label={t("close", "Kapat")}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2759,7 +2759,7 @@ function SmartBoardConsoleInner({
                     className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer active:scale-95"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>⬇️ İndir</span>
+                    <span>{t("brd_download", "⬇️ İndir")}</span>
                   </button>
                   <button
                     type="button"
@@ -2782,13 +2782,13 @@ function SmartBoardConsoleInner({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 text-emerald-300 font-bold text-xs">
                     <BookOpen className="w-4 h-4 shrink-0" />
-                    <span>📚 Eğitmen Kelime Destesi Paylaştı</span>
+                    <span>{t("brd_deck_shared_hdr", "📚 Eğitmen Kelime Destesi Paylaştı")}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIncomingDeck(null)}
                     className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                    aria-label="Kapat"
+                    aria-label={t("close", "Kapat")}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2800,7 +2800,7 @@ function SmartBoardConsoleInner({
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-mono font-bold text-emerald-300">
-                      {incomingDeck.cardCount} Kelime
+                      {incomingDeck.cardCount} {t("lib_word_unit", "Kelime")}
                     </span>
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-indigo-300">
                       {incomingDeck.shareCode}
@@ -2822,7 +2822,7 @@ function SmartBoardConsoleInner({
                   {clonedIncomingDeckId === incomingDeck.deckId ? (
                     <div className="flex-1 py-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black flex items-center justify-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>✓ Kütüphanene Eklendi</span>
+                      <span>{t("brd_added_to_lib", "✓ Kütüphanene Eklendi")}</span>
                     </div>
                   ) : (
                     <button
@@ -2834,12 +2834,12 @@ function SmartBoardConsoleInner({
                       {isCloningIncomingDeck ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Ekleniyor...</span>
+                          <span>{t("brd_adding", "Ekleniyor...")}</span>
                         </>
                       ) : (
                         <>
                           <Plus className="w-3.5 h-3.5" />
-                          <span>+ Desteme Ekle</span>
+                          <span>{t("brd_add_my_deck", "+ Desteme Ekle")}</span>
                         </>
                       )}
                     </button>
@@ -3102,12 +3102,12 @@ function SmartBoardConsoleInner({
               <h2 className="text-xl sm:text-2xl font-black text-white">
                 {isTeacher
                   ? t("brd_empty_title", "PDF Aç veya Pencere Yansıt")
-                  : "Eğitmen Tahta Paylaşımı Bekleniyor"}
+                  : t("brd_wait_teacher_title", "Eğitmen Tahta Paylaşımı Bekleniyor")}
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md mt-2">
                 {isTeacher
                   ? t("brd_empty_desc", "PDF dosyanızı açın ya da bilgisayarınızdaki Word, Excel veya PowerPoint penceresini tahtaya yansıtıp üzerine çizim yapın.")
-                  : "Eğitmeniniz PDF yüklediğinde, çizim yaptığında veya ekranını yansıttığında bu alanda canlı olarak görünecektir."}
+                  : t("brd_wait_teacher_desc", "Eğitmeniniz PDF yüklediğinde, çizim yaptığında veya ekranını yansıttığında bu alanda canlı olarak görünecektir.")}
               </p>
 
               {isTeacher && (
@@ -3118,7 +3118,7 @@ function SmartBoardConsoleInner({
                     className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition flex items-center gap-2 cursor-pointer active:scale-95"
                   >
                     <FileText className="w-4 h-4" />
-                    <span>📄 PDF Aç</span>
+                    <span>{t("brd_open_pdf", "📄 PDF Aç")}</span>
                   </button>
                   <button
                     type="button"
@@ -3126,7 +3126,7 @@ function SmartBoardConsoleInner({
                     className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95"
                   >
                     <MonitorUp className="w-4 h-4 text-emerald-400" />
-                    <span>Ekranı Paylaş</span>
+                    <span>{t("brd_share_screen", "Ekranı Paylaş")}</span>
                   </button>
                 </div>
               )}
@@ -3225,7 +3225,7 @@ function SmartBoardConsoleInner({
                 ? "bg-emerald-500/25 text-emerald-300"
                 : "text-slate-300 hover:bg-slate-800"
             }`}
-            title={isMicActive ? "Mikrofonu Kapat" : "Mikrofonu Aç"}
+            title={isMicActive ? t("brd_mic_off", "Mikrofonu Kapat") : t("brd_mic_on", "Mikrofonu Aç")}
           >
             {isMicActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
           </button>
@@ -3237,7 +3237,7 @@ function SmartBoardConsoleInner({
                 ? "bg-emerald-500/25 text-emerald-300"
                 : "text-slate-300 hover:bg-slate-800"
             }`}
-            title={isCameraActive ? "Kamerayı Kapat" : "Kamerayı Aç"}
+            title={isCameraActive ? t("brd_cam_off", "Kamerayı Kapat") : t("brd_cam_on", "Kamerayı Aç")}
           >
             {isCameraActive ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
           </button>
@@ -3250,7 +3250,7 @@ function SmartBoardConsoleInner({
                   ? "bg-amber-500/25 text-amber-300 ring-1 ring-amber-400/60"
                   : "text-slate-300 hover:bg-slate-800"
               }`}
-              title={isHandRaised ? "Eli İndir" : "El Kaldır"}
+              title={isHandRaised ? t("brd_hand_lower", "Eli İndir") : t("brd_hand_raise", "El Kaldır")}
             >
               <Hand className="w-3.5 h-3.5" />
             </button>
@@ -3290,7 +3290,7 @@ function SmartBoardConsoleInner({
               onClick={handleZoomOut}
               disabled={scale <= 0.8}
               className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-30 transition cursor-pointer"
-              title="Uzaklaş"
+              title={t("brd_zoom_out", "Uzaklaş")}
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -3298,7 +3298,7 @@ function SmartBoardConsoleInner({
               type="button"
               onClick={handleResetZoom}
               className="px-2 py-0.5 rounded-full bg-slate-800/90 text-indigo-300 font-mono font-bold text-[11px] transition cursor-pointer"
-              title="Ölçeği Sıfırla (%100)"
+              title={t("brd_zoom_reset", "Ölçeği Sıfırla (%100)")}
             >
               %{Math.round(scale * 100)}
             </button>
@@ -3307,7 +3307,7 @@ function SmartBoardConsoleInner({
               onClick={handleZoomIn}
               disabled={scale >= 2.5}
               className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-30 transition cursor-pointer"
-              title="Yakınlaş"
+              title={t("brd_zoom_in", "Yakınlaş")}
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -3321,7 +3321,7 @@ function SmartBoardConsoleInner({
           type="button"
           onClick={handleSnapshot}
           className="px-2.5 py-1 rounded-full text-slate-200 hover:text-white hover:bg-slate-800 transition cursor-pointer flex items-center gap-1.5 text-[11px] font-bold"
-          title="📸 Tahta Görüntüsünü PNG Olarak İndir"
+          title={t("brd_snapshot_tip", "📸 Tahta Görüntüsünü PNG Olarak İndir")}
         >
           <Camera className="w-3.5 h-3.5 text-emerald-400" />
           <span>Snapshot</span>

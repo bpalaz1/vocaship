@@ -1,7 +1,11 @@
 "use client";
 
 const LEGACY_SHARED_KEYS = [
+  "vocaship_arena_mistakes",
   "vocaship_due_words",
+  "weak_words",
+  "vocaship_weak_words",
+  "quizwise_weak_words",
   "quizwise_due_words",
   "completed_stories",
   "vocaship_user_stories",
@@ -68,6 +72,11 @@ export function clearLegacySharedCaches(): void {
     for (const k of keysToRemove) {
       localStorage.removeItem(k);
     }
+    window.dispatchEvent(
+      new CustomEvent("vocaship:arena_mistakes_updated", {
+        detail: { mistakes: [], count: 0 },
+      })
+    );
     window.dispatchEvent(new CustomEvent("vocaship_session_changed"));
     window.dispatchEvent(new CustomEvent("vocaship_active_deck_changed"));
   } catch {}

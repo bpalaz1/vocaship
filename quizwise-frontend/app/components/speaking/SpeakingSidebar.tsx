@@ -203,19 +203,19 @@ export default function SpeakingSidebar({
                   : [
                       {
                         question: `What was the most critical decision in '${activeStoryContext.title}', and how did it shape the outcome?`,
-                        theme_hint: "Dönüm Noktası & Karar",
+                        theme_hint: t("speak_theme_turning_point", "Dönüm Noktası & Karar"),
                       },
                       {
                         question: `If you were placed in the protagonist's shoes during this conflict, what would you have done differently?`,
-                        theme_hint: "Empati & Ahlaki İkilem",
+                        theme_hint: t("speak_theme_empathy", "Empati & Ahlaki İkilem"),
                       },
                       {
                         question: `Which character's actions surprised you the most, and why do you think they reacted that way?`,
-                        theme_hint: "Karakter Motivasyonu",
+                        theme_hint: t("speak_theme_motivation", "Karakter Motivasyonu"),
                       },
                       {
                         question: `How does the central theme of '${activeStoryContext.title}' reflect challenges or ethical decisions in modern life?`,
-                        theme_hint: "Tematik Bağlantı",
+                        theme_hint: t("speak_theme_connection", "Tematik Bağlantı"),
                       },
                     ]
                 ).map((qItem, idx) => {
@@ -237,7 +237,7 @@ export default function SpeakingSidebar({
                     >
                       <div className="flex items-start justify-between gap-2 mb-1">
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-violet-500/20 text-violet-300 border border-violet-500/30 inline-flex items-center gap-1">
-                          <span>Soru {idx + 1}</span>
+                          <span>{t("speak_question_num", "Soru {num}", { num: idx + 1 })}</span>
                           {qItem.theme_hint && <span>• {qItem.theme_hint}</span>}
                         </span>
 
@@ -408,11 +408,11 @@ export default function SpeakingSidebar({
                     >
                       <div className="flex items-start justify-between gap-2 mb-1.5">
                         <span className="text-[10px] font-mono font-bold text-slate-400 group-hover:text-emerald-400 transition">
-                          Soru {idx + 1}
+                          {t("speak_question_num", "Soru {num}", { num: idx + 1 })}
                         </span>
 
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                          <span>🎯 Hedef:</span>
+                          <span>{t("speak_target_prefix", "🎯 Hedef:")}</span>
                           <span className="underline decoration-amber-400 font-extrabold">
                             {item.target_word_hint}
                           </span>

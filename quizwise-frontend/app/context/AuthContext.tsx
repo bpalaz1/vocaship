@@ -155,6 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsAuthModalOpen(false);
     setGateReason(null);
     try {
+      clearLegacySharedCaches();
       localStorage.setItem(ENTERED_STORAGE_KEY, "true");
       localStorage.setItem(GUEST_MODE_KEY, "true");
       sessionStorage.setItem(GUEST_MODE_KEY, "true");
@@ -194,6 +195,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!restored) {
+        // Oturum açılmamış ilk yüklemelerde eski oturumdan kalma zayıf kelime/hata önbelleklerini temizle
+        clearLegacySharedCaches();
         const enteredBefore = localStorage.getItem(ENTERED_STORAGE_KEY) === "true";
         const wasGuest =
           localStorage.getItem(GUEST_MODE_KEY) === "true" ||

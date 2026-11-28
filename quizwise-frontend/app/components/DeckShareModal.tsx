@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Share2, Copy, Check, Link2, X, ShieldCheck } from "lucide-react";
+import { useLanguage } from "../context/LanguageContext";
 
 export interface ShareableDeck {
   id: string;
@@ -20,6 +21,7 @@ export default function DeckShareModal({
   onClose,
   deck,
 }: DeckShareModalProps) {
+  const { t } = useLanguage();
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -72,7 +74,7 @@ export default function DeckShareModal({
           type="button"
           onClick={onClose}
           className="absolute top-5 right-5 p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-          aria-label="Kapat"
+          aria-label={t("close", "Kapat")}
         >
           <X className="w-4 h-4" />
         </button>
@@ -83,10 +85,10 @@ export default function DeckShareModal({
             <Share2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-base font-bold text-white">Desteyi Paylaş</h3>
+            <h3 className="text-base font-bold text-white">{t("shr_title", "Desteyi Paylaş")}</h3>
             <p className="text-xs text-slate-400 truncate">
               {deck.title}
-              {typeof deck.card_count === "number" ? ` • ${deck.card_count} Kelime` : ""}
+              {typeof deck.card_count === "number" ? ` • ${deck.card_count} ${t("lib_word_unit", "Kelime")}` : ""}
             </p>
           </div>
         </div>
@@ -94,7 +96,7 @@ export default function DeckShareModal({
         {/* 1. 6 Haneli Paylaşım Kodu */}
         <div className="space-y-1.5">
           <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-            6 Haneli Paylaşım Kodu
+            {t("shr_code_lbl", "6 Haneli Paylaşım Kodu")}
           </label>
           <div className="flex items-center gap-2 p-2.5 rounded-2xl bg-slate-950 border border-slate-800">
             <span className="flex-1 text-center font-mono text-lg font-black tracking-widest text-indigo-300 select-all">
@@ -112,12 +114,12 @@ export default function DeckShareModal({
               {copiedCode ? (
                 <>
                   <Check className="w-3.5 h-3.5" />
-                  <span>Kopyalandı</span>
+                  <span>{t("shr_copied", "Kopyalandı")}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  <span>Kopyala</span>
+                  <span>{t("shr_copy", "Kopyala")}</span>
                 </>
               )}
             </button>
@@ -127,7 +129,7 @@ export default function DeckShareModal({
         {/* 2. Doğrudan Paylaşım Bağlantısı */}
         <div className="space-y-1.5">
           <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-            Doğrudan Paylaşım Bağlantısı
+            {t("shr_link_lbl", "Doğrudan Paylaşım Bağlantısı")}
           </label>
           <div className="flex items-center gap-2 p-2 rounded-2xl bg-slate-950 border border-slate-800">
             <Link2 className="w-4 h-4 text-slate-500 shrink-0 ml-1" />
@@ -150,12 +152,12 @@ export default function DeckShareModal({
               {copiedLink ? (
                 <>
                   <Check className="w-3.5 h-3.5" />
-                  <span>Kopyalandı</span>
+                  <span>{t("shr_copied", "Kopyalandı")}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  <span>Linki Kopyala</span>
+                  <span>{t("shr_copy_link", "Linki Kopyala")}</span>
                 </>
               )}
             </button>
@@ -166,7 +168,10 @@ export default function DeckShareModal({
         <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-200/90 leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           <p>
-            Bu kodu veya linki alan kişiler kelimeleri kendi hesaplarına kopyalayabilir; senin orijinal desten değişmez.
+            {t(
+              "shr_safe_note",
+              "Bu kodu veya linki alan kişiler kelimeleri kendi hesaplarına kopyalayabilir; senin orijinal desten değişmez."
+            )}
           </p>
         </div>
       </div>

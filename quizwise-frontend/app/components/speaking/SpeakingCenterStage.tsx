@@ -350,7 +350,7 @@ export default function SpeakingCenterStage({
                   }}
                   className="text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
                 >
-                  Metne Ekle ✍️
+                  {t("speak_add_to_text", "Metne Ekle ✍️")}
                 </button>
               </div>
             </div>

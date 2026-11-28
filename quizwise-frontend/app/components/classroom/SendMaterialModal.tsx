@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { getAuthToken } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export interface SharedMaterialPayload {
   materialId: string;
@@ -60,6 +61,7 @@ export default function SendMaterialModal({
   onMaterialShared,
   onDeckShared,
 }: SendMaterialModalProps) {
+  const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hasBoardPdf = Boolean(activeBoardPdfName);
 
@@ -112,7 +114,7 @@ export default function SendMaterialModal({
           },
         });
         if (!res.ok) {
-          throw new Error("Desteleriniz yüklenemedi. Lütfen tekrar giriş yapın.");
+          throw new Error(t("mat_err_load_decks", "Desteleriniz yüklenemedi. Lütfen tekrar giriş yapın."));
         }
         const data = await res.json();
         if (!active) return;
@@ -125,7 +127,7 @@ export default function SendMaterialModal({
         }
       } catch (err: any) {
         if (active) {
-          setErrorMsg(err?.message || "Kelime desteleri alınamadı.");
+          setErrorMsg(err?.message || t("mat_err_load_decks", "Desteleriniz yüklenemedi. Lütfen tekrar giriş yapın."));
         }
       } finally {
         if (active) setIsLoadingDecks(false);
@@ -144,7 +146,7 @@ export default function SendMaterialModal({
     setErrorMsg(null);
 
     if (sourceMode === "upload" && !selectedFile && !note.trim() && !title.trim()) {
-      setErrorMsg("Lütfen cihazınızdan bir dosya seçin veya kısa bir ders notu yazın.");
+      setErrorMsg(t("mat_err_empty_file", "Lütfen cihazınızdan bir dosya seçin veya kısa bir ders notu yazın."));
       return;
     }
 
@@ -174,13 +176,13 @@ export default function SendMaterialModal({
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || "Materyal paylaşılırken bir hata oluştu.");
+        throw new Error(errData.detail || t("mat_err_share_fail", "Materyal paylaşılırken bir hata oluştu."));
       }
 
       const data = await res.json();
       const sharedPayload: SharedMaterialPayload = {
         materialId: data.material_id,
-        title: data.title || title.trim() || "Ders Materyali",
+        title: data.title || title.trim() || t("cls_room_mat_title", "Ders Materyalleri"),
         note: data.note || note.trim(),
         filename: data.filename || null,
         downloadUrl: data.download_url || null,
@@ -188,12 +190,12 @@ export default function SendMaterialModal({
       };
 
       onMaterialShared?.(sharedPayload);
-      setSentSuccess("Materyal sınıftaki tüm öğrencilere anlık olarak gönderildi!");
+      setSentSuccess(t("mat_sent_ok", "Materyal sınıftaki tüm öğrencilere anlık olarak gönderildi!"));
       setTimeout(() => {
         onClose();
       }, 900);
     } catch (err: any) {
-      setErrorMsg(err?.message || "Materyal gönderilemedi.");
+      setErrorMsg(err?.message || t("mat_err_share_fail", "Materyal paylaşılırken bir hata oluştu."));
     } finally {
       setIsSubmitting(false);
     }
@@ -204,7 +206,7 @@ export default function SendMaterialModal({
     setErrorMsg(null);
     const chosen = teacherDecks.find((d) => d.id === selectedDeckId);
     if (!chosen) {
-      setErrorMsg("Lütfen göndermek istediğiniz kelime destesini seçin.");
+      setErrorMsg(t("mat_err_pick_deck", "Lütfen göndermek istediğiniz kelime destesini seçin."));
       return;
     }
 
@@ -219,7 +221,7 @@ export default function SendMaterialModal({
     };
 
     onDeckShared?.(payload);
-    setSentSuccess(`"${chosen.title}" destesi canlı sınıfa anlık olarak gönderildi!`);
+    setSentSuccess(t("mat_deck_sent_ok", "\"{title}\" destesi canlı sınıfa anlık olarak gönderildi!", { title: chosen.title }));
     setTimeout(() => {
       onClose();
     }, 900);
@@ -238,7 +240,7 @@ export default function SendMaterialModal({
           type="button"
           onClick={onClose}
           className="absolute top-5 right-5 text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer"
-          aria-label="Kapat"
+          aria-label={t("close", "Kapat")}
         >
           <X className="w-4 h-4" />
         </button>
@@ -249,10 +251,10 @@ export default function SendMaterialModal({
           </div>
           <div>
             <h3 className="text-base sm:text-lg font-bold text-white">
-              Canlı Derse Materyal Paylaş
+              {t("mat_modal_title", "Canlı Derse Materyal Paylaş")}
             </h3>
             <p className="text-xs text-slate-400">
-              Sınıf: <span className="text-indigo-300 font-semibold">{className}</span>
+              {t("mat_class_lbl", "Sınıf:")} <span className="text-indigo-300 font-semibold">{className}</span>
             </p>
           </div>
         </div>
@@ -273,7 +275,7 @@ export default function SendMaterialModal({
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>📄 PDF / Dosya</span>
+            <span>{t("mat_tab_file", "📄 PDF / Dosya")}</span>
           </button>
           <button
             type="button"
@@ -289,7 +291,7 @@ export default function SendMaterialModal({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>📚 Kelime Destesi</span>
+            <span>{t("mat_tab_deck", "📚 Kelime Destesi")}</span>
           </button>
         </div>
 
@@ -329,7 +331,7 @@ export default function SendMaterialModal({
                 >
                   <FileText className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <div className="min-w-0">
-                    <div className="text-xs font-bold">📄 Açık Olan Tahta PDF&apos;ini Gönder</div>
+                    <div className="text-xs font-bold">{t("mat_use_board_pdf", "📄 Açık Olan Tahta PDF'ini Gönder")}</div>
                     <div className="text-[11px] text-slate-400 truncate mt-0.5">
                       {activeBoardPdfName}
                     </div>
@@ -353,9 +355,9 @@ export default function SendMaterialModal({
               >
                 <Paperclip className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold">📎 Cihazdan Dosya Seç</div>
+                  <div className="text-xs font-bold">{t("mat_pick_file", "📎 Cihazdan Dosya Seç")}</div>
                   <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                    {selectedFile ? selectedFile.name : "PDF, DOCX, PNG veya TXT seçin"}
+                    {selectedFile ? selectedFile.name : t("mat_pick_file_hint", "PDF, DOCX, PNG veya TXT seçin")}
                   </div>
                 </div>
               </button>
@@ -365,26 +367,26 @@ export default function SendMaterialModal({
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Kısa Başlık (İsteğe Bağlı)
+                  {t("mat_short_title", "Kısa Başlık (İsteğe Bağlı)")}
                 </label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Örn: Hafta 3 Okuma Metni & Alıştırmalar"
+                  placeholder={t("mat_short_title_ph", "Örn: Hafta 3 Okuma Metni & Alıştırmalar")}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Ders Notu (İsteğe Bağlı)
+                  {t("mat_lesson_note", "Ders Notu (İsteğe Bağlı)")}
                 </label>
                 <textarea
                   rows={3}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Öğrencilere anlık düşecek kısa açıklama veya ödev notu..."
+                  placeholder={t("mat_lesson_note_ph", "Öğrencilere anlık düşecek kısa açıklama veya ödev notu...")}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none resize-none"
                 />
               </div>
@@ -411,7 +413,7 @@ export default function SendMaterialModal({
                 disabled={isSubmitting}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer"
               >
-                Vazgeç
+                {t("cancel", "Vazgeç")}
               </button>
               <button
                 type="submit"
@@ -421,12 +423,12 @@ export default function SendMaterialModal({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Gönderiliyor...</span>
+                    <span>{t("mat_sending", "Gönderiliyor...")}</span>
                   </>
                 ) : (
                   <>
                     <Rocket className="w-4 h-4" />
-                    <span>🚀 Derse Gönder</span>
+                    <span>{t("mat_send_btn", "🚀 Derse Gönder")}</span>
                   </>
                 )}
               </button>
@@ -436,17 +438,17 @@ export default function SendMaterialModal({
           <form onSubmit={handleSubmitDeck} className="space-y-4 overflow-y-auto pr-0.5 flex-1 min-h-0 flex flex-col">
             <div className="space-y-2 flex-1 min-h-0 flex flex-col">
               <label className="block text-xs font-semibold text-slate-300 shrink-0">
-                Paylaşılacak Kelime Destesini Seçin
+                {t("mat_select_deck_lbl", "Paylaşılacak Kelime Destesini Seçin")}
               </label>
 
               {isLoadingDecks ? (
                 <div className="py-8 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
                   <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
-                  <span>Kelime desteleriniz yükleniyor...</span>
+                  <span>{t("mat_loading_decks", "Kelime desteleriniz yükleniyor...")}</span>
                 </div>
               ) : teacherDecks.length === 0 ? (
                 <div className="p-5 rounded-2xl border border-dashed border-slate-800 bg-slate-950/60 text-center text-xs text-slate-400">
-                  Henüz paylaşabileceğiniz bir kelime desteniz bulunmuyor. Ana sayfadan yeni bir deste oluşturabilirsiniz.
+                  {t("mat_no_decks", "Henüz paylaşabileceğiniz bir kelime desteniz bulunmuyor. Ana sayfadan yeni bir deste oluşturabilirsiniz.")}
                 </div>
               ) : (
                 <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
@@ -476,7 +478,7 @@ export default function SendMaterialModal({
                           </div>
                         </div>
                         <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-mono font-bold text-emerald-300 shrink-0">
-                          {d.card_count || 0} Kelime
+                          {d.card_count || 0} {t("lib_word_unit", "Kelime")}
                         </span>
                       </button>
                     );
@@ -487,13 +489,13 @@ export default function SendMaterialModal({
 
             <div className="shrink-0">
               <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Kısa Ders Notu (İsteğe Bağlı)
+                {t("mat_deck_note_lbl", "Kısa Ders Notu (İsteğe Bağlı)")}
               </label>
               <textarea
                 rows={2}
                 value={deckNote}
                 onChange={(e) => setDeckNote(e.target.value)}
-                placeholder="Örn: Haftaya kadar bu 20 kelimeyi SM-2 ile tekrar edelim..."
+                placeholder={t("mat_deck_note_ph", "Örn: Haftaya kadar bu 20 kelimeyi SM-2 ile tekrar edelim...")}
                 className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none resize-none"
               />
             </div>
@@ -518,7 +520,7 @@ export default function SendMaterialModal({
                 onClick={onClose}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer"
               >
-                Vazgeç
+                {t("cancel", "Vazgeç")}
               </button>
               <button
                 type="submit"
@@ -526,7 +528,7 @@ export default function SendMaterialModal({
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 disabled:opacity-50 text-white text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg transition cursor-pointer active:scale-95"
               >
                 <Rocket className="w-4 h-4" />
-                <span>🚀 Desteyi Derse Gönder</span>
+                <span>{t("mat_send_deck_btn", "🚀 Desteyi Derse Gönder")}</span>
               </button>
             </div>
           </form>

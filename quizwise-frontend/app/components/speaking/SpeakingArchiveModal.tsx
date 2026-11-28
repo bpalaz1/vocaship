@@ -318,7 +318,7 @@ export default function SpeakingArchiveModal({
             onClick={onClose}
             className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold transition cursor-pointer"
           >
-            Kapat
+            {t("close", "Kapat")}
           </button>
         </div>
       </div>

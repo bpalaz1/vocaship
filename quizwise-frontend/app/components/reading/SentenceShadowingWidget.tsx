@@ -296,9 +296,9 @@ export default function SentenceShadowingWidget({
                     key={idx}
                     type="button"
                     onClick={() => speakWordSlowly(wObj.word)}
-                    title={`Doğruluk: %${wObj.score}${
-                      wObj.spokenWord ? ` (Söylenen: "${wObj.spokenWord}")` : ""
-                    } - Tıkla: Yavaş telaffuzu dinle (0.7x)`}
+                    title={`${t("read_shadow_acc_tip", "Doğruluk: %{score} — Tıkla: Yavaş telaffuzu dinle (0.7x)", { score: wObj.score })}${
+                      wObj.spokenWord ? ` (${t("read_shadow_spoken", "Söylenen")}: "${wObj.spokenWord}")` : ""
+                    }`}
                     className={`group relative px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-150 cursor-pointer flex items-center gap-1 shadow-sm active:scale-95 ${
                       isCorrect
                         ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 shadow-emerald-950/20"

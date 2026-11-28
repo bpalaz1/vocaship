@@ -197,12 +197,43 @@ function WritingStudioContent() {
 
   // Kaynak & Hedef Kelime Havuzu (Maksimum 5 Kelime)
   const [sourceTitle, setSourceTitle] = useState<string>("");
-  const [taskPrompt, setTaskPrompt] = useState<string>(
-    "Hikayenin sonunu veya ana fikrini kendi cümlelerinle yeniden kurgula."
-  );
+  const [promptKind, setPromptKind] = useState<
+    "story_default" | "story_named" | "free" | "speaking_named" | "speaking_default" | "deck"
+  >("story_default");
   const [sourceContext, setSourceContext] = useState<string>("");
   const [targetWords, setTargetWords] = useState<TargetWordInfo[]>([]);
   const [selectedWordPopup, setSelectedWordPopup] = useState<TargetWordInfo | null>(null);
+
+  const taskPrompt = useMemo(() => {
+    switch (promptKind) {
+      case "story_named":
+        return t(
+          "wr_prompt_story_named",
+          `"${sourceTitle}" hikayesinin sonunu kendi cümlelerinle yeniden yaz veya ana fikrini özetle.`,
+          { title: sourceTitle }
+        );
+      case "free":
+        return t("wr_prompt_free", "Seçtiğin kaynak veya serbest bir konu üzerine İngilizce yaz.");
+      case "speaking_named":
+        return t(
+          "wr_prompt_speaking_named",
+          `"${sourceTitle}" sohbetinde paylaştığın fikirleri kısa ve akıcı bir paragrafa dönüştür.`,
+          { title: sourceTitle }
+        );
+      case "speaking_default":
+        return t(
+          "wr_prompt_speaking_default",
+          "Son konuşma oturumundaki düşüncelerini kendi cümlelerinle yazıya dök."
+        );
+      case "deck":
+        return t("wr_prompt_deck", "Destendeki seçili kelimeleri doğal bir paragraf içinde kullan.");
+      default:
+        return t(
+          "wr_prompt_story_default",
+          "Hikayenin sonunu veya ana fikrini kendi cümlelerinle yeniden kurgula."
+        );
+    }
+  }, [promptKind, sourceTitle, t]);
 
   // Hikaye Kaynağı State'i
   const [selectedStoryId, setSelectedStoryId] = useState<string>("");
@@ -260,7 +291,7 @@ function WritingStudioContent() {
         if (parsed?.classId) {
           setActiveClass({
             classId: parsed.classId,
-            className: parsed.className || "Aktif Sınıf",
+            className: parsed.className || t("wr_default_class_name", "Aktif Sınıf"),
           });
         }
       }
@@ -327,7 +358,7 @@ function WritingStudioContent() {
         content: s.content || "",
         summary: buildShortSummary(s.content, s.desc),
         targetWords: mapVocab(s.target_vocabulary, s.target_words),
-        badge: "Özel Hikayem",
+        badge: t("wr_badge_my_story", "Özel Hikayem"),
       });
     }
 
@@ -342,7 +373,7 @@ function WritingStudioContent() {
           content: s.content || "",
           summary: buildShortSummary(s.content, s.desc),
           targetWords: mapVocab(s.target_vocabulary, s.target_words),
-          badge: s.cefr || s.level || "Kütüphane",
+          badge: s.cefr || s.level || t("wr_badge_library", "Kütüphane"),
         });
       }
     }
@@ -366,14 +397,14 @@ function WritingStudioContent() {
         for (const pid of progressIds) {
           const existing = map.get(pid);
           if (existing) {
-            existing.badge = "Okunan";
+            existing.badge = t("wr_badge_read", "Okunan");
           }
         }
       } catch {}
     }
 
     return Array.from(map.values());
-  }, [userStories]);
+  }, [userStories, t]);
 
   const handleSelectStory = useCallback(
     (storyId: string) => {
@@ -384,7 +415,7 @@ function WritingStudioContent() {
         setSourceContext("");
         setSelectedStorySummary("");
         setSelectedStoryContent("");
-        setTaskPrompt("Seçtiğin kaynak veya serbest bir konu üzerine İngilizce yaz.");
+        setPromptKind("free");
         setTargetWords([]);
         return;
       }
@@ -394,9 +425,7 @@ function WritingStudioContent() {
       setSourceContext(found.summary || found.content.slice(0, 450) || found.title);
       setSelectedStorySummary(found.summary);
       setSelectedStoryContent(found.content || found.summary || "");
-      setTaskPrompt(
-        `"${found.title}" hikayesinin sonunu kendi cümlelerinle yeniden yaz veya ana fikrini özetle.`
-      );
+      setPromptKind("story_named");
       setTargetWords(found.targetWords.slice(0, 5));
     },
     [storyOptions]
@@ -419,15 +448,11 @@ function WritingStudioContent() {
           const ctxId = String(ctx.storyId || ctx.id || "");
           const summary = buildShortSummary(ctx.content || ctx.snippet, ctx.title);
           setSelectedStoryId(ctxId);
-          setSourceTitle(ctx.title || "Okuma Hikayesi");
+          setSourceTitle(ctx.title || t("wr_default_story_title", "Okuma Hikayesi"));
           setSourceContext(ctx.snippet || ctx.content || ctx.title || "");
           setSelectedStorySummary(summary);
           setSelectedStoryContent(ctx.content || ctx.snippet || "");
-          setTaskPrompt(
-            ctx.title
-              ? `"${ctx.title}" hikayesinin sonunu kendi cümlelerinle yeniden yaz veya ana fikrini özetle.`
-              : "Hikayenin sonunu kendi cümlelerinle yeniden kurgula."
-          );
+          setPromptKind(ctx.title ? "story_named" : "story_default");
           const fullVocab = Array.isArray(ctx.full_vocabulary) ? ctx.full_vocabulary : [];
           const list: TargetWordInfo[] = fullVocab.length > 0
             ? fullVocab.slice(0, 5).map((v: any) => ({
@@ -450,9 +475,9 @@ function WritingStudioContent() {
     setSourceContext("");
     setSelectedStorySummary("");
     setSelectedStoryContent("");
-    setTaskPrompt("Seçtiğin kaynak veya serbest bir konu üzerine İngilizce yaz.");
+    setPromptKind("free");
     setTargetWords([]);
-  }, []);
+  }, [t]);
 
   const loadFromSpeaking = useCallback(() => {
     setSourceType("speaking");
@@ -466,13 +491,9 @@ function WritingStudioContent() {
       if (raw) {
         const ctx = JSON.parse(raw);
         if (ctx?.sourceType === "speaking") {
-          setSourceTitle(ctx.title || "Konuşma Oturumu");
+          setSourceTitle(ctx.title || t("wr_default_speaking_title", "Konuşma Oturumu"));
           setSourceContext(ctx.snippet || ctx.title || "");
-          setTaskPrompt(
-            ctx.title
-              ? `"${ctx.title}" sohbetinde paylaştığın fikirleri kısa ve akıcı bir paragrafa dönüştür.`
-              : "Son konuşma oturumundaki düşüncelerini kendi cümlelerinle yazıya dök."
-          );
+          setPromptKind(ctx.title ? "speaking_named" : "speaking_default");
           const list: TargetWordInfo[] = (Array.isArray(ctx.full_vocabulary) ? ctx.full_vocabulary : [])
             .slice(0, 5)
             .map((v: any) => ({
@@ -488,9 +509,9 @@ function WritingStudioContent() {
 
     setSourceTitle("");
     setSourceContext("");
-    setTaskPrompt("Seçtiğin kaynak veya serbest bir konu üzerine İngilizce yaz.");
+    setPromptKind("free");
     setTargetWords([]);
-  }, []);
+  }, [t]);
 
   const loadDeckWords = useCallback(async (deckId: string) => {
     if (!deckId) return;
@@ -511,7 +532,7 @@ function WritingStudioContent() {
   const loadFromDeck = useCallback(async () => {
     setSourceType("deck");
     setSelectedWordPopup(null);
-    setTaskPrompt("Destendeki seçili kelimeleri doğal bir paragraf içinde kullan.");
+    setPromptKind("deck");
     try {
       let realDecks = decks;
       if (realDecks.length === 0) {
@@ -530,7 +551,7 @@ function WritingStudioContent() {
           : realDecks[0].id;
         setSelectedDeckId(targetId);
         const found = realDecks.find((d: any) => d.id === targetId);
-        setSourceTitle(found?.title || "Kelime Destesi");
+        setSourceTitle(found?.title || t("wr_default_deck_title", "Kelime Destesi"));
         setSourceContext(`Writing paragraph using vocabulary from deck: ${found?.title || "My Deck"}`);
         await loadDeckWords(targetId);
       } else {
@@ -539,7 +560,7 @@ function WritingStudioContent() {
     } catch {
       setTargetWords([]);
     }
-  }, [decks, selectedDeckId, loadDeckWords, loadUserDecks]);
+  }, [decks, selectedDeckId, loadDeckWords, loadUserDecks, t]);
 
   useEffect(() => {
     if (initialSource === "speaking") {
@@ -593,25 +614,25 @@ function WritingStudioContent() {
       const lastSentence = sentences.length > 1 ? sentences[sentences.length - 1]?.trim() : "";
 
       const card1: WritingStarterCard = {
-        label: "1. Olay Özeti",
+        label: t("wr_st_event_summary", "1. Olay Özeti"),
         starter: `In '${cleanTitle}', the main event happened when `,
-        hint: firstSentence ? `Başlangıç: "${firstSentence}"` : undefined,
+        hint: firstSentence ? `${t("wr_st_opening", "Başlangıç")}: "${firstSentence}"` : undefined,
       };
 
       const card2: WritingStarterCard = nextWord
         ? {
-            label: `2. Kullanılmamış Hikaye Kelimesi (${nextWord})`,
+            label: t("wr_st_unused_word", "2. Kullanılmamış Hikaye Kelimesi ({word})", { word: nextWord }),
             starter: `The most interesting part about the ${nextWord} was `,
           }
         : {
-            label: "2. Hikaye Kelimeleri Tamamlandı ✓",
+            label: t("wr_st_words_done", "2. Hikaye Kelimeleri Tamamlandı ✓"),
             starter: `Looking back at the key details in '${cleanTitle}', I noticed that `,
           };
 
       const card3: WritingStarterCard = {
-        label: "3. Alternatif Son",
+        label: t("wr_st_alt_ending", "3. Alternatif Son"),
         starter: `If I could change the ending of '${cleanTitle}', I would `,
-        hint: lastSentence ? `Mevcut son: "${lastSentence}"` : undefined,
+        hint: lastSentence ? `${t("wr_st_current_end", "Mevcut son")}: "${lastSentence}"` : undefined,
       };
 
       return [card1, card2, card3];
@@ -621,20 +642,20 @@ function WritingStudioContent() {
       if (sourceType === "speaking") {
         return [
           {
-            label: "1. Ana Fikir",
+            label: t("wr_st_main_idea", "1. Ana Fikir"),
             starter: focus ? `In my talk, I used the word ${focus}.` : `In my talk, I shared my simple idea.`,
           },
-          { label: "2. Günlük Hayat", starter: `I think this is good for my daily life.` },
-          { label: "3. Örnek", starter: `For example, I do this every week with my friends.` },
+          { label: t("wr_st_daily_life", "2. Günlük Hayat"), starter: `I think this is good for my daily life.` },
+          { label: t("wr_st_example", "3. Örnek"), starter: `For example, I do this every week with my friends.` },
         ];
       }
       return [
         {
-          label: "1. Kelime Cümlesi",
+          label: t("wr_st_word_sentence", "1. Kelime Cümlesi"),
           starter: focus ? `I want to use ${focus} in a short sentence.` : `Today I want to write a short paragraph.`,
         },
-        { label: "2. Kullanım Alanı", starter: `This word is very useful in daily life.` },
-        { label: "3. Kişisel Görüş", starter: `For me, learning new words is fun and easy.` },
+        { label: t("wr_st_usage_area", "2. Kullanım Alanı"), starter: `This word is very useful in daily life.` },
+        { label: t("wr_st_personal_view", "3. Kişisel Görüş"), starter: `For me, learning new words is fun and easy.` },
       ];
     }
 
@@ -642,30 +663,30 @@ function WritingStudioContent() {
       if (sourceType === "speaking") {
         return [
           {
-            label: "1. Temel Argüman",
+            label: t("wr_st_core_arg", "1. Temel Argüman"),
             starter: `Throughout our conversation, I sought to underscore the significance of ${focusOrTopic} because...`,
           },
           {
-            label: "2. Geniş Perspektif",
+            label: t("wr_st_broad_view", "2. Geniş Perspektif"),
             starter: `From a broader standpoint, ${focusOrTopic} serves as a catalyst whenever...`,
           },
           {
-            label: "3. Sonuç",
+            label: t("wr_st_conclusion", "3. Sonuç"),
             starter: `Nuance aside, the overarching argument rests on the idea that...`,
           },
         ];
       }
       return [
         {
-          label: "1. Bağlam",
+          label: t("wr_st_context", "1. Bağlam"),
           starter: `In contemporary contexts, ${focusOrTopic} often emerges as a decisive factor when...`,
         },
         {
-          label: "2. Derinlemesine Bakış",
+          label: t("wr_st_deep_dive", "2. Derinlemesine Bakış"),
           starter: `A nuanced examination reveals that ${focusOrTopic} can fundamentally transform...`,
         },
         {
-          label: "3. Somut Örnek",
+          label: t("wr_st_concrete_ex", "3. Somut Örnek"),
           starter: `To illustrate this point more concretely, consider how individuals navigate...`,
         },
       ];
@@ -674,31 +695,31 @@ function WritingStudioContent() {
     if (sourceType === "speaking") {
       return [
         {
-          label: "1. Vurgu",
+          label: t("wr_st_emphasis", "1. Vurgu"),
           starter: `During our discussion, I wanted to emphasize ${focusOrTopic} because...`,
         },
         {
-          label: "2. Bakış Açısı",
+          label: t("wr_st_perspective", "2. Bakış Açısı"),
           starter: `From my perspective, ${focusOrTopic} plays a key role when...`,
         },
-        { label: "3. Özet", starter: `To put it simply, I believe that...` },
+        { label: t("wr_st_summary", "3. Özet"), starter: `To put it simply, I believe that...` },
       ];
     }
     return [
       {
-        label: "1. Günlük Bağlam",
+        label: t("wr_st_daily_ctx", "1. Günlük Bağlam"),
         starter: `In everyday life, ${focusOrTopic} becomes especially important when...`,
       },
       {
-        label: "2. Gözlem",
+        label: t("wr_st_observation", "2. Gözlem"),
         starter: `I recently noticed that ${focusOrTopic} can help people...`,
       },
       {
-        label: "3. Örnek",
+        label: t("wr_st_example", "3. Örnek"),
         starter: `One clear example of this is when someone tries to...`,
       },
     ];
-  }, [sourceType, sourceTitle, selectedStoryContent, sourceContext, targetWords, matchedWordsSet, activeLevel]);
+  }, [sourceType, sourceTitle, selectedStoryContent, sourceContext, targetWords, matchedWordsSet, activeLevel, t]);
 
   const sentenceStarters = useMemo(
     () => buildDynamicWritingStarters(),
@@ -736,14 +757,14 @@ function WritingStudioContent() {
       );
     if (trimmedText.endsWith("...") || wordCount < 4 || isJustStarter) {
       setAnalyzeError(
-        "Önce cümlenin devamını kendi kelimelerinle tamamla, ardından Analiz Et'e bas."
+        t("wr_err_complete_first", "Önce cümlenin devamını kendi kelimelerinle tamamla, ardından Analiz Et'e bas.")
       );
       return;
     }
 
     if (!isPro && dailyUsed >= FREE_DAILY_LIMIT) {
       setAnalyzeError(
-        "Ücretsiz planda günlük 2 yazım analizi hakkınız doldu. Sınırsız analiz için PRO plana geçebilirsiniz."
+        t("wr_err_daily_limit", "Ücretsiz planda günlük 2 yazım analizi hakkınız doldu. Sınırsız analiz için PRO plana geçebilirsiniz.")
       );
       return;
     }
@@ -774,7 +795,7 @@ function WritingStudioContent() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err?.detail || "Metin analiz edilirken bir hata oluştu.");
+        throw new Error(err?.detail || t("wr_err_analyze_failed", "Metin analiz edilirken bir hata oluştu."));
       }
 
       const data: WritingAnalysisResult = await res.json();
@@ -810,9 +831,9 @@ function WritingStudioContent() {
       });
     } catch (err: any) {
       if (err?.name === "AbortError") {
-        setAnalyzeError("Analiz isteği zaman aşımına uğradı (10s). Lütfen tekrar deneyin.");
+        setAnalyzeError(t("wr_err_timeout", "Analiz isteği zaman aşımına uğradı (10s). Lütfen tekrar deneyin."));
       } else {
-        setAnalyzeError(err?.message || "Analiz sırasında beklenmeyen bir hata oluştu.");
+        setAnalyzeError(err?.message || t("wr_err_unexpected", "Analiz sırasında beklenmeyen bir hata oluştu."));
       }
     } finally {
       clearTimeout(timer);
@@ -823,7 +844,7 @@ function WritingStudioContent() {
   const handleSaveSuggestedWord = async (item: SuggestedWord) => {
     const authToken = token || getAuthToken();
     if (!authToken || (!user && isGuest)) {
-      openRegistrationGate("Yeni kelimeleri destene kaydetmek için ücretsiz hesabını oluştur.");
+      openRegistrationGate(t("wr_reg_gate_save", "Yeni kelimeleri destene kaydetmek için ücretsiz hesabını oluştur."));
       return;
     }
     const targetDeck = selectedDeckId || decks[0]?.id;
@@ -895,11 +916,14 @@ function WritingStudioContent() {
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 bg-[#0B0F19] text-slate-100">
       {/* 1. ÜST KONTROL ŞERİDİ (TEK SATIR) */}
-      <header className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-lg">
+      <header
+        data-theme-preserve="dark"
+        className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg text-white"
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 pr-2 mr-1 border-r border-slate-800">
-            <PenTool className="w-4 h-4 text-indigo-400" />
-            <h1 className="text-sm sm:text-base font-black text-white tracking-tight">
+          <div className="flex items-center gap-2 pr-2 mr-1 border-r border-slate-700/80">
+            <PenTool className="w-4 h-4 text-indigo-400 shrink-0" />
+            <h1 className="text-sm sm:text-base font-bold text-white tracking-tight">
               {t("nav_writing", "Writing Studio")}
             </h1>
           </div>
@@ -913,7 +937,7 @@ function WritingStudioContent() {
                 : "bg-slate-950/70 text-slate-300 border border-slate-800 hover:text-white"
             }`}
           >
-            <span>📖 Hikayeden</span>
+            <span>📖 {t("wr_tab_story", "Hikayeden")}</span>
           </button>
 
           <button
@@ -925,7 +949,7 @@ function WritingStudioContent() {
                 : "bg-slate-950/70 text-slate-300 border border-slate-800 hover:text-white"
             }`}
           >
-            <span>🎙️ Konuşmamdan</span>
+            <span>🎙️ {t("wr_tab_speaking", "Konuşmamdan")}</span>
           </button>
 
           <button
@@ -937,7 +961,7 @@ function WritingStudioContent() {
                 : "bg-slate-950/70 text-slate-300 border border-slate-800 hover:text-white"
             }`}
           >
-            <span>🃏 Destemden</span>
+            <span>🃏 {t("wr_tab_deck", "Destemden")}</span>
           </button>
         </div>
 
@@ -953,7 +977,7 @@ function WritingStudioContent() {
             }`}
           >
             <Columns2 className="w-3.5 h-3.5" />
-            <span>◫ Yan Yana</span>
+            <span>◫ {t("wr_view_side", "Yan Yana")}</span>
           </button>
           <button
             type="button"
@@ -965,7 +989,7 @@ function WritingStudioContent() {
             }`}
           >
             <Rows2 className="w-3.5 h-3.5" />
-            <span>⊟ Üst-Alt</span>
+            <span>⊟ {t("wr_view_stack", "Üst-Alt")}</span>
           </button>
         </div>
       </header>
@@ -982,13 +1006,13 @@ function WritingStudioContent() {
           {sourceType === "story" && (
             <div className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-400 shrink-0">Hikaye Seç:</span>
+                <span className="text-xs font-semibold text-slate-400 shrink-0">{t("wr_select_story", "Hikaye Seç:")}</span>
                 <select
                   value={selectedStoryId}
                   onChange={(e) => handleSelectStory(e.target.value)}
                   className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="">-- Bir hikaye seçin --</option>
+                  <option value="">{t("wr_select_story_ph", "-- Bir hikaye seçin --")}</option>
                   {storyOptions.map((st) => (
                     <option key={st.id} value={st.id}>
                       {st.title} ({st.badge || st.level})
@@ -1012,14 +1036,14 @@ function WritingStudioContent() {
           {/* Deste Seçici (Yalnızca Destemden aktifken) */}
           {sourceType === "deck" && decks.length > 0 && (
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-400 shrink-0">Deste:</span>
+              <span className="text-xs font-semibold text-slate-400 shrink-0">{t("wr_select_deck", "Deste:")}</span>
               <select
                 value={selectedDeckId}
                 onChange={(e) => {
                   const id = e.target.value;
                   setSelectedDeckId(id);
                   const found = decks.find((d) => d.id === id);
-                  setSourceTitle(found?.title || "Kelime Destesi");
+                  setSourceTitle(found?.title || t("wr_default_deck_title", "Kelime Destesi"));
                   loadDeckWords(id);
                 }}
                 className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
@@ -1044,7 +1068,7 @@ function WritingStudioContent() {
                   type="button"
                   onClick={handleRefreshWords}
                   className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
-                  title="Hedef kelimeleri yenile"
+                  title={t("wr_refresh_words_tip", "Hedef kelimeleri yenile")}
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
@@ -1053,7 +1077,7 @@ function WritingStudioContent() {
 
             {targetWords.length === 0 ? (
               <p className="text-xs text-slate-400 leading-relaxed">
-                Hedef kelimelerle çalışmak için yukarıdan bir Hikaye, Konuşma veya Deste seçin (veya doğrudan serbest yazın).
+                {t("wr_no_target_words", "Hedef kelimelerle çalışmak için yukarıdan bir Hikaye, Konuşma veya Deste seçin (veya doğrudan serbest yazın).")}
               </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2 relative">
@@ -1087,7 +1111,7 @@ function WritingStudioContent() {
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-indigo-300">{selectedWordPopup.word}</span>
                   <span className="text-emerald-400 font-semibold">
-                    {selectedWordPopup.meaning || "Anlam için yazmaya devam edin"}
+                    {selectedWordPopup.meaning || t("wr_meaning_hint_fallback", "Anlam için yazmaya devam edin")}
                   </span>
                 </div>
                 {selectedWordPopup.example && (
@@ -1107,7 +1131,10 @@ function WritingStudioContent() {
               setText(e.target.value);
               if (analyzeError) setAnalyzeError(null);
             }}
-            placeholder="İngilizce cümlelerini buraya yaz... Hedef kelimeleri kullandıkça yukarıdaki etiketler yeşile dönecek."
+            placeholder={t(
+              "wr_editor_placeholder",
+              "Cümlelerini buraya yaz... Hedef kelimeleri kullandıkça yukarıdaki etiketler yeşile dönecek."
+            )}
             className="w-full min-h-[220px] rounded-2xl bg-slate-950 border border-slate-800 focus:border-indigo-500 p-4 text-base sm:text-lg leading-relaxed text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-y"
           />
 
@@ -1115,7 +1142,7 @@ function WritingStudioContent() {
           {showStarters && (
             <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 animate-in fade-in duration-150">
               <span className="text-[11px] font-bold text-amber-300 block">
-                💡 Cümle Başlatıcılar (Tıklayınca editöre eklenir):
+                {t("wr_starters_hdr", "💡 Cümle Başlatıcılar (Tıklayınca editöre eklenir):")}
               </span>
               <div className="space-y-2">
                 {sentenceStarters.map((item, idx) => (
@@ -1155,13 +1182,13 @@ function WritingStudioContent() {
               className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
             >
               <Lightbulb className="w-3.5 h-3.5" />
-              <span>💡 Ne Yazabilirim?</span>
+              <span>💡 {t("wr_btn_ideas", "Ne Yazabilirim?")}</span>
             </button>
 
             <div className="flex items-center gap-3">
               {!isPro && (
                 <span className="text-[11px] font-mono text-slate-400">
-                  Günlük: {dailyUsed}/{FREE_DAILY_LIMIT}
+                  {t("wr_daily_quota", "Günlük: {used}/{limit}", { used: dailyUsed, limit: FREE_DAILY_LIMIT })}
                 </span>
               )}
               <button
@@ -1173,12 +1200,12 @@ function WritingStudioContent() {
                 {isAnalyzing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Analiz Ediliyor...</span>
+                    <span>{t("wr_analyzing", "Analiz Ediliyor...")}</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4 text-amber-300" />
-                    <span>✨ Analiz Et</span>
+                    <span>✨ {t("wr_btn_analyze", "Analiz Et")}</span>
                   </>
                 )}
               </button>
@@ -1193,9 +1220,15 @@ function WritingStudioContent() {
               <div className="w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
                 <Sparkles className="w-7 h-7" />
               </div>
-              <h2 className="text-base font-bold text-white">Yazım Analizi & Karne</h2>
+              <h2 className="text-base font-bold text-white">{t("wr_report_title", "Yazım Analizi & Karne")}</h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md leading-relaxed">
-                Metnini tamamlayıp <strong className="text-indigo-300">Analiz Et</strong>&apos;e bastığında yazım, gramer ve {activeLevel} akıcılık karnen burada açılacak.
+                {t("wr_report_empty_prefix", "Metnini tamamlayıp")}{" "}
+                <strong className="text-indigo-300">{t("wr_btn_analyze", "Analiz Et")}</strong>{" "}
+                {t(
+                  "wr_report_empty_suffix",
+                  "butonuna bastığında yazım, gramer ve {level} akıcılık karnen burada açılacak.",
+                  { level: activeLevel }
+                )}
               </p>
             </div>
           ) : (
@@ -1204,7 +1237,7 @@ function WritingStudioContent() {
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2">
                   <span className="px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-xs font-black">
-                    Yazının Seviyesi: {analysisResult.cefr_level}
+                    {t("wr_level_badge", "Yazının Seviyesi: {level}", { level: analysisResult.cefr_level })}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1222,11 +1255,11 @@ function WritingStudioContent() {
               {/* 2. Yazım & Gramer Düzeltmeleri (Diff View) */}
               <div className="space-y-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Yazım & Gramer Düzeltmeleri
+                  {t("wr_corrections_hdr", "Yazım & Gramer Düzeltmeleri")}
                 </h3>
                 {analysisResult.corrections.length === 0 ? (
                   <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
-                    Harika! Kritik bir yazım veya gramer hatası bulunmadı.
+                    {t("wr_no_errors", "Harika! Kritik bir yazım veya gramer hatası bulunmadı.")}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -1255,7 +1288,7 @@ function WritingStudioContent() {
               <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/50 via-slate-950/80 to-emerald-950/30 border border-indigo-500/35 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-amber-300">
-                    ✨ Altın Versiyon (Hedef: {activeLevel})
+                    ✨ {t("wr_gold_version", "Altın Versiyon (Hedef: {level})", { level: activeLevel })}
                   </span>
                   <button
                     type="button"
@@ -1263,7 +1296,7 @@ function WritingStudioContent() {
                     className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs text-slate-200 flex items-center gap-1 cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Dinle</span>
+                    <span>{t("wr_listen", "Dinle")}</span>
                   </button>
                 </div>
                 <p className="text-sm text-slate-100 leading-relaxed">
@@ -1274,11 +1307,11 @@ function WritingStudioContent() {
                   <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-slate-400">
-                        Desteye Eklenebilecek Yeni Kelimeler:
+                        {t("wr_suggested_words_hdr", "Desteye Eklenebilecek Yeni Kelimeler:")}
                       </span>
                       {decks.length > 0 ? (
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-slate-400">Hedef Deste:</span>
+                          <span className="text-[11px] text-slate-400">{t("wr_target_deck_lbl", "Hedef Deste:")}</span>
                           <select
                             value={selectedDeckId}
                             onChange={(e) => setSelectedDeckId(e.target.value)}
@@ -1293,7 +1326,7 @@ function WritingStudioContent() {
                         </div>
                       ) : (
                         <span className="text-[11px] font-semibold text-amber-300">
-                          Önce Word Pool&apos;dan bir deste oluşturun
+                          {t("wr_create_deck_first", "Önce Kelime Havuzu'ndan bir deste oluşturun")}
                         </span>
                       )}
                     </div>
@@ -1327,12 +1360,12 @@ function WritingStudioContent() {
                               {isSaved ? (
                                 <>
                                   <Check className="w-3 h-3" />
-                                  <span>Eklendi</span>
+                                  <span>{t("wr_added", "Eklendi")}</span>
                                 </>
                               ) : (
                                 <>
                                   <Plus className="w-3 h-3" />
-                                  <span>Desteye Ekle</span>
+                                  <span>{t("wr_add_to_deck", "Desteye Ekle")}</span>
                                 </>
                               )}
                             </button>
@@ -1355,8 +1388,8 @@ function WritingStudioContent() {
                   <Send className="w-3.5 h-3.5" />
                   <span>
                     {homeworkSent
-                      ? `✓ Ödev ${activeClass.className} Sınıfına Gönderildi`
-                      : `📤 Ödevi Sınıfa Gönder (${activeClass.className})`}
+                      ? t("wr_hw_sent", "✓ Ödev {className} Sınıfına Gönderildi", { className: activeClass.className })
+                      : t("wr_hw_send", "📤 Ödevi Sınıfa Gönder ({className})", { className: activeClass.className })}
                   </span>
                 </button>
               )}
@@ -1374,7 +1407,7 @@ function WritingStudioContent() {
         >
           <span className="flex items-center gap-2">
             <Archive className="w-4 h-4 text-indigo-400" />
-            <span>🗂️ Yazım Arşivim ({archiveList.length})</span>
+            <span>🗂️ {t("wr_archive_title", "Yazım Arşivim ({count})", { count: archiveList.length })}</span>
           </span>
           {archiveOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
@@ -1383,7 +1416,7 @@ function WritingStudioContent() {
           <div className="p-4 pt-0 space-y-2.5 border-t border-slate-800/80">
             {archiveList.length === 0 ? (
               <p className="text-xs text-slate-400 py-3 text-center">
-                Henüz kaydedilmiş bir yazım çalışmanız bulunmuyor.
+                {t("wr_archive_empty", "Henüz kaydedilmiş bir yazım çalışmanız bulunmuyor.")}
               </p>
             ) : (
               archiveList.map((entry) => (
@@ -1399,7 +1432,7 @@ function WritingStudioContent() {
                   </div>
                   <p className="text-xs text-slate-200 line-clamp-2">{entry.text}</p>
                   <p className="text-[11px] text-emerald-300/90 italic line-clamp-2">
-                    {entry.cefrLevel} Doğal Akış: {entry.c1Version}
+                    {t("wr_natural_flow", "{level} Doğal Akış:", { level: entry.cefrLevel })} {entry.c1Version}
                   </p>
                 </div>
               ))

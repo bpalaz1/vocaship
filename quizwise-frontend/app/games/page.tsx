@@ -370,7 +370,7 @@ export default function GamesPage() {
       const deckList = await fetchDecksList();
       const currentDeck = deckList.find((d) => d.id === newDeckId) || {
         id: newDeckId,
-        title: "Aktif Deste",
+        title: t("game_active_deck_fallback", "Aktif Deste"),
         description: "",
       };
       setActiveDeck(currentDeck);

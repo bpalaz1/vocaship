@@ -2,10 +2,12 @@
 
 import React, { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useLanguage } from "../../context/LanguageContext";
 
 function ClassroomLiveRedirectContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useLanguage();
 
   useEffect(() => {
     let resolvedClassId =
@@ -52,7 +54,7 @@ function ClassroomLiveRedirectContent() {
     <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-3 p-4">
       <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
       <p className="text-xs sm:text-sm text-slate-300 font-medium">
-        Canlı sınıfa yönlendiriliyor...
+        {t("cls_redirecting_live", "Canlı sınıfa yönlendiriliyor...")}
       </p>
     </div>
   );

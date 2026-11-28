@@ -123,7 +123,7 @@ export default function SpeakingTranscript({
                     type="button"
                     onClick={() => onPlayAudio(turn.message, idx)}
                     className="p-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-700 border border-slate-700/60 text-slate-400 hover:text-emerald-300 text-xs transition cursor-pointer shrink-0 mt-0.5 active:scale-95"
-                    title="Sesli Dinle (TTS)"
+                    title={t("speak_tts_listen_tip", "Sesli Dinle (TTS)")}
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                   </button>

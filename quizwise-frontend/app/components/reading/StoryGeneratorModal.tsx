@@ -657,7 +657,7 @@ export default function StoryGeneratorModal({
                 <>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400">Aktif Deste:</span>
+                  <span className="text-xs text-slate-400">{t("read_gen_active_deck", "Aktif Deste:")}</span>
                   <select
                     value={selectedDeckId}
                     onChange={(e) => {

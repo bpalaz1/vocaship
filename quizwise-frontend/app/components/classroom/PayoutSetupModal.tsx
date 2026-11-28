@@ -337,7 +337,7 @@ export default function PayoutSetupModal({
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Bölge Seçimi</span>
+              <span>{t("cls_pay_region", "Bölge Seçimi")}</span>
             </label>
             <div className="grid grid-cols-2 gap-2.5">
               <button
@@ -354,8 +354,8 @@ export default function PayoutSetupModal({
               >
                 <span className="text-lg">🇹🇷</span>
                 <div>
-                  <div className="text-xs font-bold">Türkiye (TRY - IBAN)</div>
-                  <div className="text-[10px] opacity-75">Ad Soyad & TR IBAN</div>
+                  <div className="text-xs font-bold">{t("cls_pay_tr_title", "Türkiye (TRY - IBAN)")}</div>
+                  <div className="text-[10px] opacity-75">{t("cls_pay_tr_sub", "Ad Soyad & TR IBAN")}</div>
                 </div>
               </button>
 
@@ -373,8 +373,8 @@ export default function PayoutSetupModal({
               >
                 <span className="text-lg">🌍</span>
                 <div>
-                  <div className="text-xs font-bold">Yurt Dışı / Global</div>
-                  <div className="text-[10px] opacity-75">USD/EUR • Stripe / Wise</div>
+                  <div className="text-xs font-bold">{t("cls_pay_global_title", "Yurt Dışı / Global")}</div>
+                  <div className="text-[10px] opacity-75">{t("cls_pay_global_sub", "USD/EUR • Stripe / Wise")}</div>
                 </div>
               </button>
             </div>
@@ -383,9 +383,9 @@ export default function PayoutSetupModal({
           {/* Hesap Sahibi Ad Soyad */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
-              <span>Hesap Sahibi Ad Soyad</span>
+              <span>{t("cls_pay_holder_name", "Hesap Sahibi Ad Soyad")}</span>
               <span className="text-[10px] font-normal text-amber-400">
-                Kimlik no gerekmez
+                {t("cls_pay_no_id_needed", "Kimlik no gerekmez")}
               </span>
             </label>
             <input
@@ -394,7 +394,7 @@ export default function PayoutSetupModal({
               autoComplete="off"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder={country === "TR" ? "Örn: Ahmet Yılmaz" : "Örn: Jane Doe"}
+              placeholder={country === "TR" ? "Ahmet Yılmaz" : "Jane Doe"}
               className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
@@ -405,12 +405,12 @@ export default function PayoutSetupModal({
               <span>
                 {country === "TR"
                   ? t("cls_pay_iban_lbl", "TR IBAN Numarası")
-                  : "Stripe / Wise Hesap E-postası veya Kodu"}
+                  : t("cls_pay_global_acct", "Stripe / Wise Hesap E-postası veya Kodu")}
               </span>
               <span className="text-[10px] font-normal text-slate-400">
                 {country === "TR"
                   ? t("cls_pay_iban_hint", "TR ile başlar (26 Karakter)")
-                  : "Opsiyonel"}
+                  : t("cls_pay_optional", "Opsiyonel")}
               </span>
             </label>
             <div className="relative">
@@ -449,7 +449,7 @@ export default function PayoutSetupModal({
           <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center gap-2.5 text-[11px] text-slate-400">
             <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              Kimlik numarası (TCKN/VKN) istenmez; yalnızca ödeme aktarımı için Ad Soyad ve IBAN / Global hesap bilgisi şifreli olarak saklanır.
+              {t("cls_pay_privacy_note", "Kimlik numarası (TCKN/VKN) istenmez; yalnızca ödeme aktarımı için Ad Soyad ve IBAN / Global hesap bilgisi şifreli olarak saklanır.")}
             </span>
           </div>
 

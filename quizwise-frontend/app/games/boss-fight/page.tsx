@@ -300,7 +300,7 @@ function BossFightContent() {
 
   // Savaş Günlüğü (Combat Log)
   const [combatLog, setCombatLog] = useState<string[]>([
-    "⚔️ Sınıf Canavarı Arenası başladı! Tüm sınıf ortak bir canavara karşı savaşıyor!",
+    t("game_boss_coop_start_log", "⚔️ Sınıf Canavarı Arenası başladı! Tüm sınıf ortak bir canavara karşı savaşıyor!"),
   ]);
 
   // Zafer ve Ödül

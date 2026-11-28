@@ -96,7 +96,7 @@ function ClassroomContent() {
 
   const handleOpenCreateClass = () => {
     if (!user && isGuest) {
-      openRegistrationGate("Sınıfa katılmak veya kendi sınıfını oluşturmak için ücretsiz hesabını oluştur.");
+      openRegistrationGate(t("cls_reg_gate", "Sınıfa katılmak veya kendi sınıfını oluşturmak için ücretsiz hesabını oluştur."));
       return;
     }
     if (!isUserPro) {
@@ -108,7 +108,7 @@ function ClassroomContent() {
 
   const handleOpenJoinPin = () => {
     if (!user && isGuest) {
-      openRegistrationGate("Sınıfa katılmak veya kendi sınıfını oluşturmak için ücretsiz hesabını oluştur.");
+      openRegistrationGate(t("cls_reg_gate", "Sınıfa katılmak veya kendi sınıfını oluşturmak için ücretsiz hesabını oluştur."));
       return;
     }
     setShowJoinPinModal(true);
@@ -286,7 +286,7 @@ function ClassroomContent() {
     }
 
     if (!targetClassId) {
-      alert("Bu PIN koduna ait aktif bir sınıf bulunamadı. Lütfen eğitmeninizin paylaştığı kodu kontrol edin.");
+      alert(t("cls_pin_not_found", "Bu PIN koduna ait aktif bir sınıf bulunamadı. Lütfen eğitmeninizin paylaştığı kodu kontrol edin."));
       return;
     }
 
@@ -837,7 +837,7 @@ function ClassroomContent() {
         onClose={() => setShowProModal(false)}
         reasonMessage={t(
           "cls_pro_create_reason",
-          "Kendi sınıfınızı oluşturmak ve canlı ders başlatmak için PRO üyeliğe geçin."
+          t("cls_pro_create_reason", "Kendi sınıfınızı oluşturmak ve canlı ders başlatmak için PRO üyeliğe geçin.")
         )}
         onUpgraded={() => {
           setShowProModal(false);

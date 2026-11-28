@@ -9,6 +9,7 @@ import { REMAINING_TRANSLATIONS_A } from "./translationsRemainingA";
 import { REMAINING_TRANSLATIONS_B } from "./translationsRemainingB";
 import { REMAINING_TRANSLATIONS_C, REMAINING_ES_FR_PATCH } from "./translationsRemainingC";
 import { IT_RU_TRANSLATIONS } from "./translationsItRu";
+import { SIX_MODULES_TRANSLATIONS } from "./translationsSixModules";
 
 export type Language = "tr" | "en" | "de" | "es" | "fr" | "it" | "ru";
 
@@ -4343,6 +4344,10 @@ export const KEY_ALIASES: Record<string, string> = {
     REMAINING_TRANSLATIONS_C[lang] || {},
     lang === "es" || lang === "fr" ? REMAINING_ES_FR_PATCH[lang] : {}
   );
+});
+
+(["tr", "en", "de", "es", "fr", "it", "ru"] as const).forEach((lang) => {
+  Object.assign(UI_TRANSLATIONS[lang], SIX_MODULES_TRANSLATIONS[lang] || {});
 });
 
 export type TranslationKey = keyof typeof UI_TRANSLATIONS.tr | keyof typeof KEY_ALIASES | (string & {});

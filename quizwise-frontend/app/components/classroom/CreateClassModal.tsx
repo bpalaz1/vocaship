@@ -483,37 +483,43 @@ export default function CreateClassModal({
             {/* 2.5 Dersin Anlatım Dili ve İçerik */}
             <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">Dersin Anlatım Dili</label>
+                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+                  {t("cls_cm_teach_lang", "Dersin Anlatım Dili")}
+                </label>
                 <select
                   value={teachingLang}
                   onChange={(e) => setTeachingLang(e.target.value as any)}
                   className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="TR">Türkçe (TR)</option>
-                  <option value="EN">İngilizce (EN)</option>
-                  <option value="DE">Almanca (DE)</option>
-                  <option value="OTHER">Diğer</option>
+                  <option value="TR">{t("cls_cm_lang_tr", "Türkçe (TR)")}</option>
+                  <option value="EN">{t("cls_cm_lang_en", "İngilizce (EN)")}</option>
+                  <option value="DE">{t("cls_cm_lang_de", "Almanca (DE)")}</option>
+                  <option value="OTHER">{t("cls_cm_lang_other", "Diğer")}</option>
                 </select>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">Kısa Ders İçeriği</label>
+                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+                  {t("cls_cm_short_desc", "Kısa Ders İçeriği")}
+                </label>
                 <textarea
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Bu derste hangi konuları işleyeceksiniz?"
+                  placeholder={t("cls_cm_short_desc_ph", "Bu derste hangi konuları işleyeceksiniz?")}
                   className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">Kimler Katılmalı</label>
+                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+                  {t("cls_cm_who_join", "Kimler Katılmalı")}
+                </label>
                 <input
                   type="text"
                   value={targetAudience}
                   onChange={(e) => setTargetAudience(e.target.value)}
-                  placeholder="Örn: B1-B2 seviyesinde konuşma pratiği yapmak isteyenler"
+                  placeholder={t("cls_cm_who_join_ph", "Örn: B1-B2 seviyesinde konuşma pratiği yapmak isteyenler")}
                   className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />
               </div>

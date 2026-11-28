@@ -681,7 +681,7 @@ function SpeakingContent() {
         const next = prev + 1;
         if (user && !isPro && next >= 180) {
           setProCheckoutReason(
-            "Ücretsiz planda Speaking Studio seansları maksimum 3 dakika ile sınırlıdır. PRO'ya geçerek sınırsız konuşma pratiği yapabilirsiniz."
+            t("speak_free_3min_limit", "Ücretsiz planda Speaking Studio seansları maksimum 3 dakika ile sınırlıdır. PRO'ya geçerek sınırsız konuşma pratiği yapabilirsiniz.")
           );
           setIsProCheckoutOpen(true);
           setTimeout(() => {
@@ -1511,12 +1511,12 @@ function SpeakingContent() {
 
   const handleStartChat = async () => {
     if (!user && isGuest) {
-      openRegistrationGate("AI Speaking Studio ile canlı konuşma pratiği yapmak için ücretsiz hesabını oluştur.");
+      openRegistrationGate(t("speak_reg_gate_live", "AI Speaking Studio ile canlı konuşma pratiği yapmak için ücretsiz hesabını oluştur."));
       return;
     }
     if (user && !isPro && dailySpeakingUsed >= 1) {
       setProCheckoutReason(
-        "Ücretsiz planda günlük 1 Speaking Studio seansı hakkınızı kullandınız. PRO'ya geçerek sınırsız pratik yapabilirsiniz."
+        t("speak_free_1session_limit", "Ücretsiz planda günlük 1 Speaking Studio seansı hakkınızı kullandınız. PRO'ya geçerek sınırsız pratik yapabilirsiniz.")
       );
       setIsProCheckoutOpen(true);
       return;
@@ -2010,8 +2010,8 @@ function SpeakingContent() {
             }`}
           >
             {isPro
-              ? "👑 PRO • Sınırsız"
-              : `🆓 ${Math.max(0, 1 - dailySpeakingUsed)}/1 Seans • Maks. 3 dk`}
+              ? t("speak_pro_unlimited", "👑 PRO • Sınırsız")
+              : t("speak_free_quota_badge", "🆓 {left}/1 Seans • Maks. 3 dk", { left: Math.max(0, 1 - dailySpeakingUsed) })}
           </span>
         )}
 
@@ -2414,7 +2414,7 @@ function SpeakingContent() {
               <div className="flex items-center gap-3 shrink-0">
                 <div className="px-3.5 py-1.5 rounded-2xl bg-emerald-100 border border-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-400/40 text-center">
                   <span className="block text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
-                    {language === "en" ? "Fluency" : "Akıcılık"} ({activeLevel || "A1-A2"})
+                    {t("speak_fluency_lbl", "Akıcılık")} ({activeLevel || "A1-A2"})
                   </span>
                   <span className="text-lg font-extrabold text-emerald-950 dark:text-emerald-200">
                     {summaryModalData.fluency_score}/100

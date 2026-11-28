@@ -277,13 +277,30 @@ export default function Home() {
   }, [hydrateDeckCards, user, isGuest]);
 
   const fetchStudyMetrics = useCallback(async () => {
+    // Oturum açılmadıysa (!user / misafir) zayıf kelime & günlük tekrar sayacını KESİNLİKLE sıfırla
+    if (!user || isGuest) {
+      setWeakSpotCount(0);
+      setDueCount(0);
+      setPrimaryDueDeckId(null);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("vocaship_arena_mistakes");
+          localStorage.removeItem("vocaship_due_words");
+          localStorage.removeItem("weak_words");
+        } catch {}
+      }
+      return;
+    }
+
     // Önce yerel ortak önbelleği hemen yansıt (anlık sayı tutarlılığı için)
     const immediateLocal = getArenaMistakes();
     setWeakSpotCount(immediateLocal.length);
 
     try {
       const [dueRes, unifiedMistakes] = await Promise.allSettled([
-        fetch(`${API_BASE}/api/v1/study/due-cards?limit=50`),
+        fetch(`${API_BASE}/api/v1/study/due-cards?limit=50`, {
+          headers: getAuthHeaders(),
+        }),
         syncUnifiedWeakSpots(),
       ]);
 
@@ -302,7 +319,7 @@ export default function Home() {
     } catch (err) {
       console.warn("SM-2 tekrar verileri alınamadı:", err);
     }
-  }, []);
+  }, [user, isGuest]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -322,6 +339,10 @@ export default function Home() {
     fetchStudyMetrics();
 
     const handleMistakesSync = (e: Event) => {
+      if (!user || isGuest) {
+        setWeakSpotCount(0);
+        return;
+      }
       const detail = (e as CustomEvent<{ count?: number }>).detail;
       const count =
         typeof detail?.count === "number"
@@ -560,7 +581,7 @@ export default function Home() {
     if (!newFolderName.trim() || isCreatingFolder) return;
     const token = getAuthToken();
     if (!token) {
-      alert("Klasör oluşturmak için önce hesabınıza giriş yapmalısınız.");
+      alert(t("lib_err_login_folder", "Klasör oluşturmak için önce hesabınıza giriş yapmalısınız."));
       return;
     }
     setIsCreatingFolder(true);
@@ -579,8 +600,8 @@ export default function Home() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        const detail = err.detail || err.message || `Sunucu hatası (${res.status})`;
-        alert(`Klasör oluşturulamadı: ${detail}`);
+        const detail = err.detail || err.message || `(${res.status})`;
+        alert(`${t("lib_err_folder_create", "Klasör oluşturulamadı")}: ${detail}`);
         return;
       }
       const created = await res.json().catch(() => null);
@@ -595,7 +616,7 @@ export default function Home() {
       setIsCreateFolderModalOpen(false);
       await refreshLibraryData();
     } catch (err: any) {
-      alert(`Klasör oluşturulurken sunucuya ulaşılamadı: ${err?.message || "Ağ hatası"}`);
+      alert(`${t("lib_err_network", "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.")} ${err?.message || ""}`);
     } finally {
       setIsCreatingFolder(false);
     }
@@ -616,7 +637,7 @@ export default function Home() {
     }
     const token = getAuthToken();
     if (!token) {
-      alert("Klasör silmek için hesabınıza giriş yapmalısınız.");
+      alert(t("lib_err_login_del_folder", "Klasör silmek için hesabınıza giriş yapmalısınız."));
       return;
     }
     try {
@@ -629,7 +650,7 @@ export default function Home() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(`Klasör silinemedi: ${err.detail || err.message || `Sunucu hatası (${res.status})`}`);
+        alert(`${t("lib_err_folder_delete", "Klasör silinemedi")}: ${err.detail || err.message || `(${res.status})`}`);
         return;
       }
       const cleanDeletedId = String(folderId || "").trim();
@@ -692,11 +713,11 @@ export default function Home() {
       } else {
         const err = await res.json().catch(() => ({}));
         alert(
-          `Deste oluşturulamadı: ${err.detail || err.message || "Sunucu hatası"}`
+          `${t("lib_err_deck_create", "Deste oluşturulamadı")}: ${err.detail || err.message || ""}`
         );
       }
     } catch {
-      alert("Deste oluşturulurken sunucuya ulaşılamadı.");
+      alert(t("lib_err_network", "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin."));
     } finally {
       setIsCreatingDeck(false);
     }
@@ -725,11 +746,11 @@ export default function Home() {
         await Promise.all([refreshLibraryData(), fetchStudyMetrics()]);
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(`Deste silinemedi: ${err.detail || err.message || "Sunucu hatası"}`);
+        alert(`${t("lib_err_deck_delete", "Deste silinemedi")}: ${err.detail || err.message || ""}`);
       }
     } catch (err) {
       console.error("Deste silinemedi:", err);
-      alert("Deste silinirken sunucuya ulaşılamadı.");
+      alert(t("lib_err_network", "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin."));
     }
   };
 
@@ -1207,7 +1228,11 @@ export default function Home() {
               <button
                 type="button"
                 onClick={(e) => toggleFolderExpand(e, normalizedFolderId)}
-                aria-label={isExpanded ? "Alt klasörleri gizle" : "Alt klasörleri aç"}
+                aria-label={
+                  isExpanded
+                    ? t("lib_subfolders_hide", "Alt klasörleri gizle")
+                    : t("lib_subfolders_show", "Alt klasörleri aç")
+                }
                 className={`p-0.5 rounded shrink-0 cursor-pointer ${isDark ? "hover:bg-slate-700/70 text-slate-400" : "hover:bg-slate-200 text-slate-500"}`}
               >
                 {isExpanded ? (
@@ -1647,7 +1672,7 @@ export default function Home() {
               htmlFor="deck-search-input"
               className={`text-xs font-bold block ${isDark ? "text-slate-200" : "text-slate-800"}`}
             >
-              Deste &amp; Kelime Ara
+              {t("lib_search_label", "Deste & Kelime Ara")}
             </label>
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1692,7 +1717,12 @@ export default function Home() {
                 type="button"
                 onClick={() => {
                   if (!user && isGuest) {
-                    openRegistrationGate("Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç.");
+                    openRegistrationGate(
+                      t(
+                        "lib_reg_gate_save",
+                        "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç."
+                      )
+                    );
                     return;
                   }
                   setNewFolderName("");
@@ -1814,19 +1844,26 @@ export default function Home() {
                 {t("nav_library", "Kelime Havuzu")}
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                {t("lib_waiting_words_msg", undefined, { count: heroWaitingCount })}
+                {user && !isGuest
+                  ? t("lib_waiting_words_msg", undefined, { count: heroWaitingCount })
+                  : t(
+                      "lib_guest_hero_msg",
+                      "Kişisel kelime destelerini oluştur, bilimsel SM-2 tekrar algoritmasıyla kalıcı hafızana yerleştir."
+                    )}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 z-10 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsWeakSpotModalOpen(true)}
-                className="px-4 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
-              >
-                <Target className="w-3.5 h-3.5 text-rose-300" />
-                <span>🎯 {t("lib_weak_spot")} ({weakSpotCount})</span>
-              </button>
+              {user && !isGuest && (
+                <button
+                  type="button"
+                  onClick={() => setIsWeakSpotModalOpen(true)}
+                  className="px-4 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+                >
+                  <Target className="w-3.5 h-3.5 text-rose-300" />
+                  <span>🎯 {t("lib_weak_spot")} ({weakSpotCount})</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1919,17 +1956,22 @@ export default function Home() {
                     ? "bg-slate-900 hover:bg-slate-800 border-amber-500/40 hover:border-amber-400 text-amber-300"
                     : "bg-[#f8fafc] hover:bg-amber-50 border-amber-400/70 hover:border-amber-500 text-amber-800"
                 }`}
-                title="Paylaşım Kodu veya Link ile Deste Al"
+                title={t("lib_import_by_code_tip", "Paylaşım Kodu veya Link ile Deste Al")}
               >
                 <KeyRound className={`w-3.5 h-3.5 ${isDark ? "text-amber-400" : "text-amber-600"}`} />
-                <span>🔑 Kodla Deste Al</span>
+                <span>🔑 {t("lib_import_by_code", "Kodla Deste Al")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
                   if (!user && isGuest) {
-                    openRegistrationGate("Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç.");
+                    openRegistrationGate(
+                      t(
+                        "lib_reg_gate_save",
+                        "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç."
+                      )
+                    );
                     return;
                   }
                   if (selectedFolderFilter && selectedFolderFilter !== "all") {
@@ -2026,7 +2068,7 @@ export default function Home() {
                           : "bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700"
                       }`}
                     >
-                      Ana Dizin
+                      {t("lib_root_crumb", "Ana Dizin")}
                     </button>
                     {getBreadcrumbTrail(selectedFolderFilter).map(
                       (crumb, idx, arr) => {
@@ -2160,7 +2202,7 @@ export default function Home() {
               {decks.filter((d) => !normalizeFolderId(d.folder_id)).length > 0 && (
                 <div className="space-y-3">
                   <div className={`text-[11px] font-bold uppercase tracking-wider px-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                    Genel Desteler ({decks.filter((d) => !normalizeFolderId(d.folder_id)).length})
+                    {t("lib_general_decks", "Genel Desteler")} ({decks.filter((d) => !normalizeFolderId(d.folder_id)).length})
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {decks
@@ -2204,7 +2246,7 @@ export default function Home() {
                                       card_count: realCardCount,
                                     });
                                   }}
-                                  title="Desteyi Paylaş"
+                                  title={t("lib_share_deck_tip", "Desteyi Paylaş")}
                                   className={`p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
                                 >
                                   <Share2 className="w-3.5 h-3.5" />
@@ -2368,7 +2410,7 @@ export default function Home() {
                                 card_count: realCardCount,
                               });
                             }}
-                            title="Desteyi Paylaş"
+                            title={t("lib_share_deck_tip", "Desteyi Paylaş")}
                             className={`p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
                           >
                             <Share2 className="w-3.5 h-3.5" />
@@ -2458,7 +2500,7 @@ export default function Home() {
                                     card_count: realCardCount,
                                   });
                                 }}
-                                title="Desteyi Paylaş"
+                                title={t("lib_share_deck_tip", "Desteyi Paylaş")}
                                 className={`p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
                               >
                                 <Share2 className="w-3.5 h-3.5" />

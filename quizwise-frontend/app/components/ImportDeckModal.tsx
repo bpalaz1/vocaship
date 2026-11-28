@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { API_BASE } from "../config";
 import { useAuth, getAuthToken } from "../context/AuthContext";
+import { useLanguage } from "../context/LanguageContext";
 
 interface PreviewWord {
   id?: string;
@@ -77,6 +78,7 @@ export default function ImportDeckModal({
   onImported,
 }: ImportDeckModalProps) {
   const { user, openAuthModal } = useAuth();
+  const { t } = useLanguage();
   const [codeInput, setCodeInput] = useState(initialCode);
   const [preview, setPreview] = useState<SharedDeckPreview | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string>("");
@@ -89,7 +91,7 @@ export default function ImportDeckModal({
   const lookupSharedDeck = useCallback(async (rawInput: string) => {
     const cleaned = extractCodeInput(rawInput);
     if (!cleaned) {
-      setErrorMsg("Lütfen 6 haneli paylaşım kodunu (örn. VS-A1B2C3) veya linki girin.");
+      setErrorMsg(t("imp_err_empty", "Lütfen 6 haneli paylaşım kodunu (örn. VS-A1B2C3) veya linki girin."));
       return;
     }
 
@@ -110,7 +112,7 @@ export default function ImportDeckModal({
         const err = await res.json().catch(() => ({}));
         setPreview(null);
         setErrorMsg(
-          err.detail || "Bu koda ait bir deste bulunamadı. Kodu kontrol edip tekrar deneyin."
+          err.detail || t("imp_err_not_found", "Bu koda ait bir deste bulunamadı. Kodu kontrol edip tekrar deneyin.")
         );
         return;
       }
@@ -118,11 +120,11 @@ export default function ImportDeckModal({
       setPreview(data);
     } catch {
       setPreview(null);
-      setErrorMsg("Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.");
+      setErrorMsg(t("imp_err_network", "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin."));
     } finally {
       setIsSearching(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -256,7 +258,7 @@ export default function ImportDeckModal({
           type="button"
           onClick={onClose}
           className="absolute top-5 right-5 p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-          aria-label="Kapat"
+          aria-label={t("close", "Kapat")}
         >
           <X className="w-4 h-4" />
         </button>
@@ -267,9 +269,9 @@ export default function ImportDeckModal({
             <KeyRound className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-white">Kodla Deste Al</h3>
+            <h3 className="text-base font-bold text-white">{t("imp_title", "Kodla Deste Al")}</h3>
             <p className="text-xs text-slate-400">
-              Paylaşım kodunu (örn. VS-A1B2C3) veya deste linkini girerek kütüphanene kopyala.
+              {t("imp_subtitle", "Paylaşım kodunu (örn. VS-A1B2C3) veya deste linkini girerek kütüphanene kopyala.")}
             </p>
           </div>
         </div>
@@ -280,7 +282,7 @@ export default function ImportDeckModal({
             type="text"
             value={codeInput}
             onChange={(e) => setCodeInput(e.target.value)}
-            placeholder="VS-A1B2C3 veya paylaşım linki..."
+            placeholder={t("imp_placeholder", "VS-A1B2C3 veya paylaşım linki...")}
             className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs sm:text-sm text-white font-mono placeholder-slate-500 focus:outline-none"
           />
           <button
@@ -293,7 +295,7 @@ export default function ImportDeckModal({
             ) : (
               <Search className="w-4 h-4" />
             )}
-            <span>Desteyi Bul</span>
+            <span>{t("imp_find_btn", "Desteyi Bul")}</span>
           </button>
         </form>
 
@@ -323,7 +325,7 @@ export default function ImportDeckModal({
                         {preview.share_code}
                       </span>
                       <span className="text-[11px] font-mono text-emerald-300 font-semibold">
-                        {preview.card_count} Kelime
+                        {preview.card_count} {t("lib_word_unit", "Kelime")}
                       </span>
                     </div>
                   </div>
@@ -340,7 +342,7 @@ export default function ImportDeckModal({
               {preview.preview_words.length > 0 && (
                 <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                    Önizleme ({Math.min(preview.preview_words.length, 8)} / {preview.card_count})
+                    {t("imp_preview_lbl", "Önizleme")} ({Math.min(preview.preview_words.length, 8)} / {preview.card_count})
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {preview.preview_words.slice(0, 8).map((w, idx) => {
@@ -366,14 +368,14 @@ export default function ImportDeckModal({
             <div className="space-y-1.5">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <Folder className="w-3.5 h-3.5 text-amber-400" />
-                <span>Hedef Klasör (İsteğe Bağlı)</span>
+                <span>{t("imp_target_folder", "Hedef Klasör (İsteğe Bağlı)")}</span>
               </label>
               <select
                 value={selectedFolderId}
                 onChange={(e) => setSelectedFolderId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs sm:text-sm text-white focus:outline-none cursor-pointer"
               >
-                <option value="">📚 Klasörsüz (Ana Kütüphane)</option>
+                <option value="">📚 {t("imp_no_folder_opt", "Klasörsüz (Ana Kütüphane)")}</option>
                 {folders.map((f) => {
                   const fid = String(f.id || "").trim();
                   return (
@@ -388,7 +390,7 @@ export default function ImportDeckModal({
             {clonedSuccess && (
               <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs text-emerald-300 font-semibold">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Deste bağımsız bir kopya olarak kütüphanene eklendi!</span>
+                <span>{t("imp_success", "Deste bağımsız bir kopya olarak kütüphanene eklendi!")}</span>
               </div>
             )}
 
@@ -399,7 +401,7 @@ export default function ImportDeckModal({
                 disabled={isCloning}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer"
               >
-                Vazgeç
+                {t("cancel", "Vazgeç")}
               </button>
               <button
                 type="button"
@@ -411,18 +413,18 @@ export default function ImportDeckModal({
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>
-                      {isRetryingClone ? "Yeniden deneniyor..." : "Kopyalanıyor..."}
+                      {isRetryingClone ? t("imp_retrying", "Yeniden deneniyor...") : t("imp_cloning", "Kopyalanıyor...")}
                     </span>
                   </>
                 ) : !user ? (
                   <>
                     <LogIn className="w-4 h-4" />
-                    <span>Giriş Yap &amp; Kopyala</span>
+                    <span>{t("imp_login_clone", "Giriş Yap & Kopyala")}</span>
                   </>
                 ) : (
                   <>
                     <Plus className="w-4 h-4" />
-                    <span>+ Kütüphaneme Kopyala</span>
+                    <span>{t("imp_clone_btn", "+ Kütüphaneme Kopyala")}</span>
                   </>
                 )}
               </button>

@@ -303,7 +303,10 @@ export default function AvatarStudioModal({
       data-testid="avatar-studio-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-200 select-none"
     >
-      <div className="relative w-full max-w-2xl max-h-[92vh] rounded-3xl bg-slate-950 border-2 border-indigo-500/40 shadow-2xl flex flex-col overflow-hidden text-slate-100">
+      <div
+        data-theme-preserve="dark"
+        className="relative w-full max-w-2xl max-h-[92vh] rounded-3xl bg-slate-950 border-2 border-indigo-500/40 shadow-2xl flex flex-col overflow-hidden text-slate-100"
+      >
         {/* Üst Bar */}
         <header className="h-16 shrink-0 bg-slate-900 border-b border-slate-800 px-5 flex items-center justify-between">
           <div className="flex items-center gap-3">

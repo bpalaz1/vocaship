@@ -134,7 +134,7 @@ export default function SpeakingArchiveDrawer({
                         <span>•</span>
                         <span className="flex items-center gap-1">
                           <MessageSquare className="w-3 h-3 text-slate-500" />
-                          <span>{item.transcript?.length || 0} Mesaj</span>
+                          <span>{t("speak_msg_count", "{count} Mesaj", { count: item.transcript?.length || 0 })}</span>
                         </span>
                       </div>
                     </div>
@@ -142,7 +142,7 @@ export default function SpeakingArchiveDrawer({
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-right">
                         <span className="text-xs font-black font-mono text-emerald-400 block">
-                          {overall} Puan
+                          {t("speak_score_pts", "{score} Puan", { score: overall })}
                         </span>
                         <span className="text-[10px] text-slate-500 block">
                           +{item.xp_awarded || 30} XP

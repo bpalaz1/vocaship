@@ -39,21 +39,19 @@ export default function LanguageSelector({ align = "right", className = "" }: La
 
   return (
     <div className={`relative shrink-0 ${className}`} ref={containerRef}>
-      {/* Tetikleyici Buton (Visible, stylish trigger) */}
+      {/* Tetikleyici Buton (Kompakt Combo Box: [ 🌐 EN ▾ ]) */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-2xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/80 hover:border-emerald-500/50 text-slate-100 text-xs transition-all duration-150 hover:scale-[1.02] active:scale-95 shadow-sm group cursor-pointer shrink-0 whitespace-nowrap"
+        className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/90 hover:border-emerald-500/50 text-slate-100 text-xs transition-all duration-150 hover:scale-[1.02] active:scale-95 shadow-sm group cursor-pointer shrink-0 whitespace-nowrap"
         title={t("change_ui_language")}
         aria-label={t("ui_language")}
+        aria-haspopup="listbox"
         aria-expanded={isOpen}
       >
-        <span className="text-emerald-400 font-extrabold font-mono uppercase tracking-tight">
+        <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+        <span className="text-white font-extrabold font-mono uppercase tracking-tight">
           {currentLang.code.toUpperCase()}
-        </span>
-        <span className="text-slate-500">•</span>
-        <span className="text-slate-200 font-medium group-hover:text-white">
-          {currentLang.nativeLabel}
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-400 transition-transform duration-200 ${

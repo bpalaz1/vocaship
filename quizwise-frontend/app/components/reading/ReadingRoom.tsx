@@ -322,7 +322,7 @@ function StoryCardItem({
               <Lock className="w-4 h-4 text-amber-300" />
             </div>
             <span className="text-[11px] font-black text-white tracking-wide">
-              Ücretsiz Kayıt Ol &amp; Aç
+              {t("read_unlock_btn", "Ücretsiz Kayıt Ol & Aç")}
             </span>
           </div>
         )}
@@ -837,7 +837,7 @@ export default function ReadingRoom({
               </span>
               {!user && isGuest ? (
                 <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 font-bold text-[11px] flex items-center gap-1 shadow-sm">
-                  🧭 Misafir • 3 Vitrin Hikayesi
+                  {t("read_guest_badge", "🧭 Misafir • 3 Vitrin Hikayesi")}
                 </span>
               ) : planTier === "pro" ? (
                 <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-extrabold text-[11px] flex items-center gap-1 shadow-sm">
@@ -893,7 +893,7 @@ export default function ReadingRoom({
                   }`}
                 >
                   <span>🟢</span>
-                  <span className="hidden xl:inline">A (2-3 dk)</span>
+                  <span className="hidden xl:inline">{t("read_level_a_short", "A (2-3 dk)")}</span>
                   <span className="xl:hidden">A</span>
                 </button>
                 <button
@@ -907,7 +907,7 @@ export default function ReadingRoom({
                   }`}
                 >
                   <span>🔵</span>
-                  <span className="hidden xl:inline">B (4-5 dk)</span>
+                  <span className="hidden xl:inline">{t("read_level_b_short", "B (4-5 dk)")}</span>
                   <span className="xl:hidden">B</span>
                 </button>
                 <button
@@ -921,7 +921,7 @@ export default function ReadingRoom({
                   }`}
                 >
                   <span>🟣</span>
-                  <span className="hidden xl:inline">C (5-6 dk)</span>
+                  <span className="hidden xl:inline">{t("read_level_c_short", "C (5-6 dk)")}</span>
                   <span className="xl:hidden">C</span>
                 </button>
               </div>
@@ -932,11 +932,11 @@ export default function ReadingRoom({
                   type="button"
                   onClick={() => {
                     if (!user && isGuest) {
-                      openRegistrationGate("Yapay zekâ ile özel hikaye üretmek için ücretsiz hesabını oluştur.");
+                      openRegistrationGate(t("read_reg_gate_gen", "Yapay zekâ ile özel hikaye üretmek için ücretsiz hesabını oluştur."));
                       return;
                     }
                     if (!isPro && dailyAiUsed >= 1) {
-                      setProCheckoutReason("Ücretsiz planda günlük 1 AI hikaye üretme hakkınızı kullandınız. PRO'ya geçerek sınırsız hikaye üretebilirsiniz.");
+                      setProCheckoutReason(t("read_pro_limit_gen", "Ücretsiz planda günlük 1 AI hikaye üretme hakkınızı kullandınız. PRO'ya geçerek sınırsız hikaye üretebilirsiniz."));
                       setIsProCheckoutOpen(true);
                       return;
                     }
@@ -953,11 +953,11 @@ export default function ReadingRoom({
                   type="button"
                   onClick={() => {
                     if (!user && isGuest) {
-                      openRegistrationGate("Kendi metinlerinizi yapıştırıp analiz etmek için ücretsiz hesabını oluştur.");
+                      openRegistrationGate(t("read_reg_gate_paste", "Kendi metinlerinizi yapıştırıp analiz etmek için ücretsiz hesabını oluştur."));
                       return;
                     }
                     if (!isPro && dailyAiUsed >= 1) {
-                      setProCheckoutReason("Ücretsiz planda günlük 1 metin analizi hakkınızı kullandınız. PRO'ya geçerek sınırsız analiz yapabilirsiniz.");
+                      setProCheckoutReason(t("read_pro_limit_paste", "Ücretsiz planda günlük 1 metin analizi hakkınızı kullandınız. PRO'ya geçerek sınırsız analiz yapabilirsiniz."));
                       setIsProCheckoutOpen(true);
                       return;
                     }
@@ -1338,7 +1338,7 @@ export default function ReadingRoom({
                             isLocked={isLocked}
                             onSelect={(selectedItem) => {
                               if (isLocked) {
-                                openRegistrationGate("Tüm kütüphaneyi ücretsiz açmak için kayıt olun");
+                                openRegistrationGate(t("read_reg_gate_lib", "Tüm kütüphaneyi ücretsiz açmak için kayıt olun."));
                                 return;
                               }
                               handleSelectStory(selectedItem);
@@ -1534,7 +1534,7 @@ export default function ReadingRoom({
                             }`}
                           >
                             <RotateCw className="w-3.5 h-3.5" />
-                            <span>Yeniden Oku</span>
+                            <span>{t("read_reread_btn", "Yeniden Oku")}</span>
                           </button>
                         </div>
                       ))}
