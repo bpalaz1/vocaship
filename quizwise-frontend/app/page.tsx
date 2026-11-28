@@ -326,12 +326,10 @@ export default function Home() {
     if (typeof window !== "undefined") {
       try {
         const savedView = localStorage.getItem(LIBRARY_VIEW_STORAGE_KEY);
-        if (
-          savedView === "folder" ||
-          savedView === "grid" ||
-          savedView === "list"
-        ) {
+        if (savedView === "grid" || savedView === "list") {
           setViewModeState(savedView);
+        } else if (savedView === "folder") {
+          setViewModeState("grid");
         }
       } catch {}
     }
@@ -1124,7 +1122,10 @@ export default function Home() {
   ): React.ReactNode => {
     const normalizedFolderId = String(folder.id || "").trim();
     const subfolders = getSubfolders(normalizedFolderId);
-    const hasSubfolders = subfolders.length > 0;
+    const directDecks = decks.filter(
+      (d) => normalizeFolderId(d.folder_id) === normalizedFolderId
+    );
+    const hasChildren = subfolders.length > 0 || directDecks.length > 0;
     const isExpanded = expandedFolderIds.includes(normalizedFolderId);
     const isSelected = selectedFolderFilter === normalizedFolderId;
     const isDeckTarget = dragOverFolderTarget === normalizedFolderId;
@@ -1228,26 +1229,24 @@ export default function Home() {
           } ${draggedFolderId === normalizedFolderId ? "opacity-50" : ""}`}
         >
           <span className="flex items-center gap-1.5 min-w-0">
-            {hasSubfolders ? (
-              <button
-                type="button"
-                onClick={(e) => toggleFolderExpand(e, normalizedFolderId)}
-                aria-label={
-                  isExpanded
-                    ? t("lib_subfolders_hide", "Alt klasörleri gizle")
-                    : t("lib_subfolders_show", "Alt klasörleri aç")
-                }
-                className={`p-0.5 rounded shrink-0 cursor-pointer ${isDark ? "hover:bg-slate-700/70 text-slate-400" : "hover:bg-slate-200 text-slate-500"}`}
-              >
-                {isExpanded ? (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5" />
-                )}
-              </button>
-            ) : (
-              <GripVertical className={`w-3 h-3 shrink-0 pointer-events-none ${isDark ? "text-slate-600 group-hover:text-slate-400" : "text-slate-400 group-hover:text-slate-600"}`} />
-            )}
+            <button
+              type="button"
+              onClick={(e) => toggleFolderExpand(e, normalizedFolderId)}
+              aria-label={
+                isExpanded
+                  ? t("lib_subfolders_hide", "Alt klasörleri gizle")
+                  : t("lib_subfolders_show", "Alt klasörleri aç")
+              }
+              className={`p-0.5 rounded shrink-0 cursor-pointer ${
+                hasChildren ? "" : "opacity-40"
+              } ${isDark ? "hover:bg-slate-700/70 text-slate-400" : "hover:bg-slate-200 text-slate-500"}`}
+            >
+              {isExpanded ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+            </button>
             <span
               className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 pointer-events-none ${
                 isDark
@@ -1277,9 +1276,40 @@ export default function Home() {
           </div>
         </div>
 
-        {hasSubfolders && isExpanded && depth < 6 && (
-          <div className="pl-3.5 border-l-2 border-amber-400/40 ml-2.5 space-y-1">
-            {subfolders.map((child) => renderSidebarFolderNode(child, depth + 1))}
+        {isExpanded && depth < 6 && (
+          <div className="space-y-1">
+            {subfolders.length > 0 && (
+              <div className="pl-3.5 border-l-2 border-amber-400/40 ml-2.5 space-y-1">
+                {subfolders.map((child) => renderSidebarFolderNode(child, depth + 1))}
+              </div>
+            )}
+            {directDecks.length > 0 && (
+              <div className="pl-6 space-y-0.5">
+                {directDecks.map((deck) => (
+                  <button
+                    key={deck.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveDeckId(deck.id);
+                      router.push(`/study/${deck.id}`);
+                    }}
+                    className={`w-full px-2.5 py-1.5 rounded-lg text-left text-[11px] font-semibold flex items-center justify-between gap-2 transition cursor-pointer ${
+                      isDark
+                        ? "text-slate-300 hover:text-indigo-200 hover:bg-indigo-500/15"
+                        : "text-slate-700 hover:text-indigo-700 hover:bg-indigo-50"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <Layers className={`w-3 h-3 shrink-0 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
+                      <span className="truncate">{deck.title}</span>
+                    </span>
+                    <span className={`text-[10px] font-mono shrink-0 ${isDark ? "text-slate-500" : "text-slate-400"}`}>
+                      {getRealDeckWordCount(deck)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1903,20 +1933,6 @@ export default function Home() {
           {/* Deste Vitrini Üst Barı */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className={`flex items-center gap-2 text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-              {viewMode === "folder" && selectedFolderFilter !== "all" && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedFolderFilter("all")}
-                  className={`px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1 transition cursor-pointer ${
-                    isDark
-                      ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
-                      : "bg-[#f8fafc] hover:bg-slate-100 border-slate-300 text-slate-800"
-                  }`}
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>{t("lib_all_folders")}</span>
-                </button>
-              )}
               <span className={`font-bold ${isDark ? "text-slate-200" : "text-slate-800"}`}>
                 {t("lib_decks_listed", undefined, { count: deckSearchResults.length })}
               </span>
@@ -2012,7 +2028,7 @@ export default function Home() {
                 <span>+ {t("lib_new_deck")}</span>
               </button>
 
-              {/* Kalıcı 3 Seçenekli Görünüm Değiştirici */}
+              {/* Kalıcı 2 Seçenekli Görünüm Değiştirici (Kart / Liste) */}
               <div
                 className={`flex items-center border rounded-xl p-1 shadow-xs ${
                   isDark
@@ -2024,25 +2040,10 @@ export default function Home() {
               >
                 <button
                   type="button"
-                  onClick={() => setViewMode("folder")}
-                  title={t("lib_view_folder_title")}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                    viewMode === "folder"
-                      ? "bg-indigo-600 text-white shadow-sm"
-                      : isDark
-                      ? "text-slate-400 hover:text-white hover:bg-slate-800"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/70"
-                  }`}
-                >
-                  <FolderTree className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t("lib_folder")}</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setViewMode("grid")}
                   title={t("lib_view_card_title")}
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                    viewMode === "grid"
+                    viewMode !== "list"
                       ? "bg-indigo-600 text-white shadow-sm"
                       : isDark
                       ? "text-slate-400 hover:text-white hover:bg-slate-800"
@@ -2071,10 +2072,15 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Seçili Klasör Breadcrumb Yolu & Alt Klasörler */}
+          {/* Seçili Klasör Breadcrumb Yolu */}
           {selectedFolderFilter !== "all" && !trimmedQuery && (
               <div className="space-y-4">
                 <div
+                  style={{
+                    borderLeft: `4px solid ${
+                      folderObjMap.get(selectedFolderFilter)?.color || "#f59e0b"
+                    }`,
+                  }}
                   className={`px-4 py-2.5 rounded-2xl border shadow-sm flex flex-wrap items-center justify-between gap-2 ${
                     isDark
                       ? "bg-slate-900/90 border-slate-800"
@@ -2146,23 +2152,10 @@ export default function Home() {
                   </button>
                 </div>
 
-                {viewMode === "folder" &&
-                  getSubfolders(selectedFolderFilter).length > 0 && (
-                    <div className="space-y-2.5">
-                      <div className={`text-[11px] font-bold uppercase tracking-wider px-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                        {t("lib_subfolders")} ({getSubfolders(selectedFolderFilter).length})
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                        {getSubfolders(selectedFolderFilter).map(
-                          renderFolderCard
-                        )}
-                      </div>
-                    </div>
-                  )}
               </div>
             )}
 
-          {/* Deste ve Klasör Görünümleri (Klasör / Kart / Liste) */}
+          {/* Deste Görünümleri (Kart / Liste) */}
           {loadingDecks ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -2174,149 +2167,8 @@ export default function Home() {
                 />
               ))}
             </div>
-          ) : viewMode === "folder" &&
-            selectedFolderFilter === "all" &&
-            !trimmedQuery ? (
-            <div className="space-y-6">
-              {/* Kullanıcı Klasörleri (Kök Dizin) */}
-              {getSubfolders(null).length > 0 ? (
-                <div className="space-y-3">
-                  <div className={`text-[11px] font-bold uppercase tracking-wider px-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                    {t("lib_user_folders")} ({getSubfolders(null).length})
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {getSubfolders(null).map(renderFolderCard)}
-                  </div>
-                </div>
-              ) : (
-                <div
-                  className={`p-8 rounded-3xl border border-dashed text-center space-y-3 ${
-                    isDark
-                      ? "bg-slate-900/80 border-slate-700"
-                      : "bg-[#f8fafc] border-slate-300"
-                  }`}
-                >
-                  <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center mx-auto ${isDark ? "bg-amber-500/20 text-amber-400 border-amber-500/30" : "bg-amber-100 text-amber-700 border-amber-200"}`}>
-                    <FolderPlus className="w-6 h-6" />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className={`text-sm font-bold ${isDark ? "text-white" : "text-slate-900"}`}>
-                      {t("lib_first_folder_title")}
-                    </h3>
-                    <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                      {t("lib_first_folder_desc")}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewFolderName("");
-                      setNewFolderColor("#f59e0b");
-                      setNewFolderParentId("");
-                      setIsCreateFolderModalOpen(true);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm transition cursor-pointer"
-                  >
-                    {t("lib_open_first_folder")}
-                  </button>
-                </div>
-              )}
-              {/* Klasörsüz / Kopyalanan Desteler (Kök Dizinde Her Zaman Görünür) */}
-              {decks.filter((d) => !normalizeFolderId(d.folder_id)).length > 0 && (
-                <div className="space-y-3">
-                  <div className={`text-[11px] font-bold uppercase tracking-wider px-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                    {t("lib_general_decks", "Genel Desteler")} ({decks.filter((d) => !normalizeFolderId(d.folder_id)).length})
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {decks
-                      .filter((d) => !normalizeFolderId(d.folder_id))
-                      .map((deck) => {
-                        const realCardCount = getRealDeckWordCount(deck);
-                        const isBeingDragged = draggedDeckId === deck.id;
-                        return (
-                          <div
-                            key={deck.id}
-                            role="link"
-                            tabIndex={0}
-                            draggable={true}
-                            onDragStart={(e) => handleDeckDragStart(e, deck.id)}
-                            onDragEnd={handleDeckDragEnd}
-                            onContextMenu={(e) => openDeckContextMenu(e, deck)}
-                            onClick={() => {
-                              setActiveDeckId(deck.id);
-                              router.push(`/study/${deck.id}`);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                setActiveDeckId(deck.id);
-                                router.push(`/study/${deck.id}`);
-                              }
-                            }}
-                            className={`p-5 rounded-3xl border border-l-4 border-l-indigo-600 transition-all duration-200 flex flex-col justify-between group select-none cursor-grab active:cursor-grabbing ${
-                              isDark
-                                ? "bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-indigo-500/60 shadow-lg"
-                                : "bg-white hover:bg-slate-50/90 border-slate-200/90 hover:border-indigo-400 shadow-sm hover:shadow-md"
-                            } ${isBeingDragged ? "opacity-45 border-dashed border-indigo-400 scale-95" : ""}`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className={`w-9 h-9 rounded-xl border flex items-center justify-center ${isDark ? "bg-indigo-500/15 border-indigo-500/30 text-indigo-400" : "bg-indigo-100 border-indigo-200 text-indigo-600"}`}>
-                                <Layers className="w-4 h-4" />
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setSharingDeck({
-                                      id: deck.id,
-                                      title: deck.title,
-                                      card_count: realCardCount,
-                                    });
-                                  }}
-                                  title={t("lib_share_deck_tip", "Desteyi Paylaş")}
-                                  className={`p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
-                                >
-                                  <Share2 className="w-3.5 h-3.5" />
-                                </button>
-                                <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${isDark ? "bg-slate-950 border-slate-800 text-slate-300" : "bg-slate-100 border-slate-300 text-slate-800"}`}>
-                                  {realCardCount} {t("lib_word_unit")}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="mt-3 space-y-1">
-                              <span className={`inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded ${isDark ? "text-indigo-300 bg-indigo-500/20 border border-indigo-400/30" : "text-indigo-700 bg-indigo-100"}`}>
-                                {t("lib_badge_deck", "DESTE")}
-                              </span>
-                              <h3 className={`text-base font-bold line-clamp-1 ${isDark ? "text-white group-hover:text-indigo-300" : "text-slate-900 group-hover:text-indigo-700"}`}>
-                                {deck.title}
-                              </h3>
-                              <p className={`text-xs line-clamp-2 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                                {deck.description || t("lib_personal_sm2_desc")}
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
-              )}
-            </div>
           ) : deckSearchResults.length === 0 ? (
-            viewMode === "folder" &&
-            selectedFolderFilter !== "all" &&
-            getSubfolders(selectedFolderFilter).length > 0 &&
-            !trimmedQuery ? (
-              <div
-                className={`p-5 rounded-2xl border border-dashed text-center text-xs ${
-                  isDark
-                    ? "bg-slate-900/70 border-slate-700 text-slate-400"
-                    : "bg-[#f8fafc] border-slate-300 text-slate-600"
-                }`}
-              >
-                {t("lib_no_decks_in_root")}
-              </div>
-            ) : (
+            (
               <div
                 className={`p-8 rounded-3xl border border-dashed text-center space-y-3 ${
                   isDark
