@@ -92,10 +92,15 @@ async def runtime_guard_middleware(request: Request, call_next):
             headers=_cors_error_headers(request),
         )
 
-    # 2. IP blok & agresif istek koruması (429)
+    # 2. Katmanlı Hız Sınırlandırma (CRUD: 240/dk, AI: 10/dk, Auth: 10/15dk)
     if not is_admin_req:
         client_ip = _extract_client_ip(request)
-        is_blocked, block_msg = runtime_guard.check_and_track_ip(client_ip, path)
+        is_blocked, block_msg = runtime_guard.check_and_track_ip(
+            client_ip,
+            path,
+            method=request.method,
+            user_id=req_uid or None,
+        )
         if is_blocked:
             return JSONResponse(
                 status_code=429,

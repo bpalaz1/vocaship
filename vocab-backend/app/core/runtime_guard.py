@@ -27,6 +27,29 @@ AI_PROTECTED_KEYWORDS = (
     "/reading/generate",
 )
 
+AI_RATE_LIMIT_PATHS = (
+    "/ai/",
+    "/api/v1/ai/",
+    "/reading/generate",
+    "/api/v1/reading/generate",
+    "/speaking/",
+    "/api/v1/speaking/",
+    "/writing/analyze",
+    "/api/v1/writing/analyze",
+)
+
+AUTH_RATE_LIMIT_PATHS = (
+    "/auth/login",
+    "/api/v1/auth/login",
+    "/auth/register",
+    "/api/v1/auth/register",
+)
+
+CRUD_LIMIT_PER_MIN = 240       # Klasör, deste, kart, çalışma ve GET istekleri
+AI_LIMIT_PER_MIN = 10          # Yapay zekâ uç noktaları (kullanıcı/IP başına)
+AUTH_LIMIT_PER_15M = 10        # /auth/login ve /auth/register kaba kuvvet koruması
+AUTH_WINDOW_SECONDS = 900.0    # 15 dakika
+
 RATE_GUARD_SKIP_PREFIXES = (
     "/health",
     "/api/v1/health",
@@ -108,18 +131,25 @@ class RuntimeGuard:
         self.ai_circuit_open: bool = False
         self.ai_circuit_auto_until: float = 0.0
         self.blocked_ips: Dict[str, float] = {}
+        self.auth_blocked_ips: Dict[str, float] = {}
         self.suspended_user_ids: Set[str] = set()
         self.last_used_model: str = "gemini-flash-latest"
         self.last_model_version: str = ""
         self._gemini_error_timestamps: Deque[float] = deque(maxlen=30)
         self._ai_recent_calls: Deque[Tuple[float, bool]] = deque(maxlen=200)
-        self._ip_request_windows: Dict[str, Deque[float]] = {}
+        self._crud_windows: Dict[str, Deque[float]] = {}
+        self._ai_windows: Dict[str, Deque[float]] = {}
+        self._auth_windows: Dict[str, Deque[float]] = {}
         self._suspended_hydrated: bool = False
 
     def _prune_locked(self, now: float) -> None:
         expired_ips = [ip for ip, until in self.blocked_ips.items() if until <= now]
         for ip in expired_ips:
             self.blocked_ips.pop(ip, None)
+
+        expired_auth_ips = [ip for ip, until in self.auth_blocked_ips.items() if until <= now]
+        for ip in expired_auth_ips:
+            self.auth_blocked_ips.pop(ip, None)
 
         if self.ai_circuit_auto_until and self.ai_circuit_auto_until <= now:
             self.ai_circuit_auto_until = 0.0
@@ -231,11 +261,34 @@ class RuntimeGuard:
         with self._lock:
             self.blocked_ips[clean_ip] = until
 
-    def check_and_track_ip(self, ip: str, path: str) -> Tuple[bool, Optional[str]]:
+    @staticmethod
+    def _is_auth_rate_path(path: str) -> bool:
+        p = (path or "").lower().rstrip("/")
+        return p in AUTH_RATE_LIMIT_PATHS
+
+    @staticmethod
+    def _is_ai_rate_path(path: str) -> bool:
+        p = (path or "").lower()
+        # TTS ses sentezi normal okuma/dinleme akışıdır, AI metin üretimi kotasına dahil etmeyelim
+        if "/tts" in p:
+            return False
+        return any(kw in p for kw in AI_RATE_LIMIT_PATHS)
+
+    def check_and_track_ip(
+        self,
+        ip: str,
+        path: str,
+        method: str = "GET",
+        user_id: Optional[str] = None,
+    ) -> Tuple[bool, Optional[str]]:
         """
-        IP blokluysa (True, mesaj) döner.
-        Ayrıca 1 dakikada 30+ agresif API/AI isteği atan IP'yi 15 dakika otomatik bloklar
-        ve system_telemetry tablosuna severity='critical', event_type='auto_mitigation' kaydeder.
+        3 katmanlı hız sınırlandırma:
+        1) Auth (/auth/login, /auth/register): IP başına 15 dakikada maks. 10 istek;
+           aşılırsa yalnızca /auth uç noktalarını 15 dk kısıtlar.
+        2) Yapay Zekâ (/ai/*, /reading/generate, /speaking/*): Kullanıcı/IP başına 1 dakikada 10 istek;
+           global IP banı atmaz.
+        3) Normal CRUD & Okuma (/folders, /decks, /cards, /study, GET vb.): 240 istek/dakika;
+           hiçbir zaman 15 dakikalık IP banına yol açmaz.
         """
         clean_ip = (ip or "").strip()
         if not clean_ip or clean_ip in ("127.0.0.1", "::1", "localhost"):
@@ -243,47 +296,82 @@ class RuntimeGuard:
 
         now = time.time()
         p = (path or "").lower()
-        is_rate_checked = not any(p.startswith(pref) for pref in RATE_GUARD_SKIP_PREFIXES)
-        newly_blocked = False
+        if any(p.startswith(pref) for pref in RATE_GUARD_SKIP_PREFIXES):
+            return False, None
+
+        is_auth_endpoint = self._is_auth_rate_path(p)
+        is_ai_endpoint = (not is_auth_endpoint) and self._is_ai_rate_path(p)
+        newly_auth_blocked = False
 
         with self._lock:
             self._prune_locked(now)
+
+            # Admin tarafından manuel bloklanmış IP kontrolü
             if clean_ip in self.blocked_ips and self.blocked_ips[clean_ip] > now:
                 remaining_min = max(1, int((self.blocked_ips[clean_ip] - now) / 60))
-                return True, f"Aşırı istek nedeniyle IP erişiminiz geçici olarak kısıtlandı ({remaining_min} dk kaldı)."
+                return True, f"IP erişiminiz geçici olarak kısıtlandı ({remaining_min} dk kaldı)."
 
-            if is_rate_checked:
-                win = self._ip_request_windows.get(clean_ip)
-                if win is None:
-                    win = deque(maxlen=60)
-                    self._ip_request_windows[clean_ip] = win
-                while win and now - win[0] > 60.0:
-                    win.popleft()
-                win.append(now)
+            # Katman 3: /auth/login ve /auth/register (10 istek / 15 dk, yalnızca /auth kısıtlanır)
+            if is_auth_endpoint:
+                if clean_ip in self.auth_blocked_ips and self.auth_blocked_ips[clean_ip] > now:
+                    remaining_min = max(1, int((self.auth_blocked_ips[clean_ip] - now) / 60))
+                    return True, f"Çok fazla kimlik doğrulama denemesi. Lütfen {remaining_min} dakika sonra tekrar deneyin."
 
-                # 1 dakikada 30+ agresif AI/API isteği -> 15 dk otomatik blok
-                if len(win) >= 30:
-                    self.blocked_ips[clean_ip] = now + 900.0
-                    win.clear()
-                    newly_blocked = True
+                auth_win = self._auth_windows.get(clean_ip)
+                if auth_win is None:
+                    auth_win = deque(maxlen=AUTH_LIMIT_PER_15M + 5)
+                    self._auth_windows[clean_ip] = auth_win
+                while auth_win and now - auth_win[0] > AUTH_WINDOW_SECONDS:
+                    auth_win.popleft()
+                auth_win.append(now)
 
-        if newly_blocked:
+                if len(auth_win) > AUTH_LIMIT_PER_15M:
+                    self.auth_blocked_ips[clean_ip] = now + AUTH_WINDOW_SECONDS
+                    auth_win.clear()
+                    newly_auth_blocked = True
+
+            # Katman 2: Yapay Zekâ Uç Noktaları (10 istek / dakika, kullanıcı veya IP başına)
+            elif is_ai_endpoint:
+                actor_key = f"u:{user_id.strip()}" if (user_id and user_id.strip()) else f"ip:{clean_ip}"
+                ai_win = self._ai_windows.get(actor_key)
+                if ai_win is None:
+                    ai_win = deque(maxlen=AI_LIMIT_PER_MIN + 5)
+                    self._ai_windows[actor_key] = ai_win
+                while ai_win and now - ai_win[0] > 60.0:
+                    ai_win.popleft()
+                if len(ai_win) >= AI_LIMIT_PER_MIN:
+                    return True, "Yapay zekâ istek limitine ulaştınız (10 istek/dk). Lütfen 1 dakika bekleyip tekrar deneyin."
+                ai_win.append(now)
+
+            # Katman 1: Normal CRUD & Okuma İşlemleri (240 istek / dakika, 15 dk ban yok)
+            else:
+                crud_win = self._crud_windows.get(clean_ip)
+                if crud_win is None:
+                    crud_win = deque(maxlen=CRUD_LIMIT_PER_MIN + 10)
+                    self._crud_windows[clean_ip] = crud_win
+                while crud_win and now - crud_win[0] > 60.0:
+                    crud_win.popleft()
+                if len(crud_win) >= CRUD_LIMIT_PER_MIN:
+                    return True, "Kısa sürede çok fazla istek gönderildi (240/dk). Lütfen birkaç saniye bekleyin."
+                crud_win.append(now)
+
+        if newly_auth_blocked:
             try:
                 from app.services.telemetry_service import record_telemetry
 
                 record_telemetry(
-                    event_type="auto_mitigation",
-                    severity="critical",
+                    event_type="auth_rate_limit",
+                    severity="warning",
                     message=(
-                        f"Agresif trafik tespit edildi: {clean_ip} adresi 1 dakikada 30+ istek attığı için "
-                        "15 dakika boyunca otomatik bloklandı."
+                        f"Kimlik doğrulama kaba kuvvet koruması: {clean_ip} adresi 15 dakikada "
+                        f"10+ /auth denemesi yaptığı için /auth uç noktalarında 15 dk kısıtlandı."
                     ),
                     path=path,
-                    metadata={"ip": clean_ip, "block_minutes": 15},
+                    metadata={"ip": clean_ip, "scope": "auth_only", "block_minutes": 15},
                 )
             except Exception:
                 pass
-            return True, "Çok fazla agresif istek algılandı. IP adresiniz 15 dakika boyunca otomatik kısıtlandı."
+            return True, "Çok fazla kimlik doğrulama denemesi algılandı. Giriş/kayıt işlemi 15 dakika süreyle kısıtlandı."
 
         return False, None
 
