@@ -16,6 +16,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { useAppTheme } from "../../context/ThemeContext";
 
 export interface AuthModalProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export default function AuthModal({
   initialTab = "login",
 }: AuthModalProps) {
   const router = useRouter();
+  const { isDark } = useAppTheme();
   const { login, register, verifyEmail, forgotPassword, resetPassword, openWelcomeModal, gateReason, setGateReason } =
     useAuth();
 
@@ -282,18 +284,24 @@ export default function AuthModal({
   return (
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         className="relative w-full max-w-md rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden text-slate-100"
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Üst Dekoratif Parıltı */}
         <div className="absolute -top-20 -right-20 w-52 h-52 rounded-full bg-indigo-500/15 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-20 -left-20 w-52 h-52 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
 
         {/* Başlık ve Kapat Butonu */}
-        <div className="relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-800/80">
+        <div
+          className={`relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b ${
+            isDark ? "border-slate-800/80" : "border-slate-200"
+          }`}
+        >
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
               {step === "verify" || step === "forgot_email" ? (
@@ -305,17 +313,27 @@ export default function AuthModal({
               )}
             </div>
             <div>
-              <h2 className="text-base font-black text-white tracking-tight">
+              <h2
+                className={`text-base tracking-tight ${
+                  isDark ? "text-white font-black" : "text-slate-900 font-bold"
+                }`}
+              >
                 {headerTitle}
               </h2>
-              <p className="text-[11px] text-slate-400">{headerSubtitle}</p>
+              <p className={`text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                {headerSubtitle}
+              </p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+            className={`p-2 rounded-xl transition cursor-pointer ${
+              isDark
+                ? "bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white"
+                : "bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900"
+            }`}
             aria-label="Kapat"
           >
             <X className="w-4 h-4" />

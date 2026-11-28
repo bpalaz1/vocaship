@@ -189,9 +189,11 @@ def get_current_user(request: Request) -> Dict[str, Any]:
 # =========================================================================
 def _find_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
     clean_id = str(user_id).strip()
-    db = get_db()
+    supabase_client = get_supabase_client()
+    if not supabase_client:
+        return None
     try:
-        res = db.table("users").select("*").eq("id", clean_id).limit(1).execute()
+        res = supabase_client.table("users").select("*").eq("id", clean_id).limit(1).execute()
         if res.data and len(res.data) > 0:
             return res.data[0]
     except Exception as exc:
@@ -201,9 +203,11 @@ def _find_user_by_id(user_id: str) -> Optional[Dict[str, Any]]:
 
 def _find_user_by_email(email: str) -> Optional[Dict[str, Any]]:
     normalized = email.strip().lower()
-    db = get_db()
+    supabase_client = get_supabase_client()
+    if not supabase_client:
+        return None
     try:
-        res = db.table("users").select("*").eq("email", normalized).limit(1).execute()
+        res = supabase_client.table("users").select("*").ilike("email", normalized).limit(1).execute()
         if res.data and len(res.data) > 0:
             return res.data[0]
     except Exception as exc:
@@ -212,14 +216,12 @@ def _find_user_by_email(email: str) -> Optional[Dict[str, Any]]:
 
 
 def _find_user_by_username(username: str) -> Optional[Dict[str, Any]]:
-    """
-    NOT: Username benzersiz (unique) degildir!
-    Geriye donuk uyumluluk icin ilk eslesen kaydi dondurur.
-    """
     normalized = username.strip().lower()
-    db = get_db()
+    supabase_client = get_supabase_client()
+    if not supabase_client:
+        return None
     try:
-        res = db.table("users").select("*").eq("username", normalized).limit(1).execute()
+        res = supabase_client.table("users").select("*").ilike("username", normalized).limit(1).execute()
         if res.data and len(res.data) > 0:
             return res.data[0]
     except Exception as exc:
@@ -228,26 +230,32 @@ def _find_user_by_username(username: str) -> Optional[Dict[str, Any]]:
 
 
 # =========================================================================
-# 1. SADE KAYIT & E-POSTA DOĞRULAMA ENDPOINT'LERİ (UNIQUE Email, Non-Unique Username)
+# 1. KALICI SUPABASE KAYIT ENDPOINT'İ
 # =========================================================================
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_200_OK)
 def register_user(payload: RegisterRequest) -> AuthResponse:
     """
-    Sade kayıt akışı: Yalnızca Ad Soyad, Kullanıcı Adı, E-posta ve Şifre alır.
-    Tüm yeni kullanıcılar otomatik plan_tier='free', is_pro=False, email_verified=False
-    olarak oluşturulur ve 6 haneli e-posta doğrulama kodu üretilir.
+    Kullanıcıyı doğrudan kalıcı Supabase `users` tablosuna bcrypt hash ile kaydeder.
+    Yerel bellek veya SQLite fallback kullanmaz.
     """
-    clean_email = str(payload.email).strip().lower()
+    supabase_client = get_supabase_client()
+    if not supabase_client:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Kalıcı veritabanı (Supabase) bağlantısı kurulamadı.",
+        )
+
+    clean_email = str(payload.email).strip().lower() if payload.email else ""
     raw_username = (payload.username or "").strip()
     if "@" in raw_username:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Kullanıcı adı (rumuz) e-posta adresi veya '@' içeremez.",
         )
-    clean_username = raw_username or clean_email.split("@")[0]
+    normalized_username = (raw_username or (clean_email.split("@")[0] if clean_email else "")).strip().lower()
     clean_full_name = payload.full_name.strip()
 
-    if not clean_username or len(clean_username) < 2:
+    if not normalized_username or len(normalized_username) < 2:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Kullanıcı adı (rumuz) en az 2 karakter olmalıdır.",
@@ -263,132 +271,37 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
             detail="Şifre en az 3 karakter olmalıdır.",
         )
 
-    plan_tier = "free"
-    is_pro_val = False
-    verification_code = _generate_verification_code()
-    _PENDING_VERIFICATION_CODES[clean_email] = verification_code
-
-    # E-posta tekilliği kontrolü (UNIQUE yalnızca email üzerindedir; username tekrarlanabilir)
-    existing_user_by_email = _find_user_by_email(clean_email)
-    if existing_user_by_email:
-        already_verified = bool(
-            existing_user_by_email.get("email_verified")
-            or existing_user_by_email.get("email_confirmed")
-            or existing_user_by_email.get("email_confirmed_at")
+    # Aynı username veya email zaten kayıtlı mı? (Case-insensitive kontrol)
+    try:
+        or_filter = (
+            f"username.ilike.{normalized_username},email.ilike.{clean_email}"
+            if clean_email
+            else f"username.ilike.{normalized_username}"
         )
-        if already_verified:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Bu e-posta adresi ile kayıtlı bir hesap zaten mevcut. Lütfen giriş yapın.",
-            )
-
-        # Doğrulanmamış yarım kalmış kayıt için yeni kod üretip doğrudan Supabase'de güncelle
-        user_id = str(existing_user_by_email.get("id"))
-        pwd_hash = hash_password(payload.password)
-        normalized_username = clean_username.strip().lower()
-        refresh_candidates = [
-            {
-                "full_name": clean_full_name,
-                "username": normalized_username,
-                "password_hash": pwd_hash,
-                "plan_tier": plan_tier,
-                "is_pro": is_pro_val,
-                "is_educator": False,
-                "email_verified": False,
-                "email_confirmed": False,
-                "verification_code": verification_code,
-            },
-            {
-                "full_name": clean_full_name,
-                "username": normalized_username,
-                "password_hash": pwd_hash,
-                "plan_tier": plan_tier,
-                "is_pro": is_pro_val,
-                "email_verified": False,
-            },
-            {
-                "full_name": clean_full_name,
-                "username": normalized_username,
-                "password_hash": pwd_hash,
-            },
-        ]
-        db = get_db()
-        refreshed = False
-        last_refresh_err = ""
-        for upd_payload in refresh_candidates:
-            try:
-                upd_res = db.table("users").update(upd_payload).eq("id", user_id).execute()
-                if upd_res.data and len(upd_res.data) > 0:
-                    refreshed = True
-                    break
-            except Exception as exc:
-                last_refresh_err = str(exc)
-        if not refreshed:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Kayıt güncellenirken veritabanı hatası oluştu: {last_refresh_err or 'Kullanıcı kaydı güncellenemedi.'}",
-            )
-
-        sent = _send_verification_email(clean_email, clean_full_name, verification_code)
-        user_resp = UserResponse(
-            id=user_id,
-            full_name=clean_full_name,
-            username=clean_username,
-            email=clean_email,
-            role="user",
-            is_pro=False,
-            plan_tier=plan_tier,
-            email_verified=False,
-            avatar_url=existing_user_by_email.get("avatar_url"),
+        dup_res = (
+            supabase_client.table("users")
+            .select("id,username,email")
+            .or_(or_filter)
+            .limit(1)
+            .execute()
         )
-        return AuthResponse(
-            user_id=user_id,
-            username=clean_username,
-            full_name=clean_full_name,
-            email=clean_email,
-            role="user",
-            is_pro=False,
-            is_educator=False,
-            plan_tier=plan_tier,
-            email_verified=False,
-            requires_email_verification=True,
-            verification_sent=sent,
-            dev_verification_code=None if sent else verification_code,
-            avatar_url=existing_user_by_email.get("avatar_url"),
-            token="",
-            message="Doğrulama kodu e-posta adresinize gönderildi. Lütfen 6 haneli kodu girin.",
-            user=user_resp,
+    except Exception as exc:
+        logger.error(f"[Auth] Supabase tekillik kontrolü hatası: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Veritabanı sorgu hatası: {exc}",
+        )
+
+    if dup_res.data and len(dup_res.data) > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu kullanıcı adı veya e-posta zaten kayıtlı.",
         )
 
     user_id = str(uuid.uuid4())
-    supabase_client = get_supabase_client()
-
-    # 1. Supabase Auth servisine kayıt (varsa)
-    if supabase_client:
-        try:
-            sign_up_payload = {
-                "email": clean_email,
-                "password": payload.password,
-                "options": {
-                    "data": {
-                        "full_name": clean_full_name,
-                        "username": clean_username,
-                        "plan_tier": plan_tier,
-                        "is_pro": False,
-                    }
-                },
-            }
-            res = supabase_client.auth.sign_up(sign_up_payload)
-            if res and res.user:
-                user_id = str(res.user.id)
-                logger.info(f"[Auth] Supabase kullanıcısı oluşturuldu: {clean_email} ({user_id})")
-        except Exception as exc:
-            logger.warning(f"[Auth] Supabase sign_up uyarısı: {exc}")
-
-    # 2. Doğrudan Supabase public.users Tablosu Kalıcı Kaydı (SQLite fallback yok!)
+    plan_tier = "free"
     pwd_hash = hash_password(payload.password)
     today_str = date.today().isoformat()
-    normalized_username = clean_username.strip().lower()
 
     full_user_record: Dict[str, Any] = {
         "id": user_id,
@@ -401,9 +314,8 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
         "is_educator": False,
         "plan_tier": plan_tier,
         "avatar_url": None,
-        "email_confirmed": False,
-        "email_verified": False,
-        "verification_code": verification_code,
+        "email_confirmed": True,
+        "email_verified": True,
         "daily_custom_texts_used": 0,
         "daily_ai_stories_used": 0,
         "daily_speaking_sessions_used": 0,
@@ -420,7 +332,7 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
         "is_pro": False,
         "is_educator": False,
         "plan_tier": plan_tier,
-        "email_verified": False,
+        "email_verified": True,
     }
 
     minimal_supabase_record: Dict[str, Any] = {
@@ -431,64 +343,65 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
         "password_hash": pwd_hash,
     }
 
-    db = get_db()
-    supabase_saved = False
+    inserted_row: Optional[Dict[str, Any]] = None
     last_db_error = ""
     for candidate_payload in (full_user_record, core_supabase_record, minimal_supabase_record):
         try:
-            ins_res = db.table("users").insert(candidate_payload).execute()
+            ins_res = supabase_client.table("users").insert(candidate_payload).execute()
             if ins_res.data and len(ins_res.data) > 0:
-                supabase_saved = True
+                inserted_row = ins_res.data[0]
                 break
         except Exception as exc:
             last_db_error = str(exc)
             logger.warning(f"[Auth] Supabase users insert hatası ({list(candidate_payload.keys())}): {exc}")
-            try:
-                upd_res = db.table("users").update(candidate_payload).eq("id", user_id).execute()
-                if upd_res.data and len(upd_res.data) > 0:
-                    supabase_saved = True
-                    break
-            except Exception as upd_exc:
-                last_db_error = str(upd_exc)
-                logger.warning(f"[Auth] Supabase users update hatası: {upd_exc}")
 
-    if not supabase_saved:
-        logger.error(f"[Auth] Kullanıcı Supabase users tablosuna yazılamadı: {clean_email} ({user_id}) -> {last_db_error}")
+    if not inserted_row:
+        logger.error(f"[Auth] Kullanıcı Supabase users tablosuna yazılamadı: {normalized_username} ({clean_email}) -> {last_db_error}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Hesap kalıcı veritabanına (Supabase) kaydedilemedi: {last_db_error or 'Bilinmeyen veritabanı hatası'}",
         )
 
-    sent = _send_verification_email(clean_email, clean_full_name, verification_code)
+    final_id = str(inserted_row.get("id") or user_id)
+    final_role = str(inserted_row.get("role") or "user")
+    final_is_pro = bool(inserted_row.get("is_pro", False))
+
+    token = create_access_token(
+        user_id=final_id,
+        username=normalized_username,
+        role=final_role,
+        is_pro=final_is_pro,
+        email=clean_email,
+        plan_tier=plan_tier,
+    )
 
     user_resp = UserResponse(
-        id=user_id,
+        id=final_id,
         full_name=clean_full_name,
-        username=clean_username,
+        username=normalized_username,
         email=clean_email,
-        role="user",
-        is_pro=False,
+        role=final_role,
+        is_pro=final_is_pro,
         plan_tier=plan_tier,
-        email_verified=False,
-        avatar_url=None,
+        email_verified=True,
+        avatar_url=inserted_row.get("avatar_url"),
     )
 
     return AuthResponse(
-        user_id=user_id,
-        username=clean_username,
+        user_id=final_id,
+        username=normalized_username,
         full_name=clean_full_name,
         email=clean_email,
-        role="user",
-        is_pro=False,
-        is_educator=False,
+        role=final_role,
+        is_pro=final_is_pro,
+        is_educator=bool(inserted_row.get("is_educator", False)),
         plan_tier=plan_tier,
-        email_verified=False,
-        requires_email_verification=True,
-        verification_sent=sent,
-        dev_verification_code=None if sent else verification_code,
-        avatar_url=None,
-        token="",
-        message="Kayıt oluşturuldu! Devam etmek için e-postanıza gönderilen 6 haneli kodu girin.",
+        email_verified=True,
+        requires_email_verification=False,
+        verification_sent=False,
+        avatar_url=inserted_row.get("avatar_url"),
+        token=token,
+        message="Hesabınız başarıyla oluşturuldu!",
         user=user_resp,
     )
 
@@ -602,8 +515,16 @@ def verify_email_code(payload: VerifyEmailRequest) -> AuthResponse:
 @router.post("/login", response_model=AuthResponse, status_code=status.HTTP_200_OK)
 def login_user(payload: LoginRequest) -> AuthResponse:
     """
-    Kullanicinin e-posta veya kullanici adi ve sifre ile giris yapmasini saglar.
+    Kullanıcının Supabase `users` tablosundan username veya email + şifre ile
+    kalıcı giriş yapmasını sağlar.
     """
+    supabase_client = get_supabase_client()
+    if not supabase_client:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Kalıcı veritabanı (Supabase) bağlantısı kurulamadı.",
+        )
+
     # 1. Esnek Giriş Kimliği (identifier | email | username)
     raw_identifier = (
         payload.identifier
@@ -618,101 +539,62 @@ def login_user(payload: LoginRequest) -> AuthResponse:
             detail="Giriş yapmak için lütfen e-posta adresinizi veya kullanıcı adınızı girin.",
         )
 
-    # Hem Supabase hem SQLite içinde email VEYA username eşleşmesiyle ara
+    # 2. Supabase `users` tablosunda hem username hem email üzerinde case-insensitive (ilike) arama
     user_row: Optional[Dict[str, Any]] = None
-    if "@" in clean_identifier:
-        user_row = _find_user_by_email(clean_identifier) or _find_user_by_username(clean_identifier)
-    else:
-        user_row = _find_user_by_username(clean_identifier) or _find_user_by_email(clean_identifier)
+    try:
+        res = (
+            supabase_client.table("users")
+            .select("*")
+            .or_(f"username.ilike.{clean_identifier},email.ilike.{clean_identifier}")
+            .limit(1)
+            .execute()
+        )
+        if res.data and len(res.data) > 0:
+            user_row = res.data[0]
+    except Exception as exc:
+        logger.error(f"[Auth] Supabase login sorgu hatası: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Veritabanı sorgu hatası: {exc}",
+        )
 
-    target_email = (
-        str(user_row.get("email") or "").strip().lower()
-        if user_row and user_row.get("email")
-        else (clean_identifier if "@" in clean_identifier else "")
-    )
-
-    supabase_client = get_supabase_client()
-    is_confirmed = False
-    password_verified_by_supabase = False
-
-    # 2. Supabase Auth ile Giriş Denemesi (varsa)
-    if supabase_client and target_email:
-        try:
-            sign_in_res = supabase_client.auth.sign_in_with_password({
-                "email": target_email,
-                "password": payload.password,
-            })
-            if sign_in_res and sign_in_res.user:
-                sb_user = sign_in_res.user
-                confirmed_at = getattr(sb_user, "email_confirmed_at", None) or getattr(sb_user, "confirmed_at", None)
-                if not confirmed_at:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="E-posta adresiniz henüz doğrulanmamış. Lütfen 6 haneli doğrulama kodunu girin.",
-                    )
-                is_confirmed = True
-                password_verified_by_supabase = True
-                if not user_row:
-                    user_row = _find_user_by_id(str(sb_user.id)) or _find_user_by_email(target_email)
-                if not user_row:
-                    meta = getattr(sb_user, "user_metadata", {}) or {}
-                    user_row = {
-                        "id": str(sb_user.id),
-                        "email": target_email,
-                        "username": meta.get("username") or target_email.split("@")[0],
-                        "full_name": meta.get("full_name") or target_email.split("@")[0],
-                        "role": meta.get("role", "user"),
-                        "is_pro": bool(meta.get("is_pro", False)),
-                        "is_educator": bool(meta.get("is_educator", False)),
-                        "avatar_url": meta.get("avatar_url"),
-                    }
-        except AuthApiError as auth_err:
-            err_msg = str(auth_err).lower()
-            if "not confirmed" in err_msg or "unconfirmed" in err_msg or "email_not_confirmed" in err_msg:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="E-posta adresiniz henüz doğrulanmamış. Lütfen 6 haneli doğrulama kodunu girin.",
-                )
-            logger.info(f"[Auth] Supabase sign_in AuthApiError (yerel/DB kontrol edilecek): {auth_err}")
-        except HTTPException:
-            raise
-        except Exception as exc:
-            logger.warning(f"[Auth] Supabase sign_in genel hatası: {exc}")
-
-    # 3. Hesap Yoksa 404, Şifre Yanlışsa 401 Döndür
     if not user_row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Bu e-posta veya kullanıcı adıyla kayıtlı hesap bulunamadı. Lütfen önce Kayıt Ol sekmesinden hesap oluşturun.",
         )
 
-    if not password_verified_by_supabase:
-        stored_hash = user_row.get("password_hash")
-        if not stored_hash or not verify_password(payload.password, str(stored_hash)):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Girilen şifre hatalı. Şifrenizi hatırlamıyorsanız 'Şifremi Unuttum?' bağlantısını kullanın.",
-            )
+    target_email = str(user_row.get("email") or "").strip().lower()
 
-        is_seed_user = target_email in ("user@quizwise.com", "pro@vocaship.com")
-        has_email_confirmed = bool(
-            user_row.get("email_verified")
-            or user_row.get("email_confirmed")
-            or user_row.get("email_confirmed_at")
+    # 3. Bcrypt şifre doğrulaması
+    stored_hash = user_row.get("password_hash")
+    password_ok = bool(stored_hash and verify_password(payload.password, str(stored_hash)))
+
+    if not password_ok and target_email:
+        # Eski Supabase Auth hesapları için opsiyonel yedek kontrol
+        try:
+            sign_in_res = supabase_client.auth.sign_in_with_password({
+                "email": target_email,
+                "password": payload.password,
+            })
+            if sign_in_res and sign_in_res.user:
+                password_ok = True
+        except Exception:
+            pass
+
+    if not password_ok:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Girilen şifre hatalı.",
         )
-        if not is_seed_user and not has_email_confirmed and not is_confirmed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="E-posta adresiniz henüz doğrulanmamış. Lütfen 6 haneli doğrulama kodunu girin.",
-            )
 
     user_row = evaluate_user_trial_and_plan(user_row)
     final_user_id = str(user_row.get("id") or "")
     final_email = str(user_row.get("email") or target_email)
-    final_username = str(user_row.get("username") or final_email.split("@")[0])
+    final_username = str(user_row.get("username") or (final_email.split("@")[0] if final_email else clean_identifier))
     final_full_name = str(user_row.get("full_name") or final_username)
     final_role = str(user_row.get("role") or "user")
-    final_is_pro = bool(user_row.get("is_pro", False))
+    final_is_pro = bool(user_row.get("is_pro", False)) or final_role == "admin"
     final_is_educator = bool(user_row.get("is_educator", False))
     final_avatar = user_row.get("avatar_url")
     final_sub_status = user_row.get("subscription_status")
@@ -720,7 +602,7 @@ def login_user(payload: LoginRequest) -> AuthResponse:
     final_trial_days_left = user_row.get("trial_days_left")
     if final_trial_days_left is None and final_sub_status:
         final_trial_days_left = compute_trial_days_left(final_sub_status, final_trial_ends_at)
-    final_plan_tier = "pro" if (final_is_pro or final_role == "admin") else "free"
+    final_plan_tier = "pro" if final_is_pro else "free"
 
     token = create_access_token(
         user_id=final_user_id,

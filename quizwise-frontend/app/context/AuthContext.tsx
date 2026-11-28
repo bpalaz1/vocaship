@@ -320,7 +320,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({
         identifier: normalizedLower,
         email: cleanInput.includes("@") ? normalizedLower : undefined,
-        username: cleanInput,
+        username: normalizedLower,
         password,
       }),
     });
