@@ -46,7 +46,26 @@ export default function WelcomeVoyageModal({
 }: WelcomeVoyageModalProps) {
   const { language, setLanguage, t } = useLanguage();
   const [isLangOpen, setIsLangOpen] = useState(false);
+  const [isSpeakingWord, setIsSpeakingWord] = useState(false);
+  const [showEloquentMeaning, setShowEloquentMeaning] = useState(true);
+  const [showWritingCorrected, setShowWritingCorrected] = useState(true);
   const langDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const speakResilient = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance("resilient");
+      u.lang = "en-US";
+      u.rate = 0.92;
+      setIsSpeakingWord(true);
+      u.onend = () => setIsSpeakingWord(false);
+      u.onerror = () => setIsSpeakingWord(false);
+      window.speechSynthesis.speak(u);
+    } catch {
+      setIsSpeakingWord(false);
+    }
+  };
 
   useEffect(() => {
     if (!isLangOpen) return;
@@ -117,6 +136,7 @@ export default function WelcomeVoyageModal({
         .arrow-glide { display: inline-block; animation: arrowGlide 1.8s ease-in-out infinite; }
         .wave-a { animation: waveFlowA 9s linear infinite; }
         .wave-b { animation: waveFlowB 12s linear infinite; }
+        .wave-c { animation: waveFlowA 15s linear infinite; }
         .sparkle-dot { animation: sparklePulse 3.2s ease-in-out infinite; }
       `}</style>
 
@@ -201,30 +221,41 @@ export default function WelcomeVoyageModal({
         ))}
 
         {/* 3 Sütunlu Dengeli Yerleşim */}
-        <div className="relative z-10 w-full h-full grid grid-cols-1 md:grid-cols-12 items-center gap-5 pb-5">
+        <div className="relative z-10 w-full h-full grid grid-cols-1 md:grid-cols-12 items-center gap-5 pb-10">
           {/* SOL SÜTUN: Word Pool + Speaking Studio + Sınıfım */}
-          <div className="hidden md:flex md:col-span-4 flex-col justify-between gap-3 h-full py-4 pointer-events-none">
-            {/* 1. Word Pool Kartı */}
-            <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-white/95 border border-slate-200/90 shadow-xl card-float-a">
+          <div className="hidden md:flex md:col-span-4 flex-col justify-between gap-3 h-full py-4">
+            {/* 1. Word Pool Kartı (Tıklanabilir Mikro-Seslendirme) */}
+            <button
+              type="button"
+              onClick={speakResilient}
+              title={t("welcome_tap_listen", "Dinlemek için tıkla")}
+              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-indigo-400/60 text-slate-100 shadow-2xl card-float-a transition cursor-pointer active:scale-[0.99]"
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800">
+                <span className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/35 text-xs font-bold text-indigo-200">
                   🃏 {t("welcome_mod_wordpool_title", "Kelime Havuzu")}
                 </span>
-                <Volume2 className="w-4 h-4 text-indigo-600 animate-pulse shrink-0" />
+                <Volume2
+                  className={`w-4 h-4 shrink-0 transition ${
+                    isSpeakingWord
+                      ? "text-emerald-400 scale-110"
+                      : "text-indigo-300 animate-pulse"
+                  }`}
+                />
               </div>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-lg font-extrabold text-slate-900 tracking-tight">resilient</span>
-                <span className="text-xs font-mono font-medium text-slate-700">/rɪˈzɪliənt/</span>
+                <span className="text-lg font-extrabold text-white tracking-tight">resilient</span>
+                <span className="text-xs font-mono font-medium text-indigo-300/90">/rɪˈzɪliənt/</span>
               </div>
-              <p className="text-sm text-slate-600 font-medium">
+              <p className="text-sm text-slate-300 font-medium">
                 {t("welcome_card_sm2_meaning", "dirençli, çabuk toparlanan")}
               </p>
-            </div>
+            </button>
 
             {/* 2. Speaking Studio Kartı */}
-            <div className="flex flex-col gap-2 p-3.5 rounded-2xl bg-white/95 border border-slate-200/90 shadow-xl card-float-b">
+            <div className="flex flex-col gap-2 p-3.5 rounded-2xl bg-slate-900/80 backdrop-blur-md border border-slate-700/80 text-slate-100 shadow-2xl card-float-b">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-50 border border-violet-200 text-xs font-bold text-violet-800">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/35 text-xs font-bold text-violet-200">
                   🎙️ {t("welcome_mod_speaking_title", "Konuşma Stüdyosu")}
                 </span>
                 <div className="flex items-end gap-1 h-4">
@@ -232,38 +263,38 @@ export default function WelcomeVoyageModal({
                     <span
                       key={idx}
                       style={{ height: bar.height, animationDelay: bar.delay }}
-                      className="speak-bar w-1 rounded-full bg-emerald-600"
+                      className="speak-bar w-1 rounded-full bg-emerald-400"
                     />
                   ))}
                 </div>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-bold text-emerald-800">
+              <div className="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-sm font-bold text-emerald-300">
                 {t("welcome_card_speak_xp", "Great pronunciation! +25 XP")}
               </div>
             </div>
 
             {/* 3. Sınıfım Kartı */}
-            <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-white/95 border border-slate-200/90 shadow-xl card-float-a">
+            <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 backdrop-blur-md border border-slate-700/80 text-slate-100 shadow-2xl card-float-a">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/35 text-xs font-bold text-indigo-200">
                   🎓 {t("welcome_mod_classroom_title", "Sınıfım")}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 font-mono text-xs font-bold text-teal-800">
+                <span className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/35 font-mono text-xs font-bold text-teal-300">
                   PIN: 7A2-5K9
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 truncate">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-white truncate">
                   <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600" />
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
                   </span>
                   <span className="truncate">
                     {t("welcome_card_class_live", "Canlı Tahta & Ödev").replace(/^●\s*/, "")}
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 shrink-0">
-                  <Users className="w-3.5 h-3.5 text-teal-700" />
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-300 shrink-0">
+                  <Users className="w-3.5 h-3.5 text-teal-300" />
                   24
                 </span>
               </div>
@@ -294,89 +325,109 @@ export default function WelcomeVoyageModal({
             </p>
           </div>
 
-          {/* SAĞ SÜTUN: Reading Room + AI İçerik Stüdyosu + Game Arena */}
-          <div className="hidden md:flex md:col-span-4 flex-col justify-between gap-3 h-full py-4 pt-12 pointer-events-none">
-            {/* 1. Reading Room Kartı */}
-            <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-white/95 border border-slate-200/90 shadow-xl card-float-b">
-              <span className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800">
+          {/* SAĞ SÜTUN: Reading Room + Writing Studio + Game Arena */}
+          <div className="hidden md:flex md:col-span-4 flex-col justify-between gap-3 h-full py-4 pt-12">
+            {/* 1. Reading Room Kartı (Tıklanabilir Anlam Baloncuğu) */}
+            <button
+              type="button"
+              onClick={() => setShowEloquentMeaning((prev) => !prev)}
+              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-sky-400/60 text-slate-100 shadow-2xl card-float-b transition cursor-pointer active:scale-[0.99]"
+            >
+              <span className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/35 text-xs font-bold text-sky-200">
                 📖 {t("welcome_mod_reading_title", "Okuma Odası")}
               </span>
-              <p className="text-sm text-slate-700 font-medium leading-snug">
+              <p className="text-sm text-slate-200 font-medium leading-snug">
                 &ldquo;She delivered an{" "}
-                <span className="px-1.5 py-0.5 rounded ring-1 ring-sky-300 bg-sky-100 text-slate-900 font-extrabold">
+                <span className="px-1.5 py-0.5 rounded ring-1 ring-sky-400/60 bg-sky-500/20 text-white font-extrabold">
                   eloquent
                 </span>{" "}
                 speech.&rdquo;
               </p>
-              <div className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-slate-600">
-                {t("welcome_card_read_meaning", "💬 akıcı ve etkileyici")}
-              </div>
-            </div>
+              {showEloquentMeaning && (
+                <div className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-xs font-semibold text-amber-200 animate-in fade-in duration-150">
+                  {t("welcome_card_read_meaning", "💬 akıcı ve etkileyici")}
+                </div>
+              )}
+            </button>
 
-            {/* 2. AI Content Studio Kartı */}
-            <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-white/95 border border-slate-200/90 shadow-xl card-float-a">
+            {/* 2. Writing Studio Kartı (Tıklanabilir B1 -> C1 Geçişi) */}
+            <button
+              type="button"
+              onClick={() => setShowWritingCorrected((prev) => !prev)}
+              title={t("welcome_tap_toggle", "Dönüşümü gör")}
+              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-emerald-400/60 text-slate-100 shadow-2xl card-float-a transition cursor-pointer active:scale-[0.99]"
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800">
-                  ✨ {t("welcome_ai_studio_badge", "AI İçerik Stüdyosu")}
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-xs font-bold text-emerald-200">
+                  ✍️ {t("nav_writing", "Writing Studio")}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-indigo-600 text-xs font-bold text-white animate-pulse">
-                  AI ⚡
+                <span className="px-2 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/40 text-[11px] font-mono font-bold text-indigo-200">
+                  B1 → C1
                 </span>
               </div>
-              <p className="text-sm font-medium text-slate-700 flex items-center gap-1.5 truncate">
-                <span>📄</span>
-                <span className="truncate flex items-center gap-1">
-                  {t("welcome_ai_studio_desc", "Metin Yapıştır → Anında Kelime Analizi")
-                    .split("→")
-                    .map((part, idx, arr) => (
-                      <React.Fragment key={idx}>
-                        <span>{part.trim()}</span>
-                        {idx < arr.length - 1 && (
-                          <span className="arrow-glide text-emerald-700 font-extrabold">→</span>
-                        )}
-                      </React.Fragment>
-                    ))}
-                </span>
-              </p>
-            </div>
+              {showWritingCorrected ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-sm leading-snug">
+                  <span className="line-through text-rose-300/80 font-medium">She speak</span>
+                  <span className="text-slate-400">→</span>
+                  <span className="font-extrabold text-emerald-300">She spoke eloquently</span>
+                </div>
+              ) : (
+                <div className="text-sm font-medium text-rose-200">
+                  &ldquo;She speak very good yesterday.&rdquo;
+                </div>
+              )}
+              <div className="text-[11px] font-bold text-emerald-300/90">
+                {t("welcome_writing_ai_fix", "✓ Anlık AI Düzeltme")}
+              </div>
+            </button>
 
             {/* 3. Game Arena Kartı */}
-            <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-white/95 border border-slate-200/90 shadow-xl card-float-b">
+            <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 backdrop-blur-md border border-slate-700/80 text-slate-100 shadow-2xl card-float-b">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 text-xs font-bold text-amber-200">
                   🏆 {t("welcome_mod_arena_title", "Oyun Arenası")}
                 </span>
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800">
-                  <Coins className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300">
+                  <Coins className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
                   {t("welcome_gold_reward", "+120 Altın")}
                 </span>
               </div>
-              <div className="text-sm font-medium text-slate-700">
+              <div className="text-sm font-medium text-slate-200">
                 {t("welcome_boss_rank", "🐉 Ejderha Baskını • 1. Sıra")}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Alt Kenarda İnce Çift Katmanlı Zümrüt-Turkuaz Dalga Ufku */}
-        <div className="absolute bottom-0 left-0 right-0 h-10 sm:h-12 overflow-hidden pointer-events-none">
+        {/* Alt Kenarda Belirgin 3 Katmanlı Deniz Ufku Dalgaları (İndigo + Turkuaz + Zümrüt) */}
+        <div className="absolute bottom-0 left-0 right-0 h-16 sm:h-20 overflow-hidden pointer-events-none">
           <svg
-            viewBox="0 0 1200 100"
+            viewBox="0 0 1200 120"
             preserveAspectRatio="none"
-            className="wave-a absolute bottom-0 left-0 w-[200%] h-10 opacity-45"
+            className="wave-c absolute bottom-0 left-0 w-[200%] h-16 sm:h-20 opacity-30"
           >
             <path
-              d="M0,45 C150,88 300,6 450,45 C600,88 750,6 900,45 C1050,88 1125,22 1200,45 L1200,100 L0,100 Z"
-              fill="#0D9488"
+              d="M0,40 C160,95 320,10 480,50 C640,90 800,15 960,55 C1080,82 1140,30 1200,40 L1200,120 L0,120 Z"
+              fill="#6366F1"
             />
           </svg>
           <svg
-            viewBox="0 0 1200 100"
+            viewBox="0 0 1200 120"
             preserveAspectRatio="none"
-            className="wave-b absolute bottom-0 left-0 w-[200%] h-7 opacity-70"
+            className="wave-a absolute bottom-0 left-0 w-[200%] h-14 sm:h-16 opacity-45"
           >
             <path
-              d="M0,55 C180,15 320,90 500,50 C680,10 820,85 1000,48 C1100,28 1150,65 1200,55 L1200,100 L0,100 Z"
+              d="M0,55 C150,100 300,15 450,55 C600,98 750,15 900,55 C1050,95 1125,32 1200,55 L1200,120 L0,120 Z"
+              fill="#06B6D4"
+            />
+          </svg>
+          <svg
+            viewBox="0 0 1200 120"
+            preserveAspectRatio="none"
+            className="wave-b absolute bottom-0 left-0 w-[200%] h-10 sm:h-12 opacity-65"
+          >
+            <path
+              d="M0,65 C180,22 320,100 500,60 C680,18 820,95 1000,58 C1100,36 1150,76 1200,65 L1200,120 L0,120 Z"
               fill="#10B981"
             />
           </svg>

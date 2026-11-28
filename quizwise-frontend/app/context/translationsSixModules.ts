@@ -5,6 +5,9 @@ export const SIX_MODULES_TRANSLATIONS: Record<
   tr: {
     // ── NAV & SHARED ──
     nav_writing: "Writing Studio",
+    welcome_writing_ai_fix: "✓ Anlık AI Düzeltme",
+    welcome_tap_listen: "Dinlemek için tıkla",
+    welcome_tap_toggle: "Dönüşümü gör",
     added_short_badge: "Eklendi",
     added_to_deck_badge: "Desteye Eklendi",
     translating_loading: "Çevriliyor...",
@@ -328,6 +331,9 @@ export const SIX_MODULES_TRANSLATIONS: Record<
 
   en: {
     nav_writing: "Writing Studio",
+    welcome_writing_ai_fix: "✓ Instant AI Correction",
+    welcome_tap_listen: "Click to listen",
+    welcome_tap_toggle: "Toggle rewrite",
     added_short_badge: "Added",
     added_to_deck_badge: "Added to Deck",
     translating_loading: "Translating...",
@@ -645,6 +651,9 @@ export const SIX_MODULES_TRANSLATIONS: Record<
 
   de: {
     nav_writing: "Schreibstudio",
+    welcome_writing_ai_fix: "✓ Sofortige KI-Korrektur",
+    welcome_tap_listen: "Zum Anhören klicken",
+    welcome_tap_toggle: "Umschalten",
     added_short_badge: "Hinzugefügt",
     added_to_deck_badge: "Zum Deck hinzugefügt",
     translating_loading: "Wird übersetzt...",
@@ -962,6 +971,9 @@ export const SIX_MODULES_TRANSLATIONS: Record<
 
   es: {
     nav_writing: "Estudio de Escritura",
+    welcome_writing_ai_fix: "✓ Corrección IA Instantánea",
+    welcome_tap_listen: "Clic para escuchar",
+    welcome_tap_toggle: "Alternar",
     added_short_badge: "Añadido",
     added_to_deck_badge: "Añadido al mazo",
     translating_loading: "Traduciendo...",
@@ -1279,6 +1291,9 @@ export const SIX_MODULES_TRANSLATIONS: Record<
 
   fr: {
     nav_writing: "Studio d'Écriture",
+    welcome_writing_ai_fix: "✓ Correction IA Instantanée",
+    welcome_tap_listen: "Cliquer pour écouter",
+    welcome_tap_toggle: "Basculer",
     added_short_badge: "Ajouté",
     added_to_deck_badge: "Ajouté au paquet",
     translating_loading: "Traduction...",
@@ -1596,6 +1611,9 @@ export const SIX_MODULES_TRANSLATIONS: Record<
 
   it: {
     nav_writing: "Studio di Scrittura",
+    welcome_writing_ai_fix: "✓ Correzione IA Istantanea",
+    welcome_tap_listen: "Clicca per ascoltare",
+    welcome_tap_toggle: "Cambia",
     added_short_badge: "Aggiunto",
     added_to_deck_badge: "Aggiunto al mazzo",
     translating_loading: "Traduzione...",
@@ -1913,6 +1931,9 @@ export const SIX_MODULES_TRANSLATIONS: Record<
 
   ru: {
     nav_writing: "Студия Письма",
+    welcome_writing_ai_fix: "✓ Мгновенная ИИ-правка",
+    welcome_tap_listen: "Нажмите, чтобы прослушать",
+    welcome_tap_toggle: "Переключить",
     added_short_badge: "Добавлено",
     added_to_deck_badge: "Добавлено в колоду",
     translating_loading: "Перевод...",
