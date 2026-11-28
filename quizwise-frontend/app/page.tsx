@@ -1479,13 +1479,17 @@ export default function Home() {
   const trimmedQuery = searchQuery.trim().toLowerCase();
 
   const deckSearchResults = useMemo(() => {
+    const activeDescendantSet =
+      selectedFolderFilter !== "all"
+        ? new Set(getDescendantFolderIds(String(selectedFolderFilter || "").trim()))
+        : null;
+
     return decks
       .map((deck) => {
         const deckFolderId = normalizeFolderId(deck.folder_id);
         let matchesFolder = true;
-        if (selectedFolderFilter !== "all") {
-          matchesFolder =
-            deckFolderId === String(selectedFolderFilter || "").trim();
+        if (activeDescendantSet) {
+          matchesFolder = Boolean(deckFolderId && activeDescendantSet.has(deckFolderId));
         }
         if (!matchesFolder) return null;
 
@@ -1525,7 +1529,7 @@ export default function Home() {
           realCardCount: number;
         } => entry !== null
       );
-  }, [decks, deckCardsMap, selectedFolderFilter, trimmedQuery]);
+  }, [decks, deckCardsMap, selectedFolderFilter, trimmedQuery, getDescendantFolderIds]);
 
   const heroWaitingCount = dueCount > 0 ? dueCount : weakSpotCount;
 
@@ -2151,6 +2155,17 @@ export default function Home() {
                     <span>{t("lib_subfolders")}</span>
                   </button>
                 </div>
+
+                {getSubfolders(selectedFolderFilter).length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className={`text-[11px] font-bold uppercase tracking-wider px-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                      {t("lib_subfolders")} ({getSubfolders(selectedFolderFilter).length})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {getSubfolders(selectedFolderFilter).map(renderFolderCard)}
+                    </div>
+                  </div>
+                )}
 
               </div>
             )}
@@ -2977,7 +2992,7 @@ export default function Home() {
                       : "hover:bg-slate-800 text-slate-300"
                   }`}
                 >
-                  <span className="truncate">{t("lib_move_to_general", "📂 Genel / Bağımsız (Klasörden Çıkar)")}</span>
+                  <span className="truncate">{t("lib_move_to_general", "↩️ Klasörden Çıkar (Ana Dizine Al)")}</span>
                   {!normalizeFolderId(contextMenu.deck?.folder_id) && <Check className="w-3.5 h-3.5 shrink-0" />}
                 </button>
               </div>
