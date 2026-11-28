@@ -238,49 +238,8 @@ export default function Navbar() {
               })}
             </nav>
 
-            {/* SAĞ: DENEME ROZETİ, DİL SEÇİCİ & KULLANICI KAPSÜLÜ VEYA GİRİŞ/KAYIT */}
+            {/* SAĞ: DİL SEÇİCİ & KULLANICI KAPSÜLÜ VEYA GİRİŞ/KAYIT */}
             <div className="flex items-center gap-2 sm:gap-3 shrink-0 overflow-visible">
-              {/* 30 Günlük PRO Deneme Sayacı, Aktif 👑 PRO Rozeti veya PRO'ya Geç Butonu (Yalnızca oturum açıksa) */}
-              {user && isTrialActive && (
-                <button
-                  type="button"
-                  data-testid="navbar-trial-badge"
-                  onClick={() => setIsProCheckoutOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-indigo-500/20 via-violet-500/20 to-amber-500/20 hover:from-indigo-500/30 hover:to-amber-500/30 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 shadow-sm transition cursor-pointer whitespace-nowrap"
-                >
-                  <span>🎁 {computedTrialDaysLeft ?? 30} Gün PRO Deneme</span>
-                </button>
-              )}
-
-              {user && !isTrialActive && !showUpgradeCta && (rawSubscriptionStatus === "active" || isPro) && (
-                <span
-                  data-testid="navbar-pro-badge"
-                  className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/20 to-yellow-500/15 border border-amber-400/50 text-[11px] font-black text-amber-300 shadow-sm whitespace-nowrap select-none"
-                >
-                  <span>👑 PRO</span>
-                </span>
-              )}
-
-              {user && showUpgradeCta && (
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span
-                    data-testid="navbar-free-badge"
-                    className="hidden md:inline-flex items-center px-2 py-1 rounded-full bg-slate-800/90 border border-slate-700 text-[10px] font-extrabold text-slate-300 tracking-wide whitespace-nowrap select-none"
-                  >
-                    ÜCRETSİZ
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="navbar-upgrade-pro-btn"
-                    onClick={() => setIsProCheckoutOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 text-[11px] font-black shadow-lg shadow-amber-500/25 transition cursor-pointer active:scale-95 whitespace-nowrap"
-                  >
-                    <Crown className="w-3.5 h-3.5" />
-                    <span>PRO&apos;ya Geç</span>
-                  </button>
-                </div>
-              )}
-
               {/* Dil Seçici (🇹🇷 TR, EN, DE, ES, FR, IT, RU) */}
               <LanguageSelector align="right" />
 
@@ -372,26 +331,21 @@ export default function Navbar() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-black text-white truncate">
-                              {userProfile.full_name || user.fullName || currentUsername}
-                            </p>
-                            {planTier === "pro" ? (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 font-extrabold text-[9px] leading-none shrink-0">
-                                👑 PRO
-                              </span>
-                            ) : (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-extrabold text-[9px] leading-none shrink-0">
-                                ÜCRETSİZ
-                              </span>
-                            )}
-                          </div>
+                          <p className="text-xs font-black text-white truncate">
+                            {userProfile.full_name || user.fullName || currentUsername}
+                          </p>
                           <p className="text-[11px] text-slate-400 truncate font-mono">
                             {currentUsername.replace(/^@+/, "")}
                           </p>
-                          <p className={`text-[10px] font-semibold mt-0.5 ${planTier === "pro" ? "text-amber-300" : "text-slate-400"}`}>
-                            {planTier === "pro" ? "VocaShip PRO" : "Ücretsiz Plan"}
-                          </p>
+                          {isPro ? (
+                            <p className="text-[11px] font-bold text-amber-300 mt-0.5">
+                              👑 VocaShip PRO
+                            </p>
+                          ) : (
+                            <p className="text-[11px] font-semibold text-slate-400 mt-0.5">
+                              Ücretsiz Plan
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -402,38 +356,22 @@ export default function Navbar() {
                           onClick={() => setIsUserDropdownOpen(false)}
                           className="w-full px-3 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-xs font-black text-rose-300 hover:text-rose-200 transition flex items-center gap-2.5 cursor-pointer"
                         >
-                          <ShieldCheck className="w-4 h-4 text-rose-400 shrink-0" />
                           <span>🛡️ Admin Kontrol Merkezi</span>
                         </Link>
                       )}
 
-                      {/* Deneme Sayacı / PRO'ya Geç Aksiyonu (Dropdown İçi) */}
-                      {isTrialActive ? (
+                      {/* Ücretsiz Plan Kullanıcıları İçin Tek Satırlık Yükseltme Butonu */}
+                      {!isPro && (
                         <button
                           type="button"
                           onClick={() => {
                             setIsUserDropdownOpen(false);
                             setIsProCheckoutOpen(true);
                           }}
-                          className="w-full px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/30 text-[11px] font-extrabold text-amber-200 transition flex items-center justify-between cursor-pointer"
+                          className="w-full px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <span>🎁 {computedTrialDaysLeft ?? 30} Gün PRO Deneme</span>
-                          <span className="text-emerald-300 underline">PRO&apos;ya Geç</span>
+                          <span>✨ PRO&apos;ya Geç</span>
                         </button>
-                      ) : (
-                        (showUpgradeCta || !isPro) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsUserDropdownOpen(false);
-                              setIsProCheckoutOpen(true);
-                            }}
-                            className="w-full px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <Crown className="w-3.5 h-3.5" />
-                            <span>PRO&apos;ya Geç</span>
-                          </button>
-                        )
                       )}
 
                       {/* 👤 Profil & Hesap Ayarları */}
@@ -446,7 +384,6 @@ export default function Navbar() {
                         }}
                         className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition flex items-center gap-2.5 cursor-pointer text-left"
                       >
-                        <User className="w-4 h-4 text-indigo-400 shrink-0" />
                         <span>👤 {t("nav_profile_account")}</span>
                       </button>
 
@@ -460,7 +397,6 @@ export default function Navbar() {
                         }}
                         className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition flex items-center gap-2.5 cursor-pointer text-left"
                       >
-                        <BookOpen className="w-4 h-4 text-indigo-400 shrink-0" />
                         <span>📖 {t("nav_learning_prefs")}</span>
                       </button>
 
@@ -474,7 +410,6 @@ export default function Navbar() {
                         }}
                         className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition flex items-center gap-2.5 cursor-pointer text-left"
                       >
-                        <Volume2 className="w-4 h-4 text-indigo-400 shrink-0" />
                         <span>🔊 {t("nav_audio_theme")}</span>
                       </button>
 
@@ -489,7 +424,6 @@ export default function Navbar() {
                           }}
                           className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition text-left cursor-pointer flex items-center gap-2.5"
                         >
-                          <LogOut className="w-4 h-4 text-rose-400 shrink-0" />
                           <span>🚪 {t("nav_logout", "Çıkış Yap")}</span>
                         </button>
                       </div>
