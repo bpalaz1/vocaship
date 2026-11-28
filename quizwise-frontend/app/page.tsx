@@ -762,12 +762,15 @@ export default function Home() {
     draggedFolderIdRef.current = null;
     draggedDeckIdRef.current = cleanId;
     setDraggedFolderId(null);
-    setDraggedDeckId(cleanId);
     e.dataTransfer.effectAllowed = "move";
     try {
       e.dataTransfer.setData("application/x-deck-id", cleanId);
       e.dataTransfer.setData("text/plain", cleanId);
     } catch {}
+    // Chrome/Edge'in onDragStart anında opacity/scale değişimiyle drag'i iptal etmemesi için bir tick sonra güncelle
+    setTimeout(() => {
+      setDraggedDeckId(cleanId);
+    }, 0);
   };
 
   const handleDeckDragEnd = () => {
@@ -1252,7 +1255,7 @@ export default function Home() {
             <span className="truncate pointer-events-none">{folder.name}</span>
           </span>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className={`flex items-center gap-1 shrink-0 ${isDeckTarget || isReorderTarget ? "pointer-events-none" : ""}`}>
             <button
               type="button"
               onClick={(e) =>
@@ -1261,7 +1264,7 @@ export default function Home() {
               title={t("lib_delete_folder_title")}
               className={`opacity-0 group-hover:opacity-100 p-1 rounded transition cursor-pointer ${isDark ? "text-slate-400 hover:text-rose-400" : "text-slate-400 hover:text-rose-600"}`}
             >
-              <Trash2 className="w-3 h-3" />
+              <Trash2 className="w-3 h-3 pointer-events-none" />
             </button>
             <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md border pointer-events-none ${isDark ? "bg-slate-900 text-slate-300 border-slate-800" : "bg-slate-100 text-slate-700 border-slate-300"}`}>
               {count}
@@ -1743,13 +1746,14 @@ export default function Home() {
             </div>
 
             <div className="space-y-1.5">
-              {/* Tüm Desteler (Klasör -> Kök Dizin Hedefi) */}
+              {/* Tüm Desteler (Klasör -> Kök Dizin veya Deste -> Klasörsüz Hedefi) */}
               <button
                 type="button"
                 onClick={() => setSelectedFolderFilter("all")}
                 onDragEnter={(e) => {
                   const fId = draggedFolderIdRef.current || draggedFolderId;
-                  if (!fId) return;
+                  const dId = draggedDeckIdRef.current || draggedDeckId;
+                  if (!fId && !dId) return;
                   e.preventDefault();
                   e.stopPropagation();
                   e.dataTransfer.dropEffect = "move";
@@ -1757,7 +1761,8 @@ export default function Home() {
                 }}
                 onDragOver={(e) => {
                   const fId = draggedFolderIdRef.current || draggedFolderId;
-                  if (!fId) return;
+                  const dId = draggedDeckIdRef.current || draggedDeckId;
+                  if (!fId && !dId) return;
                   e.preventDefault();
                   e.stopPropagation();
                   e.dataTransfer.dropEffect = "move";
@@ -1776,6 +1781,11 @@ export default function Home() {
                     draggedFolderIdRef.current ||
                     draggedFolderId ||
                     e.dataTransfer.getData("application/x-folder-id");
+                  const dId =
+                    draggedDeckIdRef.current ||
+                    draggedDeckId ||
+                    e.dataTransfer.getData("application/x-deck-id") ||
+                    (!fId ? e.dataTransfer.getData("text/plain") : "");
 
                   setDragOverFolderTarget(null);
                   setDraggedFolderId(null);
@@ -1785,6 +1795,8 @@ export default function Home() {
 
                   if (fId) {
                     handleMoveFolderToParent(fId, null);
+                  } else if (dId) {
+                    handleMoveDeckToFolder(dId, null);
                   }
                 }}
                 className={`w-full px-3 py-2 rounded-xl text-left text-xs font-semibold transition flex items-center justify-between cursor-pointer ${
@@ -2209,11 +2221,16 @@ export default function Home() {
                       .filter((d) => !normalizeFolderId(d.folder_id))
                       .map((deck) => {
                         const realCardCount = getRealDeckWordCount(deck);
+                        const isBeingDragged = draggedDeckId === deck.id;
                         return (
                           <div
                             key={deck.id}
                             role="link"
                             tabIndex={0}
+                            draggable={true}
+                            onDragStart={(e) => handleDeckDragStart(e, deck.id)}
+                            onDragEnd={handleDeckDragEnd}
+                            onContextMenu={(e) => openDeckContextMenu(e, deck)}
                             onClick={() => {
                               setActiveDeckId(deck.id);
                               router.push(`/study/${deck.id}`);
@@ -2224,11 +2241,11 @@ export default function Home() {
                                 router.push(`/study/${deck.id}`);
                               }
                             }}
-                            className={`p-5 rounded-3xl border transition-all duration-200 flex flex-col justify-between group cursor-pointer ${
+                            className={`p-5 rounded-3xl border transition-all duration-200 flex flex-col justify-between group select-none cursor-grab active:cursor-grabbing ${
                               isDark
                                 ? "bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-indigo-500/60 shadow-lg"
                                 : "bg-[#f8fafc] hover:bg-white border-slate-300 hover:border-indigo-400 shadow-sm hover:shadow-md"
-                            }`}
+                            } ${isBeingDragged ? "opacity-45 border-dashed border-indigo-400 scale-95" : ""}`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className={`w-9 h-9 rounded-xl border flex items-center justify-center ${isDark ? "bg-indigo-500/15 border-indigo-500/30 text-indigo-400" : "bg-indigo-100 border-indigo-200 text-indigo-700"}`}>
@@ -2333,7 +2350,7 @@ export default function Home() {
                     key={deck.id}
                     role="link"
                     tabIndex={0}
-                    draggable
+                    draggable={true}
                     onDragStart={(e) => handleDeckDragStart(e, deck.id)}
                     onDragEnd={handleDeckDragEnd}
                     onContextMenu={(e) => openDeckContextMenu(e, deck)}
@@ -2347,7 +2364,7 @@ export default function Home() {
                         router.push(`/study/${deck.id}`);
                       }
                     }}
-                    className={`p-3.5 sm:px-5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group cursor-grab active:cursor-grabbing ${
+                    className={`p-3.5 sm:px-5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group select-none cursor-grab active:cursor-grabbing ${
                       isDark
                         ? "bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-indigo-500/60 shadow-lg"
                         : "bg-[#f8fafc] hover:bg-white border-slate-300 hover:border-indigo-400 shadow-sm hover:shadow-md"
@@ -2453,7 +2470,7 @@ export default function Home() {
                     key={deck.id}
                     role="link"
                     tabIndex={0}
-                    draggable
+                    draggable={true}
                     onDragStart={(e) => handleDeckDragStart(e, deck.id)}
                     onDragEnd={handleDeckDragEnd}
                     onContextMenu={(e) => openDeckContextMenu(e, deck)}
@@ -2467,7 +2484,7 @@ export default function Home() {
                         router.push(`/study/${deck.id}`);
                       }
                     }}
-                    className={`p-5 rounded-3xl border transition-all duration-200 flex flex-col justify-between group cursor-grab active:cursor-grabbing relative overflow-hidden ${
+                    className={`p-5 rounded-3xl border transition-all duration-200 flex flex-col justify-between group select-none cursor-grab active:cursor-grabbing relative overflow-hidden ${
                       isDark
                         ? "bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-indigo-500/60 shadow-lg hover:shadow-indigo-500/10"
                         : "bg-[#f8fafc] hover:bg-white border-slate-300 hover:border-indigo-400 shadow-sm hover:shadow-md"
