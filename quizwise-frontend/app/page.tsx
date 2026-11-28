@@ -1383,7 +1383,7 @@ export default function Home() {
           >
             <Folder className="w-5 h-5" />
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className={`flex items-center gap-1.5 ${isDropTarget ? "pointer-events-none" : ""}`}>
             {subfolderCount > 0 && (
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border pointer-events-none ${isDark ? "bg-slate-800 text-slate-300 border-slate-700" : "bg-slate-100 text-slate-700 border-slate-300"}`}>
                 {t("lib_subfolder_count", undefined, { count: subfolderCount })}
@@ -2340,8 +2340,8 @@ export default function Home() {
                 const normalizedFid = normalizeFolderId(deck.folder_id);
                 const folderLabel =
                   normalizedFid && validFolderIds.has(normalizedFid)
-                    ? folderNameMap.get(normalizedFid) || t("lib_folder")
-                    : t("lib_folder");
+                    ? folderNameMap.get(normalizedFid) || t("folder_badge_general", "Genel")
+                    : t("folder_badge_general", "Genel");
                 const isPresetDeck = deck.id.startsWith("preset_");
                 const isBeingDragged = draggedDeckId === deck.id;
 
@@ -2460,8 +2460,8 @@ export default function Home() {
                 const normalizedFid = normalizeFolderId(deck.folder_id);
                 const folderLabel =
                   normalizedFid && validFolderIds.has(normalizedFid)
-                    ? folderNameMap.get(normalizedFid) || t("lib_folder")
-                    : t("lib_folder");
+                    ? folderNameMap.get(normalizedFid) || t("folder_badge_general", "Genel")
+                    : t("folder_badge_general", "Genel");
                 const isPresetDeck = deck.id.startsWith("preset_");
                 const isBeingDragged = draggedDeckId === deck.id;
 
@@ -3090,6 +3090,22 @@ export default function Home() {
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetDeck = contextMenu.deck!;
+                    setContextMenu(null);
+                    handleMoveDeckToFolder(targetDeck.id, null);
+                  }}
+                  className={`w-full px-2.5 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer ${
+                    !normalizeFolderId(contextMenu.deck?.folder_id)
+                      ? "bg-amber-500/15 text-amber-300"
+                      : "hover:bg-slate-800 text-slate-300"
+                  }`}
+                >
+                  <span className="truncate">{t("lib_move_to_general", "📂 Genel / Bağımsız (Klasörden Çıkar)")}</span>
+                  {!normalizeFolderId(contextMenu.deck?.folder_id) && <Check className="w-3.5 h-3.5 shrink-0" />}
+                </button>
               </div>
 
               {!contextMenu.deck.id.startsWith("preset_") && (
@@ -3231,6 +3247,35 @@ export default function Home() {
                     <Copy className="w-3.5 h-3.5 shrink-0" />
                     <span>{t("lib_copy_folder")}</span>
                   </button>
+
+                  {folders.some((tf) => String(tf.id || "").trim() !== sourceId) && (
+                    <div className="pt-1 mt-1 border-t border-slate-800/80 space-y-0.5">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {t("lib_move_folder_contents", "📁 Klasörü / İçeriğini Taşı:")}
+                      </div>
+                      <div className="max-h-32 overflow-y-auto space-y-0.5">
+                        {folders
+                          .filter((tf) => String(tf.id || "").trim() !== sourceId)
+                          .map((tf) => {
+                            const tid = String(tf.id || "").trim();
+                            return (
+                              <button
+                                key={`mv-decks-${tid}`}
+                                type="button"
+                                onClick={() => {
+                                  setContextMenu(null);
+                                  setContextMoveOpen(false);
+                                  handleMoveFolderDecks(sourceId, tid);
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs font-medium text-slate-200 hover:bg-slate-800 truncate transition cursor-pointer"
+                              >
+                                📁 {tf.name}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-1 border-t border-slate-800 space-y-0.5">
