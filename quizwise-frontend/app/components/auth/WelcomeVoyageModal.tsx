@@ -38,6 +38,14 @@ const WAVE_BARS = [
   { height: "50%", delay: "0.6s" },
 ];
 
+const WAVE_PARTICLES = [
+  { left: "14%", bottom: "18%", delay: "0s" },
+  { left: "32%", bottom: "24%", delay: "0.9s" },
+  { left: "51%", bottom: "16%", delay: "1.7s" },
+  { left: "69%", bottom: "22%", delay: "2.5s" },
+  { left: "86%", bottom: "19%", delay: "3.1s" },
+];
+
 export default function WelcomeVoyageModal({
   isOpen,
   onSkip,
@@ -310,7 +318,7 @@ export default function WelcomeVoyageModal({
               </span>
             </span>
 
-            <div className="sail-float mb-3 p-3.5 rounded-3xl bg-slate-900/65 border border-emerald-400/30 shadow-[0_14px_40px_rgba(16,185,129,0.28)]">
+            <div className="animate-[shipFloat_5s_ease-in-out_infinite] mb-3 p-3.5 rounded-3xl bg-slate-900/65 border border-emerald-400/30 shadow-[0_14px_40px_rgba(16,185,129,0.28)]">
               <VocaShipLogo
                 variant="icon"
                 className="w-16 h-16 sm:w-22 sm:h-22"
@@ -399,38 +407,58 @@ export default function WelcomeVoyageModal({
           </div>
         </div>
 
-        {/* Alt Kenarda Belirgin 3 Katmanlı Deniz Ufku Dalgaları (İndigo + Turkuaz + Zümrüt) */}
-        <div className="absolute bottom-0 left-0 right-0 h-16 sm:h-20 overflow-hidden pointer-events-none">
+        {/* Alt Kenarda 3 Katmanlı Hareketli Parallax Deniz Dalgaları & Işık Zerrecikleri */}
+        <div className="absolute bottom-0 inset-x-0 h-24 pointer-events-none overflow-hidden">
+          {/* 1. Arka Dalga Katmanı (İndigo-Mavi) */}
           <svg
-            viewBox="0 0 1200 120"
+            viewBox="0 0 2400 120"
             preserveAspectRatio="none"
-            className="wave-c absolute bottom-0 left-0 w-[200%] h-16 sm:h-20 opacity-30"
+            className="absolute bottom-0 left-0 w-[200%] h-24 opacity-25 animate-[waveFlow_14s_linear_infinite]"
           >
             <path
-              d="M0,40 C160,95 320,10 480,50 C640,90 800,15 960,55 C1080,82 1140,30 1200,40 L1200,120 L0,120 Z"
-              fill="#6366F1"
+              d="M0,44 C200,96 400,12 600,48 C800,84 1000,14 1200,44 C1400,96 1600,12 1800,48 C2000,84 2200,14 2400,44 L2400,120 L0,120 Z"
+              fill="#4F46E5"
             />
           </svg>
+
+          {/* 2. Orta Dalga Katmanı (Turkuaz) */}
           <svg
-            viewBox="0 0 1200 120"
+            viewBox="0 0 2400 120"
             preserveAspectRatio="none"
-            className="wave-a absolute bottom-0 left-0 w-[200%] h-14 sm:h-16 opacity-45"
+            className="absolute bottom-0 left-0 w-[200%] h-20 opacity-30 animate-[waveFlow_10s_linear_infinite_reverse]"
           >
             <path
-              d="M0,55 C150,100 300,15 450,55 C600,98 750,15 900,55 C1050,95 1125,32 1200,55 L1200,120 L0,120 Z"
+              d="M0,56 C180,18 420,98 600,56 C780,14 1020,96 1200,56 C1380,18 1620,98 1800,56 C1980,14 2220,96 2400,56 L2400,120 L0,120 Z"
               fill="#06B6D4"
             />
           </svg>
+
+          {/* 3. Ön Dalga Katmanı (Zümrüt Yeşili + Üst Neon Çizgi) */}
           <svg
-            viewBox="0 0 1200 120"
+            viewBox="0 0 2400 120"
             preserveAspectRatio="none"
-            className="wave-b absolute bottom-0 left-0 w-[200%] h-10 sm:h-12 opacity-65"
+            className="absolute bottom-0 left-0 w-[200%] h-16 opacity-40 animate-[waveFlow_7s_linear_infinite]"
           >
             <path
-              d="M0,65 C180,22 320,100 500,60 C680,18 820,95 1000,58 C1100,36 1150,76 1200,65 L1200,120 L0,120 Z"
+              d="M0,66 C220,24 380,102 600,66 C820,30 980,98 1200,66 C1420,24 1580,102 1800,66 C2020,30 2180,98 2400,66 L2400,120 L0,120 Z"
               fill="#10B981"
             />
+            <path
+              d="M0,66 C220,24 380,102 600,66 C820,30 980,98 1200,66 C1420,24 1580,102 1800,66 C2020,30 2180,98 2400,66"
+              fill="none"
+              stroke="#34D399"
+              strokeWidth="2"
+            />
           </svg>
+
+          {/* Dalga Üzerinden Yukarı Süzülen 5 Işık Zerreciği */}
+          {WAVE_PARTICLES.map((p, idx) => (
+            <span
+              key={idx}
+              style={{ left: p.left, bottom: p.bottom, animationDelay: p.delay }}
+              className="absolute w-1.5 h-1.5 rounded-full bg-emerald-300/70 animate-[particleRise_4s_ease-in-out_infinite]"
+            />
+          ))}
         </div>
       </div>
 
