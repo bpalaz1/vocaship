@@ -32,6 +32,13 @@ BOT_UA_KEYWORDS = (
 # Aynı user_id için son 12 saatteki ziyaret tekilleştirme önbelleği
 _LAST_VISIT_BY_USER: Dict[str, float] = {}
 VISIT_DEDUP_SECONDS = 12 * 3600
+ROUTINE_ADMIN_EVENTS = {
+    "admin_toggle_ai_guard",
+    "clear_warnings",
+    "admin_clear_warnings",
+    "admin_close_stale_rooms",
+    "admin_suspend",
+}
 
 
 class TelemetryPingPayload(BaseModel):
@@ -307,13 +314,19 @@ async def get_admin_overview(
         if r_dt and r_dt >= cutoff_30d:
             country_monthly_users.setdefault(r_cc, set()).add(r_uid)
 
-    # 6. Son 24 Saat Erken Uyarılar & Aktif Kullanıcılar
+    # 6. Son 24 Saat Erken Uyarılar & Aktif Kullanıcılar + Gerçek Zamanlı Risk Skoru
+    cutoff_15m = now_utc - timedelta(minutes=15)
+    cutoff_1h = now_utc - timedelta(hours=1)
     telemetry_24h = fetch_recent_telemetry(db, hours=24)
     warning_items: List[Dict[str, Any]] = []
+    recent_critical_15m_count = 0
+    recent_issues_1h_count = 0
 
     for ev in telemetry_24h:
         ev_dt = _parse_dt(ev.get("created_at"))
         is_24h = bool(ev_dt and ev_dt >= cutoff_24h)
+        is_15m = bool(ev_dt and ev_dt >= cutoff_15m)
+        is_1h = bool(ev_dt and ev_dt >= cutoff_1h)
         ev_uid = str(ev.get("user_id") or "").strip()
         if ev_uid.lower() in ("null", "none", "undefined", "anon", "guest"):
             ev_uid = ""
@@ -323,8 +336,17 @@ async def get_admin_overview(
 
         cc = str(ev.get("country_code") or "").strip().upper()
         sev = str(ev.get("severity") or "info").lower().strip()
+        et_raw = str(ev.get("event_type") or "RISK")
+        et_norm = et_raw.strip().lower()
+        is_routine_admin = et_norm in ROUTINE_ADMIN_EVENTS
+
         if is_24h and sev in ("critical", "warning"):
-            et = str(ev.get("event_type") or "RISK")
+            if not is_routine_admin:
+                if is_15m and sev == "critical":
+                    recent_critical_15m_count += 1
+                if is_1h:
+                    recent_issues_1h_count += 1
+
             meta = ev.get("metadata") if isinstance(ev.get("metadata"), dict) else {}
             resolved_endpoint = str(
                 ev.get("endpoint")
@@ -337,17 +359,17 @@ async def get_admin_overview(
                 ev.get("detail")
                 or ev.get("message")
                 or meta.get("detail")
-                or et
+                or et_raw
             ).strip()
             warning_items.append(
                 {
                     "id": str(ev.get("id") or f"warn-{len(warning_items)}"),
                     "severity": sev,
-                    "event_type": et,
+                    "event_type": et_raw,
                     "endpoint": resolved_endpoint,
                     "detail": resolved_detail,
                     "message": resolved_detail,
-                    "recommendation": _recommendation_for_event(et, sev),
+                    "recommendation": _recommendation_for_event(et_raw, sev),
                     "path": resolved_endpoint,
                     "user_id": ev_uid or None,
                     "ip": str(meta.get("ip") or "").strip() or None,
@@ -396,20 +418,34 @@ async def get_admin_overview(
         )
     ]
 
+    runtime_guard.hydrate_suspended_users(db)
+    guard_status = runtime_guard.get_status()
+
     critical_count = sum(1 for w in warning_items if w["severity"] == "critical")
     warning_count = sum(1 for w in warning_items if w["severity"] == "warning")
-    if is_fallback or critical_count > 0 or warning_count >= 10:
-        risk_score = "HIGH"
-    elif warning_count > 0:
-        risk_score = "MEDIUM"
-    else:
-        risk_score = "LOW"
 
-    runtime_guard.hydrate_suspended_users(db)
+    # Akıllı Gerçek Zamanlı Risk Skoru (yalnızca aktif ciddi tehditlerde HIGH; tehdit geçince otomatik LOW)
+    risk_reasons: List[str] = []
+    if guard_status["ai_circuit_open"]:
+        risk_reasons.append("AI Devre Kesici Açık")
+    if guard_status["blocked_ips_count"] > 0:
+        risk_reasons.append(f"Saldırı Engellendi ({guard_status['blocked_ips_count']} IP)")
+    if is_fallback:
+        risk_reasons.append("Veritabanı Fallback Modunda")
+    if recent_critical_15m_count > 0:
+        risk_reasons.append(f"Son 15 Dk Kritik Sistem Hatası ({recent_critical_15m_count})")
+
+    if risk_reasons:
+        risk_level = "HIGH"
+    elif recent_issues_1h_count >= 3:
+        risk_level = "MEDIUM"
+        risk_reasons.append(f"Son 1 Saatte {recent_issues_1h_count} Uyarı")
+    else:
+        risk_level = "LOW"
 
     return {
         "system_health": system_health,
-        "runtime_guard": runtime_guard.get_status(),
+        "runtime_guard": guard_status,
         "users_summary": {
             "total_users": total_users,
             "pro_users": pro_users,
@@ -432,7 +468,10 @@ async def get_admin_overview(
             "total_30d": total_unique_30d,
         },
         "early_warnings": {
-            "risk_score": risk_score,
+            "risk_level": risk_level,
+            "risk_score": risk_level,
+            "risk_reason": " • ".join(risk_reasons) if risk_reasons else None,
+            "risk_reasons": risk_reasons,
             "critical_count": critical_count,
             "warning_count": warning_count,
             "items": warning_items[:40],
@@ -445,14 +484,14 @@ async def toggle_ai_guard(
     payload: Optional[ToggleAiGuardPayload] = None,
     _admin: dict = Depends(require_admin),
 ):
-    """AI Güvenli Mod (ai_circuit_open) durumunu açar/kapatır ve telemetriye kaydeder."""
+    """AI Güvenli Mod (ai_circuit_open) durumunu açar/kapatır ve rutin admin işlemi (info) olarak kaydeder."""
     current_active = runtime_guard.is_ai_circuit_active()
     next_state = (not current_active) if (payload is None or payload.enabled is None) else bool(payload.enabled)
     guard_state = runtime_guard.set_ai_circuit_manual(next_state)
 
     record_telemetry(
         event_type="admin_toggle_ai_guard",
-        severity="warning" if next_state else "info",
+        severity="info",
         message=(
             "Admin AI Güvenli Mod (maliyet kilidi) devreye alındı."
             if next_state
@@ -589,9 +628,17 @@ async def clear_warnings(
 ):
     """system_telemetry tablosundaki warning ve critical uyarı kayıtlarını temizler."""
     cleared_count = clear_warning_telemetry(db)
+    record_telemetry(
+        event_type="clear_warnings",
+        severity="info",
+        message=f"Admin tarafından {cleared_count} uyarı kaydı temizlendi.",
+        user_id=_get_field(_admin, "id") or None,
+        path="/api/v1/admin/actions/clear-warnings",
+    )
     return {
         "ok": True,
         "cleared_count": cleared_count,
+        "risk_level": "LOW",
         "risk_score": "LOW",
         "message": (
             f"{cleared_count} uyarı kaydı temizlendi."

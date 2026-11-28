@@ -91,7 +91,10 @@ interface AdminOverviewResponse {
     total_30d?: number;
   };
   early_warnings: {
+    risk_level?: "LOW" | "MEDIUM" | "HIGH";
     risk_score: "LOW" | "MEDIUM" | "HIGH";
+    risk_reason?: string | null;
+    risk_reasons?: string[];
     critical_count: number;
     warning_count: number;
     items: Array<{
@@ -385,7 +388,11 @@ export default function AdminDashboardPage() {
     return <div className="min-h-screen bg-[#0B0F19]" />;
   }
 
-  const riskScore = data?.early_warnings?.risk_score || "LOW";
+  const riskScore =
+    data?.early_warnings?.risk_level ||
+    data?.early_warnings?.risk_score ||
+    "LOW";
+  const riskReason = data?.early_warnings?.risk_reason || null;
   const warnings = data?.early_warnings?.items || [];
   const totalUsers = data?.users_summary?.total_users || 0;
   const proUsers = data?.users_summary?.pro_users || 0;
@@ -566,13 +573,17 @@ export default function AdminDashboardPage() {
                   <span
                     className={`px-3 py-1 rounded-full text-[11px] font-black tracking-wider border ${
                       riskScore === "HIGH"
-                        ? "bg-rose-500/20 border-rose-400/60 text-rose-200"
+                        ? "bg-rose-500/25 border-rose-400 text-rose-200 animate-pulse shadow-md shadow-rose-500/25"
                         : riskScore === "MEDIUM"
                         ? "bg-amber-500/20 border-amber-400/60 text-amber-200"
-                        : "bg-emerald-500/15 border-emerald-400/50 text-emerald-300"
+                        : "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
                     }`}
                   >
-                    RİSK SKORU: {riskScore}
+                    {riskScore === "HIGH"
+                      ? "RİSK SKORU: HIGH • MÜDAHALE GEREKLİ"
+                      : riskScore === "MEDIUM"
+                      ? "RİSK SKORU: MEDIUM • İZLEME"
+                      : "RİSK SKORU: LOW • SİSTEM STABİL"}
                   </span>
                   <button
                     type="button"
@@ -590,6 +601,16 @@ export default function AdminDashboardPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Aktif HIGH Risk Tetikleyici Özeti (Tek Satır) */}
+              {riskScore === "HIGH" && riskReason && (
+                <div className="px-4 py-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/50 text-rose-200 text-xs font-bold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 animate-pulse" />
+                  <span className="truncate">
+                    Aktif Tetikleyici: <strong className="text-white">{riskReason}</strong>
+                  </span>
+                </div>
+              )}
 
               {/* ⚡ ANINDA MÜDAHALE KONTROLLERİ ÇUBUĞU */}
               <div className="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
