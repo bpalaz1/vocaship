@@ -14,6 +14,7 @@ import {
   BookOpen,
   Sparkles,
   Check,
+  AlertCircle,
   BookPlus,
   RotateCcw,
   Radio,
@@ -275,7 +276,7 @@ function createMicWorkletBlobUrl(): string {
 function SpeakingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, isGuest, openRegistrationGate } = useAuth();
+  const { user, token, isGuest, openRegistrationGate } = useAuth();
   const { activePersona, persona } = usePersona();
   const { userProfile } = useProfile();
   const { isDark } = useAppTheme();
@@ -489,14 +490,99 @@ function SpeakingContent() {
     setCurrentHints(rotated);
   }, []);
 
-  // Oturum Sonu Karnesi & Desteye Kelime Kaydı
+  // Oturum Sonu Karnesi & Klasör/Desteye Kelime Kaydı
   const [isGeneratingSummary, setIsGeneratingSummary] = useState<boolean>(false);
   const [summaryModalData, setSummaryModalData] = useState<SpeakingSummaryData | null>(null);
   const [selectedSummaryWords, setSelectedSummaryWords] = useState<Record<string, boolean>>({});
-  const [userDecks, setUserDecks] = useState<Array<{ id: string; title: string }>>([]);
+  const [userFolders, setUserFolders] = useState<Array<{ id: string; name: string; color?: string }>>([]);
+  const [userDecks, setUserDecks] = useState<Array<{ id: string; title: string; folder_id?: string | null }>>([]);
+  const [selectedFolderId, setSelectedFolderId] = useState<string>("");
   const [selectedTargetDeckId, setSelectedTargetDeckId] = useState<string>("__new__");
   const [isSavingWords, setIsSavingWords] = useState<boolean>(false);
-  const [wordsSavedMessage, setWordsSavedMessage] = useState<string | null>(null);
+  const [wordsSavedStatus, setWordsSavedStatus] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const getBearerToken = useCallback((): string | null => {
+    if (token) return token;
+    if (typeof window === "undefined") return null;
+    try {
+      return (
+        localStorage.getItem("vocaship_token") ||
+        localStorage.getItem("access_token") ||
+        localStorage.getItem("vorego_auth_token") ||
+        localStorage.getItem("token") ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  }, [token]);
+
+  const loadFoldersAndDecks = useCallback(async () => {
+    const authToken = getBearerToken();
+    const headers: Record<string, string> = {};
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
+    const decksUrl = user?.id
+      ? `${API_BASE}/api/v1/decks?user_id=${encodeURIComponent(user.id)}`
+      : `${API_BASE}/api/v1/decks`;
+
+    const [foldersRes, decksRes] = await Promise.all([
+      resilientFetch(`${API_BASE}/api/v1/folders`, { headers, retries: 0 }).catch(() => null),
+      resilientFetch(decksUrl, { headers, retries: 0 }).catch(() => null),
+    ]);
+
+    if (foldersRes && foldersRes.ok) {
+      try {
+        const foldersJson = await foldersRes.json();
+        if (Array.isArray(foldersJson)) {
+          setUserFolders(foldersJson);
+        }
+      } catch {}
+    }
+
+    if (decksRes && decksRes.ok) {
+      try {
+        const decksJson = await decksRes.json();
+        if (Array.isArray(decksJson)) {
+          setUserDecks(decksJson);
+          setSelectedTargetDeckId((prev) => {
+            if (prev && prev !== "__new__" && decksJson.some((d: { id: string }) => d.id === prev)) {
+              return prev;
+            }
+            return decksJson.length > 0 ? decksJson[0].id : "__new__";
+          });
+        }
+      } catch {}
+    }
+  }, [getBearerToken, user?.id]);
+
+  const folderNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of userFolders) {
+      if (f?.id) map.set(String(f.id), f.name);
+    }
+    return map;
+  }, [userFolders]);
+
+  const filteredDecksForFolder = useMemo(() => {
+    if (!selectedFolderId) return userDecks;
+    return userDecks.filter((d) => String(d.folder_id || "") === selectedFolderId);
+  }, [userDecks, selectedFolderId]);
+
+  useEffect(() => {
+    if (
+      selectedTargetDeckId !== "__new__" &&
+      !filteredDecksForFolder.some((d) => d.id === selectedTargetDeckId)
+    ) {
+      setSelectedTargetDeckId(
+        filteredDecksForFolder.length > 0 ? filteredDecksForFolder[0].id : "__new__"
+      );
+    }
+  }, [filteredDecksForFolder, selectedTargetDeckId]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -1951,7 +2037,7 @@ function SpeakingContent() {
     }).catch(() => {});
 
     setIsGeneratingSummary(true);
-    setWordsSavedMessage(null);
+    setWordsSavedStatus(null);
 
     const userLines = dialogueRef.current
       .filter((d) => d.role === "user" && d.message.trim())
@@ -2018,11 +2104,7 @@ function SpeakingContent() {
     };
 
     try {
-      const decksUrl = user?.id
-        ? `${API_BASE}/api/v1/decks?user_id=${encodeURIComponent(user.id)}`
-        : `${API_BASE}/api/v1/decks`;
-
-      const [summaryRes, decksRes] = await Promise.all([
+      const [summaryRes] = await Promise.all([
         resilientFetch(`${API_BASE}/api/v1/speaking/evaluate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2032,7 +2114,7 @@ function SpeakingContent() {
             story_title: activeStoryTitle,
           }),
         }).catch(() => null),
-        resilientFetch(decksUrl).catch(() => null),
+        loadFoldersAndDecks(),
       ]);
 
       let finalSummary: SpeakingSummaryData = localFallbackSummary;
@@ -2040,18 +2122,6 @@ function SpeakingContent() {
         const data = await summaryRes.json();
         if (data && data.session_title) {
           finalSummary = data;
-        }
-      }
-
-      if (decksRes && decksRes.ok) {
-        const decksJson = await decksRes.json();
-        if (Array.isArray(decksJson)) {
-          setUserDecks(decksJson);
-          if (decksJson.length > 0) {
-            setSelectedTargetDeckId(decksJson[0].id);
-          } else {
-            setSelectedTargetDeckId("__new__");
-          }
         }
       }
 
@@ -2086,54 +2156,79 @@ function SpeakingContent() {
     audio.play().catch(() => {});
   };
 
-  const handleSaveSelectedWordsToDeck = async () => {
+  const handleSaveSessionWords = async () => {
     if (!summaryModalData || isSavingWords) return;
     const chosenWords = (summaryModalData.extracted_words || []).filter(
       (w) => selectedSummaryWords[w.word]
     );
     if (chosenWords.length === 0) {
-      setWordsSavedMessage(t("speak_pick_at_least_one", "Lütfen en az bir kelime seçin."));
+      setWordsSavedStatus({
+        type: "error",
+        text: t("speak_pick_at_least_one", "Lütfen en az bir kelime seçin."),
+      });
       return;
     }
 
+    const authToken = getBearerToken();
+    if (!authToken) {
+      setWordsSavedStatus({
+        type: "error",
+        text: t(
+          "speak_auth_required_save",
+          "Kelimeleri desteye kaydetmek için oturum açmanız gerekiyor."
+        ),
+      });
+      return;
+    }
+
+    const authHeaders: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${authToken}`,
+    };
+
     setIsSavingWords(true);
-    setWordsSavedMessage(null);
+    setWordsSavedStatus(null);
     try {
       let targetDeckId = selectedTargetDeckId;
+      let targetDeckTitle = "";
+      let targetDeckFolderId: string | null = selectedFolderId || null;
+
       if (!targetDeckId || targetDeckId === "__new__") {
-        const existingPractice = userDecks.find(
-          (d) => d.title.toLowerCase() === "speaking pratikleri"
-        );
-        if (existingPractice) {
-          targetDeckId = existingPractice.id;
-        } else {
-          const createRes = await resilientFetch(`${API_BASE}/api/v1/decks`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title: t("speak_practice_deck_name", "Speaking Pratikleri"),
-              description: t(
-                "speak_practice_deck_desc",
-                "Speaking Lounge oturumlarından kaydedilen kelimeler"
-              ),
-              user_id: user?.id || null,
-            }),
-          });
-          if (!createRes.ok) {
-            throw new Error(t("speak_deck_create_failed", "Deste oluşturulamadı."));
-          }
-          const createdDeck = await createRes.json();
-          targetDeckId = createdDeck.id;
-          setUserDecks((prev) => [createdDeck, ...prev]);
-          setSelectedTargetDeckId(createdDeck.id);
+        const createRes = await resilientFetch(`${API_BASE}/api/v1/decks`, {
+          method: "POST",
+          headers: authHeaders,
+          body: JSON.stringify({
+            title: "Speaking Practice",
+            description: "Speaking Lounge Vocabulary",
+            folder_id: selectedFolderId || null,
+          }),
+        });
+        if (!createRes.ok) {
+          let errDetail = `HTTP ${createRes.status}`;
+          try {
+            const errJson = await createRes.json();
+            if (errJson?.detail) errDetail = String(errJson.detail);
+          } catch {}
+          throw new Error(errDetail);
         }
+        const createdDeck = await createRes.json();
+        targetDeckId = createdDeck.id;
+        targetDeckTitle = createdDeck.title || "Speaking Practice";
+        targetDeckFolderId = createdDeck.folder_id || selectedFolderId || null;
+        setUserDecks((prev) => [createdDeck, ...prev]);
+        setSelectedTargetDeckId(createdDeck.id);
+      } else {
+        const matchedDeck = userDecks.find((d) => d.id === targetDeckId);
+        targetDeckTitle = matchedDeck?.title || "Deste";
+        targetDeckFolderId = matchedDeck?.folder_id || selectedFolderId || null;
       }
 
       let savedCount = 0;
+      let lastCardError = "";
       for (const item of chosenWords) {
         const res = await resilientFetch(`${API_BASE}/api/v1/decks/cards`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders,
           body: JSON.stringify({
             deck_id: targetDeckId,
             word: item.word,
@@ -2142,35 +2237,59 @@ function SpeakingContent() {
               {
                 part_of_speech: "",
                 translation: item.turkish_meaning,
-                definition: "",
+                definition: item.turkish_meaning,
               },
             ],
             example_sentences: item.example_sentence
               ? [{ en: item.example_sentence, tr: "" }]
               : [],
             collocations: [],
+            target_lang: "en",
+            native_lang: language || "tr",
           }),
         });
         if (res.ok) {
           savedCount++;
+        } else {
+          try {
+            const errJson = await res.json();
+            lastCardError = errJson?.detail
+              ? String(errJson.detail)
+              : `HTTP ${res.status}`;
+          } catch {
+            lastCardError = `HTTP ${res.status}`;
+          }
         }
       }
 
       if (savedCount > 0) {
-        setWordsSavedMessage(
-          t("speak_words_saved_count", "{count} kelime desteye başarıyla eklendi!", {
-            count: savedCount,
-          })
-        );
+        const resolvedFolderName = targetDeckFolderId
+          ? folderNameById.get(String(targetDeckFolderId)) || "Klasör"
+          : "Genel";
+        setWordsSavedStatus({
+          type: "success",
+          text: `✓ ${savedCount} kelime [${resolvedFolderName} → ${targetDeckTitle}] içine kaydedildi!`,
+        });
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("vocaship-decks-updated"));
+        }
       } else {
-        setWordsSavedMessage(
-          t("speak_words_save_failed", "Kelimeler kaydedilemedi, lütfen tekrar deneyin.")
-        );
+        setWordsSavedStatus({
+          type: "error",
+          text:
+            lastCardError ||
+            t("speak_words_save_failed", "Kelimeler kaydedilemedi, lütfen tekrar deneyin."),
+        });
       }
-    } catch {
-      setWordsSavedMessage(
-        t("speak_deck_connect_error", "Desteye bağlanırken bir hata oluştu.")
-      );
+    } catch (err) {
+      const errMsg =
+        err instanceof Error && err.message
+          ? err.message
+          : t("speak_deck_connect_error", "Desteye bağlanırken bir hata oluştu.");
+      setWordsSavedStatus({
+        type: "error",
+        text: errMsg,
+      });
     } finally {
       setIsSavingWords(false);
     }
@@ -2178,7 +2297,7 @@ function SpeakingContent() {
 
   const handleResetFromSummaryModal = () => {
     setSummaryModalData(null);
-    setWordsSavedMessage(null);
+    setWordsSavedStatus(null);
     updateDialogue([]);
     setSessionArchive([]);
     sessionArchiveRef.current = [];
@@ -3228,35 +3347,68 @@ function SpeakingContent() {
                 })}
               </div>
 
-              {wordsSavedMessage && (
-                <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-200 text-xs font-semibold">
-                  <Check className="w-4 h-4 shrink-0" />
-                  <span>{wordsSavedMessage}</span>
+              {wordsSavedStatus && (
+                <div
+                  role="status"
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold ${
+                    wordsSavedStatus.type === "error"
+                      ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300"
+                      : "bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-200"
+                  }`}
+                >
+                  {wordsSavedStatus.type === "error" ? (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Check className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{wordsSavedStatus.text}</span>
                 </div>
               )}
             </div>
 
-            {/* Sabit Alt Kaydetme & Yeni Sohbet Çubuğu */}
+            {/* Sabit Alt Kaydetme (Klasör + Hedef Deste) & Yeni Sohbet Çubuğu */}
             <div className="sticky bottom-0 z-10 -mx-6 px-6 py-3.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                {/* 1. Klasör Seçici */}
                 <select
-                  value={selectedTargetDeckId}
-                  onChange={(e) => setSelectedTargetDeckId(e.target.value)}
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-medium dark:bg-slate-950 dark:border-slate-700 dark:text-slate-200 text-xs sm:text-sm focus:outline-none focus:border-indigo-500"
+                  value={selectedFolderId}
+                  onChange={(e) => setSelectedFolderId(e.target.value)}
+                  aria-label={t("speak_select_folder", "Klasör Seç")}
+                  className="sm:w-48 px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-medium dark:bg-slate-950 dark:border-slate-700 dark:text-slate-200 text-xs sm:text-sm focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="__new__">
-                    {t("speak_new_deck_opt", "Yeni Deste: Speaking Pratikleri")}
+                  <option value="">
+                    📁 {t("speak_all_folders_general", "Tüm Klasörler / Genel (Klasörsüz)")}
                   </option>
-                  {userDecks.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title}
+                  {userFolders.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      📁 {folder.name}
                     </option>
                   ))}
                 </select>
 
+                {/* 2. Hedef Deste Seçici */}
+                <select
+                  value={selectedTargetDeckId}
+                  onChange={(e) => setSelectedTargetDeckId(e.target.value)}
+                  aria-label={t("speak_select_deck", "Hedef Deste Seç")}
+                  className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-medium dark:bg-slate-950 dark:border-slate-700 dark:text-slate-200 text-xs sm:text-sm focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="__new__">
+                    + Yeni Deste: Speaking Practice
+                  </option>
+                  {filteredDecksForFolder.map((d) => {
+                    const fName = d.folder_id ? folderNameById.get(String(d.folder_id)) : "";
+                    return (
+                      <option key={d.id} value={d.id}>
+                        {fName ? `${d.title} (📁 ${fName})` : d.title}
+                      </option>
+                    );
+                  })}
+                </select>
+
                 <button
                   type="button"
-                  onClick={handleSaveSelectedWordsToDeck}
+                  onClick={handleSaveSessionWords}
                   disabled={isSavingWords}
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm transition active:scale-95 cursor-pointer disabled:opacity-60 shrink-0"
                 >

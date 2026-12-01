@@ -356,10 +356,12 @@ export default function Home() {
 
     window.addEventListener(ARENA_MISTAKES_EVENT, handleMistakesSync);
     window.addEventListener("focus", handleFocusRefresh);
+    window.addEventListener("vocaship-decks-updated", refreshLibraryData);
 
     return () => {
       window.removeEventListener(ARENA_MISTAKES_EVENT, handleMistakesSync);
       window.removeEventListener("focus", handleFocusRefresh);
+      window.removeEventListener("vocaship-decks-updated", refreshLibraryData);
     };
   }, [refreshLibraryData, fetchStudyMetrics]);
 
