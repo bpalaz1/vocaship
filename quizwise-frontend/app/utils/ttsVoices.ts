@@ -168,3 +168,25 @@ export function setStoredNeuralVoice(voiceId: string): void {
   }
 }
 
+/**
+ * Backend Edge-TTS akış URL'sini tutarlı biçimde oluşturur.
+ */
+export function buildNeuralTtsStreamUrl(
+  apiBase: string,
+  text: string,
+  voiceId?: string | null
+): string {
+  const voice = (voiceId && voiceId.trim()) || DEFAULT_NEURAL_VOICE;
+  return `${apiBase}/api/v1/tts/stream?text=${encodeURIComponent(
+    text
+  )}&voice=${encodeURIComponent(voice)}`;
+}
+
+/**
+ * Backend sunucusunu arka planda uyandırmak için hafif /health isteği gönderir.
+ */
+export function warmUpNeuralTtsBackend(apiBase: string): void {
+  if (typeof window === "undefined") return;
+  fetch(`${apiBase}/health`, { method: "GET" }).catch(() => {});
+}
+

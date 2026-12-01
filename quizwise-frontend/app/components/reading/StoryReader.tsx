@@ -10,7 +10,6 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
 import { useUserStories } from "../../context/UserStoriesContext";
 import { getReadingProgressKey } from "../../utils/readingStorage";
-import { usePersona } from "../../context/PersonaContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useRouter } from "next/navigation";
 import {
@@ -35,13 +34,17 @@ import {
     Sun,
     Mic,
     Lightbulb,
+    Loader2,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import {
+    DEFAULT_NEURAL_VOICE,
     NEURAL_VOICES,
+    buildNeuralTtsStreamUrl,
     getNeuralVoiceShortName,
     getStoredNeuralVoice,
     setStoredNeuralVoice,
+    warmUpNeuralTtsBackend,
 } from "../../utils/ttsVoices";
 import {
     rewardReadingStoryComplete,
@@ -281,29 +284,38 @@ export default function StoryReader({
     }, [appTheme]);
 
     // 3. Kitap Sayfalama & Cümle Bazlı Ses Takibi (Read-Along) State'leri
-    const { selectedCharacter, characterVoice } = usePersona();
-    const personaDefaultVoice = characterVoice || (selectedCharacter === "alex_adult" ? "en-US-GuyNeural" : "en-US-JennyNeural");
     const [currentPage, setCurrentPage] = useState<number>(0);
     const [activeSentenceIdx, setActiveSentenceIdx] = useState<number>(0);
     const [playbackRate, setPlaybackRate] = useState<number>(1.0);
     const [isPlaying, setIsPlaying] = useState<boolean>(false);
-    const [selectedVoice, setSelectedVoice] = useState<string>(() => {
+    const [isAudioLoading, setIsAudioLoading] = useState<boolean>(false);
+    const [activeVoiceId, setActiveVoiceId] = useState<string>(() => {
         if (typeof window !== "undefined") {
-            const stored = localStorage.getItem("vocaship_neural_voice");
-            if (stored) return stored;
+            return localStorage.getItem("vocaship_neural_voice") || DEFAULT_NEURAL_VOICE;
         }
-        return personaDefaultVoice;
+        return DEFAULT_NEURAL_VOICE;
     });
-    const activeVoiceName = getNeuralVoiceShortName(selectedVoice);
+    const activeVoiceName = getNeuralVoiceShortName(activeVoiceId);
+
+    // Refs for safe async callbacks and HTML5 neural audio
+    const isPlayingRef = useRef<boolean>(false);
+    isPlayingRef.current = isPlaying;
+
+    const activeSentenceIdxRef = useRef<number>(activeSentenceIdx);
+    activeSentenceIdxRef.current = activeSentenceIdx;
+
+    const playbackRateRef = useRef<number>(playbackRate);
+    playbackRateRef.current = playbackRate;
+
+    const activeVoiceIdRef = useRef<string>(activeVoiceId);
+    activeVoiceIdRef.current = activeVoiceId;
 
     useEffect(() => {
         const syncVoice = () => {
             if (typeof window !== "undefined") {
-                const stored = localStorage.getItem("vocaship_neural_voice");
-                if (stored) {
-                    setSelectedVoice(stored);
-                    selectedVoiceRef.current = stored;
-                }
+                const stored = localStorage.getItem("vocaship_neural_voice") || DEFAULT_NEURAL_VOICE;
+                setActiveVoiceId(stored);
+                activeVoiceIdRef.current = stored;
             }
         };
         syncVoice();
@@ -315,39 +327,16 @@ export default function StoryReader({
         };
     }, []);
 
-    // Refs for safe async speech synthesis callbacks and HTML5 neural audio
-    const isPlayingRef = useRef<boolean>(false);
-    isPlayingRef.current = isPlaying;
-
-    const activeSentenceIdxRef = useRef<number>(activeSentenceIdx);
-    activeSentenceIdxRef.current = activeSentenceIdx;
-
-    const playbackRateRef = useRef<number>(playbackRate);
-    playbackRateRef.current = playbackRate;
-
-    const selectedVoiceRef = useRef<string>(selectedVoice);
-    selectedVoiceRef.current = selectedVoice;
-
     const activeAudioRef = useRef<HTMLAudioElement | null>(null);
     const audioRef = activeAudioRef;
     const chainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const wordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const ttsAbortControllerRef = useRef<AbortController | null>(null);
-    const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-    const speechQueueRef = useRef<SpeechSynthesisUtterance[]>([]);
+    const prefetchAbortControllerRef = useRef<AbortController | null>(null);
+    const audioBlobCacheRef = useRef<Map<string, Blob>>(new Map());
+    const prefetchPromiseMapRef = useRef<Map<string, Promise<Blob | null>>>(new Map());
     const playbackSessionRef = useRef<number>(0);
     const [activeWordIndex, setActiveWordIndex] = useState<number | null>(null);
-
-    // Mobil Tarayıcı Uyku Modu Engelleyici (iOS Safari & Android Chrome Keep-Alive Interval)
-    useEffect(() => {
-        if (!isPlaying || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-        const keepAlive = setInterval(() => {
-            if (window.speechSynthesis.paused) {
-                window.speechSynthesis.resume();
-            }
-        }, 4000);
-        return () => clearInterval(keepAlive);
-    }, [isPlaying]);
 
     // Etkileşim & İlerleme State'leri
     const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -511,30 +500,6 @@ export default function StoryReader({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [readerView, currentPage, goToPage]);
 
-    // Cümle duygu tonlaması tespit motoru (SSML / prosody mapping)
-    const detectSentenceEmotion = (text: string): "cheerful" | "sad" | "friendly" | "whisper" | "default" => {
-        if (!text) return "default";
-        const trimmed = text.trim();
-        if (trimmed.endsWith("!") || /!(?:\s|$)/.test(trimmed)) {
-            return "cheerful";
-        }
-        if (/\b(whisper|whispered|secret|quietly|silent|hush)\b/i.test(trimmed)) {
-            return "whisper";
-        }
-        if (
-            trimmed.includes("...") ||
-            /\b(sad|cried|crying|tear|tears|sorry|regret|grief|sorrow|unfortunate|lonely|depressed|heartbroken)\b/i.test(
-                trimmed
-            )
-        ) {
-            return "sad";
-        }
-        if (trimmed.endsWith("?")) {
-            return "friendly";
-        }
-        return "default";
-    };
-
     // Ses akışını ve zamanlayıcıları sıfır gecikmeyle durdurma (Session Invalidation)
     const stopAudio = useCallback(() => {
         playbackSessionRef.current += 1;
@@ -565,60 +530,100 @@ export default function StoryReader({
                 aud.src = "";
             } catch {}
         }
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-            try {
-                window.speechSynthesis.cancel();
-            } catch {}
-        }
-        utteranceRef.current = null;
+        setIsAudioLoading(false);
         setActiveWordIndex(null);
     }, []);
 
-    // Seçili ses karakterine (Jenny, Aria, Guy, Ryan, Ana, Maisie) uygun tarayıcı sesini eşleştir
-    const matchBrowserVoiceForCharacter = useCallback((voiceId: string): SpeechSynthesisVoice | null => {
-        if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-        const allVoices = window.speechSynthesis.getVoices();
-        if (!allVoices || allVoices.length === 0) return null;
+    const getAudioCacheKey = useCallback((text: string, voice: string) => `${voice}::${text}`, []);
 
-        const enVoices = allVoices.filter((v) => v.lang.toLowerCase().startsWith("en"));
-        const pool = enVoices.length > 0 ? enVoices : allVoices;
+    // Cümle sesini arka planda Blob olarak ön belleğe alan yardımcı (mükerrer istek önlemeli)
+    const prefetchSentenceBlob = useCallback(
+        (sentenceText: string, voice: string, signal?: AbortSignal): Promise<Blob | null> => {
+            const clean = sentenceText.trim();
+            if (!clean || typeof window === "undefined") return Promise.resolve(null);
+            const resolvedVoice = voice || DEFAULT_NEURAL_VOICE;
+            const cacheKey = getAudioCacheKey(clean, resolvedVoice);
 
-        const idLower = (voiceId || "en-US-JennyNeural").toLowerCase();
-        const isUK = idLower.includes("en-gb") || idLower.includes("ryan") || idLower.includes("maisie");
-        const isMale = idLower.includes("guy") || idLower.includes("ryan") || idLower.includes("christopher") || idLower.includes("david");
-
-        // 1. Doğrudan karakter ismiyle (Jenny, Aria, Guy, Ryan, Ana, Maisie) eşleşen Natural/Online ses ara
-        const charKeywords = ["jenny", "aria", "guy", "ryan", "ana", "maisie"].filter((k) =>
-            idLower.includes(k)
-        );
-        for (const kw of charKeywords) {
-            const exactChar = pool.find((v) => v.name.toLowerCase().includes(kw));
-            if (exactChar) return exactChar;
-        }
-
-        // 2. Aksan (en-US / en-GB) ve cinsiyet (Kadın / Erkek) öncelik listesi
-        const preferredNames = isMale
-            ? isUK
-                ? ["ryan", "google uk english male", "daniel", "arthur", "oliver", "george", "david", "guy", "male"]
-                : ["guy", "christopher", "david", "alex", "google us english", "daniel", "male"]
-            : isUK
-            ? ["sonia", "libby", "maisie", "google uk english female", "hazel", "martha", "serena", "female"]
-            : ["jenny", "aria", "ana", "samantha", "zira", "google us english", "victoria", "ava", "allison", "female"];
-
-        const accentPool = pool.filter((v) =>
-            isUK ? v.lang.toLowerCase().includes("gb") || v.lang.toLowerCase().includes("uk") : v.lang.toLowerCase().includes("us")
-        );
-        const searchPools = accentPool.length > 0 ? [accentPool, pool] : [pool];
-
-        for (const currentPool of searchPools) {
-            for (const pName of preferredNames) {
-                const found = currentPool.find((v) => v.name.toLowerCase().includes(pName));
-                if (found) return found;
+            const cached = audioBlobCacheRef.current.get(cacheKey);
+            if (cached && cached.size > 0) {
+                return Promise.resolve(cached);
             }
-        }
 
-        return accentPool[0] || pool[0] || null;
-    }, []);
+            const inFlight = prefetchPromiseMapRef.current.get(cacheKey);
+            if (inFlight) return inFlight;
+
+            const streamUrl = buildNeuralTtsStreamUrl(API_BASE, clean, resolvedVoice);
+            const localController = new AbortController();
+            const timeoutId = setTimeout(() => localController.abort(), 12000);
+
+            const onExternalAbort = () => localController.abort();
+            if (signal) {
+                if (signal.aborted) {
+                    clearTimeout(timeoutId);
+                    return Promise.resolve(null);
+                }
+                signal.addEventListener("abort", onExternalAbort, { once: true });
+            }
+
+            const promise = (async (): Promise<Blob | null> => {
+                try {
+                    const res = await fetch(streamUrl, { signal: localController.signal });
+                    clearTimeout(timeoutId);
+                    if (!res.ok) return null;
+                    const blob = await res.blob();
+                    if (!blob || blob.size === 0) return null;
+
+                    if (audioBlobCacheRef.current.size >= 24) {
+                        const oldestKey = audioBlobCacheRef.current.keys().next().value;
+                        if (oldestKey) audioBlobCacheRef.current.delete(oldestKey);
+                    }
+                    audioBlobCacheRef.current.set(cacheKey, blob);
+                    return blob;
+                } catch {
+                    clearTimeout(timeoutId);
+                    return null;
+                } finally {
+                    if (signal) {
+                        signal.removeEventListener("abort", onExternalAbort);
+                    }
+                    prefetchPromiseMapRef.current.delete(cacheKey);
+                }
+            })();
+
+            prefetchPromiseMapRef.current.set(cacheKey, promise);
+            return promise;
+        },
+        [getAudioCacheKey]
+    );
+
+    // Hikaye ekrana yüklendiği an backend'i uyandır (/health) ve ilk cümlenin nöral MP3 sesini ön belleğe al
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+
+        // 1. Backend sunucusunu arka planda uyandır (Render cold-start ön ısıtma)
+        warmUpNeuralTtsBackend(API_BASE);
+
+        // 2. İlk cümlenin TTS sesini seçili nöral karakterle arka planda Blob olarak ön belleğe al
+        const firstSentenceText = allSentences[0]?.text?.trim();
+        if (!firstSentenceText) return;
+
+        if (prefetchAbortControllerRef.current) {
+            try {
+                prefetchAbortControllerRef.current.abort();
+            } catch {}
+        }
+        const controller = new AbortController();
+        prefetchAbortControllerRef.current = controller;
+
+        const voice = activeVoiceIdRef.current || activeVoiceId || DEFAULT_NEURAL_VOICE;
+        prefetchSentenceBlob(firstSentenceText, voice, controller.signal);
+
+        return () => {
+            try {
+                controller.abort();
+            } catch {}
+        };
+    }, [storyKey, allSentences, activeVoiceId, prefetchSentenceBlob]);
 
     const handleDebateStory = useCallback(() => {
         stopAudio();
@@ -632,7 +637,7 @@ export default function StoryReader({
             const storyLevel = (story as any).cefr || story.level || "B1";
             const storySnippet = (story.content || "").slice(0, 450);
 
-            const activeVoiceId = selectedVoiceRef.current || selectedVoice || getStoredNeuralVoice();
+            const resolvedVoiceId = activeVoiceIdRef.current || activeVoiceId || getStoredNeuralVoice();
 
             const storyContext = {
                 storyId: story.id,
@@ -644,17 +649,17 @@ export default function StoryReader({
                 targetWords: vocabList,
                 topic: story.topic || "",
                 full_vocabulary: story.target_vocabulary || [],
-                voiceId: activeVoiceId,
+                voiceId: resolvedVoiceId,
             };
 
             sessionStorage.setItem("vocaship_active_story_context", JSON.stringify(storyContext));
             sessionStorage.setItem("active_story_context", JSON.stringify(storyContext));
-            sessionStorage.setItem("vocaship_neural_voice", activeVoiceId);
+            sessionStorage.setItem("vocaship_neural_voice", resolvedVoiceId);
             router.push(
-                `/speaking?mode=story_debate&storyId=${encodeURIComponent(story.id || "")}&voice=${encodeURIComponent(activeVoiceId)}`
+                `/speaking?mode=story_debate&storyId=${encodeURIComponent(story.id || "")}&voice=${encodeURIComponent(resolvedVoiceId)}`
             );
         }
-    }, [stopAudio, story, router, selectedVoice]);
+    }, [stopAudio, story, router, activeVoiceId]);
 
     const handleWriteAboutStory = useCallback(() => {
         stopAudio();
@@ -686,12 +691,13 @@ export default function StoryReader({
 
     const playSentenceAudioRef = useRef<(index: number) => void>(() => {});
 
-    // Kesintisiz Ses Oynatma & 1.5 Saniye Fallback + Canlı Karaoke Kelime Takibi (handlePlayAudio)
+    // Kesintisiz Saf Nöral TTS Oynatma (12s Timeout + Ön Bellek + Canlı Karaoke Kelime Takibi, Robotik Fallback Yok)
     const handlePlayAudio = useCallback(
         (index: number) => {
             if (typeof window === "undefined") return;
             if (index < 0 || index >= allSentences.length) {
                 setIsPlaying(false);
+                setIsAudioLoading(false);
                 setActiveSentenceIdx(0);
                 activeSentenceIdxRef.current = 0;
                 setActiveWordIndex(null);
@@ -699,7 +705,7 @@ export default function StoryReader({
                 return;
             }
 
-            // Yeni cümle başlatmadan önce önceki tüm ses ve kuyrukları temizle (Chrome speechSynthesis bug koruması)
+            // Yeni cümle başlatmadan önce önceki tüm ses ve bekleyen istekleri temizle
             const sessionId = ++playbackSessionRef.current;
             if (ttsAbortControllerRef.current) {
                 try {
@@ -726,11 +732,6 @@ export default function StoryReader({
                 } catch {}
                 audioRef.current = null;
             }
-            if ("speechSynthesis" in window) {
-                try {
-                    window.speechSynthesis.cancel();
-                } catch {}
-            }
 
             const sentenceItem = allSentences[index];
             const sentenceText = sentenceItem?.text?.trim();
@@ -744,6 +745,7 @@ export default function StoryReader({
                     playSentenceAudioRef.current(nextIdx);
                 } else {
                     setIsPlaying(false);
+                    setIsAudioLoading(false);
                     setActiveSentenceIdx(0);
                     activeSentenceIdxRef.current = 0;
                     setActiveWordIndex(null);
@@ -777,14 +779,11 @@ export default function StoryReader({
                 } catch {}
             }, 60);
 
-            const voice = selectedVoiceRef.current || personaDefaultVoice;
+            const voice =
+                activeVoiceIdRef.current ||
+                localStorage.getItem("vocaship_neural_voice") ||
+                DEFAULT_NEURAL_VOICE;
             const speed = playbackRateRef.current || 1.0;
-            const rateStr =
-                speed === 1.0
-                    ? "-4%"
-                    : speed > 1.0
-                    ? `+${Math.round((speed - 1) * 100)}%`
-                    : `-${Math.round((1 - speed) * 100)}%`;
 
             // Sıradaki cümleye geçiş yardımcı fonksiyonu
             const advanceToNextSentence = () => {
@@ -800,109 +799,99 @@ export default function StoryReader({
                     playSentenceAudioRef.current(nextIdx);
                 } else {
                     setIsPlaying(false);
+                    setIsAudioLoading(false);
                     setActiveSentenceIdx(0);
                     activeSentenceIdxRef.current = 0;
                     setActiveWordIndex(null);
                 }
             };
 
-            // Tarayıcı Yerleşik Web Speech API Fallback (onboundary Canlı Karaoke Kelime Takibi ile)
-            const playBrowserSpeechFallback = () => {
+            const playNeuralBlob = async (audioBlob: Blob) => {
                 if (playbackSessionRef.current !== sessionId) return;
-                if (!("speechSynthesis" in window)) {
+                const objectUrl = URL.createObjectURL(audioBlob);
+                const audio = new Audio(objectUrl);
+                audio.playbackRate = speed;
+                audioRef.current = audio;
+
+                audio.onplay = () => {
+                    if (playbackSessionRef.current !== sessionId) return;
+                    setIsAudioLoading(false);
+                    setIsPlaying(true);
+                    setActiveWordIndex(0);
+                    // Bir sonraki cümleyi kesintisiz akış için arka planda ön belleğe al
+                    const nextSentenceText = allSentences[index + 1]?.text?.trim();
+                    if (nextSentenceText) {
+                        prefetchSentenceBlob(nextSentenceText, voice);
+                    }
+                };
+
+                // Nöral seste kelime takibini ses süresine göre eşzamanlı ilerlet
+                audio.ontimeupdate = () => {
+                    if (playbackSessionRef.current !== sessionId || tokens.length === 0) return;
+                    const dur = audio.duration;
+                    if (dur && isFinite(dur) && dur > 0) {
+                        const ratio = Math.min(0.999, Math.max(0, audio.currentTime / dur));
+                        const wIdx = Math.floor(ratio * tokens.length);
+                        setActiveWordIndex(wIdx);
+                    }
+                };
+
+                audio.onended = () => {
+                    URL.revokeObjectURL(objectUrl);
+                    advanceToNextSentence();
+                };
+
+                audio.onerror = () => {
+                    URL.revokeObjectURL(objectUrl);
+                    if (playbackSessionRef.current !== sessionId) return;
+                    console.warn("Nöral TTS ses akışı oynatılamadı (robotik fallback kapalı).");
+                    setIsAudioLoading(false);
                     setIsPlaying(false);
                     setActiveWordIndex(null);
-                    return;
-                }
+                };
 
-                try {
-                    // Önceki askıda kalmış ses kuyruğunu temizle (Chrome speechSynthesis bug koruması)
-                    window.speechSynthesis.cancel();
-
-                    const utterance = new SpeechSynthesisUtterance(sentenceText);
-                    utteranceRef.current = utterance;
-
-                    const matchedVoice = matchBrowserVoiceForCharacter(voice);
-                    if (matchedVoice) {
-                        utterance.voice = matchedVoice;
-                        utterance.lang = matchedVoice.lang || (voice.includes("en-GB") ? "en-GB" : "en-US");
-                    } else {
-                        utterance.lang = voice.includes("en-GB") ? "en-GB" : "en-US";
-                    }
-
-                    // Kullanıcının seçtiği hız ayarına (0.75x, 1x, 1.25x) bağla
-                    utterance.rate = speed;
-                    if (voice.toLowerCase().includes("ana") || voice.toLowerCase().includes("maisie")) {
-                        utterance.pitch = 1.12;
-                    }
-
-                    let boundaryFired = false;
-
-                    // Canlı Karaoke Kelime Takibi (onboundary)
-                    utterance.onboundary = (event: SpeechSynthesisEvent) => {
-                        if (playbackSessionRef.current !== sessionId) return;
-                        if (typeof event.charIndex === "number") {
-                            boundaryFired = true;
-                            const prefix = sentenceText.slice(0, event.charIndex);
-                            const wordsBefore = prefix.trim() ? prefix.trim().split(/\s+/).length : 0;
-                            const wordIdx = prefix.endsWith(" ") || prefix.length === 0
-                                ? wordsBefore
-                                : Math.max(0, wordsBefore - 1);
-                            setActiveWordIndex(Math.min(Math.max(0, tokens.length - 1), wordIdx));
-                        }
-                    };
-
-                    // Eğer kullanılan ses motoru onboundary desteklemiyorsa kelime vurgusunu süreye göre ilerlet
-                    if (tokens.length > 0) {
-                        const estWordMs = Math.max(140, Math.round((320 / speed)));
-                        let fallbackWordIdx = 0;
-                        if (wordTimerRef.current) clearInterval(wordTimerRef.current);
-                        wordTimerRef.current = setInterval(() => {
-                            if (playbackSessionRef.current !== sessionId) {
-                                if (wordTimerRef.current) clearInterval(wordTimerRef.current);
-                                return;
-                            }
-                            if (!boundaryFired) {
-                                fallbackWordIdx = Math.min(tokens.length - 1, fallbackWordIdx + 1);
-                                setActiveWordIndex(fallbackWordIdx);
-                            }
-                        }, estWordMs);
-                    }
-
-                    utterance.onend = () => {
-                        advanceToNextSentence();
-                    };
-
-                    utterance.onerror = () => {
-                        if (playbackSessionRef.current !== sessionId) return;
-                        if (wordTimerRef.current) {
-                            clearInterval(wordTimerRef.current);
-                            wordTimerRef.current = null;
-                        }
-                        setIsPlaying(false);
-                        setActiveWordIndex(null);
-                    };
-
-                    window.speechSynthesis.speak(utterance);
-                } catch {
-                    setIsPlaying(false);
-                    setActiveWordIndex(null);
-                }
+                await audio.play();
             };
 
-            // 1. Önce Backend Nöral TTS (/api/v1/tts/stream) isteğini 1.5 saniyelik AbortController timeout ile dene
-            const encodedText = encodeURIComponent(sentenceText);
-            const baseUrl = API_BASE;
-            const streamUrl = `${baseUrl}/api/v1/tts/stream?text=${encodedText}&voice=${encodeURIComponent(
-                voice
-            )}&rate=${encodeURIComponent(rateStr)}`;
+            // 1. Ön bellekte hazır Blob varsa milisaniyede çal
+            const cacheKey = getAudioCacheKey(sentenceText, voice);
+            const cachedBlob = audioBlobCacheRef.current.get(cacheKey);
+            if (cachedBlob && cachedBlob.size > 0) {
+                setIsAudioLoading(false);
+                playNeuralBlob(cachedBlob).catch((err) => {
+                    if (playbackSessionRef.current !== sessionId) return;
+                    console.warn("Ön bellekten nöral ses çalınamadı:", err);
+                    setIsAudioLoading(false);
+                    setIsPlaying(false);
+                    setActiveWordIndex(null);
+                });
+                return;
+            }
 
+            // 2. Backend Edge-TTS (/api/v1/tts/stream) isteğini 12 saniyelik timeout ile bekle (asla robotik sese düşme)
+            setIsAudioLoading(true);
+            const streamUrl = buildNeuralTtsStreamUrl(API_BASE, sentenceText, voice);
             const controller = new AbortController();
             ttsAbortControllerRef.current = controller;
-            const timeoutId = setTimeout(() => controller.abort(), 1500);
+            const timeoutId = setTimeout(() => controller.abort(), 12000);
 
             (async () => {
                 try {
+                    // Arka planda aynı cümle için devam eden prefetch varsa önce onu bekle
+                    const inFlight = prefetchPromiseMapRef.current.get(cacheKey);
+                    if (inFlight) {
+                        const prefetchedBlob = await inFlight;
+                        if (playbackSessionRef.current !== sessionId) {
+                            clearTimeout(timeoutId);
+                            return;
+                        }
+                        if (prefetchedBlob && prefetchedBlob.size > 0) {
+                            clearTimeout(timeoutId);
+                            await playNeuralBlob(prefetchedBlob);
+                            return;
+                        }
+                    }
+
                     const res = await fetch(streamUrl, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (playbackSessionRef.current !== sessionId) return;
@@ -917,189 +906,39 @@ export default function StoryReader({
                         throw new Error("Empty TTS audio blob");
                     }
 
-                    const objectUrl = URL.createObjectURL(audioBlob);
-                    const audio = new Audio(objectUrl);
-                    audio.playbackRate = speed;
-                    audioRef.current = audio;
+                    if (audioBlobCacheRef.current.size >= 24) {
+                        const oldestKey = audioBlobCacheRef.current.keys().next().value;
+                        if (oldestKey) audioBlobCacheRef.current.delete(oldestKey);
+                    }
+                    audioBlobCacheRef.current.set(cacheKey, audioBlob);
 
-                    audio.onplay = () => {
-                        if (playbackSessionRef.current !== sessionId) return;
-                        setIsPlaying(true);
-                        setActiveWordIndex(0);
-                    };
-
-                    // Nöral seste kelime takibini ses süresine göre eşzamanlı ilerlet
-                    audio.ontimeupdate = () => {
-                        if (playbackSessionRef.current !== sessionId || tokens.length === 0) return;
-                        const dur = audio.duration;
-                        if (dur && isFinite(dur) && dur > 0) {
-                            const ratio = Math.min(0.999, Math.max(0, audio.currentTime / dur));
-                            const wIdx = Math.floor(ratio * tokens.length);
-                            setActiveWordIndex(wIdx);
-                        }
-                    };
-
-                    audio.onended = () => {
-                        URL.revokeObjectURL(objectUrl);
-                        advanceToNextSentence();
-                    };
-
-                    audio.onerror = () => {
-                        URL.revokeObjectURL(objectUrl);
-                        console.warn("Nöral TTS ses oynatılamadı, tarayıcı ses motoruna geçiliyor.");
-                        playBrowserSpeechFallback();
-                    };
-
-                    await audio.play();
-                } catch {
+                    await playNeuralBlob(audioBlob);
+                } catch (err) {
                     clearTimeout(timeoutId);
                     if (playbackSessionRef.current !== sessionId) return;
-                    // Backend kapalıysa, hata verirse veya 1.5 saniye içinde dönmezse HİÇ BEKLEMEDEN tarayıcı sesine geç
-                    playBrowserSpeechFallback();
+                    console.warn("Nöral TTS akışı alınamadı (mekanik tarayıcı sesi devre dışı):", err);
+                    setIsAudioLoading(false);
+                    setIsPlaying(false);
+                    setActiveWordIndex(null);
                 }
             })();
         },
-        [allSentences, stopAudio, readerView, pages, currentPage, personaDefaultVoice, matchBrowserVoiceForCharacter]
+        [allSentences, stopAudio, readerView, pages, currentPage, getAudioCacheKey, prefetchSentenceBlob]
     );
 
     const playSentenceAudio = handlePlayAudio;
     playSentenceAudioRef.current = handlePlayAudio;
     const speakSentence = handlePlayAudio;
 
-    const isMobileSpeechBrowser = () =>
-        typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-
-    // Mobil iOS Safari & Android Chrome için tek senkron dokunuşta tüm kalan cümleleri kuyruğa ekle
-    const queueMobileSpeechFrom = useCallback(
-        (startIdx: number) => {
-            if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-            if (startIdx < 0 || startIdx >= allSentences.length) {
-                setIsPlaying(false);
-                setActiveWordIndex(null);
-                return;
-            }
-
-            const sessionId = ++playbackSessionRef.current;
-            const speed = playbackRateRef.current;
-            const voice = selectedVoiceRef.current || personaDefaultVoice;
-            const matchedVoice = matchBrowserVoiceForCharacter(voice);
-
-            if (wordTimerRef.current) {
-                clearInterval(wordTimerRef.current);
-                wordTimerRef.current = null;
-            }
-
-            try {
-                window.speechSynthesis.cancel();
-                const unlockUtterance = new SpeechSynthesisUtterance("");
-                unlockUtterance.volume = 0;
-                window.speechSynthesis.speak(unlockUtterance);
-            } catch {}
-
-            speechQueueRef.current = [];
-            setIsPlaying(true);
-
-            for (let idx = startIdx; idx < allSentences.length; idx++) {
-                const sentItem = allSentences[idx];
-                const sentText = (sentItem?.text || "").trim();
-                if (!sentText) continue;
-
-                const tokens = sentText.split(/\s+/).filter(Boolean);
-                const utt = new SpeechSynthesisUtterance(sentText);
-                if (matchedVoice) {
-                    utt.voice = matchedVoice;
-                    utt.lang = matchedVoice.lang || (voice.includes("en-GB") ? "en-GB" : "en-US");
-                } else {
-                    utt.lang = voice.includes("en-GB") ? "en-GB" : "en-US";
-                }
-                utt.rate = speed;
-                if (voice.toLowerCase().includes("ana") || voice.toLowerCase().includes("maisie")) {
-                    utt.pitch = 1.12;
-                }
-
-                utt.onstart = () => {
-                    if (playbackSessionRef.current !== sessionId) return;
-                    utteranceRef.current = utt;
-                    setActiveSentenceIdx(idx);
-                    activeSentenceIdxRef.current = idx;
-                    setActiveWordIndex(0);
-                    setIsPlaying(true);
-                };
-
-                utt.onboundary = (event: SpeechSynthesisEvent) => {
-                    if (playbackSessionRef.current !== sessionId) return;
-                    if (typeof event.charIndex === "number" && tokens.length > 0) {
-                        const prefix = sentText.slice(0, event.charIndex);
-                        const wordsBefore = prefix.trim() ? prefix.trim().split(/\s+/).length : 0;
-                        const wordIdx = prefix.endsWith(" ") || prefix.length === 0
-                            ? wordsBefore
-                            : Math.max(0, wordsBefore - 1);
-                        setActiveWordIndex(Math.min(Math.max(0, tokens.length - 1), wordIdx));
-                    }
-                };
-
-                utt.onend = () => {
-                    if (playbackSessionRef.current !== sessionId) return;
-                    if (idx >= allSentences.length - 1) {
-                        setIsPlaying(false);
-                        setActiveSentenceIdx(0);
-                        activeSentenceIdxRef.current = 0;
-                        setActiveWordIndex(null);
-                        speechQueueRef.current = [];
-                    }
-                };
-
-                utt.onerror = () => {
-                    if (playbackSessionRef.current !== sessionId) return;
-                    if (idx >= allSentences.length - 1) {
-                        setIsPlaying(false);
-                        setActiveWordIndex(null);
-                        speechQueueRef.current = [];
-                    }
-                };
-
-                speechQueueRef.current.push(utt);
-                if (idx === startIdx) {
-                    utteranceRef.current = utt;
-                }
-                window.speechSynthesis.speak(utt);
-            }
-        },
-        [allSentences, personaDefaultVoice, matchBrowserVoiceForCharacter]
-    );
-
     const togglePlayPause = () => {
         if (typeof window === "undefined") return;
-        if (isPlaying) {
+        if (isPlaying || isAudioLoading) {
             setIsPlaying(false);
+            setIsAudioLoading(false);
             setActiveWordIndex(null);
-            speechQueueRef.current = [];
-            if (audioRef.current) {
-                try {
-                    audioRef.current.pause();
-                } catch {}
-            }
-            if ("speechSynthesis" in window) {
-                try {
-                    window.speechSynthesis.cancel();
-                } catch {}
-            }
             stopAudio();
         } else {
-            if ("speechSynthesis" in window) {
-                try {
-                    window.speechSynthesis.cancel();
-                    const unlockUtt = new SpeechSynthesisUtterance("");
-                    unlockUtt.volume = 0;
-                    window.speechSynthesis.speak(unlockUtt);
-                } catch {}
-            }
-            if (isMobileSpeechBrowser() && "speechSynthesis" in window) {
-                queueMobileSpeechFrom(activeSentenceIdx);
-            } else {
-                setIsPlaying(true);
-                handlePlayAudio(activeSentenceIdx);
-            }
+            handlePlayAudio(activeSentenceIdx);
         }
     };
 
@@ -1108,11 +947,7 @@ export default function StoryReader({
         setActiveSentenceIdx(nextIdx);
         activeSentenceIdxRef.current = nextIdx;
         if (isPlaying) {
-            if (isMobileSpeechBrowser() && "speechSynthesis" in window) {
-                queueMobileSpeechFrom(nextIdx);
-            } else {
-                playSentenceAudio(nextIdx);
-            }
+            playSentenceAudio(nextIdx);
         } else {
             stopAudio();
         }
@@ -1123,11 +958,7 @@ export default function StoryReader({
         setActiveSentenceIdx(nextIdx);
         activeSentenceIdxRef.current = nextIdx;
         if (isPlaying) {
-            if (isMobileSpeechBrowser() && "speechSynthesis" in window) {
-                queueMobileSpeechFrom(nextIdx);
-            } else {
-                playSentenceAudio(nextIdx);
-            }
+            playSentenceAudio(nextIdx);
         } else {
             stopAudio();
         }
@@ -1138,11 +969,7 @@ export default function StoryReader({
         setActiveSentenceIdx(clamped);
         activeSentenceIdxRef.current = clamped;
         if (isPlaying) {
-            if (isMobileSpeechBrowser() && "speechSynthesis" in window) {
-                queueMobileSpeechFrom(clamped);
-            } else {
-                playSentenceAudio(clamped);
-            }
+            playSentenceAudio(clamped);
         } else {
             stopAudio();
         }
@@ -1153,38 +980,24 @@ export default function StoryReader({
         playbackRateRef.current = speed;
         if (activeAudioRef.current) {
             activeAudioRef.current.playbackRate = speed;
-        } else if (isPlaying && typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.speaking) {
-            if (isMobileSpeechBrowser()) {
-                queueMobileSpeechFrom(activeSentenceIdx);
-            } else {
-                handlePlayAudio(activeSentenceIdx);
-            }
         }
     };
 
-    // 3. Sayfadan Çıkışta Temizleme (Cleanup):
-    useEffect(() => {
-        return () => {
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.src = "";
-            }
-            if (typeof window !== "undefined" && "speechSynthesis" in window) {
-                window.speechSynthesis.cancel();
-            }
-        };
-    }, []);
-
-    // Sayfadan ayrılma, sekme kapatma veya tarayıcı gezintisinde sesleri anında kes
+    // Sayfadan çıkıldığında, sekme kapatıldığında veya unmount anında sesi anında sustur
     useEffect(() => {
         const handleSilence = () => {
             stopAudio();
             if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.src = "";
+                try {
+                    audioRef.current.pause();
+                    audioRef.current.src = "";
+                } catch {}
             }
-            if (typeof window !== "undefined" && "speechSynthesis" in window) {
-                window.speechSynthesis.cancel();
+            if (prefetchAbortControllerRef.current) {
+                try {
+                    prefetchAbortControllerRef.current.abort();
+                } catch {}
+                prefetchAbortControllerRef.current = null;
             }
         };
 
@@ -2461,18 +2274,38 @@ export default function StoryReader({
                                 <span className="hidden sm:inline">5s</span>
                             </button>
 
-                            {/* Dinle / Durdur (⏯) */}
+                            {/* Dinle / Ses Hazırlanıyor / Durdur (⏯) */}
                             <button
                                 type="button"
                                 onClick={togglePlayPause}
-                                title={isPlaying ? t("audio_pause", "Durdur") : t("audio_play", "Dinle")}
-                                aria-label={isPlaying ? t("audio_pause", "Durdur") : t("audio_play", "Dinle")}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition shadow-md cursor-pointer ${isPlaying
+                                title={
+                                    isAudioLoading
+                                        ? t("audio_loading", "Ses hazırlanıyor...")
+                                        : isPlaying
+                                        ? t("audio_pause", "Durdur")
+                                        : t("audio_play", "Dinle")
+                                }
+                                aria-label={
+                                    isAudioLoading
+                                        ? t("audio_loading", "Ses hazırlanıyor...")
+                                        : isPlaying
+                                        ? t("audio_pause", "Durdur")
+                                        : t("audio_play", "Dinle")
+                                }
+                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition shadow-md cursor-pointer ${
+                                    isAudioLoading
+                                        ? "bg-amber-600 hover:bg-amber-500 text-white shadow-amber-600/30"
+                                        : isPlaying
                                         ? "bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30"
                                         : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/30"
-                                    }`}
+                                }`}
                             >
-                                {isPlaying ? (
+                                {isAudioLoading ? (
+                                    <>
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                        <span>{t("audio_loading", "Ses hazırlanıyor...")}</span>
+                                    </>
+                                ) : isPlaying ? (
                                     <>
                                         <Pause className="w-4 h-4 fill-current" />
                                         <span>{t("audio_pause", "Durdur")}</span>
@@ -2577,11 +2410,11 @@ export default function StoryReader({
                                 <span>{t("read_neural_voice_label", "Nöral Ses")}</span>
                             </span>
                             <select
-                                value={selectedVoice}
+                                value={activeVoiceId}
                                 onChange={(e) => {
                                     const val = e.target.value;
-                                    setSelectedVoice(val);
-                                    selectedVoiceRef.current = val;
+                                    setActiveVoiceId(val);
+                                    activeVoiceIdRef.current = val;
                                     setStoredNeuralVoice(val);
                                     if (isPlaying) {
                                         speakSentence(activeSentenceIdx);

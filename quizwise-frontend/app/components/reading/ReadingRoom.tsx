@@ -37,6 +37,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { API_BASE } from "../../config";
+import { warmUpNeuralTtsBackend } from "../../utils/ttsVoices";
 import CheckoutModal from "../payments/CheckoutModal";
 
 interface Deck {
@@ -554,6 +555,11 @@ export default function ReadingRoom({
     setProgressList([]);
     loadSavedProgress();
   }, [story, user?.id, isGuest]);
+
+  // Okuma Odası açıldığı an Render backend'i arka planda uyandır (Edge-TTS cold-start koruması)
+  useEffect(() => {
+    warmUpNeuralTtsBackend(API_BASE);
+  }, []);
 
   // Initial story veya session kontrolü (Açılışta her zaman vitrin standardı)
   useEffect(() => {
