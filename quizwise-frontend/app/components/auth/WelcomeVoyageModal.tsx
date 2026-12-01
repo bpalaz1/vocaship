@@ -322,7 +322,7 @@ export default function WelcomeVoyageModal({
               </span>
             </span>
 
-            <div className="animate-[shipFloat_5s_ease-in-out_infinite] mb-3 w-20 h-20 rounded-2xl bg-gradient-to-br from-slate-800 via-indigo-950/60 to-slate-900 border border-emerald-400/35 p-3 flex items-center justify-center shadow-[0_0_25px_rgba(16,185,129,0.18)]">
+            <div className="animate-[shipFloat_5s_ease-in-out_infinite] mb-3 w-24 h-24 rounded-3xl bg-[#111827] border border-emerald-400/35 p-2 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.22)]">
               <VocaShipLogo
                 variant="icon"
                 className="w-full h-full"

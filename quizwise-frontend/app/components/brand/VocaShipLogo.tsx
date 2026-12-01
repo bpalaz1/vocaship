@@ -101,9 +101,11 @@ export function VocaShipMark({
 }
 
 export function VocaShipLogo({ variant = "horizontal", size = "sm", className = "" }: VocaShipLogoProps) {
-  const iconSize = variant === "stacked" ? 64 : variant === "icon" ? 36 : 32;
+  const iconSize = variant === "stacked" ? 64 : variant === "icon" ? 80 : 32;
   const iconSvg = useVocaShipIcon(
-    variant === "icon" ? `w-9 h-9 shrink-0 block ${className}` : "w-8 h-8 shrink-0 block",
+    variant === "icon"
+      ? `${className ? className : "w-9 h-9"} shrink-0 block`
+      : "w-8 h-8 shrink-0 block",
     iconSize
   );
 
