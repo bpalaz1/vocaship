@@ -141,6 +141,567 @@ interface WritingArchiveEntry {
 const ARCHIVE_STORAGE_KEY = "vocaship_writing_archive";
 const FREE_DAILY_LIMIT = 2;
 
+interface WritingStarterCard {
+  label: string;
+  starter: string;
+  hint?: string;
+}
+
+interface SectionPromptContext {
+  storyTitle: string;
+  topic: string;
+  words: string[];
+  deckTitle: string;
+  contextSnippet?: string;
+  level?: CEFRLevel;
+}
+
+interface SectionPromptItem {
+  id: string;
+  buildPrompt: (ctx: SectionPromptContext) => string;
+  buildStarters: (ctx: SectionPromptContext) => WritingStarterCard[];
+  buildIdea: (ctx: SectionPromptContext) => string;
+}
+
+const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
+  story: [
+    {
+      id: "story-plot-summary",
+      buildPrompt: ({ storyTitle }) =>
+        storyTitle
+          ? `"${storyTitle}" hikayesinin olay örgüsünü kendi cümlelerinle özetle.`
+          : "Seçili hikayenin olay örgüsünü giriş, gelişme ve sonuç sırasıyla özetle.",
+      buildStarters: ({ storyTitle, words, contextSnippet }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return [
+          {
+            label: "1. OPENING SCENE",
+            starter: words[0]
+              ? `At the beginning of ${ref}, where "${words[0]}" comes into play, we see that `
+              : `At the beginning of ${ref}, the opening situation shows that `,
+            hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+          },
+          {
+            label: "2. TURNING POINT",
+            starter: words[1]
+              ? `As the plot unfolds and "${words[1]}" becomes central, the direction shifts because `
+              : `As the plot unfolds in ${ref}, a key turning point occurs when `,
+          },
+          {
+            label: "3. RESOLUTION",
+            starter: words[2]
+              ? `By the end of ${ref}, looking back at "${words[2]}", we understand that `
+              : `By the end of ${ref}, the final outcome reveals that `,
+          },
+        ];
+      },
+      buildIdea: ({ storyTitle, words }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return words[0] && words[1]
+          ? `Summarize the beginning, turning point, and ending of ${ref} while weaving in "${words[0]}" and "${words[1]}".`
+          : `Summarize what happened first, what changed in the middle, and how ${ref} ended in 3 clear sentences.`;
+      },
+    },
+    {
+      id: "story-character-critique",
+      buildPrompt: ({ storyTitle }) =>
+        storyTitle
+          ? `"${storyTitle}" hikayesindeki ana karakterin kararını eleştir ve kendi bakış açınla değerlendir.`
+          : "Hikayedeki ana karakterin verdiği kritik kararı eleştir ve farklı bir açıdan değerlendir.",
+      buildStarters: ({ storyTitle, words, contextSnippet }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return [
+          {
+            label: "1. CHARACTER DECISION",
+            starter: words[0]
+              ? `Looking at how the main character handled "${words[0]}" in ${ref}, I think their decision was `
+              : `Considering the main character's biggest choice in ${ref}, I think their decision was `,
+            hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+          },
+          {
+            label: "2. CRITICAL REASONING",
+            starter: words[1]
+              ? `Even though "${words[1]}" influenced their actions, they could have reacted differently by `
+              : `Even though they felt pressured at that moment, they could have acted more wisely by `,
+          },
+          {
+            label: "3. PERSONAL VERDICT",
+            starter: words[2]
+              ? `If I faced a similar moment involving "${words[2]}", I would probably choose to `
+              : `If I had been in their position during ${ref}, I would probably choose to `,
+          },
+        ];
+      },
+      buildIdea: ({ storyTitle, words }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return words[0]
+          ? `Agree or disagree with the main character's choice in ${ref}, using "${words[0]}" to explain your reasoning.`
+          : `Explain one strength and one flaw in the main character's decision in ${ref}.`;
+      },
+    },
+    {
+      id: "story-alt-ending",
+      buildPrompt: ({ storyTitle }) =>
+        storyTitle
+          ? `"${storyTitle}" hikayesine sürpriz veya farklı bir atmosfer taşıyan alternatif bir son yaz.`
+          : "Okuduğun hikayeye sürpriz veya daha umutlu alternatif bir son kurgula.",
+      buildStarters: ({ storyTitle, words, contextSnippet }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return [
+          {
+            label: "1. NEW TWIST",
+            starter: words[0]
+              ? `Instead of the original ending in ${ref}, imagine what would happen if "${words[0]}" suddenly led to `
+              : `Instead of the original ending in ${ref}, imagine if the final scene suddenly turned into `,
+            hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+          },
+          {
+            label: "2. CHARACTER REACTION",
+            starter: words[1]
+              ? `Right after that unexpected shift around "${words[1]}", the characters decided to `
+              : `Right after that unexpected change, the main characters decided to `,
+          },
+          {
+            label: "3. CLOSING IMAGE",
+            starter: words[2]
+              ? `In this alternative ending, "${words[2]}" finally leaves the reader with the feeling that `
+              : `In this new closing scene, the story leaves the reader with the feeling that `,
+          },
+        ];
+      },
+      buildIdea: ({ storyTitle, words }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return words[0]
+          ? `Rewrite the final moments of ${ref} with a fresh twist that brings "${words[0]}" into the spotlight.`
+          : `Change one key choice near the end of ${ref} and show how the outcome transforms.`;
+      },
+    },
+    {
+      id: "story-real-life-link",
+      buildPrompt: ({ storyTitle }) =>
+        storyTitle
+          ? `"${storyTitle}" hikayesindeki ana mesajı günlük yaşamından gerçek bir durumla ilişkilendir.`
+          : "Hikayedeki ana mesajı gerçek hayatından veya günümüz dünyasından bir örnekle ilişkilendir.",
+      buildStarters: ({ storyTitle, words, contextSnippet }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "this story";
+        return [
+          {
+            label: "1. CORE MESSAGE",
+            starter: words[0]
+              ? `The central lesson connected to "${words[0]}" in ${ref} reminds me of how people today `
+              : `The central message of ${ref} reminds me closely of how people in real life `,
+            hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+          },
+          {
+            label: "2. REAL-LIFE PARALLEL",
+            starter: words[1]
+              ? `In everyday life, a very similar situation involving "${words[1]}" appears when `
+              : `In everyday life, we notice a very similar pattern whenever `,
+          },
+          {
+            label: "3. PRACTICAL TAKEAWAY",
+            starter: words[2]
+              ? `Reflecting on "${words[2]}" makes it clear that in our own lives we should `
+              : `Reflecting on this message makes it clear that in our own lives we should `,
+          },
+        ];
+      },
+      buildIdea: ({ storyTitle, words }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return words[0]
+          ? `Connect the theme of ${ref} to a real-world situation you have seen, using "${words[0]}" naturally.`
+          : `Pick the main moral of ${ref} and give one real-life example that proves it true.`;
+      },
+    },
+    {
+      id: "story-memorable-scene",
+      buildPrompt: ({ storyTitle }) =>
+        storyTitle
+          ? `"${storyTitle}" hikayesindeki en çarpıcı sahneyi seç ve kendi cümlelerinle yeniden anlat.`
+          : "Hikayede seni en çok etkileyen veya atmosferi en güçlü sahneyi kendi cümlelerinle anlat.",
+      buildStarters: ({ storyTitle, words, contextSnippet }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return [
+          {
+            label: "1. VIVID MOMENT",
+            starter: words[0]
+              ? `The most striking scene in ${ref} is when "${words[0]}" becomes impossible to ignore because `
+              : `The most striking scene in ${ref} takes place at the moment when `,
+            hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+          },
+          {
+            label: "2. SENSORY DETAIL",
+            starter: words[1]
+              ? `What makes that moment unforgettable is the tension around "${words[1]}", showing that `
+              : `What makes that moment truly unforgettable is how clearly the scene shows `,
+          },
+          {
+            label: "3. READER IMPACT",
+            starter: words[2]
+              ? `After seeing how "${words[2]}" shaped that scene, I came away thinking that `
+              : `Looking back at that vivid scene, I came away thinking that `,
+          },
+        ];
+      },
+      buildIdea: ({ storyTitle, words }) => {
+        const ref = storyTitle ? `"${storyTitle}"` : "the story";
+        return words[0] && words[1]
+          ? `Zoom in on one powerful scene from ${ref} and describe its mood with "${words[0]}" and "${words[1]}".`
+          : `Describe the sights, feelings, and tension of the most memorable scene in ${ref}.`;
+      },
+    },
+  ],
+  speaking: [
+    {
+      id: "speaking-main-argument",
+      buildPrompt: ({ topic }) =>
+        topic
+          ? `"${topic}" sohbetinde savunduğun ana fikri düzenli ve akıcı bir paragrafa dök.`
+          : "Konuşma oturumunda savunduğun ana fikri düzenli ve ikna edici bir paragrafa dök.",
+      buildStarters: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "our speaking topic";
+        return [
+          {
+            label: "1. CLEAR STANCE",
+            starter: words[0]
+              ? `During our conversation about ${ref}, my main point regarding "${words[0]}" was that `
+              : `During our conversation about ${ref}, my main argument was that `,
+          },
+          {
+            label: "2. SUPPORTING REASON",
+            starter: words[1]
+              ? `To back up this view, especially when we consider "${words[1]}", I believe that `
+              : `To support this point of view with a clear reason, I believe that `,
+          },
+          {
+            label: "3. COHESIVE WRAP-UP",
+            starter: words[2]
+              ? `Bringing these points together, "${words[2]}" clearly explains why `
+              : `Bringing these points together in one clear thought, it becomes obvious why `,
+          },
+        ];
+      },
+      buildIdea: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "your speaking session";
+        return words[0]
+          ? `State your core opinion on ${ref} in your first sentence, then support it using "${words[0]}".`
+          : `Turn the main point you defended during ${ref} into a structured 3-sentence paragraph.`;
+      },
+    },
+    {
+      id: "speaking-pros-cons",
+      buildPrompt: ({ topic }) =>
+        topic
+          ? `"${topic}" konusunun konuşmada geçen avantajlarını ve dezavantajlarını karşılaştır.`
+          : "Konuştuğunuz konunun güçlü yönlerini ve olası dezavantajlarını dengeli bir şekilde karşılaştır.",
+      buildStarters: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "the discussion topic";
+        return [
+          {
+            label: "1. ADVANTAGES",
+            starter: words[0]
+              ? `On the positive side of ${ref}, paying attention to "${words[0]}" brings real benefits such as `
+              : `On the positive side of ${ref}, one clear advantage we discussed is that `,
+          },
+          {
+            label: "2. DRAWBACKS",
+            starter: words[1]
+              ? `On the other hand, ignoring "${words[1]}" can easily lead to difficulties when `
+              : `On the other hand, a serious drawback to keep in mind is that `,
+          },
+          {
+            label: "3. BALANCED CONCLUSION",
+            starter: words[2]
+              ? `Weighing both sides, the smartest approach to "${words[2]}" is to balance `
+              : `Weighing both sides carefully, the smartest approach is to balance `,
+          },
+        ];
+      },
+      buildIdea: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "the topic";
+        return words[0] && words[1]
+          ? `Contrast one benefit ("${words[0]}") and one risk ("${words[1]}") from your chat on ${ref}.`
+          : `Give one strong advantage, one drawback, and your balanced conclusion on ${ref}.`;
+      },
+    },
+    {
+      id: "speaking-personal-example",
+      buildPrompt: ({ topic }) =>
+        topic
+          ? `Mentorünle "${topic}" üzerine tartıştığın fikri kişisel bir örnekle destekle.`
+          : "Mentorünle tartıştığın konuya kendi yaşamından somut bir örnek ekle.",
+      buildStarters: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "that topic";
+        return [
+          {
+            label: "1. PERSONAL LINK",
+            starter: words[0]
+              ? `Talking about ${ref} and "${words[0]}" reminded me of a personal experience when `
+              : `Talking with my mentor about ${ref} reminded me of a real moment when `,
+          },
+          {
+            label: "2. REAL EXAMPLE",
+            starter: words[1]
+              ? `In that situation, dealing directly with "${words[1]}" showed me how `
+              : `In that situation, seeing what happened firsthand taught me how `,
+          },
+          {
+            label: "3. WHY IT MATTERS",
+            starter: words[2]
+              ? `That experience is exactly why "${words[2]}" feels so relevant whenever `
+              : `That personal example shows why this idea matters so much whenever `,
+          },
+        ];
+      },
+      buildIdea: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "the speaking topic";
+        return words[0]
+          ? `Share a short personal story that proves your point about ${ref}, naturally including "${words[0]}".`
+          : `Add a real-life moment from your own experience to make your argument on ${ref} memorable.`;
+      },
+    },
+    {
+      id: "speaking-key-takeaway",
+      buildPrompt: ({ topic }) =>
+        topic
+          ? `"${topic}" konuşması sırasında edindiğin en önemli çıkarımı kendi sözlerinle özetle.`
+          : "Konuşma oturumunda fark ettiğin veya öğrendiğin en önemli çıkarımı özetle.",
+      buildStarters: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "our session";
+        return [
+          {
+            label: "1. MAIN TAKEAWAY",
+            starter: words[0]
+              ? `The most valuable takeaway from discussing ${ref} was seeing how "${words[0]}" shapes `
+              : `The most valuable takeaway from discussing ${ref} was realizing that `,
+          },
+          {
+            label: "2. SHIFT IN THINKING",
+            starter: words[1]
+              ? `Before exploring "${words[1]}" out loud, I had rarely noticed that `
+              : `Before talking through that idea out loud, I had rarely noticed how `,
+          },
+          {
+            label: "3. NEXT STEP",
+            starter: words[2]
+              ? `Going forward, keeping "${words[2]}" in mind will encourage me to `
+              : `Going forward, I can put this insight into practice by `,
+          },
+        ];
+      },
+      buildIdea: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "your conversation";
+        return words[0]
+          ? `Explain what changed in your perspective during ${ref} and highlight "${words[0]}".`
+          : `Write down the single smartest insight you gained while speaking about ${ref}.`;
+      },
+    },
+    {
+      id: "speaking-future-outlook",
+      buildPrompt: ({ topic }) =>
+        topic
+          ? `"${topic}" konusunda gelecekte nelerin değişebileceğini öngörülerinle yaz.`
+          : "Konuştuğunuz konuda önümüzdeki yıllarda nelerin değişebileceğini tahmin ederek yaz.",
+      buildStarters: ({ topic, words }) => {
+        const ref = topic ? `"${topic}"` : "this area";
+        return [
+          {
+            label: "1. FUTURE PREDICTION",
+            starter: words[0]
+              ? `Looking ahead, our view of ${ref} and "${words[0]}" will probably transform as `
+              : `Looking ahead over the coming years, ${ref} will probably transform as `,
+          },
+          {
+            label: "2. DRIVING CHANGE",
+            starter: words[1]
+              ? `As new habits around "${words[1]}" spread, people are likely to `
+              : `As new habits and tools spread in daily life, people are likely to `,
+          },
+          {
+            label: "3. LONG-TERM OUTCOME",
+            starter: words[2]
+              ? `Ultimately, adapting wisely to "${words[2]}" could create a future where `
+              : `Ultimately, adapting thoughtfully to these shifts could create a future where `,
+          },
+        ];
+      },
+      buildIdea: ({ topic, words, level }) => {
+        const ref = topic ? `"${topic}"` : "the topic";
+        return words[0]
+          ? `Predict one realistic change about ${ref} in the next 5 years using "${words[0]}" at ${level || "B1"} level.`
+          : `Imagine how ${ref} might look in five years and explain why.`;
+      },
+    },
+  ],
+  deck: [
+    {
+      id: "deck-daily-memory",
+      buildPrompt: ({ deckTitle }) =>
+        deckTitle
+          ? `"${deckTitle}" destendeki hedef kelimeleri kullanarak günlük hayattan kısa bir anı yaz.`
+          : "Seçili destedeki hedef kelimeleri kullanarak günlük hayattan kısa bir anı yaz.",
+      buildStarters: ({ words }) => [
+        {
+          label: "1. SETTING THE SCENE",
+          starter: words[0]
+            ? `Not long ago, an ordinary day became memorable when "${words[0]}" entered the picture because `
+            : "Not long ago, an ordinary day turned into a memorable moment when ",
+        },
+        {
+          label: "2. TURNING DETAIL",
+          starter: words[1]
+            ? `Right in the middle of that day, noticing "${words[1]}" made me realize that `
+            : "Right in the middle of that moment, something small made me realize that ",
+        },
+        {
+          label: "3. MEMORY REFLECTION",
+          starter: words[2]
+            ? `Whenever I think back on that memory, "${words[2]}" still reminds me to `
+            : "Whenever I look back on that memory, it still reminds me to ",
+        },
+      ],
+      buildIdea: ({ words }) =>
+        words[0] && words[1]
+          ? `Tell a brief true-to-life memory in 3 sentences that naturally connects "${words[0]}" and "${words[1]}".`
+          : words[0]
+          ? `Build a short everyday memory around the word "${words[0]}".`
+          : "Select a deck above to pull real target words into a short everyday memory.",
+    },
+    {
+      id: "deck-work-study-advice",
+      buildPrompt: ({ deckTitle }) =>
+        deckTitle
+          ? `"${deckTitle}" kelimelerini iş veya eğitim hayatıyla ilgili bir öneri paragrafında birleştir.`
+          : "Hedef kelimeleri iş veya eğitim hayatına yönelik pratik bir öneri paragrafında birleştir.",
+      buildStarters: ({ words }) => [
+        {
+          label: "1. PRACTICAL ADVICE",
+          starter: words[0]
+            ? `In work or study, paying consistent attention to "${words[0]}" makes a huge difference because `
+            : "In work or study, one practical habit that improves performance is ",
+        },
+        {
+          label: "2. ACTIONABLE STEP",
+          starter: words[1]
+            ? `For example, applying "${words[1]}" during a busy week helps teams and learners to `
+            : "For example, organizing tasks early in the week helps learners and teams to ",
+        },
+        {
+          label: "3. LONG-TERM PAYOFF",
+          starter: words[2]
+            ? `Over time, combining steady effort with "${words[2]}" leads to results such as `
+            : "Over time, combining steady effort with clear priorities leads to results such as ",
+        },
+      ],
+      buildIdea: ({ words }) =>
+        words[0] && words[1]
+          ? `Write a piece of advice for a colleague or classmate linking "${words[0]}" with "${words[1]}".`
+          : words[0]
+          ? `Give one practical study or career tip built around "${words[0]}".`
+          : "Use your selected deck words to write one practical suggestion for work or study.",
+    },
+    {
+      id: "deck-compare-situations",
+      buildPrompt: ({ deckTitle }) =>
+        deckTitle
+          ? `"${deckTitle}" kelimeleriyle iki farklı durumu karşılaştıran kısa bir değerlendirme yaz.`
+          : "Seçili kelimeleri kullanarak iki farklı durumu veya yaklaşımı karşılaştıran kısa bir değerlendirme yaz.",
+      buildStarters: ({ words }) => [
+        {
+          label: "1. FIRST SITUATION",
+          starter: words[0]
+            ? `When comparing two options, the first path involving "${words[0]}" works best when `
+            : "When comparing two different situations, the first option works best when ",
+        },
+        {
+          label: "2. CONTRASTING OPTION",
+          starter: words[1]
+            ? `By contrast, the alternative shaped by "${words[1]}" becomes more useful if `
+            : "By contrast, the second approach becomes far more useful whenever ",
+        },
+        {
+          label: "3. BALANCED VERDICT",
+          starter: words[2]
+            ? `All things considered, "${words[2]}" shows that the smarter choice depends on `
+            : "All things considered, the wiser choice ultimately depends on ",
+        },
+      ],
+      buildIdea: ({ words }) =>
+        words[0] && words[1]
+          ? `Compare two choices side by side using "${words[0]}" for option A and "${words[1]}" for option B.`
+          : words[0]
+          ? `Compare two everyday situations where "${words[0]}" plays a different role.`
+          : "Compare two approaches cleanly using your deck vocabulary.",
+    },
+    {
+      id: "deck-problem-solution",
+      buildPrompt: ({ deckTitle }) =>
+        deckTitle
+          ? `"${deckTitle}" kelimelerini kullanarak bir problemi ve çözüm önerisini anlat.`
+          : "Hedef kelimeleri kullanarak gerçek bir problemi ve uygulanabilir bir çözüm önerisini anlat.",
+      buildStarters: ({ words }) => [
+        {
+          label: "1. THE PROBLEM",
+          starter: words[0]
+            ? `A common challenge many people encounter involves "${words[0]}", which often causes `
+            : "A common problem many people encounter in daily life is that ",
+        },
+        {
+          label: "2. WHY IT HAPPENS",
+          starter: words[1]
+            ? `Part of why this issue persists is connected to "${words[1]}", especially when people forget to `
+            : "Part of why this issue persists is that people often forget to ",
+        },
+        {
+          label: "3. PRACTICAL SOLUTION",
+          starter: words[2]
+            ? `A realistic way to fix this begins with "${words[2]}", allowing everyone to `
+            : "A realistic and lasting solution starts by choosing to ",
+        },
+      ],
+      buildIdea: ({ words }) =>
+        words[0] && words[1]
+          ? `Describe a problem around "${words[0]}" and propose a practical fix involving "${words[1]}".`
+          : words[0]
+          ? `Explain an everyday problem and its solution while using "${words[0]}".`
+          : "Outline a clear problem and a realistic solution using your deck words.",
+    },
+    {
+      id: "deck-future-goals",
+      buildPrompt: ({ deckTitle }) =>
+        deckTitle
+          ? `"${deckTitle}" kelimelerini kullanarak gelecek hedeflerini anlatan kısa bir paragraf kurgula.`
+          : "Seçili kelimeleri kullanarak gelecek hedeflerini anlatan kısa bir paragraf kurgula.",
+      buildStarters: ({ words }) => [
+        {
+          label: "1. FUTURE AMBITION",
+          starter: words[0]
+            ? `Over the coming year, an important goal I want to connect with "${words[0]}" is to `
+            : "Over the coming year, an important personal goal I want to achieve is to ",
+        },
+        {
+          label: "2. STEP-BY-STEP PLAN",
+          starter: words[1]
+            ? `To make steady progress, I plan to focus on "${words[1]}" by taking small steps like `
+            : "To make steady progress toward that goal, I plan to take daily steps like ",
+        },
+        {
+          label: "3. FUTURE VISION",
+          starter: words[2]
+            ? `Reaching that milestone will make "${words[2]}" a natural part of how I `
+            : "Reaching that milestone will give me the confidence to ",
+        },
+      ],
+      buildIdea: ({ words, level }) =>
+        words[0] && words[1]
+          ? `Write about your upcoming goals at ${level || "B1"} level using "${words[0]}" and "${words[1]}".`
+          : words[0]
+          ? `Describe one future goal and how "${words[0]}" fits into your plan.`
+          : "Write a short motivating paragraph about your goals using your deck words.",
+    },
+  ],
+};
+
 function isWordUsedInText(text: string, word: string): boolean {
   const clean = (word || "").trim().toLowerCase();
   if (!clean || !text) return false;
@@ -197,43 +758,14 @@ function WritingStudioContent() {
 
   // Kaynak & Hedef Kelime Havuzu (Maksimum 5 Kelime)
   const [sourceTitle, setSourceTitle] = useState<string>("");
-  const [promptKind, setPromptKind] = useState<
-    "story_default" | "story_named" | "free" | "speaking_named" | "speaking_default" | "deck"
-  >("story_default");
   const [sourceContext, setSourceContext] = useState<string>("");
   const [targetWords, setTargetWords] = useState<TargetWordInfo[]>([]);
   const [selectedWordPopup, setSelectedWordPopup] = useState<TargetWordInfo | null>(null);
-
-  const taskPrompt = useMemo(() => {
-    switch (promptKind) {
-      case "story_named":
-        return t(
-          "wr_prompt_story_named",
-          `"${sourceTitle}" hikayesinin sonunu kendi cümlelerinle yeniden yaz veya ana fikrini özetle.`,
-          { title: sourceTitle }
-        );
-      case "free":
-        return t("wr_prompt_free", "Seçtiğin kaynak veya serbest bir konu üzerine İngilizce yaz.");
-      case "speaking_named":
-        return t(
-          "wr_prompt_speaking_named",
-          `"${sourceTitle}" sohbetinde paylaştığın fikirleri kısa ve akıcı bir paragrafa dönüştür.`,
-          { title: sourceTitle }
-        );
-      case "speaking_default":
-        return t(
-          "wr_prompt_speaking_default",
-          "Son konuşma oturumundaki düşüncelerini kendi cümlelerinle yazıya dök."
-        );
-      case "deck":
-        return t("wr_prompt_deck", "Destendeki seçili kelimeleri doğal bir paragraf içinde kullan.");
-      default:
-        return t(
-          "wr_prompt_story_default",
-          "Hikayenin sonunu veya ana fikrini kendi cümlelerinle yeniden kurgula."
-        );
-    }
-  }, [promptKind, sourceTitle, t]);
+  const [refreshIndexBySource, setRefreshIndexBySource] = useState<Record<SourceType, number>>({
+    story: 0,
+    speaking: 0,
+    deck: 0,
+  });
 
   // Hikaye Kaynağı State'i
   const [selectedStoryId, setSelectedStoryId] = useState<string>("");
@@ -248,7 +780,6 @@ function WritingStudioContent() {
   // Yazım Editörü & Koç
   const [text, setText] = useState<string>("");
   const [showStarters, setShowStarters] = useState<boolean>(false);
-  const [starterSetIndex, setStarterSetIndex] = useState<number>(0);
   const [ideaSpark, setIdeaSpark] = useState<string | null>(null);
   const [lastStarterText, setLastStarterText] = useState<string>("");
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -412,12 +943,12 @@ function WritingStudioContent() {
     (storyId: string) => {
       setSelectedStoryId(storyId);
       setSelectedWordPopup(null);
+      setIdeaSpark(null);
       if (!storyId) {
         setSourceTitle("");
         setSourceContext("");
         setSelectedStorySummary("");
         setSelectedStoryContent("");
-        setPromptKind("free");
         setTargetWords([]);
         return;
       }
@@ -427,7 +958,6 @@ function WritingStudioContent() {
       setSourceContext(found.summary || found.content.slice(0, 450) || found.title);
       setSelectedStorySummary(found.summary);
       setSelectedStoryContent(found.content || found.summary || "");
-      setPromptKind("story_named");
       setTargetWords(found.targetWords.slice(0, 5));
     },
     [storyOptions]
@@ -436,6 +966,18 @@ function WritingStudioContent() {
   const loadFromStory = useCallback(() => {
     setSourceType("story");
     setSelectedWordPopup(null);
+    setIdeaSpark(null);
+    if (selectedStoryId) {
+      const existing = storyOptions.find((s) => s.id === selectedStoryId);
+      if (existing) {
+        setSourceTitle(existing.title);
+        setSourceContext(existing.summary || existing.content.slice(0, 450) || existing.title);
+        setSelectedStorySummary(existing.summary);
+        setSelectedStoryContent(existing.content || existing.summary || "");
+        setTargetWords(existing.targetWords.slice(0, 5));
+        return;
+      }
+    }
     if (typeof window === "undefined") {
       setTargetWords([]);
       return;
@@ -454,7 +996,6 @@ function WritingStudioContent() {
           setSourceContext(ctx.snippet || ctx.content || ctx.title || "");
           setSelectedStorySummary(summary);
           setSelectedStoryContent(ctx.content || ctx.snippet || "");
-          setPromptKind(ctx.title ? "story_named" : "story_default");
           const fullVocab = Array.isArray(ctx.full_vocabulary) ? ctx.full_vocabulary : [];
           const list: TargetWordInfo[] = fullVocab.length > 0
             ? fullVocab.slice(0, 5).map((v: any) => ({
@@ -477,13 +1018,13 @@ function WritingStudioContent() {
     setSourceContext("");
     setSelectedStorySummary("");
     setSelectedStoryContent("");
-    setPromptKind("free");
     setTargetWords([]);
-  }, [t]);
+  }, [selectedStoryId, storyOptions, t]);
 
   const loadFromSpeaking = useCallback(() => {
     setSourceType("speaking");
     setSelectedWordPopup(null);
+    setIdeaSpark(null);
     if (typeof window === "undefined") {
       setTargetWords([]);
       return;
@@ -495,7 +1036,6 @@ function WritingStudioContent() {
         if (ctx?.sourceType === "speaking") {
           setSourceTitle(ctx.title || t("wr_default_speaking_title", "Konuşma Oturumu"));
           setSourceContext(ctx.snippet || ctx.title || "");
-          setPromptKind(ctx.title ? "speaking_named" : "speaking_default");
           const list: TargetWordInfo[] = (Array.isArray(ctx.full_vocabulary) ? ctx.full_vocabulary : [])
             .slice(0, 5)
             .map((v: any) => ({
@@ -511,7 +1051,6 @@ function WritingStudioContent() {
 
     setSourceTitle("");
     setSourceContext("");
-    setPromptKind("free");
     setTargetWords([]);
   }, [t]);
 
@@ -534,7 +1073,7 @@ function WritingStudioContent() {
   const loadFromDeck = useCallback(async () => {
     setSourceType("deck");
     setSelectedWordPopup(null);
-    setPromptKind("deck");
+    setIdeaSpark(null);
     try {
       let realDecks = decks;
       if (realDecks.length === 0) {
@@ -557,6 +1096,8 @@ function WritingStudioContent() {
         setSourceContext(`Writing paragraph using vocabulary from deck: ${found?.title || "My Deck"}`);
         await loadDeckWords(targetId);
       } else {
+        setSourceTitle("");
+        setSourceContext("");
         setTargetWords([]);
       }
     } catch {
@@ -574,16 +1115,6 @@ function WritingStudioContent() {
     }
   }, [initialSource, loadFromStory, loadFromSpeaking, loadFromDeck]);
 
-  const handleRefreshWords = () => {
-    setSelectedWordPopup(null);
-    if (sourceType === "deck" && deckAllCards.length > 5) {
-      const shuffled = [...deckAllCards].sort(() => Math.random() - 0.5).slice(0, 5);
-      setTargetWords(shuffled);
-    } else {
-      setTargetWords((prev) => [...prev].sort(() => Math.random() - 0.5));
-    }
-  };
-
   // Canlı yeşil kelime takibi
   const matchedWordsSet = useMemo(() => {
     const set = new Set<string>();
@@ -595,184 +1126,100 @@ function WritingStudioContent() {
     return set;
   }, [text, targetWords]);
 
-  // Fısıltı Koçu: 6 farklı set (18 dilbilgisi uyumlu kalıp) + aktif konu/kelime bağlamına göre dinamik cümle başlatıcılar
-  interface WritingStarterCard {
-    label: string;
-    starter: string;
-    hint?: string;
-  }
+  const activeRefreshIndex = refreshIndexBySource[sourceType] ?? 0;
+  const activePromptPool = SECTION_PROMPTS[sourceType];
+  const activePromptItem = activePromptPool[activeRefreshIndex % activePromptPool.length];
 
-  const buildDynamicWritingStarters = useCallback((): WritingStarterCard[] => {
+  const prioritizedWords = useMemo(() => {
     const unused = targetWords.filter((w) => !matchedWordsSet.has(w.word.toLowerCase()));
-    const wordPool = unused.length > 0 ? unused : targetWords;
-    const rotatedWord =
-      wordPool.length > 0 ? wordPool[starterSetIndex % wordPool.length]?.word || "" : "";
-    const secondWord =
-      wordPool.length > 1 ? wordPool[(starterSetIndex + 1) % wordPool.length]?.word || rotatedWord : rotatedWord;
-    const thirdWord =
-      wordPool.length > 2 ? wordPool[(starterSetIndex + 2) % wordPool.length]?.word || rotatedWord : rotatedWord;
+    const pool = unused.length > 0 ? unused : targetWords;
+    if (pool.length <= 1) return pool.map((w) => w.word);
+    const offset = activeRefreshIndex % pool.length;
+    return [...pool.slice(offset), ...pool.slice(0, offset)].map((w) => w.word);
+  }, [targetWords, matchedWordsSet, activeRefreshIndex]);
 
-    const cleanStoryTopic = sourceTitle ? `'${sourceTitle.trim()}'` : "";
-    const topicA = rotatedWord || cleanStoryTopic || "this topic";
-    const topicB = secondWord || cleanStoryTopic || topicA;
-    const topicC = thirdWord || cleanStoryTopic || topicA;
-
+  const promptContext = useMemo<SectionPromptContext>(() => {
     const rawContent = (selectedStoryContent || sourceContext || "").replace(/\s+/g, " ").trim();
     const storySentences =
       sourceType === "story" && rawContent ? rawContent.match(/[^.!?]+[.!?]+/g) || [] : [];
-    const contextSnippet = storySentences[starterSetIndex % Math.max(1, storySentences.length)]?.trim() || "";
+    const contextSnippet =
+      storySentences[activeRefreshIndex % Math.max(1, storySentences.length)]?.trim() || "";
 
-    const starterSets: WritingStarterCard[][] = [
-      // Set 1: OPENING THOUGHT / PERSONAL VIEW / CORE IDEA
-      [
-        {
-          label: "1. OPENING THOUGHT",
-          starter: `When it comes to ${topicA}, one important point is that `,
-          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
-        },
-        {
-          label: "2. PERSONAL VIEW",
-          starter: `Looking closely at ${topicB}, we can see that `,
-        },
-        {
-          label: "3. CORE IDEA",
-          starter: `What stands out most about ${topicC} is `,
-        },
-      ],
-      // Set 2: CAUSE & EFFECT / REAL-LIFE EXAMPLE / TAKEAWAY
-      [
-        {
-          label: "1. CAUSE & EFFECT",
-          starter: `Because of ${topicA}, people often notice that `,
-          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
-        },
-        {
-          label: "2. REAL-LIFE EXAMPLE",
-          starter: `In everyday life, a clear situation involving ${topicB} is when `,
-        },
-        {
-          label: "3. TAKEAWAY",
-          starter: `The main lesson to keep in mind about ${topicC} is `,
-        },
-      ],
-      // Set 3: CONTRAST / BALANCED ARGUMENT / INSIGHT
-      [
-        {
-          label: "1. CONTRAST",
-          starter: `While some people overlook ${topicA}, others realize that `,
-          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
-        },
-        {
-          label: "2. BALANCED ARGUMENT",
-          starter: `On the one hand, ${topicB} can bring benefits; on the other hand, `,
-        },
-        {
-          label: "3. INSIGHT",
-          starter: `A deeper look at ${topicC} reveals why `,
-        },
-      ],
-      // Set 4: EXPERIENCE / FUTURE OUTLOOK / REFLECTION
-      [
-        {
-          label: "1. EXPERIENCE",
-          starter: `In my own experience with ${topicA}, I have learned that `,
-          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
-        },
-        {
-          label: "2. FUTURE OUTLOOK",
-          starter: `Moving forward, thinking about ${topicB} will help us `,
-        },
-        {
-          label: "3. REFLECTION",
-          starter: `Reflecting on ${topicC}, it becomes clear that `,
-        },
-      ],
-      // Set 5: PROBLEM & SOLUTION / KEY FACTOR / CONCLUSION
-      [
-        {
-          label: "1. PROBLEM & SOLUTION",
-          starter: `One common issue linked to ${topicA} is much easier to handle when `,
-          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
-        },
-        {
-          label: "2. KEY FACTOR",
-          starter: `An essential aspect of ${topicB} to consider is how `,
-        },
-        {
-          label: "3. CONCLUSION",
-          starter: `Taking everything into account, the real value of ${topicC} is that `,
-        },
-      ],
-      // Set 6: CRITICAL ANGLE / PRACTICAL IMPACT / WRAP-UP
-      [
-        {
-          label: "1. CRITICAL ANGLE",
-          starter: `If we question common assumptions about ${topicA}, we notice that `,
-          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
-        },
-        {
-          label: "2. PRACTICAL IMPACT",
-          starter: `In practical terms, paying attention to ${topicB} leads to `,
-        },
-        {
-          label: "3. WRAP-UP",
-          starter: `All things considered, my main takeaway regarding ${topicC} is `,
-        },
-      ],
-    ];
+    return {
+      storyTitle: sourceType === "story" ? sourceTitle.trim() : "",
+      topic: sourceType === "speaking" ? sourceTitle.trim() : "",
+      words: prioritizedWords,
+      deckTitle: sourceType === "deck" ? sourceTitle.trim() : "",
+      contextSnippet,
+      level: activeLevel,
+    };
+  }, [
+    sourceType,
+    sourceTitle,
+    selectedStoryContent,
+    sourceContext,
+    prioritizedWords,
+    activeRefreshIndex,
+    activeLevel,
+  ]);
 
-    return starterSets[starterSetIndex % starterSets.length];
-  }, [sourceType, sourceTitle, selectedStoryContent, sourceContext, targetWords, matchedWordsSet, starterSetIndex]);
+  const taskPrompt = useMemo(
+    () => activePromptItem.buildPrompt(promptContext),
+    [activePromptItem, promptContext]
+  );
 
   const sentenceStarters = useMemo(
-    () => buildDynamicWritingStarters(),
-    [buildDynamicWritingStarters]
+    () => activePromptItem.buildStarters(promptContext),
+    [activePromptItem, promptContext]
   );
 
-  const generateIdeaSparkText = useCallback(
-    (nextSetIndex: number): string => {
-      const unused = targetWords.filter((w) => !matchedWordsSet.has(w.word.toLowerCase()));
-      const pool = unused.length > 0 ? unused : targetWords;
-      const w1 = pool[nextSetIndex % Math.max(1, pool.length)]?.word;
-      const w2 = pool[(nextSetIndex + 1) % Math.max(1, pool.length)]?.word;
-      const topicLabel =
-        sourceTitle?.trim() ||
-        (sourceType === "speaking" ? "your recent speaking chat" : "everyday life");
+  const handleRefreshSection = useCallback(() => {
+    setSelectedWordPopup(null);
+    let nextWordsList = targetWords;
+    if (sourceType === "deck" && deckAllCards.length > 5) {
+      nextWordsList = [...deckAllCards].sort(() => Math.random() - 0.5).slice(0, 5);
+      setTargetWords(nextWordsList);
+    } else if (targetWords.length > 1) {
+      nextWordsList = [...targetWords.slice(1), targetWords[0]];
+      setTargetWords(nextWordsList);
+    }
 
-      const ideaTemplates = [
-        w1 && w2 && w1 !== w2
-          ? `Try connecting "${w1}" and "${w2}" in a short 2-sentence reflection about ${topicLabel}.`
-          : w1
-          ? `Describe a real moment from ${topicLabel} using "${w1}" naturally in your own words.`
-          : `Share one surprising detail and one personal opinion about ${topicLabel}.`,
-        w1
-          ? `Explain why "${w1}" matters in ${topicLabel}, then add a quick concrete example.`
-          : `Compare two sides of ${topicLabel}: what works well and what could be improved?`,
-        w1 && w2 && w1 !== w2
-          ? `Write a cause-and-effect thought linking "${w1}" with "${w2}" at ${activeLevel} level.`
-          : `Wrap up your thoughts on ${topicLabel} with one practical takeaway for tomorrow.`,
-      ];
-      return ideaTemplates[nextSetIndex % ideaTemplates.length];
-    },
-    [targetWords, matchedWordsSet, sourceTitle, sourceType, activeLevel]
-  );
+    const pool = SECTION_PROMPTS[sourceType];
+    const nextIndex = ((refreshIndexBySource[sourceType] ?? 0) + 1) % pool.length;
+    setRefreshIndexBySource((prev) => ({
+      ...prev,
+      [sourceType]: nextIndex,
+    }));
 
-  const handleRefreshStarters = useCallback(() => {
-    setStarterSetIndex((prev) => {
-      const next = (prev + 1) % 6;
-      setIdeaSpark(generateIdeaSparkText(next));
-      return next;
+    const nextPromptItem = pool[nextIndex];
+    const unused = nextWordsList.filter((w) => !matchedWordsSet.has(w.word.toLowerCase()));
+    const wordPool = unused.length > 0 ? unused : nextWordsList;
+    const ideaText = nextPromptItem.buildIdea({
+      storyTitle: sourceType === "story" ? sourceTitle.trim() : "",
+      topic: sourceType === "speaking" ? sourceTitle.trim() : "",
+      words: wordPool.map((w) => w.word),
+      deckTitle: sourceType === "deck" ? sourceTitle.trim() : "",
+      level: activeLevel,
     });
-  }, [generateIdeaSparkText]);
+    setIdeaSpark(ideaText);
+  }, [
+    sourceType,
+    targetWords,
+    deckAllCards,
+    refreshIndexBySource,
+    matchedWordsSet,
+    sourceTitle,
+    activeLevel,
+  ]);
 
   const handleNeedIdeas = useCallback(() => {
-    setShowStarters(true);
-    setStarterSetIndex((prev) => {
-      const next = (prev + 1) % 6;
-      setIdeaSpark(generateIdeaSparkText(next));
-      return next;
-    });
-  }, [generateIdeaSparkText]);
+    if (!showStarters) {
+      setShowStarters(true);
+      setIdeaSpark(activePromptItem.buildIdea(promptContext));
+      return;
+    }
+    handleRefreshSection();
+  }, [showStarters, activePromptItem, promptContext, handleRefreshSection]);
 
   const handleAppendStarter = (starter: string) => {
     const cleanStarter = starter.replace(/\.{2,}\s*$/, "").trimEnd();
@@ -1069,11 +1516,11 @@ function WritingStudioContent() {
                 </select>
               </div>
               {selectedStorySummary && (
-                <div className="p-3 rounded-2xl bg-indigo-950/30 border border-indigo-500/30 space-y-1">
-                  <div className="text-xs font-bold text-indigo-300">
+                <div className="p-3 rounded-2xl bg-indigo-100/70 dark:bg-indigo-950/30 border border-indigo-300 dark:border-indigo-500/30 space-y-1">
+                  <div className="text-xs font-bold text-indigo-900 dark:text-indigo-300">
                     📖 {sourceTitle}
                   </div>
-                  <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed">
+                  <p className="text-[11px] sm:text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                     {selectedStorySummary}
                   </p>
                 </div>
@@ -1107,24 +1554,23 @@ function WritingStudioContent() {
 
           {/* Görev & Canlı Yeşil Kelime Havuzu */}
           <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-xs sm:text-sm font-semibold text-slate-200 leading-snug">
+            <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-indigo-100/90 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-500/40 font-semibold">
+              <p className="text-xs sm:text-sm leading-snug">
                 {taskPrompt}
               </p>
-              {targetWords.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleRefreshWords}
-                  className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
-                  title={t("wr_refresh_words_tip", "Hedef kelimeleri yenile")}
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleRefreshSection}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 border border-amber-500/40 font-bold text-[11px] transition cursor-pointer shrink-0 active:scale-95"
+                title={t("wr_refresh_section_tip", "Soruyu ve cümle başlatıcıları yenile")}
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>{t("wr_btn_refresh", "Yenile")}</span>
+              </button>
             </div>
 
             {targetWords.length === 0 ? (
-              <p className="text-xs text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 {t("wr_no_target_words", "Hedef kelimelerle çalışmak için yukarıdan bir Hikaye, Konuşma veya Deste seçin (veya doğrudan serbest yazın).")}
               </p>
             ) : (
@@ -1142,11 +1588,11 @@ function WritingStudioContent() {
                       }
                       className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer flex items-center gap-1 ${
                         isUsed
-                          ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-sm shadow-emerald-500/20"
-                          : "bg-slate-900 border-slate-700 text-slate-300 hover:border-indigo-500/50"
+                          ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-800 dark:text-emerald-300 shadow-sm shadow-emerald-500/20"
+                          : "bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-300 hover:border-indigo-500/50"
                       }`}
                     >
-                      {isUsed && <Check className="w-3 h-3 text-emerald-400" />}
+                      {isUsed && <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />}
                       <span>{item.word}</span>
                     </button>
                   );
@@ -1157,13 +1603,13 @@ function WritingStudioContent() {
             {selectedWordPopup && (
               <div className="p-2.5 rounded-xl bg-slate-900 border border-indigo-500/40 text-xs space-y-1 animate-in fade-in duration-150">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-indigo-300">{selectedWordPopup.word}</span>
-                  <span className="text-emerald-400 font-semibold">
+                  <span className="font-bold text-indigo-800 dark:text-indigo-300">{selectedWordPopup.word}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
                     {selectedWordPopup.meaning || t("wr_meaning_hint_fallback", "Anlam için yazmaya devam edin")}
                   </span>
                 </div>
                 {selectedWordPopup.example && (
-                  <p className="text-[11px] text-slate-400 italic">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 italic">
                     &ldquo;{selectedWordPopup.example}&rdquo;
                   </p>
                 )}
@@ -1190,14 +1636,14 @@ function WritingStudioContent() {
           {showStarters && (
             <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5 animate-in fade-in duration-150">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-amber-300">
+                <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300">
                   {t("wr_starters_hdr", "💡 Sentence Starters (Click to insert into editor):")}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={handleRefreshStarters}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold transition cursor-pointer active:scale-95"
+                    onClick={handleRefreshSection}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 border border-amber-500/40 font-bold text-[11px] transition cursor-pointer active:scale-95"
                   >
                     <RefreshCw className="w-3 h-3" />
                     <span>{t("wr_btn_refresh", "Yenile")}</span>
@@ -1206,7 +1652,7 @@ function WritingStudioContent() {
                     type="button"
                     onClick={() => setShowStarters(false)}
                     aria-label={t("close", "Kapat")}
-                    className="px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 text-[11px] font-bold transition cursor-pointer"
+                    className="px-2 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-amber-500/15 dark:hover:bg-slate-800/70 text-[11px] font-bold transition cursor-pointer"
                   >
                     ✕
                   </button>
@@ -1214,7 +1660,7 @@ function WritingStudioContent() {
               </div>
 
               {ideaSpark && (
-                <div className="px-3 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/30 text-xs text-indigo-100 leading-relaxed">
+                <div className="px-3 py-2 rounded-xl bg-indigo-100/90 dark:bg-indigo-500/15 border border-indigo-300 dark:border-indigo-400/30 text-xs font-medium text-indigo-950 dark:text-indigo-100 leading-relaxed">
                   ✨ {ideaSpark}
                 </div>
               )}
@@ -1222,17 +1668,17 @@ function WritingStudioContent() {
               <div className="space-y-2">
                 {sentenceStarters.map((item, idx) => (
                   <button
-                    key={`${starterSetIndex}-${idx}`}
+                    key={`${sourceType}-${activeRefreshIndex}-${idx}`}
                     type="button"
                     onClick={() => handleAppendStarter(item.starter)}
-                    className="w-full text-left px-3 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-slate-800 space-y-1 transition cursor-pointer"
+                    className="w-full text-left px-3 py-2.5 rounded-xl bg-white/90 dark:bg-slate-950/80 hover:bg-amber-50 dark:hover:bg-slate-900 border border-amber-300/70 dark:border-slate-800 space-y-1 transition cursor-pointer"
                   >
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90 block">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300/90 block">
                       {item.label}
                     </span>
-                    <span className="text-xs text-slate-100 block">{item.starter}</span>
+                    <span className="text-xs font-medium text-slate-900 dark:text-slate-100 block">{item.starter}</span>
                     {item.hint && (
-                      <span className="text-[11px] text-slate-400 italic block line-clamp-1">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400 italic block line-clamp-1">
                         {item.hint}
                       </span>
                     )}
@@ -1243,7 +1689,7 @@ function WritingStudioContent() {
           )}
 
           {analyzeError && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300 font-medium">
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{analyzeError}</span>
             </div>
@@ -1254,7 +1700,7 @@ function WritingStudioContent() {
             <button
               type="button"
               onClick={handleNeedIdeas}
-              className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-900 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
             >
               <Lightbulb className="w-3.5 h-3.5" />
               <span>💡 {t("wr_btn_ideas", "Need Ideas?")}</span>
