@@ -115,12 +115,11 @@ export default function CreateClassModal({
     }
   }, [isOpen]);
 
-  // Bağımsız Korumalı Hakediş Penceresini Aç
+  // Bağımsız Korumalı Hakediş Penceresini Aç (yalnızca ücretli sınıf akışında)
   const handleOpenIbanModal = () => {
+    if (!isPaid || Number(price) <= 0) return;
     if (onOpenPayoutModal) {
       onOpenPayoutModal();
-    } else if (onOpenIbanSettings) {
-      onOpenIbanSettings();
     }
   };
 
@@ -137,14 +136,14 @@ export default function CreateClassModal({
         setMaskedIban(valid ? maskIban(data.profile.iban) : null);
         if (!valid && autoPromptIfMissing && !hasAutoPromptedPayout) {
           setHasAutoPromptedPayout(true);
-          handleOpenIbanModal();
+          onOpenPayoutModal?.();
         }
       } else {
         setHasIban(false);
         setMaskedIban(null);
         if (autoPromptIfMissing && !hasAutoPromptedPayout) {
           setHasAutoPromptedPayout(true);
-          handleOpenIbanModal();
+          onOpenPayoutModal?.();
         }
       }
     } catch {
@@ -152,7 +151,7 @@ export default function CreateClassModal({
       setMaskedIban(null);
       if (autoPromptIfMissing && !hasAutoPromptedPayout) {
         setHasAutoPromptedPayout(true);
-        handleOpenIbanModal();
+        onOpenPayoutModal?.();
       }
     } finally {
       setIsCheckingIban(false);
@@ -160,16 +159,16 @@ export default function CreateClassModal({
   };
 
   useEffect(() => {
-    if (isPaid && hasIban === null) {
+    if (isOpen && isPaid && Number(price) > 0 && hasIban === null) {
       checkTeacherIban(true);
     }
-  }, [isPaid, hasIban]);
+  }, [isOpen, isPaid, price, hasIban]);
 
   useEffect(() => {
-    if (isOpen && isPaid && payoutRefreshKey > 0) {
+    if (isOpen && isPaid && Number(price) > 0 && payoutRefreshKey > 0) {
       checkTeacherIban(false);
     }
-  }, [payoutRefreshKey]);
+  }, [isOpen, isPaid, price, payoutRefreshKey]);
 
   if (!isOpen) return null;
 
@@ -177,6 +176,11 @@ export default function CreateClassModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!className.trim()) return;
+
+    if (isPaid && (!Number.isFinite(Number(price)) || Number(price) <= 0)) {
+      setErrorMessage(t("cls_cm_err_price", "Ücretli ders için geçerli bir tutar girmelisiniz."));
+      return;
+    }
 
     // Ücretli ise ve IBAN yoksa engelle
     if (isPaid && hasIban === false) {
@@ -552,10 +556,10 @@ export default function CreateClassModal({
                   type="button"
                   onClick={() => {
                     setIsPaid(true);
-                    if (hasIban === false) {
-                      handleOpenIbanModal();
-                    } else if (hasIban === null) {
-                      checkTeacherIban(true);
+                    const effectivePrice = Number(price) > 0 ? Number(price) : 250;
+                    if (Number(price) <= 0) setPrice(250);
+                    if (effectivePrice > 0 && hasIban === false) {
+                      onOpenPayoutModal?.();
                     }
                   }}
                   className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
@@ -633,17 +637,17 @@ export default function CreateClassModal({
               )}
             </div>
 
-            {/* İHTİYAÇ ANINDA IBAN KAPISI (Lazy Onboarding Uyarısı) */}
-            {isPaid && (
+            {/* İHTİYAÇ ANINDA IBAN KAPISI (Yalnızca ücretli sınıf price > 0 iken) */}
+            {isPaid && Number(price) > 0 && (
               isCheckingIban ? (
-                <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 text-xs text-slate-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500 dark:text-amber-400" />
                   <span>{t("cls_cm_checking_iban", "IBAN profiliniz kontrol ediliyor...")}</span>
                 </div>
               ) : hasIban === false ? (
-                <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs space-y-2 animate-in fade-in">
+                <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs space-y-2 animate-in fade-in">
                   <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
                       {t("cls_cm_iban_warn", "Ücretli ders açabilmek ve hakedişinizin doğrudan hesabınıza yatması için önce IBAN bilginizi tanımlamalısınız.")}
                     </p>
@@ -659,13 +663,13 @@ export default function CreateClassModal({
                   </button>
                 </div>
               ) : hasIban === true ? (
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] flex items-center justify-between gap-2">
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-[11px] flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span className="truncate">
                       {t("cls_cm_iban_ready", "Hakediş IBAN tanımlı")}{" "}
                       {maskedIban ? (
-                        <strong className="font-mono text-emerald-200">
+                        <strong className="font-mono text-emerald-900 dark:text-emerald-200">
                           ({maskedIban})
                         </strong>
                       ) : null}
@@ -674,7 +678,7 @@ export default function CreateClassModal({
                   <button
                     type="button"
                     onClick={handleOpenIbanModal}
-                    className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 font-bold text-[10px] shrink-0 transition cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-900 dark:text-emerald-200 font-bold text-[10px] shrink-0 transition cursor-pointer"
                   >
                     {t("cls_cm_update", "Güncelle")}
                   </button>

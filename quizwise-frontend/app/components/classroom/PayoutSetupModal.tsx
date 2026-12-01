@@ -255,22 +255,22 @@ export default function PayoutSetupModal({
     >
       <div
         data-testid="payout-setup-modal"
-        className="relative w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden text-slate-100 my-auto"
+        className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
 
         {/* Başlık */}
-        <div className="relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-800/80">
+        <div className="relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b border-emerald-200/80 dark:border-slate-800/80 bg-emerald-50/70 dark:bg-emerald-950/20">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
               <CreditCard className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black text-white tracking-tight">
+              <h2 className="text-slate-900 dark:text-white font-extrabold text-lg tracking-tight">
                 {t("cls_pay_title", "Korumalı Hakediş & IBAN Tanımlama")}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-slate-600 dark:text-slate-400 font-medium text-xs">
                 {t("cls_pay_sub", "Ücretli ders gelirleriniz için şifreli ödeme profili")}
               </p>
             </div>
@@ -279,7 +279,7 @@ export default function PayoutSetupModal({
           <button
             type="button"
             onClick={handleClose}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
             aria-label={t("close", "Kapat")}
           >
             <X className="w-4 h-4" />
@@ -288,20 +288,20 @@ export default function PayoutSetupModal({
 
         <form onSubmit={handleSave} className="relative z-10 p-6 space-y-4">
           {isLoading ? (
-            <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs text-slate-400 flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+            <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
               <span>{t("cls_pay_checking", "Ödeme profili kontrol ediliyor...")}</span>
             </div>
           ) : (
             savedMaskedSummary && (
-              <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-2.5">
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5" />
                     <span>{t("cls_pay_masked_hdr", "Kayıtlı Korumalı Profil (Maskeli)")}</span>
                   </span>
                   {earningsData && (
-                    <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
+                    <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                       <TrendingUp className="w-3 h-3" />
                       Net: {earningsData.total_teacher_payout}{" "}
                       {earningsData.currency}
@@ -310,21 +310,21 @@ export default function PayoutSetupModal({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block">
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
                       {savedMaskedSummary.country === "TR"
                         ? t("cls_pay_active_iban", "Aktif IBAN (TR)")
                         : "Global Hesap (USD/EUR)"}
                     </span>
-                    <span className="font-mono font-bold text-emerald-300 tracking-wider truncate block">
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider truncate block">
                       {savedMaskedSummary.maskedIban}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block">
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
                       Hesap Sahibi
                     </span>
-                    <span className="font-bold text-indigo-300 truncate block">
+                    <span className="font-bold text-indigo-700 dark:text-indigo-300 truncate block">
                       {savedMaskedSummary.fullName || "—"}
                     </span>
                   </div>
@@ -335,8 +335,8 @@ export default function PayoutSetupModal({
 
           {/* Bölge Seçimi */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-indigo-400" />
+            <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>{t("cls_pay_region", "Bölge Seçimi")}</span>
             </label>
             <div className="grid grid-cols-2 gap-2.5">
@@ -348,8 +348,8 @@ export default function PayoutSetupModal({
                 }}
                 className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
                   country === "TR"
-                    ? "bg-indigo-600/20 border-indigo-500 text-indigo-200 ring-2 ring-indigo-500/40"
-                    : "bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white"
+                    ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-2 ring-indigo-500/40"
+                    : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 <span className="text-lg">🇹🇷</span>
@@ -367,8 +367,8 @@ export default function PayoutSetupModal({
                 }}
                 className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
                   country === "GLOBAL"
-                    ? "bg-indigo-600/20 border-indigo-500 text-indigo-200 ring-2 ring-indigo-500/40"
-                    : "bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white"
+                    ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-2 ring-indigo-500/40"
+                    : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 <span className="text-lg">🌍</span>
@@ -382,9 +382,9 @@ export default function PayoutSetupModal({
 
           {/* Hesap Sahibi Ad Soyad */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
+            <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold flex items-center justify-between">
               <span>{t("cls_pay_holder_name", "Hesap Sahibi Ad Soyad")}</span>
-              <span className="text-[10px] font-normal text-amber-400">
+              <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400">
                 {t("cls_pay_no_id_needed", "Kimlik no gerekmez")}
               </span>
             </label>
@@ -395,19 +395,19 @@ export default function PayoutSetupModal({
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder={country === "TR" ? "Ahmet Yılmaz" : "Jane Doe"}
-              className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
           {/* IBAN veya Stripe/Wise */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
+            <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold flex items-center justify-between">
               <span>
                 {country === "TR"
                   ? t("cls_pay_iban_lbl", "TR IBAN Numarası")
                   : t("cls_pay_global_acct", "Stripe / Wise Hesap E-postası veya Kodu")}
               </span>
-              <span className="text-[10px] font-normal text-slate-400">
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
                 {country === "TR"
                   ? t("cls_pay_iban_hint", "TR ile başlar (26 Karakter)")
                   : t("cls_pay_optional", "Opsiyonel")}
@@ -431,14 +431,14 @@ export default function PayoutSetupModal({
                     ? "TR00 0000 0000 0000 0000 0000 00"
                     : "payout@example.com veya acct_..."
                 }
-                className={`w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-emerald-300 placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                className={`w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                   country === "TR" ? "font-mono tracking-widest uppercase" : ""
                 }`}
               />
               {country === "TR" &&
                 iban.replace(/\s+/g, "").length === 26 &&
                 iban.startsWith("TR") && (
-                  <span className="absolute right-3 top-2.5 text-emerald-400 flex items-center gap-1 text-[11px] font-bold font-sans">
+                  <span className="absolute right-3 top-2.5 text-emerald-600 dark:text-emerald-400 flex items-center gap-1 text-[11px] font-bold font-sans">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>{t("cls_pay_valid", "Format Doğru")}</span>
                   </span>
@@ -446,8 +446,8 @@ export default function PayoutSetupModal({
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center gap-2.5 text-[11px] text-slate-400">
-            <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 flex items-center gap-2.5 text-[11px] text-slate-600 dark:text-slate-400">
+            <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>
               {t("cls_pay_privacy_note", "Kimlik numarası (TCKN/VKN) istenmez; yalnızca ödeme aktarımı için Ad Soyad ve IBAN / Global hesap bilgisi şifreli olarak saklanır.")}
             </span>
@@ -457,8 +457,8 @@ export default function PayoutSetupModal({
             <div
               className={`p-3 rounded-xl text-xs font-bold animate-in fade-in flex items-center justify-center gap-2 ${
                 toast.type === "success"
-                  ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
-                  : "bg-rose-500/15 border border-rose-500/30 text-rose-300"
+                  ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                  : "bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300"
               }`}
             >
               {toast.type === "success" ? (
@@ -470,12 +470,12 @@ export default function PayoutSetupModal({
             </div>
           )}
 
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2.5">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={handleClose}
               disabled={isSaving}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-semibold transition cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold transition cursor-pointer"
             >
               {savedMaskedSummary ? t("close", "Kapat") : t("cancel", "Vazgeç")}
             </button>

@@ -848,7 +848,10 @@ function ClassroomContent() {
       {/* A) Yeni Sınıf Aç Modalı */}
       <CreateClassModal
         isOpen={showCreateClassModal}
-        onClose={() => setShowCreateClassModal(false)}
+        onClose={() => {
+          setShowCreateClassModal(false);
+          setShowPayoutModal(false);
+        }}
         payoutRefreshKey={payoutRefreshKey}
         onClassCreated={(newClass) => {
           const newCls: ClassroomItem = {
@@ -870,7 +873,7 @@ function ClassroomContent() {
 
       {/* A-2) Yalnızca Ücretli Sınıf Açılışında Tetiklenen Korumalı Hakediş / IBAN Penceresi */}
       <PayoutSetupModal
-        isOpen={showPayoutModal}
+        isOpen={showCreateClassModal && showPayoutModal}
         onClose={() => setShowPayoutModal(false)}
         onSaved={() => {
           setPayoutRefreshKey((k) => k + 1);
