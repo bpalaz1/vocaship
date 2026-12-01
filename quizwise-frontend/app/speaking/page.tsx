@@ -257,6 +257,167 @@ function pickSupportedRecorderMime(): string {
   return "";
 }
 
+const PROPER_NOUN_AND_TITLE_EXCLUSIONS = new Set([
+  "sarah", "jenny", "aria", "guy", "ryan", "ana", "oliver", "sparky", "chuck",
+  "leo", "alex", "sandy", "harrison", "izmir", "prague", "istanbul", "ankara",
+  "turkey", "turkiye", "london", "paris", "berlin", "english", "turkish",
+  "vocaship", "monday", "tuesday", "wednesday", "thursday", "friday",
+  "saturday", "sunday", "january", "february", "march", "april", "june",
+  "july", "august", "september", "october", "november", "december",
+  "mr", "mrs", "ms", "dr", "prof", "sir",
+]);
+
+const SPEAKING_VOCAB_STOP_WORDS = new Set([
+  "about", "above", "actually", "after", "again", "against", "almost", "alone",
+  "already", "also", "although", "always", "among", "another", "anything",
+  "around", "away", "back", "because", "been", "before", "being", "below",
+  "between", "both", "chat", "chats", "come", "could", "doing", "done",
+  "down", "during", "each", "even", "ever", "every", "everyone", "everything",
+  "feel", "feeling", "felt", "find", "first", "found", "friend", "friends",
+  "from", "going", "good", "great", "have", "having", "hello", "here",
+  "honestly", "however", "into", "just", "knew", "know", "like", "liked",
+  "little", "look", "looked", "looking", "made", "make", "making", "many",
+  "maybe", "might", "more", "most", "much", "must", "name", "near", "need",
+  "never", "next", "nice", "nothing", "often", "okay", "only", "other",
+  "others", "over", "people", "person", "place", "please", "practicing",
+  "really", "right", "said", "same", "says", "should", "since", "small",
+  "some", "someone", "something", "sometimes", "sorry", "speak", "speaking",
+  "still", "such", "sure", "take", "talk", "talking", "tell", "than",
+  "thank", "thanks", "that", "their", "them", "then", "there", "these",
+  "they", "thing", "things", "think", "thinking", "this", "those", "though",
+  "thought", "through", "time", "today", "together", "told", "tomorrow",
+  "took", "under", "until", "using", "very", "want", "wanted", "water",
+  "week", "well", "went", "were", "what", "when", "where", "which", "while",
+  "will", "with", "word", "words", "work", "world", "would", "yeah", "year",
+  "years", "yesterday", "your", "youre", "yours",
+]);
+
+function isMidSentenceCapitalized(text: string, startIndex: number): boolean {
+  if (startIndex <= 0) return false;
+  const prefix = text.slice(0, startIndex).trimEnd();
+  if (!prefix) return false;
+  const lastChar = prefix[prefix.length - 1];
+  return ![".", "!", "?", "\"", "'", "“", "”", "‘", "’", "\n"].includes(lastChar);
+}
+
+function isPlaceholderTurkishMeaning(meaning: string | null | undefined, word: string): boolean {
+  const clean = (meaning || "").trim();
+  if (!clean) return true;
+  const lower = clean.toLowerCase();
+  if (lower.includes("çıkarılan kelime") || lower.includes("mymemory warning")) return true;
+  if (lower === word.trim().toLowerCase()) return true;
+  return false;
+}
+
+function extractCandidateSessionWords(
+  turns: DialogueTurn[]
+): Array<{ word: string; example_sentence: string }> {
+  const midSentenceProperNouns = new Set<string>();
+  for (const turn of turns) {
+    const msg = (turn.message || "").trim();
+    if (!msg) continue;
+    const capMatches = msg.matchAll(/\b[A-Z][a-zA-Z]{2,}\b/g);
+    for (const m of capMatches) {
+      if (typeof m.index === "number" && isMidSentenceCapitalized(msg, m.index)) {
+        midSentenceProperNouns.add(m[0].toLowerCase());
+      }
+    }
+  }
+
+  // Kullanıcının kendi mesajlarını öne al, ardından AI mesajlarını tara
+  const orderedTurns = [
+    ...[...turns].reverse().filter((t) => t.role === "user"),
+    ...[...turns].reverse().filter((t) => t.role !== "user"),
+  ];
+
+  const seen = new Set<string>();
+  const candidates: Array<{ word: string; example_sentence: string }> = [];
+
+  for (const turn of orderedTurns) {
+    const msg = (turn.message || "").trim();
+    if (!msg) continue;
+    const matches = msg.matchAll(/\b[a-zA-Z]{4,}\b/g);
+    for (const m of matches) {
+      const raw = m[0];
+      const lower = raw.toLowerCase();
+      if (
+        PROPER_NOUN_AND_TITLE_EXCLUSIONS.has(lower) ||
+        SPEAKING_VOCAB_STOP_WORDS.has(lower) ||
+        midSentenceProperNouns.has(lower) ||
+        seen.has(lower)
+      ) {
+        continue;
+      }
+      if (/^[A-Z]/.test(raw) && typeof m.index === "number" && isMidSentenceCapitalized(msg, m.index)) {
+        continue;
+      }
+      seen.add(lower);
+      candidates.push({ word: lower, example_sentence: msg });
+      if (candidates.length >= 6) return candidates;
+    }
+  }
+  return candidates;
+}
+
+async function fetchRealTurkishMeaning(
+  word: string,
+  apiBase: string
+): Promise<string | null> {
+  const cleanWord = word.trim().toLowerCase();
+  if (!cleanWord) return null;
+
+  // 1. Önce backend /api/v1/ai/enrich endpoint'ini dene
+  try {
+    const ctrl = new AbortController();
+    const tId = setTimeout(() => ctrl.abort(), 6000);
+    const enrichRes = await fetch(`${apiBase}/api/v1/ai/enrich`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        word: cleanWord,
+        target_lang: "en",
+        native_lang: "tr",
+      }),
+    });
+    clearTimeout(tId);
+
+    if (enrichRes.ok) {
+      const data = await enrichRes.json();
+      const candidate = String(
+        data?.translation ||
+          data?.turkish_meaning ||
+          data?.meanings?.[0]?.translation ||
+          ""
+      ).trim();
+      if (!isPlaceholderTurkishMeaning(candidate, cleanWord)) {
+        return candidate;
+      }
+    }
+  } catch {}
+
+  // 2. Ücretsiz fallback: MyMemory Translate API (en -> tr)
+  try {
+    const ctrl = new AbortController();
+    const tId = setTimeout(() => ctrl.abort(), 6000);
+    const mmRes = await fetch(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanWord)}&langpair=en|tr`,
+      { signal: ctrl.signal }
+    );
+    clearTimeout(tId);
+
+    if (mmRes.ok) {
+      const mmData = await mmRes.json();
+      const translated = String(mmData?.responseData?.translatedText || "").trim();
+      if (!isPlaceholderTurkishMeaning(translated, cleanWord)) {
+        return translated;
+      }
+    }
+  } catch {}
+
+  return null;
+}
+
 function createMicWorkletBlobUrl(): string {
   const workletCode = `
     class VocaShipPcmProcessor extends AudioWorkletProcessor {
@@ -2047,43 +2208,6 @@ function SpeakingContent() {
       [...userLines].sort((a, b) => b.length - a.length)[0] ||
       "I enjoyed practicing English today.";
 
-    const buildDynamicFallbackWords = () => {
-      const stopWords = new Set([
-        "about", "after", "again", "already", "always", "among", "another", "around",
-        "because", "before", "being", "below", "between", "could", "doing", "during",
-        "every", "first", "found", "going", "great", "having", "hello", "however",
-        "might", "never", "other", "please", "really", "right", "should", "since",
-        "small", "some", "something", "still", "thank", "thanks", "their", "there",
-        "these", "thing", "things", "think", "those", "though", "through", "today",
-        "under", "until", "using", "water", "where", "which", "while", "world",
-        "would", "years", "youre", "your",
-      ]);
-      const seen = new Set<string>();
-      const collected: Array<{
-        word: string;
-        turkish_meaning: string;
-        example_sentence: string;
-      }> = [];
-      const sourceTurns = [...dialogueRef.current].reverse();
-      for (const turn of sourceTurns) {
-        const msg = (turn.message || "").trim();
-        if (!msg) continue;
-        const tokens = msg.match(/\b[a-zA-Z]{5,}\b/g) || [];
-        for (const raw of tokens) {
-          const lower = raw.toLowerCase();
-          if (stopWords.has(lower) || seen.has(lower)) continue;
-          seen.add(lower);
-          collected.push({
-            word: lower,
-            turkish_meaning: t("speak_word_meaning_tap", "Konuşma bağlamından çıkarılan kelime"),
-            example_sentence: msg,
-          });
-          if (collected.length >= 4) return collected;
-        }
-      }
-      return collected;
-    };
-
     const localFallbackSummary: SpeakingSummaryData = {
       session_title: activeStoryTitle
         ? `Discussing ${activeStoryTitle.slice(0, 24)}`
@@ -2101,7 +2225,7 @@ function SpeakingContent() {
           "Cümleye 'Honestly' gibi doğal bir konuşma bağlacı eklemek akıcılığı artırır."
         ),
       },
-      extracted_words: buildDynamicFallbackWords(),
+      extracted_words: [],
     };
 
     try {
@@ -2119,12 +2243,76 @@ function SpeakingContent() {
       ]);
 
       let finalSummary: SpeakingSummaryData = localFallbackSummary;
+      let rawVocabList: Array<{
+        word: string;
+        turkish_meaning: string;
+        example_sentence: string;
+      }> = [];
+
       if (summaryRes && summaryRes.ok) {
         const data = await summaryRes.json();
         if (data && data.session_title) {
           finalSummary = data;
+          const incoming = Array.isArray(data.extracted_words)
+            ? data.extracted_words
+            : Array.isArray(data.vocabulary)
+            ? data.vocabulary
+            : [];
+          rawVocabList = incoming
+            .map((w: Record<string, unknown>) => ({
+              word: String(w?.word || "").trim().toLowerCase(),
+              turkish_meaning: String(
+                w?.turkish_meaning || w?.translation || w?.meaning || ""
+              ).trim(),
+              example_sentence: String(
+                w?.example_sentence || w?.example || ""
+              ).trim(),
+            }))
+            .filter(
+              (w: { word: string }) =>
+                w.word.length >= 4 &&
+                !PROPER_NOUN_AND_TITLE_EXCLUSIONS.has(w.word) &&
+                !SPEAKING_VOCAB_STOP_WORDS.has(w.word)
+            );
         }
       }
+
+      // Eksik/yer tutucu anlama sahip veya boş dönen kelimeleri paralel gerçek çeviriyle tamamla
+      const candidateFallback =
+        rawVocabList.length > 0
+          ? rawVocabList
+          : extractCandidateSessionWords(dialogueRef.current).map((c) => ({
+              word: c.word,
+              turkish_meaning: "",
+              example_sentence: c.example_sentence,
+            }));
+
+      const resolvedWordsRaw = await Promise.all(
+        candidateFallback.map(async (item) => {
+          if (!isPlaceholderTurkishMeaning(item.turkish_meaning, item.word)) {
+            return item;
+          }
+          const realMeaning = await fetchRealTurkishMeaning(item.word, API_BASE);
+          if (!realMeaning) return null;
+          return {
+            word: item.word,
+            turkish_meaning: realMeaning,
+            example_sentence: item.example_sentence,
+          };
+        })
+      );
+
+      const verifiedWords = resolvedWordsRaw
+        .filter(
+          (w): w is { word: string; turkish_meaning: string; example_sentence: string } =>
+            Boolean(w && w.word && w.turkish_meaning)
+        )
+        .slice(0, 5);
+
+      finalSummary = {
+        ...finalSummary,
+        extracted_words: verifiedWords,
+      };
 
       const initialChecks: Record<string, boolean> = {};
       for (const w of finalSummary.extracted_words || []) {
@@ -2160,12 +2348,14 @@ function SpeakingContent() {
   const handleSaveSessionWords = async () => {
     if (!summaryModalData || isSavingWords) return;
     const chosenWords = (summaryModalData.extracted_words || []).filter(
-      (w) => selectedSummaryWords[w.word]
+      (w) =>
+        selectedSummaryWords[w.word] &&
+        !isPlaceholderTurkishMeaning(w.turkish_meaning, w.word)
     );
     if (chosenWords.length === 0) {
       setWordsSavedStatus({
         type: "error",
-        text: t("speak_pick_at_least_one", "Lütfen en az bir kelime seçin."),
+        text: t("speak_pick_at_least_one", "Lütfen geçerli anlamı olan en az bir kelime seçin."),
       });
       return;
     }

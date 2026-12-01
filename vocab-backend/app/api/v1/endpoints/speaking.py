@@ -2480,6 +2480,51 @@ class SpeakingSummaryRequest(_PydanticBaseModel):
     story_title: Optional[str] = None
 
 
+_PROPER_NOUN_AND_TITLE_STOPSET = {
+    "sarah", "jenny", "aria", "guy", "ryan", "ana", "oliver", "sparky", "chuck",
+    "leo", "alex", "sandy", "harrison", "izmir", "prague", "istanbul", "ankara",
+    "turkey", "turkiye", "london", "paris", "berlin", "english", "turkish",
+    "vocaship", "monday", "tuesday", "wednesday", "thursday", "friday",
+    "saturday", "sunday", "january", "february", "march", "april", "june",
+    "july", "august", "september", "october", "november", "december",
+    "mr", "mrs", "ms", "dr", "prof", "sir",
+}
+
+_SPEAKING_STOP_WORDS = {
+    "about", "above", "actually", "after", "again", "against", "almost", "alone",
+    "already", "also", "although", "always", "among", "another", "anything",
+    "around", "away", "back", "because", "been", "before", "being", "below",
+    "between", "both", "chat", "chats", "come", "could", "doing", "done",
+    "down", "during", "each", "even", "ever", "every", "everyone", "everything",
+    "feel", "feeling", "felt", "find", "first", "found", "friend", "friends",
+    "from", "going", "good", "great", "have", "having", "hello", "here",
+    "honestly", "however", "into", "just", "knew", "know", "like", "liked",
+    "little", "look", "looked", "looking", "made", "make", "making", "many",
+    "maybe", "might", "more", "most", "much", "must", "name", "near", "need",
+    "never", "next", "nice", "nothing", "often", "okay", "only", "other",
+    "others", "over", "people", "person", "place", "please", "practicing",
+    "really", "right", "said", "same", "says", "should", "since", "small",
+    "some", "someone", "something", "sometimes", "sorry", "speak", "speaking",
+    "still", "such", "sure", "take", "talk", "talking", "tell", "than",
+    "thank", "thanks", "that", "their", "them", "then", "there", "these",
+    "they", "thing", "things", "think", "thinking", "this", "those", "though",
+    "thought", "through", "time", "today", "together", "told", "tomorrow",
+    "took", "under", "until", "using", "very", "want", "wanted", "water",
+    "week", "well", "went", "were", "what", "when", "where", "which", "while",
+    "will", "with", "word", "words", "work", "world", "would", "yeah", "year",
+    "years", "yesterday", "your", "youre", "yours",
+} | _PROPER_NOUN_AND_TITLE_STOPSET
+
+
+def _is_mid_sentence_capitalized(text: str, start_idx: int) -> bool:
+    if start_idx <= 0:
+        return False
+    prefix = text[:start_idx].rstrip()
+    if not prefix:
+        return False
+    return prefix[-1] not in ".!?\"'“”‘’\n"
+
+
 def _build_fallback_summary(
     turns: List[Dict[str, str]],
     target_level: str,
@@ -2502,36 +2547,50 @@ def _build_fallback_summary(
         else "Everyday English Chat"
     )
 
-    stop_words = {
-        "about", "after", "again", "already", "always", "among", "another", "around",
-        "because", "before", "being", "below", "between", "could", "doing", "during",
-        "every", "first", "found", "going", "great", "having", "hello", "however",
-        "might", "never", "other", "please", "really", "right", "should", "since",
-        "small", "something", "still", "thank", "thanks", "their", "there", "these",
-        "thing", "things", "think", "those", "though", "through", "today", "under",
-        "until", "using", "water", "where", "which", "while", "world", "would", "years",
-    }
+    try:
+        from app.api.v1.endpoints.ai import lookup_vocab_pool
+    except Exception:
+        lookup_vocab_pool = None
+
+    # Önce kullanıcının kendi cümlelerini tara, ardından AI turlarını tara
+    ordered_turns = [t for t in reversed(turns) if t.get("role") == "user"] + [
+        t for t in reversed(turns) if t.get("role") != "user"
+    ]
+    mid_sentence_proper_nouns = set()
+    for t_item in turns:
+        msg = (t_item.get("text") or "").strip()
+        for m in re.finditer(r"\b[A-Z][a-zA-Z]{2,}\b", msg):
+            if _is_mid_sentence_capitalized(msg, m.start()):
+                mid_sentence_proper_nouns.add(m.group(0).lower())
+
     seen_words = set()
     dynamic_words: List[Dict[str, str]] = []
-    for t_item in reversed(turns):
+    for t_item in ordered_turns:
         msg = (t_item.get("text") or "").strip()
         if not msg:
             continue
-        for raw_w in re.findall(r"\b[a-zA-Z]{5,}\b", msg):
+        for m in re.finditer(r"\b[a-zA-Z]{4,}\b", msg):
+            raw_w = m.group(0)
             lw = raw_w.lower()
-            if lw in stop_words or lw in seen_words:
+            if lw in _SPEAKING_STOP_WORDS or lw in seen_words or lw in mid_sentence_proper_nouns:
+                continue
+            if raw_w[0].isupper() and _is_mid_sentence_capitalized(msg, m.start()):
+                continue
+            pool_hit = lookup_vocab_pool(lw, "en", "tr") if lookup_vocab_pool else None
+            tr_meaning = str(pool_hit.get("translation") or "").strip() if pool_hit else ""
+            if not tr_meaning:
                 continue
             seen_words.add(lw)
             dynamic_words.append(
                 {
                     "word": lw,
-                    "turkish_meaning": "Konuşma bağlamından çıkarılan kelime",
+                    "turkish_meaning": tr_meaning,
                     "example_sentence": msg,
                 }
             )
-            if len(dynamic_words) >= 4:
+            if len(dynamic_words) >= 5:
                 break
-        if len(dynamic_words) >= 4:
+        if len(dynamic_words) >= 5:
             break
 
     return {
@@ -2597,13 +2656,13 @@ Return ONLY valid JSON matching this exact structure:
   }},
   "extracted_words": [
     {{
-      "word": "useful English word or phrase from or relevant to this chat",
-      "turkish_meaning": "Türkçe anlamı",
+      "word": "useful English vocabulary word (NO proper nouns, names like Sarah/Jenny, cities, or titles)",
+      "turkish_meaning": "Gerçek Türkçe anlamı (boş veya yer tutucu olamaz)",
       "example_sentence": "Natural English example sentence from the conversation context"
     }}
   ]
 }}
-Include 3 to 5 items in extracted_words. fluency_score must be an integer between 60 and 98."""
+Include 3 to 5 meaningful content words in extracted_words. Never include people's names, proper nouns, cities, or titles (Dr, Mr, Ms). fluency_score must be an integer between 60 and 98."""
 
     try:
         raw_text = await async_get_working_gemini_response(
@@ -2654,11 +2713,14 @@ Include 3 to 5 items in extracted_words. fluency_score must be an integer betwee
             "extracted_words": [
                 {
                     "word": str(w.get("word") or "").strip(),
-                    "turkish_meaning": str(w.get("turkish_meaning") or "").strip(),
-                    "example_sentence": str(w.get("example_sentence") or "").strip(),
+                    "turkish_meaning": str(w.get("turkish_meaning") or w.get("translation") or "").strip(),
+                    "example_sentence": str(w.get("example_sentence") or w.get("example") or "").strip(),
                 }
                 for w in words
-                if isinstance(w, dict) and str(w.get("word") or "").strip()
+                if isinstance(w, dict)
+                and str(w.get("word") or "").strip()
+                and str(w.get("word") or "").strip().lower() not in _PROPER_NOUN_AND_TITLE_STOPSET
+                and str(w.get("turkish_meaning") or w.get("translation") or "").strip()
             ][:5]
             or fallback_result["extracted_words"],
         }
