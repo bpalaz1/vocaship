@@ -102,7 +102,7 @@ export default function WelcomeVoyageModal({
     <div
       data-testid="welcome-voyage-modal"
       data-theme-preserve="dark"
-      className="fixed inset-0 z-[110] min-h-dvh w-screen overflow-y-auto bg-slate-900/75 backdrop-blur-md flex flex-col items-center justify-between px-4 pt-4 pb-6 sm:pt-5 sm:pb-7 gap-3 text-slate-100 animate-in fade-in duration-300"
+      className="fixed inset-0 z-[110] min-h-dvh w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-md flex flex-col items-center justify-between px-4 pt-4 pb-6 sm:pt-5 sm:pb-7 gap-3 text-slate-100 animate-in fade-in duration-300"
     >
       <style>{`
         @keyframes float {
@@ -149,7 +149,7 @@ export default function WelcomeVoyageModal({
       `}</style>
 
       {/* 1. GENİŞLETİLMİŞ MERKEZİ VİTRİN KUTUSU (Aurora + 6 Yüksek Kontrastlı Pedagojik Kart) */}
-      <div className="relative w-full max-w-6xl flex-1 min-h-[420px] max-h-[68vh] rounded-3xl border border-slate-700/80 bg-[radial-gradient(circle_at_50%_42%,rgba(16,185,129,0.16),rgba(79,70,229,0.14)_45%,rgba(11,15,25,0.96)_85%)] overflow-hidden flex items-center justify-center px-5 py-4 sm:px-8 shadow-[0_0_70px_rgba(16,185,129,0.14)]">
+      <div className="relative w-full max-w-6xl flex-1 min-h-[420px] max-h-[68vh] rounded-3xl border border-slate-700/80 bg-[radial-gradient(circle_at_50%_42%,rgba(16,185,129,0.20),rgba(79,70,229,0.16)_45%,rgba(11,15,25,0.95)_85%)] overflow-hidden flex items-center justify-center px-5 py-4 sm:px-8 shadow-[0_0_70px_rgba(16,185,129,0.16)]">
         {/* Merkezde Yumuşak Zümrüt-İndigo Aurora Işık Halesi */}
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.16)_0%,rgba(99,102,241,0.12)_42%,transparent_75%)] pointer-events-none" />
 
@@ -237,16 +237,20 @@ export default function WelcomeVoyageModal({
               type="button"
               onClick={speakResilient}
               title={t("welcome_tap_listen", "Dinlemek için tıkla")}
-              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-indigo-400/60 text-slate-100 shadow-2xl card-float-a transition cursor-pointer active:scale-[0.99]"
+              className={`text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border text-slate-100 shadow-2xl card-float-a cursor-pointer hover:scale-[1.02] transition-all active:scale-[0.99] ${
+                isSpeakingWord
+                  ? "border-emerald-400/80 shadow-[0_0_24px_rgba(16,185,129,0.35)]"
+                  : "border-slate-700/80 hover:border-indigo-400/60"
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/35 text-xs font-bold text-indigo-200">
                   🃏 {t("welcome_mod_wordpool_title", "Kelime Havuzu")}
                 </span>
                 <Volume2
-                  className={`w-4 h-4 shrink-0 transition ${
+                  className={`w-4 h-4 shrink-0 transition-all ${
                     isSpeakingWord
-                      ? "text-emerald-400 scale-110"
+                      ? "text-emerald-300 scale-125 drop-shadow-[0_0_10px_rgba(52,211,153,0.95)]"
                       : "text-indigo-300 animate-pulse"
                   }`}
                 />
@@ -318,10 +322,10 @@ export default function WelcomeVoyageModal({
               </span>
             </span>
 
-            <div className="animate-[shipFloat_5s_ease-in-out_infinite] mb-3 p-3.5 rounded-3xl bg-slate-900/65 border border-emerald-400/30 shadow-[0_14px_40px_rgba(16,185,129,0.28)]">
+            <div className="animate-[shipFloat_5s_ease-in-out_infinite] mb-4 w-24 h-24 rounded-3xl bg-white p-3.5 shadow-[0_0_60px_rgba(16,185,129,0.38)] ring-4 ring-emerald-400/25 flex items-center justify-center">
               <VocaShipLogo
                 variant="icon"
-                className="w-16 h-16 sm:w-22 sm:h-22"
+                className="w-full h-full"
               />
             </div>
 
@@ -339,7 +343,7 @@ export default function WelcomeVoyageModal({
             <button
               type="button"
               onClick={() => setShowEloquentMeaning((prev) => !prev)}
-              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-sky-400/60 text-slate-100 shadow-2xl card-float-b transition cursor-pointer active:scale-[0.99]"
+              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-sky-400/60 text-slate-100 shadow-2xl card-float-b cursor-pointer hover:scale-[1.02] transition-all active:scale-[0.99]"
             >
               <span className="inline-flex w-fit items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/35 text-xs font-bold text-sky-200">
                 📖 {t("welcome_mod_reading_title", "Okuma Odası")}
@@ -363,7 +367,7 @@ export default function WelcomeVoyageModal({
               type="button"
               onClick={() => setShowWritingCorrected((prev) => !prev)}
               title={t("welcome_tap_toggle", "Dönüşümü gör")}
-              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-emerald-400/60 text-slate-100 shadow-2xl card-float-a transition cursor-pointer active:scale-[0.99]"
+              className="text-left flex flex-col gap-1.5 p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-900/95 backdrop-blur-md border border-slate-700/80 hover:border-emerald-400/60 text-slate-100 shadow-2xl card-float-a cursor-pointer hover:scale-[1.02] transition-all active:scale-[0.99]"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-xs font-bold text-emerald-200">
@@ -374,10 +378,13 @@ export default function WelcomeVoyageModal({
                 </span>
               </div>
               {showWritingCorrected ? (
-                <div className="flex flex-wrap items-center gap-1.5 text-sm leading-snug">
-                  <span className="line-through text-rose-300/80 font-medium">She speak</span>
-                  <span className="text-slate-400">→</span>
-                  <span className="font-extrabold text-emerald-300">She spoke eloquently</span>
+                <div className="flex flex-col gap-0.5 text-sm leading-snug">
+                  <span className="line-through text-rose-300/80 font-medium text-xs">
+                    &ldquo;She speak very good yesterday.&rdquo;
+                  </span>
+                  <span className="font-extrabold text-emerald-300">
+                    &ldquo;She spoke eloquently yesterday.&rdquo;
+                  </span>
                 </div>
               ) : (
                 <div className="text-sm font-medium text-rose-200">
@@ -407,13 +414,13 @@ export default function WelcomeVoyageModal({
           </div>
         </div>
 
-        {/* Alt Kenarda 3 Katmanlı Hareketli Parallax Deniz Dalgaları & Işık Zerrecikleri */}
-        <div className="absolute bottom-0 inset-x-0 h-24 pointer-events-none overflow-hidden">
+        {/* Alt Kenarda 3 Katmanlı Belirgin & Akıcı Deniz Dalgaları + Işık Zerrecikleri */}
+        <div className="absolute bottom-0 inset-x-0 h-28 pointer-events-none overflow-hidden">
           {/* 1. Arka Dalga Katmanı (İndigo-Mavi) */}
           <svg
             viewBox="0 0 2400 120"
             preserveAspectRatio="none"
-            className="absolute bottom-0 left-0 w-[200%] h-24 opacity-25 animate-[waveFlow_14s_linear_infinite]"
+            className="absolute bottom-0 left-0 w-[200%] h-28 opacity-35 animate-[waveFlow_14s_linear_infinite]"
           >
             <path
               d="M0,44 C200,96 400,12 600,48 C800,84 1000,14 1200,44 C1400,96 1600,12 1800,48 C2000,84 2200,14 2400,44 L2400,120 L0,120 Z"
@@ -425,7 +432,7 @@ export default function WelcomeVoyageModal({
           <svg
             viewBox="0 0 2400 120"
             preserveAspectRatio="none"
-            className="absolute bottom-0 left-0 w-[200%] h-20 opacity-30 animate-[waveFlow_10s_linear_infinite_reverse]"
+            className="absolute bottom-0 left-0 w-[200%] h-24 opacity-45 animate-[waveFlow_10s_linear_infinite_reverse]"
           >
             <path
               d="M0,56 C180,18 420,98 600,56 C780,14 1020,96 1200,56 C1380,18 1620,98 1800,56 C1980,14 2220,96 2400,56 L2400,120 L0,120 Z"
@@ -433,11 +440,11 @@ export default function WelcomeVoyageModal({
             />
           </svg>
 
-          {/* 3. Ön Dalga Katmanı (Zümrüt Yeşili + Üst Neon Çizgi) */}
+          {/* 3. Ön Dalga Katmanı (Zümrüt Yeşili + Belirgin Üst Neon Çizgi) */}
           <svg
             viewBox="0 0 2400 120"
             preserveAspectRatio="none"
-            className="absolute bottom-0 left-0 w-[200%] h-16 opacity-40 animate-[waveFlow_7s_linear_infinite]"
+            className="absolute bottom-0 left-0 w-[200%] h-20 opacity-55 animate-[waveFlow_7s_linear_infinite]"
           >
             <path
               d="M0,66 C220,24 380,102 600,66 C820,30 980,98 1200,66 C1420,24 1580,102 1800,66 C2020,30 2180,98 2400,66 L2400,120 L0,120 Z"
@@ -447,7 +454,7 @@ export default function WelcomeVoyageModal({
               d="M0,66 C220,24 380,102 600,66 C820,30 980,98 1200,66 C1420,24 1580,102 1800,66 C2020,30 2180,98 2400,66"
               fill="none"
               stroke="#34D399"
-              strokeWidth="2"
+              strokeWidth="2.5"
             />
           </svg>
 
