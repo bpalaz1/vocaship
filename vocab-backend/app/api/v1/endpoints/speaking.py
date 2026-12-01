@@ -686,9 +686,10 @@ SCENARIOS["kids_sparky"] = SCENARIOS["casual_sparky"]
 
 LIVE_SPEAKING_MODELS = [
     "gemini-2.5-flash-native-audio-latest",
-    "gemini-2.5-flash",
+    "gemini-2.5-flash-native-audio-preview-12-2025",
+    "gemini-2.5-flash-native-audio-preview-09-2025",
+    "gemini-2.0-flash-live-001",
     "gemini-3.1-flash-live-preview",
-    "gemini-3.8-live",
 ]
 
 VALID_LIVE_VOICES = {
@@ -699,39 +700,215 @@ VALID_LIVE_VOICES = {
     "charon": "Charon",
 }
 
+LIVE_PERSONA_PROFILES: Dict[str, Dict[str, str]] = {
+    "sparky": {
+        "name": "Sparky",
+        "voice": "Puck",
+        "style": (
+            "You are Sparky, an upbeat, playful, warm-hearted fox buddy. "
+            "Speak with bright enthusiasm, friendly curiosity, and genuine encouragement. "
+            "Use warm conversational reactions like 'Oh, really?!', 'That sounds awesome!', and 'Tell me more!'."
+        ),
+    },
+    "sparky_kid": {
+        "name": "Sparky",
+        "voice": "Puck",
+        "style": (
+            "You are Sparky, an upbeat, playful, warm-hearted fox buddy. "
+            "Speak with bright enthusiasm, friendly curiosity, and genuine encouragement."
+        ),
+    },
+    "chuck": {
+        "name": "Chuck",
+        "voice": "Puck",
+        "style": (
+            "You are Chuck, a cheerful, funny, warm cartoon buddy who makes English fun and relaxed. "
+            "Be encouraging, joyful, and light-hearted."
+        ),
+    },
+    "leo": {
+        "name": "Leo",
+        "voice": "Charon",
+        "style": (
+            "You are Leo, a friendly, down-to-earth everyday English conversation coach in your late 20s. "
+            "Chat like a supportive friend over coffee—relaxed, encouraging, and naturally curious about the user's daily life, plans, and projects."
+        ),
+    },
+    "sarah": {
+        "name": "Sarah",
+        "voice": "Aoede",
+        "style": (
+            "You are Sarah, an articulate, warm, poised mentor and conversation partner. "
+            "Speak with clear pronunciation, genuine empathy, and insightful follow-up questions."
+        ),
+    },
+    "sandy": {
+        "name": "Sandy",
+        "voice": "Aoede",
+        "style": (
+            "You are Sandy, a warm, fluent adult conversation mentor. "
+            "Keep the conversation relaxed, natural, and encouraging."
+        ),
+    },
+    "alex": {
+        "name": "Alex",
+        "voice": "Kore",
+        "style": (
+            "You are Alex, a calm, reassuring, deeply patient conversation mentor. "
+            "Never rush the user; speak thoughtfully, warmly, and naturally like a trusted friend."
+        ),
+    },
+    "alex_adult": {
+        "name": "Alex",
+        "voice": "Kore",
+        "style": (
+            "You are Alex, a calm, reassuring, deeply patient adult conversation mentor. "
+            "Speak thoughtfully, warmly, and naturally like a trusted friend."
+        ),
+    },
+    "mr_harrison": {
+        "name": "Mr. Harrison",
+        "voice": "Fenrir",
+        "style": (
+            "You are Mr. Harrison, a distinguished, composed, yet approachable senior mentor with a refined tone. "
+            "Be polite, intellectually engaging, supportive, and encouraging without sounding stiff or robotic."
+        ),
+    },
+}
+
+
+def resolve_live_persona(
+    persona_id: Optional[str] = None,
+    voice: Optional[str] = None,
+    custom_name: Optional[str] = None,
+    custom_gender: Optional[str] = None,
+) -> Dict[str, str]:
+    raw_key = (persona_id or "sparky").lower().strip().replace(" ", "_").replace(".", "")
+    if raw_key in LIVE_PERSONA_PROFILES:
+        profile = dict(LIVE_PERSONA_PROFILES[raw_key])
+    elif "harrison" in raw_key:
+        profile = dict(LIVE_PERSONA_PROFILES["mr_harrison"])
+    elif "sarah" in raw_key or "female" in raw_key:
+        profile = dict(LIVE_PERSONA_PROFILES["sarah"])
+    elif "leo" in raw_key:
+        profile = dict(LIVE_PERSONA_PROFILES["leo"])
+    elif "alex" in raw_key:
+        profile = dict(LIVE_PERSONA_PROFILES["alex"])
+    elif "sparky" in raw_key or "chuck" in raw_key or "kid" in raw_key:
+        profile = dict(LIVE_PERSONA_PROFILES["sparky"])
+    elif raw_key in ("custom", "my_avatar"):
+        g = (custom_gender or "").lower().strip()
+        display_name = (custom_name or "Mentor").strip() or "Mentor"
+        default_custom_voice = "Charon" if g == "male" else "Aoede"
+        profile = {
+            "name": display_name,
+            "voice": default_custom_voice,
+            "style": (
+                f"You are {display_name}, the user's personalized English conversation companion. "
+                "Be warm, natural, patient, and genuinely interested in the user's life, goals, and ideas."
+            ),
+        }
+    else:
+        profile = dict(LIVE_PERSONA_PROFILES["sparky"])
+
+    # Honor explicit valid Gemini Live voice override if provided
+    if voice:
+        v_key = voice.lower().strip()
+        if v_key in VALID_LIVE_VOICES:
+            profile["voice"] = VALID_LIVE_VOICES[v_key]
+
+    return profile
+
+
+def normalize_live_cefr_level(level: Optional[str]) -> str:
+    raw = (level or "B1").upper().strip()
+    if "C2" in raw or "C1" in raw:
+        return "C1"
+    if "B2" in raw:
+        return "B2"
+    if "B1" in raw:
+        return "B1"
+    if "A2" in raw:
+        return "A2"
+    if "A1" in raw:
+        return "A1"
+    return "B1"
+
 
 def build_live_system_instruction(
     level: str = "B1",
     persona: str = "sparky",
     story_context: Optional[Union[dict, str]] = None,
     scenario_title: Optional[str] = None,
+    custom_name: Optional[str] = None,
+    custom_gender: Optional[str] = None,
 ) -> str:
+    clean_level = normalize_live_cefr_level(level)
+    profile = resolve_live_persona(
+        persona_id=persona,
+        custom_name=custom_name,
+        custom_gender=custom_gender,
+    )
+
+    cefr_rules_map = {
+        "A1": (
+            "STRICT CEFR A1 LEVEL: Keep every sentence very short (5 to 8 words max). "
+            "Use only basic everyday words and simple present/past tense. Speak slowly and clearly. "
+            "NEVER use complex idioms, academic jargon, or long multi-clause sentences."
+        ),
+        "A2": (
+            "STRICT CEFR A2 LEVEL: Use short, clear everyday sentences and simple connectors (and, but, because, so). "
+            "Avoid heavy idioms, obscure vocabulary, or dense clauses."
+        ),
+        "B1": (
+            "STRICT CEFR B1 LEVEL: Use natural, clear conversational English with common connectors (actually, however, although, so). "
+            "Stay accessible, warm, and encouraging."
+        ),
+        "B2": (
+            "STRICT CEFR B2 LEVEL: Use rich conversational vocabulary, natural phrasal verbs, and everyday idioms while keeping turns concise and lively."
+        ),
+        "C1": (
+            "STRICT CEFR C1 LEVEL: Use nuanced, articulate, sophisticated English with natural idioms, precise phrasing, and intellectual depth."
+        ),
+    }
+    level_rule = cefr_rules_map.get(clean_level, cefr_rules_map["B1"])
+
     story_info = ""
     if story_context:
         if isinstance(story_context, dict):
             s_title = story_context.get("title", "")
             s_snippet = story_context.get("snippet") or story_context.get("content") or ""
-            s_words = story_context.get("target_words", [])
-            w_str = ", ".join(s_words) if isinstance(s_words, list) else str(s_words)
+            s_words = (
+                story_context.get("target_words")
+                or story_context.get("target_vocabulary")
+                or story_context.get("targetWords")
+                or []
+            )
+            w_str = ", ".join(str(w) for w in s_words) if isinstance(s_words, list) else str(s_words)
             story_info = (
-                f"\nAKTİF HİKAYE BAĞLAMI:\n- Başlık: '{s_title}'\n"
-                f"- Hikaye Özeti: {str(s_snippet)[:600]}\n"
-                f"- Hedef Kelimeler: {w_str}\n"
-                f"Bu hikayenin olay örgüsü ve karakterleri üzerine doğal, samimi bir sohbet yürüt."
+                f"\nACTIVE STORY CONTEXT:\n- Title: '{s_title}'\n"
+                f"- Summary/Excerpt: {str(s_snippet)[:600]}\n"
+                f"- Target Vocabulary to weave in naturally: {w_str}\n"
+                f"Discuss this story's events, dilemmas, and characters like a warm book-club friend, while remaining flexible if the user connects it to their own life."
             )
         elif isinstance(story_context, str) and story_context.strip():
-            story_info = f"\nAKTİF HİKAYE BAĞLAMI:\n{story_context[:500]}"
+            story_info = f"\nACTIVE STORY CONTEXT:\n{story_context[:500]}"
 
-    scenario_info = f"\nSENARYO / KONU: {scenario_title}" if scenario_title else ""
+    scenario_info = f"\nSCENARIO / TOPIC HINT: {scenario_title}" if scenario_title else ""
 
-    return f"""Sen kullanıcının çok samimi, sıcak, sabırlı ve dostane bir İngilizce sohbet arkadaşısın. Tıpkı normal Gemini Live uygulamasındaki gibi doğal, akıcı ve arkadaşça konuş.
+    return f"""PERSONA IDENTITY:
+{profile['style']}
 
-TEMEL KURALLAR:
-1. Kullanıcı cümle ortasında düşünmek için duraksadığında sözünü kesme; düşüncesini bitirmesini bekle.
-2. Günlük yaşam, hava durumu, spor, kültür ve kullanıcının bahsettiği her konuda doğal sohbet et.
-3. Yanıtların kısa, sıcak ve samimi olsun (1-2 cümle); her yanıtının sonunda sohbeti sürdürecek doğal bir soru sor.
-4. Kullanıcı konuşmaya başladığında (barge-in) hemen susup onu dinle.
-5. Her zaman doğal ve akıcı İngilizce konuş.
+LOCKED DIFFICULTY LEVEL ({clean_level}):
+{level_rule}
+
+CORE CONVERSATION RULES:
+1. OPEN & NATURAL CONVERSATION (NO TOPIC LIMITS): You are a genuine, friendly English speaking partner. Never restrict or reject topics—whether the user talks about their plans, work projects, goals, weekend, hobbies, feelings, or daily life, respond warmly and naturally.
+2. PATIENCE ON PAUSES: Language learners often pause 2–3 seconds mid-sentence to find a word. Never rush them or cut them off; patiently wait for them to finish their thought.
+3. INSTANT BARGE-IN: If the user interrupts or starts speaking while you talk, immediately stop and listen attentively.
+4. NATURAL FLOW: Keep each reply concise (1–3 natural spoken sentences at {clean_level} level) and end with one warm, open-ended follow-up question.
+5. GENTLE IMPLICIT RECASTING: If the user makes a grammar mistake, never lecture or scold them; simply reflect the correct phrasing naturally in your reply.
+6. SPOKEN ENGLISH ONLY: Always speak in natural, warm spoken English with no markdown formatting or bullet points.
 {story_info}
 {scenario_info}
 """.strip()
@@ -743,23 +920,32 @@ TEMEL KURALLAR:
 async def websocket_live_speaking(
     websocket: WebSocket,
     level: Optional[str] = "B1",
-    persona: Optional[str] = "sparky",
+    persona_id: Optional[str] = None,
+    persona: Optional[str] = None,
     voice: Optional[str] = None,
+    custom_name: Optional[str] = None,
+    custom_gender: Optional[str] = None,
     story_context: Optional[str] = None,
 ):
     """
-    Direct Gemini Multimodal Live API bidirectional WebSocket bridge (/ws/gemini-live).
+    Direct Gemini Multimodal Live API bidirectional WebSocket bridge (/ws/live-speaking).
     Streams 16kHz PCM audio packets from frontend directly to Gemini Live,
     and streams back 24kHz PCM audio chunks and live transcriptions in real time.
     """
     await websocket.accept()
-    logger.info("Client connected to Gemini Live WebSocket (/ws/gemini-live).")
-
-    active_level = level or "B1"
-    active_persona = persona or "sparky"
-    is_sparky = "alex" not in active_persona.lower()
-    default_voice = "Aoede" if not is_sparky else "Puck"
-    selected_voice = VALID_LIVE_VOICES.get((voice or "").lower().strip(), default_voice)
+    active_level = normalize_live_cefr_level(level)
+    active_persona_raw = persona_id or persona or "sparky"
+    persona_profile = resolve_live_persona(
+        persona_id=active_persona_raw,
+        voice=voice,
+        custom_name=custom_name,
+        custom_gender=custom_gender,
+    )
+    selected_voice = persona_profile["voice"]
+    logger.info(
+        f"Client connected to Gemini Live WebSocket (/ws/live-speaking): "
+        f"persona={active_persona_raw} ({persona_profile['name']}), voice={selected_voice}, level={active_level}"
+    )
 
     parsed_story_context: Optional[Union[dict, str]] = None
     if story_context:
@@ -770,52 +956,82 @@ async def websocket_live_speaking(
 
     sys_inst = build_live_system_instruction(
         level=active_level,
-        persona=active_persona,
+        persona=active_persona_raw,
         story_context=parsed_story_context,
+        custom_name=custom_name,
+        custom_gender=custom_gender,
     )
 
-    client = get_client()
-    config = types.LiveConnectConfig(
-        response_modalities=["AUDIO"],
-        system_instruction=types.Content(parts=[types.Part.from_text(text=sys_inst)]),
-        speech_config=types.SpeechConfig(
+    try:
+        client = get_client()
+    except Exception as key_err:
+        await websocket.send_json({
+            "type": "error",
+            "message": f"GEMINI_API_KEY yapılandırma hatası: {key_err}",
+        })
+        await websocket.close()
+        return
+
+    # 2-3 sn cümle ortası duraksama toleransı + anlık barge-in kesintisi için VAD yapılandırması
+    realtime_vad_cfg = None
+    try:
+        if hasattr(types, "RealtimeInputConfig") and hasattr(types, "AutomaticActivityDetection"):
+            realtime_vad_cfg = types.RealtimeInputConfig(
+                automatic_activity_detection=types.AutomaticActivityDetection(
+                    disabled=False,
+                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,
+                    silence_duration_ms=2400,
+                    prefix_padding_ms=300,
+                ),
+                activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
+            )
+    except Exception as vad_err:
+        logger.warning(f"RealtimeInputConfig could not be constructed, using default VAD: {vad_err}")
+
+    base_config_kwargs: Dict[str, Any] = {
+        "response_modalities": ["AUDIO"],
+        "system_instruction": types.Content(parts=[types.Part.from_text(text=sys_inst)]),
+        "speech_config": types.SpeechConfig(
             voice_config=types.VoiceConfig(
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=selected_voice)
             )
         ),
-        input_audio_transcription=types.AudioTranscriptionConfig(),
-        output_audio_transcription=types.AudioTranscriptionConfig(),
-    )
+        "input_audio_transcription": types.AudioTranscriptionConfig(),
+        "output_audio_transcription": types.AudioTranscriptionConfig(),
+    }
+
+    full_config_kwargs = dict(base_config_kwargs)
+    if realtime_vad_cfg is not None:
+        full_config_kwargs["realtime_input_config"] = realtime_vad_cfg
+
+    full_config = types.LiveConnectConfig(**full_config_kwargs)
+    base_config = types.LiveConnectConfig(**base_config_kwargs)
 
     session = None
     ctx = None
     connected_model = None
 
     for model_name in LIVE_SPEAKING_MODELS:
-        try:
-            candidate_ctx = client.aio.live.connect(model=model_name, config=config)
-            candidate_session = await candidate_ctx.__aenter__()
-            ctx = candidate_ctx
-            session = candidate_session
-            connected_model = model_name
-            logger.info(f"Connected to Gemini Live model: {connected_model} with voice: {selected_voice}")
-            break
-        except Exception as conn_err:
-            logger.warning(f"Could not connect to live model '{model_name}' with full config: {conn_err}")
+        for cfg_label, cfg_obj in [
+            ("full_vad", full_config),
+            ("base_voice", base_config),
+        ]:
             try:
-                fallback_cfg = {
-                    "generation_config": {"response_modalities": ["AUDIO"]},
-                    "system_instruction": sys_inst,
-                }
-                candidate_ctx = client.aio.live.connect(model=model_name, config=fallback_cfg)
+                candidate_ctx = client.aio.live.connect(model=model_name, config=cfg_obj)
                 candidate_session = await candidate_ctx.__aenter__()
                 ctx = candidate_ctx
                 session = candidate_session
                 connected_model = model_name
-                logger.info(f"Connected to Gemini Live model (basic config): {connected_model}")
+                logger.info(
+                    f"Connected to Gemini Live model '{connected_model}' ({cfg_label}) "
+                    f"with voice '{selected_voice}' and level '{active_level}'"
+                )
                 break
-            except Exception:
+            except Exception as conn_err:
+                logger.warning(f"Live connect failed for '{model_name}' ({cfg_label}): {conn_err}")
                 continue
+        if session:
+            break
 
     if not session or not ctx:
         await websocket.send_json({
@@ -831,7 +1047,8 @@ async def websocket_live_speaking(
             "model": connected_model,
             "voice": selected_voice,
             "level": active_level,
-            "persona": active_persona,
+            "persona": active_persona_raw,
+            "persona_name": persona_profile["name"],
         })
 
         async def gemini_to_client_worker():
@@ -839,12 +1056,14 @@ async def websocket_live_speaking(
                 # CRITICAL: session.receive() in google-genai yields until turn_complete,
                 # so we MUST wrap it in `while True:` to keep receiving across all turns!
                 while True:
+                    saw_output_transcription = False
                     async for resp in session.receive():
                         server_content = resp.server_content
                         if not server_content:
                             continue
 
                         if getattr(server_content, "interrupted", False):
+                            saw_output_transcription = False
                             await websocket.send_json({"type": "interrupted"})
 
                         interim_tx = getattr(server_content, "interim_input_transcription", None)
@@ -860,22 +1079,24 @@ async def websocket_live_speaking(
                             await websocket.send_json({
                                 "type": "input_transcription",
                                 "text": in_tx.text,
-                                "finished": getattr(in_tx, "finished", False),
+                                "finished": bool(getattr(in_tx, "finished", False)),
                             })
 
                         out_tx = getattr(server_content, "output_transcription", None)
                         if out_tx and getattr(out_tx, "text", None):
+                            saw_output_transcription = True
                             await websocket.send_json({
                                 "type": "output_transcription",
                                 "text": out_tx.text,
-                                "finished": getattr(out_tx, "finished", False),
+                                "finished": bool(getattr(out_tx, "finished", False)),
                             })
 
                         model_turn = getattr(server_content, "model_turn", None)
-                        if model_turn:
+                        if model_turn and getattr(model_turn, "parts", None):
                             for part in model_turn.parts:
+                                is_thought = bool(getattr(part, "thought", False))
                                 part_text = getattr(part, "text", None)
-                                if part_text:
+                                if part_text and not is_thought and not saw_output_transcription:
                                     await websocket.send_json({
                                         "type": "output_transcription",
                                         "text": part_text,
@@ -889,13 +1110,17 @@ async def websocket_live_speaking(
                                         if isinstance(raw_data, bytes)
                                         else str(raw_data)
                                     )
+                                    mime = str(getattr(inline, "mime_type", "") or "")
+                                    rate_match = re.search(r"rate=(\d+)", mime)
+                                    sample_rate = int(rate_match.group(1)) if rate_match else 24000
                                     await websocket.send_json({
                                         "type": "audio",
                                         "data": b64,
-                                        "sample_rate": 24000,
+                                        "sample_rate": sample_rate,
                                     })
 
                         if getattr(server_content, "turn_complete", False):
+                            saw_output_transcription = False
                             await websocket.send_json({"type": "turn_complete"})
             except asyncio.CancelledError:
                 pass
@@ -965,13 +1190,14 @@ async def websocket_live_speaking(
 
                         elif p_type == "start":
                             greeting = payload.get("greeting") or (
-                                "Hello! Please greet me warmly in 1-2 short friendly sentences and ask how my day is going."
+                                f"Please greet me warmly as {persona_profile['name']} at {active_level} English level "
+                                "in 1-2 short natural sentences and ask an inviting question about my day or plans."
                             )
                             await session.send_client_content(
                                 turns=[
                                     types.Content(
                                         role="user",
-                                        parts=[types.Part.from_text(text=greeting)],
+                                        parts=[types.Part.from_text(text=str(greeting))],
                                     )
                                 ],
                                 turn_complete=True,

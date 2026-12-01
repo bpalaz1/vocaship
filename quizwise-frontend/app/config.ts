@@ -10,6 +10,19 @@ export const getApiBase = (): string => {
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
+export const getWsBase = (): string => {
+  const base = getApiBase();
+  if (base.startsWith("https://")) {
+    return base.replace(/^https:\/\//, "wss://");
+  }
+  if (base.startsWith("http://")) {
+    return base.replace(/^http:\/\//, "ws://");
+  }
+  return base;
+};
+
+export const WS_BASE = getWsBase();
+
 export interface ResilientFetchOptions extends RequestInit {
   timeoutMs?: number;
   retries?: number;
