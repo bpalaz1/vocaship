@@ -248,6 +248,8 @@ function WritingStudioContent() {
   // Yazım Editörü & Koç
   const [text, setText] = useState<string>("");
   const [showStarters, setShowStarters] = useState<boolean>(false);
+  const [starterSetIndex, setStarterSetIndex] = useState<number>(0);
+  const [ideaSpark, setIdeaSpark] = useState<string | null>(null);
   const [lastStarterText, setLastStarterText] = useState<string>("");
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
 
@@ -593,7 +595,7 @@ function WritingStudioContent() {
     return set;
   }, [text, targetWords]);
 
-  // Fısıltı Koçu: hikaye içeriği, henüz kullanılmamış kelimeler ve seçili CEFR seviyesine göre dinamik ipuçları
+  // Fısıltı Koçu: 6 farklı set (18 dilbilgisi uyumlu kalıp) + aktif konu/kelime bağlamına göre dinamik cümle başlatıcılar
   interface WritingStarterCard {
     label: string;
     starter: string;
@@ -602,129 +604,175 @@ function WritingStudioContent() {
 
   const buildDynamicWritingStarters = useCallback((): WritingStarterCard[] => {
     const unused = targetWords.filter((w) => !matchedWordsSet.has(w.word.toLowerCase()));
-    const nextWord = unused[0]?.word || "";
-    const focus = nextWord || targetWords[0]?.word || "";
-    const focusOrTopic = focus || "this topic";
+    const wordPool = unused.length > 0 ? unused : targetWords;
+    const rotatedWord =
+      wordPool.length > 0 ? wordPool[starterSetIndex % wordPool.length]?.word || "" : "";
+    const secondWord =
+      wordPool.length > 1 ? wordPool[(starterSetIndex + 1) % wordPool.length]?.word || rotatedWord : rotatedWord;
+    const thirdWord =
+      wordPool.length > 2 ? wordPool[(starterSetIndex + 2) % wordPool.length]?.word || rotatedWord : rotatedWord;
 
-    if (sourceType === "story" && (sourceTitle || selectedStoryContent)) {
-      const cleanTitle = (sourceTitle || "this story").trim();
-      const rawContent = (selectedStoryContent || sourceContext || "").replace(/\s+/g, " ").trim();
-      const sentences = rawContent.match(/[^.!?]+[.!?]+/g) || [];
-      const firstSentence = sentences[0]?.trim() || "";
-      const lastSentence = sentences.length > 1 ? sentences[sentences.length - 1]?.trim() : "";
+    const cleanStoryTopic = sourceTitle ? `'${sourceTitle.trim()}'` : "";
+    const topicA = rotatedWord || cleanStoryTopic || "this topic";
+    const topicB = secondWord || cleanStoryTopic || topicA;
+    const topicC = thirdWord || cleanStoryTopic || topicA;
 
-      const card1: WritingStarterCard = {
-        label: t("wr_st_event_summary", "1. Olay Özeti"),
-        starter: `In '${cleanTitle}', the main event happened when `,
-        hint: firstSentence ? `${t("wr_st_opening", "Başlangıç")}: "${firstSentence}"` : undefined,
-      };
+    const rawContent = (selectedStoryContent || sourceContext || "").replace(/\s+/g, " ").trim();
+    const storySentences =
+      sourceType === "story" && rawContent ? rawContent.match(/[^.!?]+[.!?]+/g) || [] : [];
+    const contextSnippet = storySentences[starterSetIndex % Math.max(1, storySentences.length)]?.trim() || "";
 
-      const card2: WritingStarterCard = nextWord
-        ? {
-            label: t("wr_st_unused_word", "2. Kullanılmamış Hikaye Kelimesi ({word})", { word: nextWord }),
-            starter: `The most interesting part about the ${nextWord} was `,
-          }
-        : {
-            label: t("wr_st_words_done", "2. Hikaye Kelimeleri Tamamlandı ✓"),
-            starter: `Looking back at the key details in '${cleanTitle}', I noticed that `,
-          };
-
-      const card3: WritingStarterCard = {
-        label: t("wr_st_alt_ending", "3. Alternatif Son"),
-        starter: `If I could change the ending of '${cleanTitle}', I would `,
-        hint: lastSentence ? `${t("wr_st_current_end", "Mevcut son")}: "${lastSentence}"` : undefined,
-      };
-
-      return [card1, card2, card3];
-    }
-
-    if (activeLevel === "A1" || activeLevel === "A2") {
-      if (sourceType === "speaking") {
-        return [
-          {
-            label: t("wr_st_main_idea", "1. Ana Fikir"),
-            starter: focus ? `In my talk, I used the word ${focus}.` : `In my talk, I shared my simple idea.`,
-          },
-          { label: t("wr_st_daily_life", "2. Günlük Hayat"), starter: `I think this is good for my daily life.` },
-          { label: t("wr_st_example", "3. Örnek"), starter: `For example, I do this every week with my friends.` },
-        ];
-      }
-      return [
+    const starterSets: WritingStarterCard[][] = [
+      // Set 1: OPENING THOUGHT / PERSONAL VIEW / CORE IDEA
+      [
         {
-          label: t("wr_st_word_sentence", "1. Kelime Cümlesi"),
-          starter: focus ? `I want to use ${focus} in a short sentence.` : `Today I want to write a short paragraph.`,
-        },
-        { label: t("wr_st_usage_area", "2. Kullanım Alanı"), starter: `This word is very useful in daily life.` },
-        { label: t("wr_st_personal_view", "3. Kişisel Görüş"), starter: `For me, learning new words is fun and easy.` },
-      ];
-    }
-
-    if (activeLevel === "C1") {
-      if (sourceType === "speaking") {
-        return [
-          {
-            label: t("wr_st_core_arg", "1. Temel Argüman"),
-            starter: `Throughout our conversation, I sought to underscore the significance of ${focusOrTopic} because...`,
-          },
-          {
-            label: t("wr_st_broad_view", "2. Geniş Perspektif"),
-            starter: `From a broader standpoint, ${focusOrTopic} serves as a catalyst whenever...`,
-          },
-          {
-            label: t("wr_st_conclusion", "3. Sonuç"),
-            starter: `Nuance aside, the overarching argument rests on the idea that...`,
-          },
-        ];
-      }
-      return [
-        {
-          label: t("wr_st_context", "1. Bağlam"),
-          starter: `In contemporary contexts, ${focusOrTopic} often emerges as a decisive factor when...`,
+          label: "1. OPENING THOUGHT",
+          starter: `When it comes to ${topicA}, one important point is that `,
+          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
         },
         {
-          label: t("wr_st_deep_dive", "2. Derinlemesine Bakış"),
-          starter: `A nuanced examination reveals that ${focusOrTopic} can fundamentally transform...`,
+          label: "2. PERSONAL VIEW",
+          starter: `Looking closely at ${topicB}, we can see that `,
         },
         {
-          label: t("wr_st_concrete_ex", "3. Somut Örnek"),
-          starter: `To illustrate this point more concretely, consider how individuals navigate...`,
+          label: "3. CORE IDEA",
+          starter: `What stands out most about ${topicC} is `,
         },
-      ];
-    }
-
-    if (sourceType === "speaking") {
-      return [
+      ],
+      // Set 2: CAUSE & EFFECT / REAL-LIFE EXAMPLE / TAKEAWAY
+      [
         {
-          label: t("wr_st_emphasis", "1. Vurgu"),
-          starter: `During our discussion, I wanted to emphasize ${focusOrTopic} because...`,
+          label: "1. CAUSE & EFFECT",
+          starter: `Because of ${topicA}, people often notice that `,
+          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
         },
         {
-          label: t("wr_st_perspective", "2. Bakış Açısı"),
-          starter: `From my perspective, ${focusOrTopic} plays a key role when...`,
+          label: "2. REAL-LIFE EXAMPLE",
+          starter: `In everyday life, a clear situation involving ${topicB} is when `,
         },
-        { label: t("wr_st_summary", "3. Özet"), starter: `To put it simply, I believe that...` },
-      ];
-    }
-    return [
-      {
-        label: t("wr_st_daily_ctx", "1. Günlük Bağlam"),
-        starter: `In everyday life, ${focusOrTopic} becomes especially important when...`,
-      },
-      {
-        label: t("wr_st_observation", "2. Gözlem"),
-        starter: `I recently noticed that ${focusOrTopic} can help people...`,
-      },
-      {
-        label: t("wr_st_example", "3. Örnek"),
-        starter: `One clear example of this is when someone tries to...`,
-      },
+        {
+          label: "3. TAKEAWAY",
+          starter: `The main lesson to keep in mind about ${topicC} is `,
+        },
+      ],
+      // Set 3: CONTRAST / BALANCED ARGUMENT / INSIGHT
+      [
+        {
+          label: "1. CONTRAST",
+          starter: `While some people overlook ${topicA}, others realize that `,
+          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+        },
+        {
+          label: "2. BALANCED ARGUMENT",
+          starter: `On the one hand, ${topicB} can bring benefits; on the other hand, `,
+        },
+        {
+          label: "3. INSIGHT",
+          starter: `A deeper look at ${topicC} reveals why `,
+        },
+      ],
+      // Set 4: EXPERIENCE / FUTURE OUTLOOK / REFLECTION
+      [
+        {
+          label: "1. EXPERIENCE",
+          starter: `In my own experience with ${topicA}, I have learned that `,
+          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+        },
+        {
+          label: "2. FUTURE OUTLOOK",
+          starter: `Moving forward, thinking about ${topicB} will help us `,
+        },
+        {
+          label: "3. REFLECTION",
+          starter: `Reflecting on ${topicC}, it becomes clear that `,
+        },
+      ],
+      // Set 5: PROBLEM & SOLUTION / KEY FACTOR / CONCLUSION
+      [
+        {
+          label: "1. PROBLEM & SOLUTION",
+          starter: `One common issue linked to ${topicA} is much easier to handle when `,
+          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+        },
+        {
+          label: "2. KEY FACTOR",
+          starter: `An essential aspect of ${topicB} to consider is how `,
+        },
+        {
+          label: "3. CONCLUSION",
+          starter: `Taking everything into account, the real value of ${topicC} is that `,
+        },
+      ],
+      // Set 6: CRITICAL ANGLE / PRACTICAL IMPACT / WRAP-UP
+      [
+        {
+          label: "1. CRITICAL ANGLE",
+          starter: `If we question common assumptions about ${topicA}, we notice that `,
+          hint: contextSnippet ? `💡 ${contextSnippet}` : undefined,
+        },
+        {
+          label: "2. PRACTICAL IMPACT",
+          starter: `In practical terms, paying attention to ${topicB} leads to `,
+        },
+        {
+          label: "3. WRAP-UP",
+          starter: `All things considered, my main takeaway regarding ${topicC} is `,
+        },
+      ],
     ];
-  }, [sourceType, sourceTitle, selectedStoryContent, sourceContext, targetWords, matchedWordsSet, activeLevel, t]);
+
+    return starterSets[starterSetIndex % starterSets.length];
+  }, [sourceType, sourceTitle, selectedStoryContent, sourceContext, targetWords, matchedWordsSet, starterSetIndex]);
 
   const sentenceStarters = useMemo(
     () => buildDynamicWritingStarters(),
     [buildDynamicWritingStarters]
   );
+
+  const generateIdeaSparkText = useCallback(
+    (nextSetIndex: number): string => {
+      const unused = targetWords.filter((w) => !matchedWordsSet.has(w.word.toLowerCase()));
+      const pool = unused.length > 0 ? unused : targetWords;
+      const w1 = pool[nextSetIndex % Math.max(1, pool.length)]?.word;
+      const w2 = pool[(nextSetIndex + 1) % Math.max(1, pool.length)]?.word;
+      const topicLabel =
+        sourceTitle?.trim() ||
+        (sourceType === "speaking" ? "your recent speaking chat" : "everyday life");
+
+      const ideaTemplates = [
+        w1 && w2 && w1 !== w2
+          ? `Try connecting "${w1}" and "${w2}" in a short 2-sentence reflection about ${topicLabel}.`
+          : w1
+          ? `Describe a real moment from ${topicLabel} using "${w1}" naturally in your own words.`
+          : `Share one surprising detail and one personal opinion about ${topicLabel}.`,
+        w1
+          ? `Explain why "${w1}" matters in ${topicLabel}, then add a quick concrete example.`
+          : `Compare two sides of ${topicLabel}: what works well and what could be improved?`,
+        w1 && w2 && w1 !== w2
+          ? `Write a cause-and-effect thought linking "${w1}" with "${w2}" at ${activeLevel} level.`
+          : `Wrap up your thoughts on ${topicLabel} with one practical takeaway for tomorrow.`,
+      ];
+      return ideaTemplates[nextSetIndex % ideaTemplates.length];
+    },
+    [targetWords, matchedWordsSet, sourceTitle, sourceType, activeLevel]
+  );
+
+  const handleRefreshStarters = useCallback(() => {
+    setStarterSetIndex((prev) => {
+      const next = (prev + 1) % 6;
+      setIdeaSpark(generateIdeaSparkText(next));
+      return next;
+    });
+  }, [generateIdeaSparkText]);
+
+  const handleNeedIdeas = useCallback(() => {
+    setShowStarters(true);
+    setStarterSetIndex((prev) => {
+      const next = (prev + 1) % 6;
+      setIdeaSpark(generateIdeaSparkText(next));
+      return next;
+    });
+  }, [generateIdeaSparkText]);
 
   const handleAppendStarter = (starter: string) => {
     const cleanStarter = starter.replace(/\.{2,}\s*$/, "").trimEnd();
@@ -1140,14 +1188,41 @@ function WritingStudioContent() {
 
           {/* Fısıltı Koçu Kalıpları */}
           {showStarters && (
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 animate-in fade-in duration-150">
-              <span className="text-[11px] font-bold text-amber-300 block">
-                {t("wr_starters_hdr", "💡 Cümle Başlatıcılar (Tıklayınca editöre eklenir):")}
-              </span>
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5 animate-in fade-in duration-150">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-amber-300">
+                  {t("wr_starters_hdr", "💡 Sentence Starters (Click to insert into editor):")}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleRefreshStarters}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold transition cursor-pointer active:scale-95"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>{t("wr_btn_refresh", "Yenile")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowStarters(false)}
+                    aria-label={t("close", "Kapat")}
+                    className="px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 text-[11px] font-bold transition cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {ideaSpark && (
+                <div className="px-3 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/30 text-xs text-indigo-100 leading-relaxed">
+                  ✨ {ideaSpark}
+                </div>
+              )}
+
               <div className="space-y-2">
                 {sentenceStarters.map((item, idx) => (
                   <button
-                    key={idx}
+                    key={`${starterSetIndex}-${idx}`}
                     type="button"
                     onClick={() => handleAppendStarter(item.starter)}
                     className="w-full text-left px-3 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-slate-800 space-y-1 transition cursor-pointer"
@@ -1178,11 +1253,11 @@ function WritingStudioContent() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <button
               type="button"
-              onClick={() => setShowStarters((prev) => !prev)}
+              onClick={handleNeedIdeas}
               className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
             >
               <Lightbulb className="w-3.5 h-3.5" />
-              <span>💡 {t("wr_btn_ideas", "Ne Yazabilirim?")}</span>
+              <span>💡 {t("wr_btn_ideas", "Need Ideas?")}</span>
             </button>
 
             <div className="flex items-center gap-3">
