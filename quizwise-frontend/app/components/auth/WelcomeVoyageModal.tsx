@@ -102,7 +102,7 @@ export default function WelcomeVoyageModal({
     <div
       data-testid="welcome-voyage-modal"
       data-theme-preserve="dark"
-      className="fixed inset-0 z-[110] min-h-dvh w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-md flex flex-col items-center justify-between px-4 pt-4 pb-6 sm:pt-5 sm:pb-7 gap-3 text-slate-100 animate-in fade-in duration-300"
+      className="fixed inset-0 z-[110] min-h-dvh w-screen overflow-y-auto bg-slate-900/75 backdrop-blur-md flex flex-col items-center justify-between px-4 pt-4 pb-6 sm:pt-5 sm:pb-7 gap-3 text-slate-100 animate-in fade-in duration-300"
     >
       <style>{`
         @keyframes float {
@@ -149,7 +149,7 @@ export default function WelcomeVoyageModal({
       `}</style>
 
       {/* 1. GENİŞLETİLMİŞ MERKEZİ VİTRİN KUTUSU (Aurora + 6 Yüksek Kontrastlı Pedagojik Kart) */}
-      <div className="relative w-full max-w-6xl flex-1 min-h-[420px] max-h-[68vh] rounded-3xl border border-slate-700/80 bg-[radial-gradient(circle_at_50%_42%,rgba(16,185,129,0.16),rgba(79,70,229,0.14)_45%,rgba(11,15,25,0.98)_85%)] overflow-hidden flex items-center justify-center px-5 py-4 sm:px-8 shadow-[0_0_70px_rgba(16,185,129,0.14)]">
+      <div className="relative w-full max-w-6xl flex-1 min-h-[420px] max-h-[68vh] rounded-3xl border border-slate-700/80 bg-[radial-gradient(circle_at_50%_42%,rgba(16,185,129,0.16),rgba(79,70,229,0.14)_45%,rgba(11,15,25,0.96)_85%)] overflow-hidden flex items-center justify-center px-5 py-4 sm:px-8 shadow-[0_0_70px_rgba(16,185,129,0.14)]">
         {/* Merkezde Yumuşak Zümrüt-İndigo Aurora Işık Halesi */}
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.16)_0%,rgba(99,102,241,0.12)_42%,transparent_75%)] pointer-events-none" />
 
