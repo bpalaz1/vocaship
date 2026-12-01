@@ -35,7 +35,7 @@ import {
   GameWordPair,
 } from "../utils/activeDeckStore";
 import { saveSpeakingArchiveSession } from "../actions/speakingArchive";
-import { API_BASE, WS_BASE, resilientFetch } from "../config";
+import { API_BASE, resilientFetch } from "../config";
 import { getScopedKey } from "../utils/userStorage";
 import CheckoutModal from "../components/payments/CheckoutModal";
 import {
@@ -237,6 +237,34 @@ function mergeStreamingTranscript(prev: string, incoming: string): string {
   if (iTrim.startsWith(pTrim)) return incoming;
   if (pTrim.endsWith(iTrim) && iTrim.length > 4) return prev;
   return `${prev}${incoming}`;
+}
+
+function getHybridNeuralVoice(personaId: string, storedVoice: string): string {
+  const pid = (personaId || "").toLowerCase().trim();
+  if (pid.includes("harrison")) return "en-GB-RyanNeural";
+  if (pid.includes("leo")) return "en-US-GuyNeural";
+  if (pid.includes("alex")) return "en-US-GuyNeural";
+  if (pid.includes("sarah") || pid.includes("sandy")) return "en-US-AriaNeural";
+  if (pid.includes("sparky") || pid.includes("chuck")) {
+    return storedVoice || "en-US-JennyNeural";
+  }
+  return storedVoice || "en-US-JennyNeural";
+}
+
+function pickSupportedRecorderMime(): string {
+  if (typeof window === "undefined" || typeof MediaRecorder === "undefined") return "";
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ];
+  for (const mime of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    } catch {}
+  }
+  return "";
 }
 
 function createMicWorkletBlobUrl(): string {
@@ -584,8 +612,10 @@ function SpeakingContent() {
   const [sessionSeconds, setSessionSeconds] = useState<number>(0);
   const [deckTargetWords, setDeckTargetWords] = useState<GameWordPair[]>([]);
 
-  // Gemini Live WebSocket & Web Audio API Referansları
+  // Gemini Live WebSocket & Web Audio API + Hibrit Fallback Referansları
   const wsRef = useRef<WebSocket | null>(null);
+  const connectionModeRef = useRef<"idle" | "live" | "hybrid">("idle");
+  const liveWsConnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const captureCtxRef = useRef<AudioContext | null>(null);
   const playbackCtxRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -598,6 +628,16 @@ function SpeakingContent() {
   const nextPlayTimeRef = useRef<number>(0);
   const liveSessionIdRef = useRef<number>(0);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Zero-Error Hibrit Yedek Hat (MediaRecorder + /respond + /tts/stream) Referansları
+  const hybridAudioRef = useRef<HTMLAudioElement | null>(null);
+  const hybridRecorderRef = useRef<MediaRecorder | null>(null);
+  const hybridVadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hybridAnalyserRef = useRef<AnalyserNode | null>(null);
+  const hybridAbortRef = useRef<AbortController | null>(null);
+  const hybridStartRecordingRef = useRef<() => void>(() => {});
+  const hybridSpeakRef = useRef<(text: string) => void>(() => {});
+  const hybridManualFlushRef = useRef<(() => void) | null>(null);
 
   // FAZ 3: Sayfa Açılışında Render Sunucusunu Arka Planda Uyandır (/health)
   useEffect(() => {
@@ -848,10 +888,58 @@ function SpeakingContent() {
     }
   }, []);
 
-  // Tüm WebSocket, AudioContext ve Mikrofon İzlerini Derhal Kapat
+  // Tüm WebSocket, Hibrit Kayıt, AudioContext ve Mikrofon İzlerini Derhal Kapat
   const cleanupLiveSession = useCallback(() => {
     liveSessionIdRef.current += 1;
+    connectionModeRef.current = "idle";
     stopAiPlayback();
+
+    if (liveWsConnectTimerRef.current) {
+      clearTimeout(liveWsConnectTimerRef.current);
+      liveWsConnectTimerRef.current = null;
+    }
+
+    if (hybridVadIntervalRef.current) {
+      clearInterval(hybridVadIntervalRef.current);
+      hybridVadIntervalRef.current = null;
+    }
+
+    if (hybridAbortRef.current) {
+      try {
+        hybridAbortRef.current.abort();
+      } catch {}
+      hybridAbortRef.current = null;
+    }
+
+    if (hybridRecorderRef.current) {
+      try {
+        hybridRecorderRef.current.onstop = null;
+        hybridRecorderRef.current.ondataavailable = null;
+        if (hybridRecorderRef.current.state !== "inactive") {
+          hybridRecorderRef.current.stop();
+        }
+      } catch {}
+      hybridRecorderRef.current = null;
+    }
+    hybridManualFlushRef.current = null;
+
+    if (hybridAudioRef.current) {
+      try {
+        hybridAudioRef.current.onended = null;
+        hybridAudioRef.current.onerror = null;
+        hybridAudioRef.current.onplay = null;
+        hybridAudioRef.current.pause();
+        hybridAudioRef.current.src = "";
+      } catch {}
+      hybridAudioRef.current = null;
+    }
+
+    if (hybridAnalyserRef.current) {
+      try {
+        hybridAnalyserRef.current.disconnect();
+      } catch {}
+      hybridAnalyserRef.current = null;
+    }
 
     if (wsRef.current) {
       try {
@@ -992,6 +1080,33 @@ function SpeakingContent() {
 
   // Söz Kesme (Küreye Dokunarak Anlık Barge-In)
   const interruptAi = useCallback(() => {
+    if (connectionModeRef.current === "hybrid") {
+      if (hybridAbortRef.current) {
+        try {
+          hybridAbortRef.current.abort();
+        } catch {}
+        hybridAbortRef.current = null;
+      }
+      if (hybridAudioRef.current) {
+        try {
+          hybridAudioRef.current.onended = null;
+          hybridAudioRef.current.onerror = null;
+          hybridAudioRef.current.pause();
+          hybridAudioRef.current.src = "";
+        } catch {}
+        hybridAudioRef.current = null;
+      }
+      isAiSpeakingRef.current = false;
+      setIsAiSpeaking(false);
+      setIsThinking(false);
+      setTimeout(() => {
+        if (connectionModeRef.current === "hybrid" && sessionStateRef.current === "active") {
+          hybridStartRecordingRef.current();
+        }
+      }, 250);
+      return;
+    }
+
     stopAiPlayback();
     commitLiveAiTurn();
     setIsThinking(false);
@@ -999,6 +1114,13 @@ function SpeakingContent() {
 
   // Canlı Oturumda AI'dan Son Cümleyi Tekrar Etmesini İste
   const handleRepeatLastAi = useCallback(() => {
+    if (connectionModeRef.current === "hybrid") {
+      const textToReplay = (aiMessage || openingGreeting || "").trim();
+      if (textToReplay) {
+        hybridSpeakRef.current(textToReplay);
+      }
+      return;
+    }
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     stopAiPlayback();
@@ -1011,7 +1133,7 @@ function SpeakingContent() {
         })
       );
     } catch {}
-  }, [stopAiPlayback]);
+  }, [stopAiPlayback, aiMessage, openingGreeting]);
 
   // ---------------------------------------------------------------------------
   // 🎙️ TEK TIKLA GEMINI LIVE NATIVE AUDIO BAŞLAT & BİTİR
@@ -1123,6 +1245,10 @@ function SpeakingContent() {
     sessionArchiveRef.current = [];
     setSessionSeconds(0);
 
+    // Güvenli WS_BASE Oluşturma (https -> wss, http -> ws)
+    const rawApi = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+    const wsBase = rawApi.replace(/^https:\/\//, "wss://").replace(/^http:\/\//, "ws://");
+
     // WebSocket Query Parametreleri (Persona + Seviye Kilidi + Story Context)
     const wsParams = new URLSearchParams();
     wsParams.set("persona_id", activePersonaId);
@@ -1142,13 +1268,430 @@ function SpeakingContent() {
       wsParams.set("story_context", JSON.stringify(compactStory));
     }
 
-    const wsUrl = `${WS_BASE}/api/v1/speaking/ws/live-speaking?${wsParams.toString()}`;
+    // -------------------------------------------------------------------------
+    // ZERO-ERROR HİBRİT YEDEK HAT (Live WS açılamazsa sessizce devreye girer)
+    // -------------------------------------------------------------------------
+    let hybridActivated = false;
+
+    const activateHybridFallback = (reasonDetail: string) => {
+      if (hybridActivated || liveSessionIdRef.current !== mySessionId) return;
+      if (sessionStateRef.current !== "active") return;
+      hybridActivated = true;
+      connectionModeRef.current = "hybrid";
+
+      console.warn("[Speaking Live WS] Switching seamlessly to hybrid voice pipeline. Detail:", reasonDetail);
+
+      if (liveWsConnectTimerRef.current) {
+        clearTimeout(liveWsConnectTimerRef.current);
+        liveWsConnectTimerRef.current = null;
+      }
+
+      // Live WebSocket ve PCM worklet'i kapat; mevcut mikrofon stream'ini koru
+      if (wsRef.current) {
+        try {
+          wsRef.current.onopen = null;
+          wsRef.current.onmessage = null;
+          wsRef.current.onerror = null;
+          wsRef.current.onclose = null;
+          wsRef.current.close();
+        } catch {}
+        wsRef.current = null;
+      }
+      if (workletNodeRef.current) {
+        try {
+          workletNodeRef.current.port.onmessage = null;
+          workletNodeRef.current.disconnect();
+        } catch {}
+        workletNodeRef.current = null;
+      }
+      if (scriptProcessorRef.current) {
+        try {
+          scriptProcessorRef.current.onaudioprocess = null;
+          scriptProcessorRef.current.disconnect();
+        } catch {}
+        scriptProcessorRef.current = null;
+      }
+
+      setMicError(null);
+      setIsConnecting(false);
+      stopAiPlayback();
+
+      const hybridVoice = getHybridNeuralVoice(activePersonaId, activeVoiceId);
+
+      // Ses seviyesi + doğal 2.2s sessizlik tespiti için AnalyserNode kur
+      let analyser: AnalyserNode | null = null;
+      try {
+        if (captureCtx.state === "suspended") {
+          void captureCtx.resume();
+        }
+        const srcNode = micSourceRef.current || captureCtx.createMediaStreamSource(stream);
+        micSourceRef.current = srcNode;
+        analyser = captureCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        srcNode.connect(analyser);
+        hybridAnalyserRef.current = analyser;
+      } catch {}
+
+      const stopHybridRecording = () => {
+        if (hybridVadIntervalRef.current) {
+          clearInterval(hybridVadIntervalRef.current);
+          hybridVadIntervalRef.current = null;
+        }
+        hybridManualFlushRef.current = null;
+        if (hybridRecorderRef.current) {
+          try {
+            hybridRecorderRef.current.onstop = null;
+            hybridRecorderRef.current.ondataavailable = null;
+            if (hybridRecorderRef.current.state !== "inactive") {
+              hybridRecorderRef.current.stop();
+            }
+          } catch {}
+          hybridRecorderRef.current = null;
+        }
+        setIsListening(false);
+        setMicVolume(0);
+      };
+
+      const speakHybridTts = (textToSpeak: string) => {
+        const cleanText = (textToSpeak || "").trim();
+        if (!cleanText || liveSessionIdRef.current !== mySessionId) return;
+
+        stopHybridRecording();
+        isAiSpeakingRef.current = true;
+        setIsAiSpeaking(true);
+        setIsThinking(false);
+
+        if (hybridAbortRef.current) {
+          try {
+            hybridAbortRef.current.abort();
+          } catch {}
+        }
+        if (hybridAudioRef.current) {
+          try {
+            hybridAudioRef.current.onended = null;
+            hybridAudioRef.current.onerror = null;
+            hybridAudioRef.current.pause();
+            hybridAudioRef.current.src = "";
+          } catch {}
+          hybridAudioRef.current = null;
+        }
+
+        const controller = new AbortController();
+        hybridAbortRef.current = controller;
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
+        const ttsUrl = buildNeuralTtsStreamUrl(rawApi, cleanText, hybridVoice);
+
+        const resumeListeningAfterAudio = () => {
+          if (liveSessionIdRef.current !== mySessionId) return;
+          isAiSpeakingRef.current = false;
+          setIsAiSpeaking(false);
+          setTimeout(() => {
+            if (
+              liveSessionIdRef.current === mySessionId &&
+              connectionModeRef.current === "hybrid" &&
+              sessionStateRef.current === "active" &&
+              !isAiSpeakingRef.current
+            ) {
+              startHybridRecording();
+            }
+          }, 350);
+        };
+
+        fetch(ttsUrl, { signal: controller.signal })
+          .then(async (res) => {
+            clearTimeout(timeoutId);
+            if (liveSessionIdRef.current !== mySessionId) return;
+            if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+            const blob = await res.blob();
+            if (liveSessionIdRef.current !== mySessionId) return;
+            if (!blob || blob.size === 0) throw new Error("Empty TTS audio");
+
+            const objUrl = URL.createObjectURL(blob);
+            const audio = new Audio(objUrl);
+            hybridAudioRef.current = audio;
+
+            audio.onended = () => {
+              URL.revokeObjectURL(objUrl);
+              resumeListeningAfterAudio();
+            };
+            audio.onerror = () => {
+              URL.revokeObjectURL(objUrl);
+              resumeListeningAfterAudio();
+            };
+            await audio.play();
+          })
+          .catch((ttsErr) => {
+            clearTimeout(timeoutId);
+            console.warn("[Speaking Hybrid TTS] Stream unavailable:", ttsErr);
+            resumeListeningAfterAudio();
+          });
+      };
+
+      const processHybridAudioTurn = async (audioBlob: Blob, mimeType: string) => {
+        if (liveSessionIdRef.current !== mySessionId) return;
+        setIsThinking(true);
+        setIsListening(false);
+
+        try {
+          const ext = mimeType.includes("mp4") ? "m4a" : mimeType.includes("ogg") ? "ogg" : "webm";
+          const formData = new FormData();
+          formData.append("file", audioBlob, `clip.${ext}`);
+
+          const txRes = await resilientFetch(`${rawApi}/api/v1/speaking/transcribe`, {
+            method: "POST",
+            body: formData,
+            timeoutMs: 20000,
+            retries: 0,
+          });
+          if (liveSessionIdRef.current !== mySessionId) return;
+
+          let transcriptText = "";
+          if (txRes.ok) {
+            const txJson = await txRes.json();
+            transcriptText = String(txJson?.transcript || "").trim();
+          }
+
+          if (!transcriptText) {
+            setIsThinking(false);
+            startHybridRecording();
+            return;
+          }
+
+          setUserTranscript(transcriptText);
+          const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          const nextDialogue: DialogueTurn[] = [
+            ...dialogueRef.current,
+            { role: "user", message: transcriptText, timestamp: nowTime },
+          ];
+          updateDialogue(nextDialogue);
+          addToSessionArchive({ speaker: "Sen", text: transcriptText, timestamp: nowTime });
+
+          const formattedHistory = nextDialogue.map((d) => ({
+            role: d.role,
+            message: d.message,
+            content: d.message,
+          }));
+
+          const respondRes = await resilientFetch(`${rawApi}/api/v1/speaking/respond`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            timeoutMs: 30000,
+            retries: 1,
+            body: JSON.stringify({
+              user_message: transcriptText,
+              message: transcriptText,
+              transcript: transcriptText,
+              user_transcript: transcriptText,
+              scenario_id: activeStoryTitle ? "story_debate" : "casual_coffee",
+              history: formattedHistory,
+              conversation_history: formattedHistory,
+              persona: activePersonaId,
+              target_level: activeLevel,
+              level: activeLevel,
+              story_context: activeStoryTitle
+                ? {
+                    title: activeStoryTitle,
+                    level: activeLevel,
+                    snippet: (storyContext?.snippet || storyContext?.content || "").slice(0, 600),
+                    content: (storyContext?.content || storyContext?.snippet || "").slice(0, 600),
+                    target_words: targetWordsList,
+                    target_vocabulary: targetWordsList,
+                  }
+                : null,
+              conversation_mode: activeStoryTitle ? "story_debate" : "casual",
+            }),
+          });
+
+          if (liveSessionIdRef.current !== mySessionId) return;
+          if (!respondRes.ok) {
+            throw new Error(`Respond HTTP ${respondRes.status}`);
+          }
+
+          const respData = await respondRes.json();
+          const replyText = String(
+            respData.assistant_reply ||
+              respData.reply_message ||
+              respData.reply ||
+              respData.response ||
+              ""
+          ).trim();
+
+          const incomingHints =
+            Array.isArray(respData.hints) && respData.hints.length >= 2
+              ? ([String(respData.hints[0] || "").trim(), String(respData.hints[1] || "").trim()] as [string, string])
+              : buildContextualHints(replyText, activeStoryTitle, activeLevel, nextDialogue.length + 1);
+          pendingBackendHintsRef.current = incomingHints;
+          applyFreshHints(incomingHints);
+
+          if (replyText) {
+            const replyTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            const withAi: DialogueTurn[] = [
+              ...nextDialogue,
+              { role: "assistant", message: replyText, timestamp: replyTime },
+            ];
+            updateDialogue(withAi);
+            setAiMessage(replyText);
+            addToSessionArchive({ speaker: "AI", text: replyText, timestamp: replyTime });
+            speakHybridTts(replyText);
+          } else {
+            setIsThinking(false);
+            startHybridRecording();
+          }
+        } catch (turnErr) {
+          console.warn("[Speaking Hybrid Turn] Error:", turnErr);
+          if (liveSessionIdRef.current === mySessionId) {
+            setIsThinking(false);
+            startHybridRecording();
+          }
+        }
+      };
+
+      const startHybridRecording = () => {
+        if (
+          liveSessionIdRef.current !== mySessionId ||
+          connectionModeRef.current !== "hybrid" ||
+          sessionStateRef.current !== "active" ||
+          isAiSpeakingRef.current
+        ) {
+          return;
+        }
+        if (typeof MediaRecorder === "undefined") {
+          setIsListening(false);
+          return;
+        }
+
+        stopHybridRecording();
+
+        const mime = pickSupportedRecorderMime();
+        let recorder: MediaRecorder;
+        try {
+          recorder = mime
+            ? new MediaRecorder(stream, { mimeType: mime })
+            : new MediaRecorder(stream);
+        } catch {
+          recorder = new MediaRecorder(stream);
+        }
+
+        const chunks: BlobPart[] = [];
+        let hasSpoken = false;
+        let speechStartedAt = 0;
+        let lastSpeechAt = 0;
+        const startedAt = Date.now();
+        let flushed = false;
+
+        const finishClip = () => {
+          if (flushed) return;
+          flushed = true;
+          if (hybridVadIntervalRef.current) {
+            clearInterval(hybridVadIntervalRef.current);
+            hybridVadIntervalRef.current = null;
+          }
+          hybridManualFlushRef.current = null;
+          if (recorder.state !== "inactive") {
+            try {
+              recorder.stop();
+            } catch {}
+          }
+        };
+
+        hybridManualFlushRef.current = () => {
+          hasSpoken = true;
+          finishClip();
+        };
+
+        recorder.ondataavailable = (ev: BlobEvent) => {
+          if (ev.data && ev.data.size > 0) {
+            chunks.push(ev.data);
+          }
+        };
+
+        recorder.onstop = () => {
+          if (liveSessionIdRef.current !== mySessionId || connectionModeRef.current !== "hybrid") {
+            return;
+          }
+          setIsListening(false);
+          setMicVolume(0);
+          const actualMime = recorder.mimeType || mime || "audio/webm";
+          const blob = new Blob(chunks, { type: actualMime });
+          if (!hasSpoken || blob.size < 900) {
+            startHybridRecording();
+            return;
+          }
+          void processHybridAudioTurn(blob, actualMime);
+        };
+
+        hybridRecorderRef.current = recorder;
+        recorder.start(250);
+        setIsListening(true);
+
+        const timeData = analyser ? new Uint8Array(analyser.fftSize) : null;
+        hybridVadIntervalRef.current = setInterval(() => {
+          if (liveSessionIdRef.current !== mySessionId || connectionModeRef.current !== "hybrid") {
+            finishClip();
+            return;
+          }
+          const now = Date.now();
+          let rms = 0;
+          if (analyser && timeData) {
+            analyser.getByteTimeDomainData(timeData);
+            let sum = 0;
+            for (let i = 0; i < timeData.length; i++) {
+              const v = (timeData[i] - 128) / 128;
+              sum += v * v;
+            }
+            rms = Math.sqrt(sum / timeData.length);
+            setMicVolume(Math.min(100, Math.round(rms * 420)));
+          }
+
+          if (rms > 0.022) {
+            if (!hasSpoken) speechStartedAt = now;
+            hasSpoken = true;
+            lastSpeechAt = now;
+          }
+
+          // Cümle ortası 2-3sn duraksamalarda söz kesmeden doğal bitiş tespiti
+          const speechDuration = hasSpoken ? now - speechStartedAt : 0;
+          const silenceDuration = hasSpoken ? now - lastSpeechAt : 0;
+          if (hasSpoken && speechDuration >= 500 && silenceDuration >= 2200) {
+            finishClip();
+          } else if (now - startedAt >= 25000) {
+            finishClip();
+          }
+        }, 80);
+      };
+
+      hybridStartRecordingRef.current = startHybridRecording;
+      hybridSpeakRef.current = speakHybridTts;
+
+      // Oturumda henüz açılış yapılmadıysa karakter hemen karşılama cümlesiyle başlasın
+      if (dialogueRef.current.length === 0) {
+        const firstLine = openingGreeting;
+        const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setAiMessage(firstLine);
+        updateDialogue([{ role: "assistant", message: firstLine, timestamp: nowTime }]);
+        addToSessionArchive({ speaker: "AI", text: firstLine, timestamp: nowTime });
+        speakHybridTts(firstLine);
+      } else {
+        startHybridRecording();
+      }
+    };
+
+    connectionModeRef.current = "live";
+    let receivedConnected = false;
+    const wsUrl = `${wsBase}/api/v1/speaking/ws/live-speaking?${wsParams.toString()}`;
     const ws = new WebSocket(wsUrl);
     ws.binaryType = "arraybuffer";
     wsRef.current = ws;
 
+    // 8 saniye içinde Gemini Live el sıkışması tamamlanmazsa sessizce hibrit hatta geç
+    liveWsConnectTimerRef.current = setTimeout(() => {
+      if (!receivedConnected && liveSessionIdRef.current === mySessionId) {
+        activateHybridFallback("Gemini Live handshake timed out (8s)");
+      }
+    }, 8000);
+
     const handleFloatAudioFrame = (floatData: Float32Array) => {
-      if (liveSessionIdRef.current !== mySessionId) return;
+      if (liveSessionIdRef.current !== mySessionId || connectionModeRef.current !== "live") return;
       if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
 
       // Canlı RMS ses seviyesi ölçümü
@@ -1174,7 +1717,7 @@ function SpeakingContent() {
     };
 
     const startMicPipeline = async () => {
-      if (liveSessionIdRef.current !== mySessionId) return;
+      if (liveSessionIdRef.current !== mySessionId || connectionModeRef.current !== "live") return;
       const source = captureCtx.createMediaStreamSource(stream);
       micSourceRef.current = source;
 
@@ -1187,7 +1730,7 @@ function SpeakingContent() {
           const blobUrl = createMicWorkletBlobUrl();
           workletBlobUrlRef.current = blobUrl;
           await captureCtx.audioWorklet.addModule(blobUrl);
-          if (liveSessionIdRef.current !== mySessionId) return;
+          if (liveSessionIdRef.current !== mySessionId || connectionModeRef.current !== "live") return;
 
           const workletNode = new AudioWorkletNode(captureCtx, "vocaship-pcm-processor");
           workletNodeRef.current = workletNode;
@@ -1217,7 +1760,7 @@ function SpeakingContent() {
     };
 
     ws.onopen = () => {
-      if (liveSessionIdRef.current !== mySessionId) {
+      if (liveSessionIdRef.current !== mySessionId || connectionModeRef.current !== "live") {
         ws.close();
         return;
       }
@@ -1225,7 +1768,7 @@ function SpeakingContent() {
     };
 
     ws.onmessage = (event: MessageEvent) => {
-      if (liveSessionIdRef.current !== mySessionId) return;
+      if (liveSessionIdRef.current !== mySessionId || connectionModeRef.current !== "live") return;
       if (typeof event.data !== "string") return;
 
       let msg: any;
@@ -1237,9 +1780,15 @@ function SpeakingContent() {
 
       switch (msg.type) {
         case "connected": {
+          receivedConnected = true;
+          if (liveWsConnectTimerRef.current) {
+            clearTimeout(liveWsConnectTimerRef.current);
+            liveWsConnectTimerRef.current = null;
+          }
           setIsConnecting(false);
           setIsListening(true);
           setIsThinking(true);
+          setMicError(null);
           const startGreetingPrompt = activeStoryTitle
             ? `Please greet me warmly as ${activePersonaName} at ${activeLevel} English level and start discussing the story "${activeStoryTitle}" with this engaging opening question: ${openingGreeting}`
             : `Please greet me warmly as ${activePersonaName} at ${activeLevel} English level in 1-2 short friendly sentences and ask an inviting question about my day, plans, or projects.`;
@@ -1293,14 +1842,8 @@ function SpeakingContent() {
         }
 
         case "error": {
-          setIsConnecting(false);
-          setIsThinking(false);
-          setMicError(
-            String(
-              msg.message ||
-                t("speak_backend_down", "Gemini Live bağlantısı kurulamadı. Lütfen tekrar deneyin.")
-            )
-          );
+          const detail = String(msg.detail || msg.message || "Gemini Live server error");
+          activateHybridFallback(detail);
           break;
         }
 
@@ -1309,24 +1852,17 @@ function SpeakingContent() {
       }
     };
 
-    ws.onerror = () => {
+    ws.onerror = (ev) => {
       if (liveSessionIdRef.current !== mySessionId) return;
-      setIsConnecting(false);
-      setIsThinking(false);
-      setMicError(
-        t(
-          "speak_ws_error",
-          "Canlı ses sunucusuna bağlanılamadı. Sunucu uyanıyor olabilir, birkaç saniye sonra tekrar deneyin."
-        )
-      );
+      console.warn("[Speaking Live WS] Socket error event:", ev);
+      activateHybridFallback("WebSocket connection error");
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       if (liveSessionIdRef.current !== mySessionId) return;
-      setIsConnecting(false);
-      setIsListening(false);
-      setIsThinking(false);
-      stopAiPlayback();
+      if (connectionModeRef.current === "live" && sessionStateRef.current === "active") {
+        activateHybridFallback(`WebSocket closed (code=${ev.code}, reason=${ev.reason || "none"})`);
+      }
     };
   };
 
@@ -2094,15 +2630,17 @@ function SpeakingContent() {
                     onClick={() => {
                       if (isAiSpeaking) {
                         interruptAi();
+                      } else if (isListening && connectionModeRef.current === "hybrid") {
+                        hybridManualFlushRef.current?.();
                       }
                     }}
-                    disabled={!isAiSpeaking}
+                    disabled={!isAiSpeaking && !(isListening && connectionModeRef.current === "hybrid")}
                     className={`w-32 h-32 md:w-36 md:h-36 rounded-full transition-all duration-500 flex flex-col items-center justify-center relative shadow-2xl select-none ${
                       isAiSpeaking
                         ? "cursor-pointer active:scale-95 bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 shadow-indigo-500/60 ring-4 ring-indigo-400/50 animate-pulse"
                         : isThinking || isConnecting
                         ? "bg-gradient-to-tr from-amber-600 via-indigo-600 to-purple-600 shadow-purple-500/50 ring-4 ring-purple-400/40"
-                        : "bg-gradient-to-tr from-emerald-600 via-teal-600 to-cyan-500 shadow-emerald-500/50 ring-4 ring-emerald-400/40"
+                        : "cursor-pointer active:scale-95 bg-gradient-to-tr from-emerald-600 via-teal-600 to-cyan-500 shadow-emerald-500/50 ring-4 ring-emerald-400/40"
                     }`}
                   >
                     {isAiSpeaking ? (

@@ -685,11 +685,11 @@ SCENARIOS["kids_sparky"] = SCENARIOS["casual_sparky"]
 # ---------------------------------------------------------------------------
 
 LIVE_SPEAKING_MODELS = [
-    "gemini-2.5-flash-native-audio-latest",
-    "gemini-2.5-flash-native-audio-preview-12-2025",
-    "gemini-2.5-flash-native-audio-preview-09-2025",
     "gemini-2.0-flash-live-001",
-    "gemini-3.1-flash-live-preview",
+    "gemini-live-2.5-flash-preview",
+    "gemini-2.5-flash-native-audio-preview-09-2025",
+    "gemini-2.5-flash-native-audio-preview-12-2025",
+    "gemini-2.5-flash-native-audio-latest",
 ]
 
 VALID_LIVE_VOICES = {
@@ -962,12 +962,29 @@ async def websocket_live_speaking(
         custom_gender=custom_gender,
     )
 
-    try:
-        client = get_client()
-    except Exception as key_err:
+    raw_api_key = os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "") or ""
+    api_key = str(raw_api_key).strip().strip('"\'')
+    if not api_key:
+        err_msg = "GEMINI_API_KEY ortam değişkeni tanımlı değil veya boş."
+        logger.error(f"Gemini Live WS error: {err_msg}")
         await websocket.send_json({
             "type": "error",
-            "message": f"GEMINI_API_KEY yapılandırma hatası: {key_err}",
+            "detail": err_msg,
+            "message": err_msg,
+        })
+        await websocket.close()
+        return
+
+    try:
+        client_v1alpha = genai.Client(api_key=api_key, http_options={"api_version": "v1alpha"})
+        client_default = genai.Client(api_key=api_key)
+    except Exception as key_err:
+        err_detail = f"{type(key_err).__name__}: {key_err}"
+        logger.error(f"Gemini Live client init failed: {err_detail}")
+        await websocket.send_json({
+            "type": "error",
+            "detail": err_detail,
+            "message": err_detail,
         })
         await websocket.close()
         return
@@ -1010,33 +1027,44 @@ async def websocket_live_speaking(
     session = None
     ctx = None
     connected_model = None
+    last_conn_error: Optional[str] = None
+    attempt_errors: List[str] = []
 
-    for model_name in LIVE_SPEAKING_MODELS:
-        for cfg_label, cfg_obj in [
-            ("full_vad", full_config),
-            ("base_voice", base_config),
-        ]:
-            try:
-                candidate_ctx = client.aio.live.connect(model=model_name, config=cfg_obj)
-                candidate_session = await candidate_ctx.__aenter__()
-                ctx = candidate_ctx
-                session = candidate_session
-                connected_model = model_name
-                logger.info(
-                    f"Connected to Gemini Live model '{connected_model}' ({cfg_label}) "
-                    f"with voice '{selected_voice}' and level '{active_level}'"
-                )
+    for api_ver_label, live_client in [("v1alpha", client_v1alpha), ("v1beta", client_default)]:
+        for model_name in LIVE_SPEAKING_MODELS:
+            for cfg_label, cfg_obj in [
+                ("full_vad", full_config),
+                ("base_voice", base_config),
+            ]:
+                try:
+                    candidate_ctx = live_client.aio.live.connect(model=model_name, config=cfg_obj)
+                    candidate_session = await candidate_ctx.__aenter__()
+                    ctx = candidate_ctx
+                    session = candidate_session
+                    connected_model = model_name
+                    logger.info(
+                        f"Connected to Gemini Live model '{connected_model}' "
+                        f"({api_ver_label}/{cfg_label}) with voice '{selected_voice}' and level '{active_level}'"
+                    )
+                    break
+                except Exception as conn_err:
+                    err_str = f"{model_name} [{api_ver_label}/{cfg_label}]: {type(conn_err).__name__}: {conn_err}"
+                    last_conn_error = err_str
+                    attempt_errors.append(err_str)
+                    logger.warning(f"Live connect failed -> {err_str}")
+                    continue
+            if session:
                 break
-            except Exception as conn_err:
-                logger.warning(f"Live connect failed for '{model_name}' ({cfg_label}): {conn_err}")
-                continue
         if session:
             break
 
     if not session or not ctx:
+        real_detail = last_conn_error or "Unknown Gemini Live connection error"
+        logger.error(f"All Gemini Live models failed: {' | '.join(attempt_errors[-4:])}")
         await websocket.send_json({
             "type": "error",
-            "message": "Gemini Live servisine bağlanılamadı. Lütfen API anahtarını ve bağlantıyı kontrol edin.",
+            "detail": real_detail,
+            "message": real_detail,
         })
         await websocket.close()
         return
@@ -1234,6 +1262,54 @@ async def websocket_live_speaking(
         logger.info("Gemini Live Speaking session closed.")
 
 
+@router.post("/transcribe")
+async def transcribe_speaking_audio(file: UploadFile = File(...)):
+    """
+    Hybrid fallback audio transcription endpoint:
+    Transcribes recorded user voice clips (webm/mp4/ogg/wav) via Gemini Flash multimodal audio
+    so Speaking Lounge stays 100% functional without browser SpeechRecognition even if Live WS fails.
+    """
+    audio_bytes = await file.read()
+    if not audio_bytes or len(audio_bytes) < 400:
+        return {"transcript": ""}
+
+    mime_type = (file.content_type or "audio/webm").split(";")[0].strip() or "audio/webm"
+    raw_key = os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "") or ""
+    api_key = str(raw_key).strip().strip('"\'')
+    if not api_key:
+        raise HTTPException(status_code=500, detail="GEMINI_API_KEY yapılandırılmamış.")
+
+    client = genai.Client(api_key=api_key)
+    prompt = (
+        "Transcribe the spoken English in this audio clip accurately as plain text. "
+        "Return ONLY the exact spoken words with normal punctuation. "
+        "If there is only silence, breathing, or background noise with no intelligible speech, return an empty string."
+    )
+
+    last_err: Optional[Exception] = None
+    for model_name in FAST_FALLBACK_MODELS:
+        try:
+            resp = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                        prompt,
+                    ],
+                ),
+                timeout=15.0,
+            )
+            text = (getattr(resp, "text", None) or "").strip()
+            if re.fullmatch(r"[\[\(].*[\]\)]", text):
+                text = ""
+            return {"transcript": text}
+        except Exception as exc:
+            last_err = exc
+            continue
+
+    raise HTTPException(status_code=502, detail=f"Ses transkripsiyonu başarısız: {last_err}")
+
+
 @router.get("/scenarios", response_model=List[ScenarioMetadata])
 async def get_scenarios():
     """Returns the 4 core sectoral roleplay scenarios."""
@@ -1280,25 +1356,16 @@ async def respond_to_speech(payload: SpeakingRespondRequest, request: Request):
     if not user_text:
         user_text = "Hello! Let's continue our conversation."
 
-    # Persona & Karakter Belirleme
+    # Persona & Karakter Belirleme (Sparky, Leo, Sarah, Alex, Mr. Harrison ve özel avatarlar)
     persona_key = (payload.persona or "sparky").lower().strip()
-    is_sparky = "alex" not in persona_key
-    persona_name = "Alex" if not is_sparky else "Sparky"
-
-    if is_sparky:
-        persona_tone_rules = (
-            "SENİN KİMLİĞİN: SPARKY (Neşeli, sevimli, meraklı çocuk ve maskot dostu)\n"
-            "- Enerjik, oyuncu, sıcakkanlı ve kullanıcının her söylediğini büyük bir heves ve ilgiyle dinleyen bir dostsun.\n"
-            "- Asla soğuk, kitabi, didaktik veya resmi konuşma. Samimi konuşma nidası ve duraklamalar ('Oh, really?!...', 'That sounds amazing!', 'Wow, tell me more!') kullan.\n"
-            "- Konuşmacının çabasını içtenlikle destekle, hata yapsa bile hevesini asla kırma."
-        )
-    else:
-        persona_tone_rules = (
-            "SENİN KİMLİĞİN: ALEX (Sakin, güven veren, son derece sabırlı yetişkin mentör)\n"
-            "- Sakin, anlayışlı, derin dinleyen ve güven veren bir yetişkin mentör ve sohbet arkadaşısın.\n"
-            "- Kullanıcıyı asla aceleye getirme veya tedirgin etme. Kahve sohbeti rahatlığında doğal, samimi ve destekleyici konuş.\n"
-            "- Samimi, yapıcı ve güven verici bir tonda kal."
-        )
+    resolved_persona = resolve_live_persona(persona_id=persona_key)
+    persona_name = resolved_persona["name"]
+    persona_tone_rules = (
+        f"SENİN KİMLİĞİN: {persona_name.upper()}\n"
+        f"- {resolved_persona['style']}\n"
+        "- Asla soğuk, kitabi, didaktik veya resmi konuşma. Kullanıcının planları, projeleri ve günlük yaşamı dahil her konuda samimi bir konuşma arkadaşı gibi yanıt ver.\n"
+        "- Konuşmacının çabasını içtenlikle destekle, hata yapsa bile hevesini asla kırma."
+    )
 
     # Dinamik CEFR Seviye Yönetimi (N+1 Kuralı) ve Sesli Seviye Değiştirme Algılayıcısı
     initial_raw_level = (payload.target_level or payload.level or "A1").upper().strip()
