@@ -42,8 +42,20 @@ class SpeakingRespondRequest(BaseModel):
         description="Optional alias for conversation history turns",
     )
     persona: Optional[str] = Field(
-        default="sparky",
-        description="Persona identifier: 'sparky' (cheerful kids/mascot) or 'alex' (calm adult mentor)",
+        default="en-US-JennyNeural",
+        description="Persona or neural voice identifier",
+    )
+    voice_id: Optional[str] = Field(
+        default=None,
+        description="Selected neural voice ID (e.g. en-US-JennyNeural, en-US-GuyNeural)",
+    )
+    mentor_name: Optional[str] = Field(
+        default=None,
+        description="Active mentor display name (e.g. Jenny, Aria, Guy, Ryan, Ana, Oliver)",
+    )
+    language: Optional[str] = Field(
+        default="en-US",
+        description="Locked conversation & transcription language (default: en-US)",
     )
     target_level: str = Field(
         default="B1",

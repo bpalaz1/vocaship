@@ -239,18 +239,6 @@ function mergeStreamingTranscript(prev: string, incoming: string): string {
   return `${prev}${incoming}`;
 }
 
-function getHybridNeuralVoice(personaId: string, storedVoice: string): string {
-  const pid = (personaId || "").toLowerCase().trim();
-  if (pid.includes("harrison")) return "en-GB-RyanNeural";
-  if (pid.includes("leo")) return "en-US-GuyNeural";
-  if (pid.includes("alex")) return "en-US-GuyNeural";
-  if (pid.includes("sarah") || pid.includes("sandy")) return "en-US-AriaNeural";
-  if (pid.includes("sparky") || pid.includes("chuck")) {
-    return storedVoice || "en-US-JennyNeural";
-  }
-  return storedVoice || "en-US-JennyNeural";
-}
-
 function pickSupportedRecorderMime(): string {
   if (typeof window === "undefined" || typeof MediaRecorder === "undefined") return "";
   const candidates = [
@@ -288,23 +276,12 @@ function SpeakingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, isGuest, openRegistrationGate } = useAuth();
-  const { activePersona, persona, selectedCharacter } = usePersona();
+  const { activePersona, persona } = usePersona();
   const { userProfile } = useProfile();
   const { isDark } = useAppTheme();
   const { t, language } = useLanguage();
 
-  // Aktif Persona & Nöral Ses Kimliği
-  const activePersonaId =
-    persona?.id || activePersona || (selectedCharacter === "alex_adult" ? "alex" : "sparky");
-  const activePersonaName = persona?.name || (selectedCharacter === "alex_adult" ? "Alex" : "Sparky");
-  const activePersonaAvatar = persona?.image || "";
-  const activePersonaIcon = persona?.avatarIcon || "✨";
-  const [personaImgFailed, setPersonaImgFailed] = useState<boolean>(false);
-
-  useEffect(() => {
-    setPersonaImgFailed(false);
-  }, [activePersonaAvatar]);
-
+  // Aktif Nöral Seslendirici & Mentor Kimliği (Seçili Nöral Mentor: Jenny, Aria, Guy, Ryan, Ana, Oliver)
   const [activeVoiceId, setActiveVoiceId] = useState<string>(() => {
     const paramVoice = searchParams.get("voice");
     if (paramVoice && NEURAL_VOICES.some((v) => v.id === paramVoice)) {
@@ -321,15 +298,22 @@ function SpeakingContent() {
     } else if (typeof window !== "undefined") {
       try {
         const ssVoice = sessionStorage.getItem("vocaship_neural_voice");
-        if (ssVoice && NEURAL_VOICES.some((v) => v.id === ssVoice)) {
-          setActiveVoiceId(ssVoice);
-          setStoredNeuralVoice(ssVoice);
+        const lsVoice = localStorage.getItem("vocaship_neural_voice");
+        const resolved =
+          (lsVoice && NEURAL_VOICES.some((v) => v.id === lsVoice) ? lsVoice : null) ||
+          (ssVoice && NEURAL_VOICES.some((v) => v.id === ssVoice) ? ssVoice : null);
+        if (resolved) {
+          setActiveVoiceId(resolved);
         }
       } catch {}
     }
 
     const syncVoice = () => {
-      setActiveVoiceId(getStoredNeuralVoice());
+      const next =
+        (typeof window !== "undefined" ? localStorage.getItem("vocaship_neural_voice") : null) ||
+        "en-US-JennyNeural";
+      const valid = NEURAL_VOICES.some((v) => v.id === next) ? next : getStoredNeuralVoice();
+      setActiveVoiceId(valid);
     };
     window.addEventListener("vocaship-voice-change", syncVoice);
     window.addEventListener("storage", syncVoice);
@@ -339,7 +323,22 @@ function SpeakingContent() {
     };
   }, [searchParams]);
 
-  const activeVoiceName = activePersonaName || getNeuralVoiceShortName(activeVoiceId);
+  const activeVoiceOption = useMemo(
+    () => NEURAL_VOICES.find((v) => v.id === activeVoiceId) || NEURAL_VOICES[0],
+    [activeVoiceId]
+  );
+  const activeVoiceName = getNeuralVoiceShortName(activeVoiceOption.id);
+  const activePersonaId = activeVoiceOption.id;
+  const activePersonaName = activeVoiceName;
+  const isCustomUserAvatar =
+    (activePersona === "custom" || activePersona === "my_avatar") && Boolean(persona?.image);
+  const activePersonaAvatar = isCustomUserAvatar ? persona?.image || "" : "";
+  const activePersonaIcon = activeVoiceOption.avatar || "👩";
+  const [personaImgFailed, setPersonaImgFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setPersonaImgFailed(false);
+  }, [activePersonaAvatar, activeVoiceId]);
 
   const isPro = Boolean(
     user &&
@@ -1249,15 +1248,14 @@ function SpeakingContent() {
     const rawApi = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
     const wsBase = rawApi.replace(/^https:\/\//, "wss://").replace(/^http:\/\//, "ws://");
 
-    // WebSocket Query Parametreleri (Persona + Seviye Kilidi + Story Context)
+    // WebSocket Query Parametreleri (Seçili Nöral Mentor + en-US Dil Kilidi + Seviye Kilidi + Story Context)
     const wsParams = new URLSearchParams();
-    wsParams.set("persona_id", activePersonaId);
-    wsParams.set("persona", activePersonaId);
+    wsParams.set("voice_id", activeVoiceOption.id);
+    wsParams.set("mentor_name", activeVoiceName);
+    wsParams.set("language", "en-US");
+    wsParams.set("persona_id", activeVoiceOption.id);
+    wsParams.set("persona", activeVoiceOption.id);
     wsParams.set("level", activeLevel);
-    if (activePersonaId === "custom" || activePersonaId === "my_avatar") {
-      if (persona?.name) wsParams.set("custom_name", persona.name);
-      if (persona?.gender) wsParams.set("custom_gender", persona.gender);
-    }
     if (isExplicitStoryMode && activeStoryTitle && storyContext) {
       const compactStory = {
         title: activeStoryTitle,
@@ -1316,7 +1314,7 @@ function SpeakingContent() {
       setIsConnecting(false);
       stopAiPlayback();
 
-      const hybridVoice = getHybridNeuralVoice(activePersonaId, activeVoiceId);
+      const hybridVoice = activeVoiceOption.id;
 
       // Ses seviyesi + doğal 2.2s sessizlik tespiti için AnalyserNode kur
       let analyser: AnalyserNode | null = null;
@@ -1436,6 +1434,7 @@ function SpeakingContent() {
           const ext = mimeType.includes("mp4") ? "m4a" : mimeType.includes("ogg") ? "ogg" : "webm";
           const formData = new FormData();
           formData.append("file", audioBlob, `clip.${ext}`);
+          formData.append("language", "en-US");
 
           const txRes = await resilientFetch(`${rawApi}/api/v1/speaking/transcribe`, {
             method: "POST",
@@ -1485,7 +1484,10 @@ function SpeakingContent() {
               scenario_id: activeStoryTitle ? "story_debate" : "casual_coffee",
               history: formattedHistory,
               conversation_history: formattedHistory,
-              persona: activePersonaId,
+              persona: activeVoiceOption.id,
+              voice_id: activeVoiceOption.id,
+              mentor_name: activeVoiceName,
+              language: "en-US",
               target_level: activeLevel,
               level: activeLevel,
               story_context: activeStoryTitle
@@ -1790,10 +1792,18 @@ function SpeakingContent() {
           setIsThinking(true);
           setMicError(null);
           const startGreetingPrompt = activeStoryTitle
-            ? `Please greet me warmly as ${activePersonaName} at ${activeLevel} English level and start discussing the story "${activeStoryTitle}" with this engaging opening question: ${openingGreeting}`
-            : `Please greet me warmly as ${activePersonaName} at ${activeLevel} English level in 1-2 short friendly sentences and ask an inviting question about my day, plans, or projects.`;
+            ? `Your name is ${activeVoiceName}. Greet me warmly at ${activeLevel} English level and start discussing the story "${activeStoryTitle}" with this engaging opening question in English: ${openingGreeting}`
+            : `Your name is ${activeVoiceName}. Greet me warmly in 1-2 short natural English sentences at ${activeLevel} level and ask an inviting question about my day, plans, or projects.`;
           try {
-            ws.send(JSON.stringify({ type: "start", greeting: startGreetingPrompt }));
+            ws.send(
+              JSON.stringify({
+                type: "start",
+                language: "en-US",
+                voice_id: activeVoiceOption.id,
+                mentor_name: activeVoiceName,
+                greeting: startGreetingPrompt,
+              })
+            );
           } catch {}
           break;
         }
@@ -2392,7 +2402,30 @@ function SpeakingContent() {
             </button>
           </div>
 
-          {/* Seçili Karakter Avatarı & Kilitli Seviye Rozeti (Konuşurken speaking animasyonu) */}
+          {/* Kompakt Nöral Mentor Seçici Dropdown (Hızlı Geçiş) */}
+          <select
+            value={activeVoiceOption.id}
+            onChange={(e) => {
+              const nextVoice = e.target.value;
+              setActiveVoiceId(nextVoice);
+              setStoredNeuralVoice(nextVoice);
+            }}
+            aria-label={t("speak_select_mentor", "Nöral Mentor Seç")}
+            title={t("speak_select_mentor", "Nöral Mentor Seç")}
+            className={`px-2.5 py-1 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm outline-none cursor-pointer transition ${
+              isDark
+                ? "bg-slate-900/90 border-slate-700/80 text-slate-100 hover:border-indigo-400/60"
+                : "bg-white/95 border-slate-300 text-slate-900 hover:border-indigo-400"
+            }`}
+          >
+            {NEURAL_VOICES.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.avatar} {getNeuralVoiceShortName(v.id)}
+              </option>
+            ))}
+          </select>
+
+          {/* Seçili Mentor Avatarı & Kilitli Seviye Rozeti (Konuşurken speaking animasyonu) */}
           <div
             data-avatar-state={isAiSpeaking ? "speaking" : isListening ? "listening" : "idle"}
             className={`flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border backdrop-blur-md transition-all duration-300 ${
@@ -2415,7 +2448,7 @@ function SpeakingContent() {
               {activePersonaAvatar && !personaImgFailed ? (
                 <img
                   src={activePersonaAvatar}
-                  alt={activePersonaName}
+                  alt={activeVoiceName}
                   onError={() => setPersonaImgFailed(true)}
                   className="w-full h-full object-cover"
                 />
@@ -2432,7 +2465,7 @@ function SpeakingContent() {
                   isDark ? "text-white" : "text-slate-900"
                 }`}
               >
-                {activePersonaName}
+                {activeVoiceName}
               </span>
               <span
                 title={

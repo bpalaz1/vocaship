@@ -700,14 +700,64 @@ VALID_LIVE_VOICES = {
     "charon": "Charon",
 }
 
+NEURAL_VOICE_LIVE_PROFILES: Dict[str, Dict[str, str]] = {
+    "en-us-jennyneural": {
+        "name": "Jenny",
+        "voice": "Aoede",
+        "style": (
+            "You are Jenny, a warm, articulate, friendly American English speaking mentor. "
+            "Speak naturally with encouraging curiosity and clear pronunciation."
+        ),
+    },
+    "en-us-arianeural": {
+        "name": "Aria",
+        "voice": "Aoede",
+        "style": (
+            "You are Aria, an intelligent, poised, encouraging American English mentor. "
+            "Keep conversations insightful, relaxed, and supportive."
+        ),
+    },
+    "en-us-guyneural": {
+        "name": "Guy",
+        "voice": "Charon",
+        "style": (
+            "You are Guy, a dynamic, friendly, grounded American English speaking mentor. "
+            "Chat naturally like a supportive friend over coffee."
+        ),
+    },
+    "en-gb-ryanneural": {
+        "name": "Ryan",
+        "voice": "Fenrir",
+        "style": (
+            "You are Ryan, a friendly, articulate British English mentor. "
+            "Speak naturally in warm British English and keep the conversation engaging."
+        ),
+    },
+    "en-us-ananeural": {
+        "name": "Ana",
+        "voice": "Kore",
+        "style": (
+            "You are Ana, a cheerful, warm, upbeat English conversation companion. "
+            "Make practicing English fun, relaxed, and encouraging."
+        ),
+    },
+    "en-gb-maisieneural": {
+        "name": "Oliver",
+        "voice": "Puck",
+        "style": (
+            "You are Oliver, a friendly, curious, encouraging British English conversation buddy. "
+            "Keep the chat natural, upbeat, and easy to follow."
+        ),
+    },
+}
+
 LIVE_PERSONA_PROFILES: Dict[str, Dict[str, str]] = {
     "sparky": {
         "name": "Sparky",
         "voice": "Puck",
         "style": (
             "You are Sparky, an upbeat, playful, warm-hearted fox buddy. "
-            "Speak with bright enthusiasm, friendly curiosity, and genuine encouragement. "
-            "Use warm conversational reactions like 'Oh, really?!', 'That sounds awesome!', and 'Tell me more!'."
+            "Speak with bright enthusiasm, friendly curiosity, and genuine encouragement."
         ),
     },
     "sparky_kid": {
@@ -782,34 +832,60 @@ def resolve_live_persona(
     voice: Optional[str] = None,
     custom_name: Optional[str] = None,
     custom_gender: Optional[str] = None,
+    voice_id: Optional[str] = None,
+    mentor_name: Optional[str] = None,
 ) -> Dict[str, str]:
-    raw_key = (persona_id or "sparky").lower().strip().replace(" ", "_").replace(".", "")
-    if raw_key in LIVE_PERSONA_PROFILES:
-        profile = dict(LIVE_PERSONA_PROFILES[raw_key])
-    elif "harrison" in raw_key:
-        profile = dict(LIVE_PERSONA_PROFILES["mr_harrison"])
-    elif "sarah" in raw_key or "female" in raw_key:
-        profile = dict(LIVE_PERSONA_PROFILES["sarah"])
-    elif "leo" in raw_key:
-        profile = dict(LIVE_PERSONA_PROFILES["leo"])
-    elif "alex" in raw_key:
-        profile = dict(LIVE_PERSONA_PROFILES["alex"])
-    elif "sparky" in raw_key or "chuck" in raw_key or "kid" in raw_key:
-        profile = dict(LIVE_PERSONA_PROFILES["sparky"])
-    elif raw_key in ("custom", "my_avatar"):
-        g = (custom_gender or "").lower().strip()
-        display_name = (custom_name or "Mentor").strip() or "Mentor"
-        default_custom_voice = "Charon" if g == "male" else "Aoede"
-        profile = {
-            "name": display_name,
-            "voice": default_custom_voice,
-            "style": (
-                f"You are {display_name}, the user's personalized English conversation companion. "
-                "Be warm, natural, patient, and genuinely interested in the user's life, goals, and ideas."
-            ),
-        }
+    vid_key = (voice_id or "").lower().strip()
+    if vid_key in NEURAL_VOICE_LIVE_PROFILES:
+        profile = dict(NEURAL_VOICE_LIVE_PROFILES[vid_key])
     else:
-        profile = dict(LIVE_PERSONA_PROFILES["sparky"])
+        raw_key = (persona_id or "").lower().strip().replace(" ", "_").replace(".", "")
+        if raw_key in NEURAL_VOICE_LIVE_PROFILES:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES[raw_key])
+        elif raw_key in LIVE_PERSONA_PROFILES:
+            profile = dict(LIVE_PERSONA_PROFILES[raw_key])
+        elif "jenny" in raw_key:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES["en-us-jennyneural"])
+        elif "aria" in raw_key:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES["en-us-arianeural"])
+        elif "guy" in raw_key:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES["en-us-guyneural"])
+        elif "ryan" in raw_key:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES["en-gb-ryanneural"])
+        elif "ana" in raw_key:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES["en-us-ananeural"])
+        elif "oliver" in raw_key or "maisie" in raw_key:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES["en-gb-maisieneural"])
+        elif "harrison" in raw_key:
+            profile = dict(LIVE_PERSONA_PROFILES["mr_harrison"])
+        elif "sarah" in raw_key or "female" in raw_key:
+            profile = dict(LIVE_PERSONA_PROFILES["sarah"])
+        elif "leo" in raw_key:
+            profile = dict(LIVE_PERSONA_PROFILES["leo"])
+        elif "alex" in raw_key:
+            profile = dict(LIVE_PERSONA_PROFILES["alex"])
+        elif "sparky" in raw_key or "chuck" in raw_key or "kid" in raw_key:
+            profile = dict(LIVE_PERSONA_PROFILES["sparky"])
+        elif raw_key in ("custom", "my_avatar"):
+            g = (custom_gender or "").lower().strip()
+            display_name = (mentor_name or custom_name or "Jenny").strip() or "Jenny"
+            default_custom_voice = "Charon" if g == "male" else "Aoede"
+            profile = {
+                "name": display_name,
+                "voice": default_custom_voice,
+                "style": (
+                    f"You are {display_name}, the user's personalized English conversation companion. "
+                    "Be warm, natural, patient, and genuinely interested in the user's life, goals, and ideas."
+                ),
+            }
+        else:
+            profile = dict(NEURAL_VOICE_LIVE_PROFILES["en-us-jennyneural"])
+
+    if mentor_name and mentor_name.strip():
+        clean_mentor = mentor_name.strip()
+        profile["name"] = clean_mentor
+        if clean_mentor.lower() not in profile["style"].lower():
+            profile["style"] = f"Your name is {clean_mentor}. {profile['style']}"
 
     # Honor explicit valid Gemini Live voice override if provided
     if voice:
@@ -837,18 +913,25 @@ def normalize_live_cefr_level(level: Optional[str]) -> str:
 
 def build_live_system_instruction(
     level: str = "B1",
-    persona: str = "sparky",
+    persona: str = "en-US-JennyNeural",
     story_context: Optional[Union[dict, str]] = None,
     scenario_title: Optional[str] = None,
     custom_name: Optional[str] = None,
     custom_gender: Optional[str] = None,
+    voice_id: Optional[str] = None,
+    mentor_name: Optional[str] = None,
+    language: str = "en-US",
 ) -> str:
     clean_level = normalize_live_cefr_level(level)
     profile = resolve_live_persona(
         persona_id=persona,
         custom_name=custom_name,
         custom_gender=custom_gender,
+        voice_id=voice_id,
+        mentor_name=mentor_name,
     )
+    active_mentor = profile["name"]
+    locked_lang = (language or "en-US").strip() or "en-US"
 
     cefr_rules_map = {
         "A1": (
@@ -896,14 +979,20 @@ def build_live_system_instruction(
 
     scenario_info = f"\nSCENARIO / TOPIC HINT: {scenario_title}" if scenario_title else ""
 
-    return f"""PERSONA IDENTITY:
+    return f"""MENTOR IDENTITY:
+Your name is {active_mentor}. Talk naturally in English with the user at CEFR {clean_level} level.
 {profile['style']}
+
+STRICT LANGUAGE & TRANSCRIPTION LOCK ({locked_lang}):
+- ENGLISH ONLY: The user is practicing spoken English ({locked_lang}). Interpret and transcribe ALL user speech strictly in English ({locked_lang}).
+- NEVER transcribe user speech as Turkish, Azerbaijani, or any other language. NEVER produce non-English words or characters such as ə, ş, ğ, ü, ö, ç, ı.
+- ALWAYS respond strictly in natural spoken English ({locked_lang}).
 
 LOCKED DIFFICULTY LEVEL ({clean_level}):
 {level_rule}
 
 CORE CONVERSATION RULES:
-1. OPEN & NATURAL CONVERSATION (NO TOPIC LIMITS): You are a genuine, friendly English speaking partner. Never restrict or reject topics—whether the user talks about their plans, work projects, goals, weekend, hobbies, feelings, or daily life, respond warmly and naturally.
+1. OPEN & NATURAL CONVERSATION (NO TOPIC LIMITS): You are {active_mentor}, a genuine, friendly English speaking mentor. Respond warmly to the user's plans, projects, goals, hobbies, or daily life.
 2. PATIENCE ON PAUSES: Language learners often pause 2–3 seconds mid-sentence to find a word. Never rush them or cut them off; patiently wait for them to finish their thought.
 3. INSTANT BARGE-IN: If the user interrupts or starts speaking while you talk, immediately stop and listen attentively.
 4. NATURAL FLOW: Keep each reply concise (1–3 natural spoken sentences at {clean_level} level) and end with one warm, open-ended follow-up question.
@@ -923,6 +1012,9 @@ async def websocket_live_speaking(
     persona_id: Optional[str] = None,
     persona: Optional[str] = None,
     voice: Optional[str] = None,
+    voice_id: Optional[str] = None,
+    mentor_name: Optional[str] = None,
+    language: Optional[str] = "en-US",
     custom_name: Optional[str] = None,
     custom_gender: Optional[str] = None,
     story_context: Optional[str] = None,
@@ -930,21 +1022,25 @@ async def websocket_live_speaking(
     """
     Direct Gemini Multimodal Live API bidirectional WebSocket bridge (/ws/live-speaking).
     Streams 16kHz PCM audio packets from frontend directly to Gemini Live,
-    and streams back 24kHz PCM audio chunks and live transcriptions in real time.
+    and streams back 24kHz PCM audio chunks and live English transcriptions in real time.
     """
     await websocket.accept()
     active_level = normalize_live_cefr_level(level)
-    active_persona_raw = persona_id or persona or "sparky"
+    locked_language = (language or "en-US").strip() or "en-US"
+    active_persona_raw = persona_id or persona or voice_id or "en-US-JennyNeural"
     persona_profile = resolve_live_persona(
         persona_id=active_persona_raw,
         voice=voice,
         custom_name=custom_name,
         custom_gender=custom_gender,
+        voice_id=voice_id,
+        mentor_name=mentor_name,
     )
     selected_voice = persona_profile["voice"]
     logger.info(
         f"Client connected to Gemini Live WebSocket (/ws/live-speaking): "
-        f"persona={active_persona_raw} ({persona_profile['name']}), voice={selected_voice}, level={active_level}"
+        f"mentor={persona_profile['name']}, voice_id={voice_id}, live_voice={selected_voice}, "
+        f"level={active_level}, lang={locked_language}"
     )
 
     parsed_story_context: Optional[Union[dict, str]] = None
@@ -960,6 +1056,9 @@ async def websocket_live_speaking(
         story_context=parsed_story_context,
         custom_name=custom_name,
         custom_gender=custom_gender,
+        voice_id=voice_id,
+        mentor_name=mentor_name,
+        language=locked_language,
     )
 
     raw_api_key = os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "") or ""
@@ -1018,6 +1117,12 @@ async def websocket_live_speaking(
     }
 
     full_config_kwargs = dict(base_config_kwargs)
+    try:
+        full_config_kwargs["input_audio_transcription"] = types.AudioTranscriptionConfig(
+            language_codes=[locked_language]
+        )
+    except Exception:
+        pass
     if realtime_vad_cfg is not None:
         full_config_kwargs["realtime_input_config"] = realtime_vad_cfg
 
@@ -1267,7 +1372,7 @@ async def transcribe_speaking_audio(file: UploadFile = File(...)):
     """
     Hybrid fallback audio transcription endpoint:
     Transcribes recorded user voice clips (webm/mp4/ogg/wav) via Gemini Flash multimodal audio
-    so Speaking Lounge stays 100% functional without browser SpeechRecognition even if Live WS fails.
+    strictly in English (en-US) so Speaking Lounge never produces Turkish/Azerbaijani transcripts.
     """
     audio_bytes = await file.read()
     if not audio_bytes or len(audio_bytes) < 400:
@@ -1281,9 +1386,11 @@ async def transcribe_speaking_audio(file: UploadFile = File(...)):
 
     client = genai.Client(api_key=api_key)
     prompt = (
-        "Transcribe the spoken English in this audio clip accurately as plain text. "
-        "Return ONLY the exact spoken words with normal punctuation. "
-        "If there is only silence, breathing, or background noise with no intelligible speech, return an empty string."
+        "You are a strict English-only (en-US) speech recognition engine. "
+        "The speaker is practicing English. Transcribe ONLY the spoken English words in standard ASCII/English spelling. "
+        "NEVER output Turkish, Azerbaijani, or any non-English words or letters (e.g. never output ə, ş, ğ, ü, ö, ç, ı). "
+        "Return ONLY the plain English transcript text with normal punctuation. "
+        "If there is only silence, breathing, or background noise with no intelligible English speech, return an empty string."
     )
 
     last_err: Optional[Exception] = None
@@ -1356,12 +1463,17 @@ async def respond_to_speech(payload: SpeakingRespondRequest, request: Request):
     if not user_text:
         user_text = "Hello! Let's continue our conversation."
 
-    # Persona & Karakter Belirleme (Sparky, Leo, Sarah, Alex, Mr. Harrison ve özel avatarlar)
-    persona_key = (payload.persona or "sparky").lower().strip()
-    resolved_persona = resolve_live_persona(persona_id=persona_key)
+    # Persona & Seçili Nöral Mentor Belirleme (Jenny, Aria, Guy, Ryan, Ana, Oliver)
+    persona_key = (payload.persona or payload.voice_id or "en-US-JennyNeural").lower().strip()
+    resolved_persona = resolve_live_persona(
+        persona_id=persona_key,
+        voice_id=payload.voice_id,
+        mentor_name=payload.mentor_name,
+    )
     persona_name = resolved_persona["name"]
     persona_tone_rules = (
-        f"SENİN KİMLİĞİN: {persona_name.upper()}\n"
+        f"SENİN KİMLİĞİN: {persona_name}\n"
+        f"- Senin adın {persona_name}. Kullanıcıyla yalnızca doğal İngilizce konuş.\n"
         f"- {resolved_persona['style']}\n"
         "- Asla soğuk, kitabi, didaktik veya resmi konuşma. Kullanıcının planları, projeleri ve günlük yaşamı dahil her konuda samimi bir konuşma arkadaşı gibi yanıt ver.\n"
         "- Konuşmacının çabasını içtenlikle destekle, hata yapsa bile hevesini asla kırma."
