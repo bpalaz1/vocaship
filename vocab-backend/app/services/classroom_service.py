@@ -3,7 +3,7 @@ import json
 import uuid
 import random
 import string
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 import asyncio
 from app.services.ai_service import async_extract_reading_analysis, call_gemini_with_fallback, async_call_gemini_with_fallback
@@ -1345,6 +1345,7 @@ def assign_board_lesson_to_class(
 IN_MEMORY_CLASSES_V2: List[Dict[str, Any]] = []
 IN_MEMORY_CLASS_SESSIONS: List[Dict[str, Any]] = []
 IN_MEMORY_SESSION_ATTENDEES: List[Dict[str, Any]] = []
+IN_MEMORY_CLASS_SUBSCRIPTIONS: List[Dict[str, Any]] = []
 IN_MEMORY_MATERIAL_DELIVERIES: List[Dict[str, Any]] = []
 
 
@@ -1423,9 +1424,12 @@ def create_faz2_class(
     teacher_id: str,
     name: str,
     price: float = 0.0,
+    monthly_price: float = 0.0,
     currency: str = "TRY",
     billing_type: str = "one_time",
+    billing_model: str = "free",
     schedule_mode: str = "fixed",
+    schedule_type: str = "one_time",
     scheduled_dates_utc: Optional[List[str]] = None,
     duration_minutes: int = 60,
     monthly_credits: int = 0,
@@ -1438,18 +1442,40 @@ def create_faz2_class(
 ) -> Dict[str, Any]:
     """
     Yeni tekil sınıf açar.
-    Eğer price > 0 ise payout_profiles tablosunda IBAN/ödeme profili doğrulaması yapar.
-    Oturumları class_sessions tablosuna status='scheduled' olarak ekler.
+    Eğer price > 0 veya monthly_price > 0 ise payout_profiles tablosunda IBAN/hakediş profili doğrulaması yapar.
+    Oturumları class_sessions tablosuna status='scheduled' olarak toplu ekler.
     """
     from app.api.v1.endpoints.payments import has_payout_profile
 
-    # Ücretli ders ise ödeme profili kontrolü
-    if price > 0:
+    resolved_price = max(0.0, float(price or 0.0))
+    resolved_monthly_price = max(0.0, float(monthly_price or 0.0))
+
+    # Geriye dönük uyumluluk: eski frontend billing_type='monthly' + price > 0 gönderirse
+    raw_billing_model = (billing_model or "free").strip().lower()
+    if raw_billing_model == "free" and (resolved_price > 0 or resolved_monthly_price > 0):
+        if resolved_price > 0 and resolved_monthly_price > 0:
+            raw_billing_model = "both"
+        elif resolved_monthly_price > 0 or billing_type == "monthly":
+            raw_billing_model = "monthly"
+            if resolved_monthly_price <= 0 and resolved_price > 0:
+                resolved_monthly_price = resolved_price
+        else:
+            raw_billing_model = "per_session"
+
+    if raw_billing_model == "monthly" and resolved_monthly_price <= 0 and resolved_price > 0:
+        resolved_monthly_price = resolved_price
+
+    # Ücretli ders ise IBAN / hakediş profili kontrolü
+    if resolved_price > 0 or resolved_monthly_price > 0:
         if not has_payout_profile(teacher_id, db=db):
             return {
                 "error": "IBAN_REQUIRED",
-                "message": "Ücretli ders açmak için önce IBAN / ödeme bilgilerinizi tanımlamalısınız."
+                "message": "Ücretli ders açabilmek için önce IBAN ve hakediş bilgilerinizi tanımlamalısınız."
             }
+
+    resolved_schedule_type = (schedule_type or "one_time").strip().lower()
+    if resolved_schedule_type not in ("one_time", "recurring"):
+        resolved_schedule_type = "recurring" if len(scheduled_dates_utc or []) > 1 else "one_time"
 
     class_id = str(uuid.uuid4())
     invite_slug = generate_invite_slug(db=db)
@@ -1459,9 +1485,9 @@ def create_faz2_class(
         "id": class_id,
         "teacher_id": teacher_id,
         "name": name.strip(),
-        "price": float(price),
+        "price": resolved_price,
         "currency": currency.upper(),
-        "billing_type": billing_type,
+        "billing_type": billing_type or ("monthly" if raw_billing_model == "monthly" else "one_time"),
         "schedule_mode": schedule_mode,
         "duration_minutes": int(duration_minutes),
         "monthly_credits": int(monthly_credits),
@@ -1473,6 +1499,9 @@ def create_faz2_class(
 
     class_record = {
         **core_record,
+        "monthly_price": resolved_monthly_price,
+        "billing_model": raw_billing_model,
+        "schedule_type": resolved_schedule_type,
         "visibility": visibility or "invite_only",
         "category": category or "english",
         "teaching_lang": teaching_lang or "TR",
@@ -1494,8 +1523,8 @@ def create_faz2_class(
 
     IN_MEMORY_CLASSES_V2.insert(0, class_record)
 
-    # Oturumları oluştur (class_sessions)
-    created_sessions = []
+    # Oturumları toplu oluştur (class_sessions)
+    created_sessions: List[Dict[str, Any]] = []
     dates = scheduled_dates_utc or []
     for date_str in dates:
         session_id = str(uuid.uuid4())
@@ -1503,29 +1532,37 @@ def create_faz2_class(
             "id": session_id,
             "class_id": class_id,
             "session_date_utc": date_str,
-            "duration_minutes": duration_minutes,
+            "duration_minutes": int(duration_minutes),
             "status": "scheduled",
             "started_at": None,
             "ended_at": None,
             "created_at": now_iso
         }
-        if db:
-            try:
-                db.table("class_sessions").insert(session_record).execute()
-            except Exception as e:
-                print(f"[DB class_sessions Insert Error]: {e}")
-
         IN_MEMORY_CLASS_SESSIONS.append(session_record)
         created_sessions.append(session_record)
+
+    if db and created_sessions:
+        try:
+            db.table("class_sessions").insert(created_sessions).execute()
+        except Exception as e:
+            print(f"[DB class_sessions Bulk Insert Fallback]: {e}")
+            for session_record in created_sessions:
+                try:
+                    db.table("class_sessions").insert(session_record).execute()
+                except Exception as e2:
+                    print(f"[DB class_sessions Insert Error]: {e2}")
 
     return {
         "id": class_id,
         "teacher_id": teacher_id,
         "name": class_record["name"],
         "price": class_record["price"],
+        "monthly_price": class_record["monthly_price"],
         "currency": class_record["currency"],
         "billing_type": class_record["billing_type"],
+        "billing_model": class_record["billing_model"],
         "schedule_mode": class_record["schedule_mode"],
+        "schedule_type": class_record["schedule_type"],
         "duration_minutes": class_record["duration_minutes"],
         "monthly_credits": class_record["monthly_credits"],
         "visibility": class_record["visibility"],
@@ -1725,9 +1762,63 @@ def report_public_class(class_id: str, db=None) -> Optional[Dict[str, Any]]:
     }
 
 
+def _resolve_class_pricing(class_record: Dict[str, Any]) -> Dict[str, Any]:
+    price = max(0.0, float(class_record.get("price") or 0.0))
+    monthly_price = max(0.0, float(class_record.get("monthly_price") or 0.0))
+    billing_type = str(class_record.get("billing_type") or "one_time").strip().lower()
+    billing_model = str(class_record.get("billing_model") or "").strip().lower()
+    if not billing_model:
+        if price <= 0 and monthly_price <= 0:
+            billing_model = "free"
+        elif price > 0 and monthly_price > 0:
+            billing_model = "both"
+        elif monthly_price > 0 or billing_type == "monthly":
+            billing_model = "monthly"
+            if monthly_price <= 0 and price > 0:
+                monthly_price = price
+        else:
+            billing_model = "per_session"
+    elif billing_model == "monthly" and monthly_price <= 0 and price > 0:
+        monthly_price = price
+
+    schedule_type = str(class_record.get("schedule_type") or "").strip().lower()
+    if schedule_type not in ("one_time", "recurring"):
+        schedule_type = "recurring" if class_record.get("schedule_mode") == "slot_booking" else "one_time"
+
+    return {
+        "price": price,
+        "monthly_price": monthly_price,
+        "currency": str(class_record.get("currency") or "TRY").upper(),
+        "billing_model": billing_model,
+        "schedule_type": schedule_type,
+    }
+
+
+def _safe_insert_attendee(attendee_record: Dict[str, Any], db=None) -> None:
+    if db:
+        try:
+            db.table("session_attendees").insert(attendee_record).execute()
+            return
+        except Exception as e:
+            print(f"[DB Attendee Insert Fallback]: {e}")
+            core_attendee = {
+                "id": attendee_record["id"],
+                "class_id": attendee_record["class_id"],
+                "session_id": attendee_record.get("session_id"),
+                "user_id": attendee_record["user_id"],
+                "payment_status": attendee_record.get("payment_status", "free"),
+                "joined_at": attendee_record.get("joined_at"),
+                "created_at": attendee_record.get("created_at"),
+            }
+            try:
+                db.table("session_attendees").insert(core_attendee).execute()
+            except Exception as e2:
+                print(f"[DB Attendee Core Insert Error]: {e2}")
+
+
 def get_class_by_invite_slug(slug: str, db=None) -> Optional[Dict[str, Any]]:
     """
-    Davet linki (slug) ile sınıfı ve yaklaşan (scheduled) oturumlarını getirir.
+    Davet linki (slug) ile sınıfı ve aktif ('scheduled', 'live') oturumlarını getirir.
     """
     clean_slug = slug.strip().upper()
     class_record = None
@@ -1783,23 +1874,25 @@ def get_class_by_invite_slug(slug: str, db=None) -> Optional[Dict[str, Any]]:
         return None
 
     class_id = class_record["id"]
+    pricing = _resolve_class_pricing(class_record)
+    enriched_class = {**class_record, **pricing}
 
-    # Yaklaşan oturumları çek (status='scheduled')
-    upcoming_sessions = []
+    # Aktif oturumları çek (status IN ('scheduled', 'live'))
+    sessions_by_id: Dict[str, Dict[str, Any]] = {}
+    for s in IN_MEMORY_CLASS_SESSIONS:
+        if s.get("class_id") == class_id and s.get("status") in ("scheduled", "live"):
+            sessions_by_id[str(s["id"])] = dict(s)
+
     if db:
         try:
-            s_res = db.table("class_sessions").select("*").eq("class_id", class_id).eq("status", "scheduled").order("session_date_utc").execute()
-            if s_res.data:
-                upcoming_sessions = s_res.data
+            s_res = db.table("class_sessions").select("*").eq("class_id", class_id).order("session_date_utc").execute()
+            for row in (s_res.data or []):
+                if row.get("status") in ("scheduled", "live") and row.get("id"):
+                    sessions_by_id[str(row["id"])] = row
         except Exception as e:
             print(f"[DB Get Sessions Error]: {e}")
 
-    if not upcoming_sessions:
-        upcoming_sessions = [
-            s for s in IN_MEMORY_CLASS_SESSIONS
-            if s.get("class_id") == class_id and s.get("status") == "scheduled"
-        ]
-        upcoming_sessions.sort(key=lambda x: x.get("session_date_utc", ""))
+    upcoming_sessions = sorted(sessions_by_id.values(), key=lambda x: str(x.get("session_date_utc") or ""))
 
     # Öğretmen bilgisi
     teacher_name = "Eğitmen"
@@ -1814,8 +1907,18 @@ def get_class_by_invite_slug(slug: str, db=None) -> Optional[Dict[str, Any]]:
 
     return {
         "class_id": class_id,
-        "class": class_record,
+        "name": enriched_class.get("name"),
+        "invite_slug": enriched_class.get("invite_slug"),
+        "price": pricing["price"],
+        "monthly_price": pricing["monthly_price"],
+        "currency": pricing["currency"],
+        "schedule_type": pricing["schedule_type"],
+        "billing_model": pricing["billing_model"],
+        "teacher_name": teacher_name,
+        "class": enriched_class,
         "upcoming_sessions": upcoming_sessions,
+        "active_sessions": upcoming_sessions,
+        "sessions": upcoming_sessions,
         "teacher": {
             "id": teacher_id,
             "name": teacher_name
@@ -1826,8 +1929,8 @@ def get_class_by_invite_slug(slug: str, db=None) -> Optional[Dict[str, Any]]:
 def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[str] = None, db=None) -> Dict[str, Any]:
     """
     Sınıfa katılma işlemi:
-    - price == 0: session_attendees tablosuna payment_status='free' olarak kaydet, erişim ver.
-    - price > 0: session_attendees tablosunda 'paid' veya 'subscription_active' kontrolü yap.
+    - price == 0 ve monthly_price == 0: session_attendees tablosuna payment_status='free' olarak kaydet, erişim ver.
+    - ücretliyse: session_attendees tablosunda 'paid' veya 'subscription_active' kontrolü yap.
     """
     class_info = get_class_by_invite_slug(slug, db=db)
     if not class_info:
@@ -1835,10 +1938,11 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
 
     class_record = class_info["class"]
     class_id = class_record["id"]
-    price = float(class_record.get("price", 0.0))
+    price = float(class_record.get("price") or 0.0)
+    monthly_price = float(class_record.get("monthly_price") or 0.0)
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    if price == 0:
+    if price == 0 and monthly_price == 0:
         # Ücretsiz sınıf: Katılımcı kaydını oluştur
         existing_attendee = None
         if db:
@@ -1862,15 +1966,13 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
                 "class_id": class_id,
                 "session_id": selected_session_id,
                 "user_id": user_id,
+                "payment_type": "free",
                 "payment_status": "free",
+                "amount_paid": 0.0,
                 "joined_at": now_iso,
                 "created_at": now_iso
             }
-            if db:
-                try:
-                    db.table("session_attendees").insert(new_attendee).execute()
-                except Exception as e:
-                    print(f"[DB Attendee Insert Error]: {e}")
+            _safe_insert_attendee(new_attendee, db=db)
             IN_MEMORY_SESSION_ATTENDEES.append(new_attendee)
 
             # Katılımcı sayısını güncelle
@@ -1921,61 +2023,312 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
                 "access_granted": False,
                 "requires_payment": True,
                 "price": price,
+                "monthly_price": monthly_price,
                 "currency": class_record.get("currency", "TRY"),
                 "class_id": class_id,
-                "billing_type": class_record.get("billing_type", "one_time")
+                "billing_type": class_record.get("billing_type", "one_time"),
+                "billing_model": class_record.get("billing_model", "per_session"),
             }
+
+
+def enroll_class_by_slug(
+    slug: str,
+    user_id: str,
+    payment_choice: str = "free",
+    session_id: Optional[str] = None,
+    db=None,
+) -> Dict[str, Any]:
+    """
+    Faz 2 çift ödemeli sınıf kayıt motoru:
+    - Ücretsiz sınıfta seçilen oturum veya tüm aktif oturumlar için payment_type='free', payment_status='free' işler.
+    - Ücretli sınıfta 'per_session' (tek oturum) veya 'monthly' (30 günlük class_subscriptions + tüm aktif oturumlar)
+      kayıt açar ve her iki durumda teacher_payouts tablosuna %12 komisyon / %88 net hakediş kaydı oluşturur.
+    """
+    from app.services import payment_service
+
+    class_info = get_class_by_invite_slug(slug, db=db)
+    if not class_info:
+        return {"error": "NOT_FOUND", "message": "Sınıf bulunamadı."}
+
+    class_record = class_info["class"]
+    class_id = class_record["id"]
+    teacher_id = class_record.get("teacher_id") or ""
+    price = float(class_record.get("price") or 0.0)
+    monthly_price = float(class_record.get("monthly_price") or 0.0)
+    currency = str(class_record.get("currency") or "TRY").upper()
+    billing_model = str(class_record.get("billing_model") or "free").lower()
+    active_sessions = class_info.get("active_sessions") or []
+
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.isoformat()
+
+    # Kullanıcının bu sınıfta mevcut kayıtlarını topla (mükerrerliği önlemek için)
+    existing_rows: List[Dict[str, Any]] = [
+        a for a in IN_MEMORY_SESSION_ATTENDEES
+        if a.get("class_id") == class_id and a.get("user_id") == user_id
+    ]
+    if db:
+        try:
+            a_res = db.table("session_attendees").select("*").eq("class_id", class_id).eq("user_id", user_id).execute()
+            seen_att_ids = {str(r.get("id")) for r in existing_rows if r.get("id")}
+            for r in (a_res.data or []):
+                if str(r.get("id")) not in seen_att_ids:
+                    existing_rows.append(r)
+        except Exception:
+            pass
+
+    was_already_in_class = len(existing_rows) > 0
+    existing_sids = {r.get("session_id") for r in existing_rows}
+
+    is_free_class = billing_model == "free" or (price <= 0 and monthly_price <= 0)
+    if is_free_class:
+        if session_id:
+            target_sids: List[Optional[str]] = [session_id]
+        elif active_sessions:
+            target_sids = [s["id"] for s in active_sessions]
+        else:
+            target_sids = [None]
+
+        enrolled_sids: List[str] = []
+        for sid in target_sids:
+            if sid in existing_sids:
+                if sid:
+                    enrolled_sids.append(sid)
+                continue
+            new_att = {
+                "id": str(uuid.uuid4()),
+                "class_id": class_id,
+                "session_id": sid,
+                "user_id": user_id,
+                "payment_type": "free",
+                "payment_status": "free",
+                "amount_paid": 0.0,
+                "joined_at": now_iso,
+                "created_at": now_iso,
+                "updated_at": now_iso,
+            }
+            _safe_insert_attendee(new_att, db=db)
+            IN_MEMORY_SESSION_ATTENDEES.append(new_att)
+            existing_sids.add(sid)
+            if sid:
+                enrolled_sids.append(sid)
+
+        if not was_already_in_class:
+            class_record["student_count"] = int(class_record.get("student_count") or 0) + 1
+            if db:
+                try:
+                    db.table("classes").update({"student_count": class_record["student_count"]}).eq("id", class_id).execute()
+                except Exception:
+                    pass
+
+        return {
+            "enrolled": True,
+            "requires_payment": False,
+            "access_granted": True,
+            "class_id": class_id,
+            "payment_type": "free",
+            "payment_status": "free",
+            "enrolled_session_ids": enrolled_sids,
+        }
+
+    # Ücretli sınıf akışı
+    choice = (payment_choice or "free").strip().lower()
+    if choice == "free":
+        return {
+            "enrolled": False,
+            "requires_payment": True,
+            "access_granted": False,
+            "class_id": class_id,
+            "price": price,
+            "monthly_price": monthly_price,
+            "currency": currency,
+            "billing_model": billing_model,
+        }
+
+    if choice not in ("per_session", "monthly"):
+        return {
+            "error": "INVALID_PAYMENT_CHOICE",
+            "message": "Geçersiz ödeme seçimi. 'per_session' veya 'monthly' seçilmelidir.",
+        }
+
+    subscription_record: Optional[Dict[str, Any]] = None
+    if choice == "per_session":
+        if billing_model == "monthly" and price <= 0:
+            return {
+                "error": "INVALID_PAYMENT_CHOICE",
+                "message": "Bu sınıf yalnızca aylık abonelik ile kayıt kabul etmektedir.",
+            }
+        gross_amount = round(price if price > 0 else monthly_price, 2)
+        target_sid = session_id or (active_sessions[0]["id"] if active_sessions else None)
+        target_sids = [target_sid]
+    else:
+        # choice == "monthly"
+        if billing_model == "per_session" and monthly_price <= 0:
+            return {
+                "error": "INVALID_PAYMENT_CHOICE",
+                "message": "Bu sınıf yalnızca ders başı ödeme ile kayıt kabul etmektedir.",
+            }
+        gross_amount = round(monthly_price if monthly_price > 0 else price, 2)
+        period_end_dt = now_dt + timedelta(days=30)
+        subscription_record = {
+            "id": str(uuid.uuid4()),
+            "class_id": class_id,
+            "user_id": user_id,
+            "status": "active",
+            "price_paid": gross_amount,
+            "currency": currency,
+            "current_period_start": now_iso,
+            "current_period_end": period_end_dt.isoformat(),
+            "created_at": now_iso,
+            "updated_at": now_iso,
+        }
+        IN_MEMORY_CLASS_SUBSCRIPTIONS.insert(0, subscription_record)
+        if db:
+            try:
+                db.table("class_subscriptions").insert(subscription_record).execute()
+            except Exception as e:
+                print(f"[DB Class Subscription Insert Notice]: {e}")
+
+        target_sids = []
+        for s in active_sessions:
+            dt = _parse_iso_utc(s.get("session_date_utc"))
+            if dt is None or dt <= period_end_dt:
+                target_sids.append(s["id"])
+        if not target_sids:
+            target_sids = [session_id] if session_id else [None]
+
+    enrolled_sids = []
+    for sid in target_sids:
+        existing_row = next((r for r in existing_rows if r.get("session_id") == sid), None)
+        if existing_row:
+            existing_row["payment_type"] = choice
+            existing_row["payment_status"] = "paid"
+            existing_row["amount_paid"] = gross_amount
+            existing_row["updated_at"] = now_iso
+            if db and existing_row.get("id"):
+                try:
+                    db.table("session_attendees").update({
+                        "payment_type": choice,
+                        "payment_status": "paid",
+                        "amount_paid": gross_amount,
+                        "updated_at": now_iso,
+                    }).eq("id", existing_row["id"]).execute()
+                except Exception:
+                    try:
+                        db.table("session_attendees").update({"payment_status": "paid"}).eq("id", existing_row["id"]).execute()
+                    except Exception:
+                        pass
+        else:
+            new_att = {
+                "id": str(uuid.uuid4()),
+                "class_id": class_id,
+                "session_id": sid,
+                "user_id": user_id,
+                "payment_type": choice,
+                "payment_status": "paid",
+                "amount_paid": gross_amount,
+                "joined_at": now_iso,
+                "created_at": now_iso,
+                "updated_at": now_iso,
+            }
+            _safe_insert_attendee(new_att, db=db)
+            IN_MEMORY_SESSION_ATTENDEES.append(new_att)
+            existing_rows.append(new_att)
+        if sid:
+            enrolled_sids.append(sid)
+
+    if not was_already_in_class:
+        class_record["student_count"] = int(class_record.get("student_count") or 0) + 1
+        if db:
+            try:
+                db.table("classes").update({"student_count": class_record["student_count"]}).eq("id", class_id).execute()
+            except Exception:
+                pass
+
+    payout_record = payment_service.create_teacher_payout_record(
+        teacher_id=teacher_id,
+        class_id=class_id,
+        gross_amount=gross_amount,
+        currency=currency,
+        session_id=target_sids[0] if target_sids else None,
+        student_id=user_id,
+        payment_type=choice,
+        payout_status="scheduled",
+        db=db,
+    )
+
+    return {
+        "enrolled": True,
+        "requires_payment": False,
+        "access_granted": True,
+        "class_id": class_id,
+        "payment_type": choice,
+        "payment_status": "paid",
+        "enrolled_session_ids": enrolled_sids,
+        "subscription": subscription_record,
+        "payout": payout_record,
+    }
 
 
 def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
     """
-    Kullanıcının öğretmen ve katılımcı olarak zaman tünelini döner.
-    Otomatik AI özeti veya SM-2 ödevi üretilmez.
+    Tekil kullanıcı için 4 net liste döndürür (otomatik AI özeti veya SM-2 ödevi YOK):
+    1. teaching_active: teacher_id == user_id ve status IN ('scheduled', 'live')
+    2. attending_active: session_attendees üzerinden kayıtlı ve status IN ('scheduled', 'live')
+    3. teaching_archive: teacher_id == user_id ve status == 'completed'
+    4. attending_archive: öğrenci olarak katıldığı ve status == 'completed'
+    (Geriye dönük uyumluluk için teaching_sessions ve attending_sessions listeleri de döndürülür.)
     """
-    # 1. teaching_sessions: teacher_id == user_id
-    teaching_classes = []
+    # 1. Eğitmen olunan sınıfları DB + bellekten birleştir
+    teaching_classes_map: Dict[str, Dict[str, Any]] = {}
+    for c in IN_MEMORY_CLASSES_V2:
+        if c.get("teacher_id") == user_id and c.get("id"):
+            teaching_classes_map[str(c["id"])] = dict(c)
     if db:
         try:
             c_res = db.table("classes").select("*").eq("teacher_id", user_id).execute()
-            if c_res.data:
-                teaching_classes = c_res.data
+            for row in (c_res.data or []):
+                if row.get("id"):
+                    teaching_classes_map[str(row["id"])] = row
         except Exception as e:
             print(f"[DB Get Teaching Classes Error]: {e}")
 
-    if not teaching_classes:
-        teaching_classes = [c for c in IN_MEMORY_CLASSES_V2 if c.get("teacher_id") == user_id]
+    teaching_active: List[Dict[str, Any]] = []
+    teaching_archive: List[Dict[str, Any]] = []
 
-    teaching_sessions = []
-    for c_data in teaching_classes:
-        cid = c_data["id"]
-
-        # Oturumları çek
-        c_sessions = []
+    for cid, c_data in teaching_classes_map.items():
+        # Oturumları DB + bellekten birleştir
+        sessions_map: Dict[str, Dict[str, Any]] = {}
+        for s in IN_MEMORY_CLASS_SESSIONS:
+            if s.get("class_id") == cid and s.get("id"):
+                sessions_map[str(s["id"])] = dict(s)
         if db:
             try:
                 s_res = db.table("class_sessions").select("*").eq("class_id", cid).execute()
-                if s_res.data:
-                    c_sessions = s_res.data
+                for row in (s_res.data or []):
+                    if row.get("id"):
+                        sessions_map[str(row["id"])] = row
             except Exception:
                 pass
-        if not c_sessions:
-            c_sessions = [s for s in IN_MEMORY_CLASS_SESSIONS if s.get("class_id") == cid]
 
-        # Katılımcıları çek
-        attendees = []
+        # Katılımcıları DB + bellekten birleştir
+        attendees_map: Dict[str, Dict[str, Any]] = {}
+        for a in IN_MEMORY_SESSION_ATTENDEES:
+            if a.get("class_id") == cid and a.get("id"):
+                attendees_map[str(a["id"])] = dict(a)
         if db:
             try:
                 att_res = db.table("session_attendees").select("*").eq("class_id", cid).execute()
-                if att_res.data:
-                    attendees = att_res.data
+                for row in (att_res.data or []):
+                    if row.get("id"):
+                        attendees_map[str(row["id"])] = row
             except Exception:
                 pass
-        if not attendees:
-            attendees = [a for a in IN_MEMORY_SESSION_ATTENDEES if a.get("class_id") == cid]
+        attendees = list(attendees_map.values())
 
         # Katılımcı isimlerini çöz
         attendee_user_ids = list({a["user_id"] for a in attendees if a.get("user_id")})
-        user_names_map = {}
+        user_names_map: Dict[str, str] = {}
         if attendee_user_ids and db:
             try:
                 for uid in attendee_user_ids:
@@ -1986,44 +2339,70 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
             except Exception:
                 pass
 
-        attendee_names = [user_names_map.get(uid, f"Öğrenci-{uid[:4]}") for uid in attendee_user_ids]
+        for s in sessions_map.values():
+            sid = s["id"]
+            sess_attendees = [
+                a for a in attendees
+                if a.get("session_id") == sid or a.get("session_id") is None
+            ]
+            sess_uids = list(dict.fromkeys(a["user_id"] for a in sess_attendees if a.get("user_id")))
+            sess_names = [user_names_map.get(uid, f"Öğrenci-{uid[:4]}") for uid in sess_uids]
+            status_val = str(s.get("status") or "scheduled").lower()
 
-        for s in c_sessions:
-            teaching_sessions.append({
-                "session_id": s["id"],
+            entry = {
+                "session_id": sid,
                 "class_id": cid,
                 "class_name": c_data.get("name", "Sınıf"),
                 "session_date_utc": s.get("session_date_utc"),
                 "duration_minutes": s.get("duration_minutes", 60),
-                "status": s.get("status", "scheduled"),
+                "status": status_val,
+                "started_at": s.get("started_at"),
+                "ended_at": s.get("ended_at"),
+                "join_code": s.get("join_code"),
                 "price": c_data.get("price", 0.0),
+                "monthly_price": c_data.get("monthly_price", 0.0),
                 "currency": c_data.get("currency", "TRY"),
-                "attendee_names": attendee_names,
-                "attendees_count": len(attendee_names),
+                "billing_model": c_data.get("billing_model", "free"),
+                "attendee_names": sess_names,
+                "attendees": [{"user_id": uid, "name": user_names_map.get(uid, f"Öğrenci-{uid[:4]}")} for uid in sess_uids],
+                "attendees_count": len(sess_uids),
                 "invite_slug": c_data.get("invite_slug")
-            })
+            }
 
-    teaching_sessions.sort(key=lambda x: x.get("session_date_utc") or "", reverse=True)
+            if status_val == "completed":
+                teaching_archive.append(entry)
+            else:
+                teaching_active.append(entry)
 
-    # 2. attending_sessions: session_attendees üzerinden
-    attended_records = []
+    teaching_active.sort(key=lambda x: str(x.get("session_date_utc") or ""))
+    teaching_archive.sort(key=lambda x: str(x.get("ended_at") or x.get("session_date_utc") or ""), reverse=True)
+    teaching_sessions = sorted(
+        teaching_active + teaching_archive,
+        key=lambda x: str(x.get("session_date_utc") or ""),
+        reverse=True,
+    )
+
+    # 2. Öğrenci olarak katılım kayıtlarını DB + bellekten birleştir
+    attended_map: Dict[str, Dict[str, Any]] = {}
+    for a in IN_MEMORY_SESSION_ATTENDEES:
+        if a.get("user_id") == user_id and a.get("id"):
+            attended_map[str(a["id"])] = dict(a)
     if db:
         try:
             att_res = db.table("session_attendees").select("*").eq("user_id", user_id).execute()
-            if att_res.data:
-                attended_records = att_res.data
+            for row in (att_res.data or []):
+                if row.get("id"):
+                    attended_map[str(row["id"])] = row
         except Exception as e:
             print(f"[DB Attended Records Error]: {e}")
 
-    if not attended_records:
-        attended_records = [a for a in IN_MEMORY_SESSION_ATTENDEES if a.get("user_id") == user_id]
-
-    attending_sessions = []
+    attending_active: List[Dict[str, Any]] = []
+    attending_archive: List[Dict[str, Any]] = []
     seen_session_keys = set()
 
-    for a in attended_records:
+    for a in attended_map.values():
         cid = a.get("class_id")
-        c_record = None
+        c_record = next((c for c in IN_MEMORY_CLASSES_V2 if c.get("id") == cid), None)
         if db:
             try:
                 c_res = db.table("classes").select("*").eq("id", cid).execute()
@@ -2031,8 +2410,6 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                     c_record = c_res.data[0]
             except Exception:
                 pass
-        if not c_record:
-            c_record = next((c for c in IN_MEMORY_CLASSES_V2 if c.get("id") == cid), None)
 
         class_name = c_record.get("name", "Sınıf") if c_record else "Ders"
         teacher_id = c_record.get("teacher_id") if c_record else None
@@ -2049,7 +2426,7 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
         sid = a.get("session_id")
         sessions_to_add = []
         if sid:
-            s_row = None
+            s_row = next((s for s in IN_MEMORY_CLASS_SESSIONS if s.get("id") == sid), None)
             if db:
                 try:
                     s_res = db.table("class_sessions").select("*").eq("id", sid).execute()
@@ -2057,43 +2434,65 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                         s_row = s_res.data[0]
                 except Exception:
                     pass
-            if not s_row:
-                s_row = next((s for s in IN_MEMORY_CLASS_SESSIONS if s.get("id") == sid), None)
             if s_row:
                 sessions_to_add.append(s_row)
         else:
-            all_c_sessions = []
+            all_c_map: Dict[str, Dict[str, Any]] = {}
+            for s in IN_MEMORY_CLASS_SESSIONS:
+                if s.get("class_id") == cid and s.get("id"):
+                    all_c_map[str(s["id"])] = dict(s)
             if db:
                 try:
                     s_res = db.table("class_sessions").select("*").eq("class_id", cid).execute()
-                    if s_res.data:
-                        all_c_sessions = s_res.data
+                    for row in (s_res.data or []):
+                        if row.get("id"):
+                            all_c_map[str(row["id"])] = row
                 except Exception:
                     pass
-            if not all_c_sessions:
-                all_c_sessions = [s for s in IN_MEMORY_CLASS_SESSIONS if s.get("class_id") == cid]
-            sessions_to_add.extend(all_c_sessions)
+            sessions_to_add.extend(all_c_map.values())
 
         for s in sessions_to_add:
             key = f"{cid}_{s['id']}"
             if key not in seen_session_keys:
                 seen_session_keys.add(key)
-                attending_sessions.append({
+                status_val = str(s.get("status") or "scheduled").lower()
+                entry = {
                     "session_id": s["id"],
                     "class_id": cid,
                     "class_name": class_name,
+                    "teacher_id": teacher_id,
                     "teacher_name": teacher_name,
+                    "teacher": {"id": teacher_id, "name": teacher_name},
                     "session_date_utc": s.get("session_date_utc"),
                     "duration_minutes": s.get("duration_minutes", 60),
-                    "status": s.get("status", "scheduled"),
-                    "payment_status": a.get("payment_status", "free")
-                })
+                    "status": status_val,
+                    "started_at": s.get("started_at"),
+                    "ended_at": s.get("ended_at"),
+                    "join_code": s.get("join_code"),
+                    "invite_slug": c_record.get("invite_slug") if c_record else None,
+                    "payment_type": a.get("payment_type", "free"),
+                    "payment_status": a.get("payment_status", "free"),
+                }
+                if status_val == "completed":
+                    attending_archive.append(entry)
+                else:
+                    attending_active.append(entry)
 
-    attending_sessions.sort(key=lambda x: x.get("session_date_utc") or "", reverse=True)
+    attending_active.sort(key=lambda x: str(x.get("session_date_utc") or ""))
+    attending_archive.sort(key=lambda x: str(x.get("ended_at") or x.get("session_date_utc") or ""), reverse=True)
+    attending_sessions = sorted(
+        attending_active + attending_archive,
+        key=lambda x: str(x.get("session_date_utc") or ""),
+        reverse=True,
+    )
 
     return {
+        "teaching_active": teaching_active,
+        "attending_active": attending_active,
+        "teaching_archive": teaching_archive,
+        "attending_archive": attending_archive,
         "teaching_sessions": teaching_sessions,
-        "attending_sessions": attending_sessions
+        "attending_sessions": attending_sessions,
     }
 
 
@@ -2202,6 +2601,73 @@ def start_live_session(
         "join_code": join_code,
         "started_at": now_iso,
         "already_live": False,
+    }
+
+
+def start_session_by_id(session_id: str, db=None) -> Optional[Dict[str, Any]]:
+    """
+    Eğitmen planlı oturumu başlattığında class_sessions kaydının status='live' olmasını sağlar.
+    """
+    session_record = None
+    if db:
+        try:
+            res = db.table("class_sessions").select("*").eq("id", session_id).execute()
+            if res.data and len(res.data) > 0:
+                session_record = res.data[0]
+        except Exception as e:
+            print(f"[DB Start Session Select Error]: {e}")
+
+    if not session_record:
+        session_record = next((s for s in IN_MEMORY_CLASS_SESSIONS if s.get("id") == session_id), None)
+
+    if not session_record:
+        return None
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    started_at = session_record.get("started_at") or now_iso
+    join_code = session_record.get("join_code") or _generate_live_join_code()
+    class_id = session_record.get("class_id") or ""
+
+    session_record["status"] = "live"
+    session_record["started_at"] = started_at
+    session_record["join_code"] = join_code
+
+    for mem_s in IN_MEMORY_CLASS_SESSIONS:
+        if mem_s.get("id") == session_id:
+            mem_s["status"] = "live"
+            mem_s["started_at"] = started_at
+            mem_s["join_code"] = join_code
+
+    if db:
+        try:
+            db.table("class_sessions").update({
+                "status": "live",
+                "started_at": started_at,
+                "join_code": join_code,
+            }).eq("id", session_id).execute()
+        except Exception as e:
+            print(f"[DB Start Session Update Error]: {e}")
+
+    class_name = "Canlı Ders Odası"
+    mem_cls = next((c for c in IN_MEMORY_CLASSES_V2 if c.get("id") == class_id), None)
+    if mem_cls and mem_cls.get("name"):
+        class_name = mem_cls["name"]
+    elif db and class_id:
+        try:
+            c_res = db.table("classes").select("name").eq("id", class_id).limit(1).execute()
+            if c_res.data and c_res.data[0].get("name"):
+                class_name = c_res.data[0]["name"]
+        except Exception:
+            pass
+
+    return {
+        "success": True,
+        "session_id": session_id,
+        "class_id": class_id,
+        "class_name": class_name,
+        "status": "live",
+        "join_code": join_code,
+        "started_at": started_at,
     }
 
 

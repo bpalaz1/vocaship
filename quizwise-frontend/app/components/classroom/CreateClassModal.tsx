@@ -35,6 +35,53 @@ export interface CreateClassModalProps {
   payoutRefreshKey?: number;
 }
 
+const AML_LIMITS: Record<
+  "TRY" | "USD" | "EUR",
+  {
+    perSessionMin: number;
+    perSessionMax: number;
+    monthlyMin: number;
+    monthlyMax: number;
+    symbol: string;
+    label: string;
+  }
+> = {
+  TRY: {
+    perSessionMin: 50,
+    perSessionMax: 7500,
+    monthlyMin: 100,
+    monthlyMax: 30000,
+    symbol: "TL",
+    label: "Güvenlik limiti: Ders başı 50–7.500 TL, Aylık 100–30.000 TL",
+  },
+  USD: {
+    perSessionMin: 2,
+    perSessionMax: 250,
+    monthlyMin: 5,
+    monthlyMax: 1000,
+    symbol: "USD",
+    label: "Güvenlik limiti: Ders başı 2–250 USD, Aylık 5–1.000 USD",
+  },
+  EUR: {
+    perSessionMin: 2,
+    perSessionMax: 250,
+    monthlyMin: 5,
+    monthlyMax: 1000,
+    symbol: "EUR",
+    label: "Güvenlik limiti: Ders başı 2–250 EUR, Aylık 5–1.000 EUR",
+  },
+};
+
+const WEEKDAY_OPTIONS = [
+  { value: 1, label: "Pazartesi" },
+  { value: 2, label: "Salı" },
+  { value: 3, label: "Çarşamba" },
+  { value: 4, label: "Perşembe" },
+  { value: 5, label: "Cuma" },
+  { value: 6, label: "Cumartesi" },
+  { value: 0, label: "Pazar" },
+];
+
 export default function CreateClassModal({
   isOpen,
   onClose,
@@ -47,10 +94,6 @@ export default function CreateClassModal({
   const { userProfile } = useProfile();
   const { t } = useLanguage();
 
-  // Form Değerleri
-  const [className, setClassName] = useState("");
-  const [scheduleMode, setScheduleMode] = useState<"fixed" | "slot_booking">("fixed");
-  
   // Varsayılan tarih: Yarın saat 18:00
   const getTomorrowDate = () => {
     const d = new Date();
@@ -58,15 +101,25 @@ export default function CreateClassModal({
     return d.toISOString().split("T")[0];
   };
 
+  // Form Değerleri
+  const [className, setClassName] = useState("");
+  const [scheduleType, setScheduleType] = useState<"one_time" | "recurring">("one_time");
   const [startDate, setStartDate] = useState(getTomorrowDate());
   const [startTime, setStartTime] = useState("18:00");
+  const [recurringDay, setRecurringDay] = useState<number>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.getDay();
+  });
+  const [recurringWeeks, setRecurringWeeks] = useState<number>(4);
   const [durationMinutes, setDurationMinutes] = useState<number>(60);
 
-  // Katılım Modeli (Ücretsiz vs Ücretli)
+  // Katılım Modeli (Ücretsiz vs Ücretli + Preply Çift Ödeme Modeli)
   const [isPaid, setIsPaid] = useState<boolean>(false);
+  const [billingModel, setBillingModel] = useState<"per_session" | "monthly" | "both">("per_session");
   const [price, setPrice] = useState<number>(250);
+  const [monthlyPrice, setMonthlyPrice] = useState<number>(800);
   const [currency, setCurrency] = useState<"TRY" | "USD" | "EUR">("TRY");
-  const [billingType, setBillingType] = useState<"one_time" | "monthly">("one_time");
 
   // Anlatım Dili & Açıklama
   const [teachingLang, setTeachingLang] = useState<"TR" | "EN" | "DE" | "OTHER">("TR");
@@ -91,18 +144,44 @@ export default function CreateClassModal({
       ? Intl.DateTimeFormat().resolvedOptions().timeZone
       : "UTC";
 
+  const activeCurrencyLimits = AML_LIMITS[currency] || AML_LIMITS.TRY;
+  const amlValidationError = (() => {
+    if (!isPaid) return null;
+    if (billingModel === "per_session" || billingModel === "both") {
+      const p = Number(price);
+      if (!Number.isFinite(p) || p < activeCurrencyLimits.perSessionMin || p > activeCurrencyLimits.perSessionMax) {
+        return `Ders başı ücret ${activeCurrencyLimits.perSessionMin}–${activeCurrencyLimits.perSessionMax} ${activeCurrencyLimits.symbol} aralığında olmalıdır.`;
+      }
+    }
+    if (billingModel === "monthly" || billingModel === "both") {
+      const mp = Number(monthlyPrice);
+      if (!Number.isFinite(mp) || mp < activeCurrencyLimits.monthlyMin || mp > activeCurrencyLimits.monthlyMax) {
+        return `Aylık tek ödeme ${activeCurrencyLimits.monthlyMin}–${activeCurrencyLimits.monthlyMax} ${activeCurrencyLimits.symbol} aralığında olmalıdır.`;
+      }
+    }
+    return null;
+  })();
+
   // Modal sıfırlama
   useEffect(() => {
     if (isOpen) {
+      const tomorrow = getTomorrowDate();
       setClassName("");
-      setScheduleMode("fixed");
-      setStartDate(getTomorrowDate());
+      setScheduleType("one_time");
+      setStartDate(tomorrow);
       setStartTime("18:00");
+      try {
+        setRecurringDay(new Date(`${tomorrow}T12:00:00`).getDay());
+      } catch {
+        setRecurringDay(1);
+      }
+      setRecurringWeeks(4);
       setDurationMinutes(60);
       setIsPaid(false);
+      setBillingModel("per_session");
       setPrice(250);
+      setMonthlyPrice(800);
       setCurrency("TRY");
-      setBillingType("one_time");
       setTeachingLang("TR");
       setDescription("");
       setTargetAudience("");
@@ -117,7 +196,7 @@ export default function CreateClassModal({
 
   // Bağımsız Korumalı Hakediş Penceresini Aç (yalnızca ücretli sınıf akışında)
   const handleOpenIbanModal = () => {
-    if (!isPaid || Number(price) <= 0) return;
+    if (!isPaid) return;
     if (onOpenPayoutModal) {
       onOpenPayoutModal();
     }
@@ -159,26 +238,53 @@ export default function CreateClassModal({
   };
 
   useEffect(() => {
-    if (isOpen && isPaid && Number(price) > 0 && hasIban === null) {
+    if (isOpen && isPaid && hasIban === null) {
       checkTeacherIban(true);
     }
-  }, [isOpen, isPaid, price, hasIban]);
+  }, [isOpen, isPaid, hasIban]);
 
   useEffect(() => {
-    if (isOpen && isPaid && Number(price) > 0 && payoutRefreshKey > 0) {
+    if (isOpen && isPaid && payoutRefreshKey > 0) {
       checkTeacherIban(false);
     }
-  }, [isOpen, isPaid, price, payoutRefreshKey]);
+  }, [isOpen, isPaid, payoutRefreshKey]);
 
   if (!isOpen) return null;
+
+  const buildScheduledDatesUtc = (): string[] => {
+    const timePart = startTime || "18:00";
+    if (scheduleType === "one_time") {
+      try {
+        return [new Date(`${startDate}T${timePart}:00`).toISOString()];
+      } catch {
+        return [new Date().toISOString()];
+      }
+    }
+
+    const weeks = Math.max(1, Math.min(24, Number(recurringWeeks) || 4));
+    const dates: string[] = [];
+    try {
+      const base = new Date(`${startDate}T${timePart}:00`);
+      const diff = (recurringDay - base.getDay() + 7) % 7;
+      base.setDate(base.getDate() + diff);
+      for (let i = 0; i < weeks; i++) {
+        const occ = new Date(base.getTime());
+        occ.setDate(base.getDate() + i * 7);
+        dates.push(occ.toISOString());
+      }
+    } catch {
+      dates.push(new Date().toISOString());
+    }
+    return dates;
+  };
 
   // Sınıfı Oluştur
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!className.trim()) return;
 
-    if (isPaid && (!Number.isFinite(Number(price)) || Number(price) <= 0)) {
-      setErrorMessage(t("cls_cm_err_price", "Ücretli ders için geçerli bir tutar girmelisiniz."));
+    if (isPaid && amlValidationError) {
+      setErrorMessage(amlValidationError);
       return;
     }
 
@@ -192,17 +298,12 @@ export default function CreateClassModal({
     setErrorMessage(null);
 
     const userId = user?.id || userProfile?.username || "00000000-0000-0000-0000-000000000001";
-
-    // Tarihi UTC'ye çevir (.toISOString())
-    let scheduledDatesUtc: string[] = [];
-    if (scheduleMode === "fixed" && startDate && startTime) {
-      try {
-        const localDt = new Date(`${startDate}T${startTime}:00`);
-        scheduledDatesUtc = [localDt.toISOString()];
-      } catch {
-        scheduledDatesUtc = [new Date().toISOString()];
-      }
-    }
+    const scheduledDatesUtc = buildScheduledDatesUtc();
+    const resolvedBillingModel = !isPaid ? "free" : billingModel;
+    const resolvedPrice =
+      !isPaid || resolvedBillingModel === "monthly" ? 0.0 : Number(price);
+    const resolvedMonthlyPrice =
+      !isPaid || resolvedBillingModel === "per_session" ? 0.0 : Number(monthlyPrice);
 
     try {
       const res = await fetch(`${API_BASE}/api/v1/classroom/classes`, {
@@ -211,13 +312,16 @@ export default function CreateClassModal({
         body: JSON.stringify({
           teacher_id: userId,
           name: className.trim(),
-          price: isPaid ? Number(price) : 0.0,
+          price: resolvedPrice,
+          monthly_price: resolvedMonthlyPrice,
           currency: currency,
-          billing_type: billingType,
-          schedule_mode: scheduleMode,
+          schedule_type: scheduleType,
+          billing_model: resolvedBillingModel,
+          billing_type: resolvedBillingModel === "monthly" ? "monthly" : "one_time",
+          schedule_mode: "fixed",
           scheduled_dates_utc: scheduledDatesUtc,
           duration_minutes: Number(durationMinutes),
-          monthly_credits: billingType === "monthly" ? 4 : 0,
+          monthly_credits: resolvedBillingModel === "monthly" || resolvedBillingModel === "both" ? 4 : 0,
           visibility: "invite_only",
           teaching_lang: teachingLang,
           description: description.trim() || null,
@@ -231,15 +335,17 @@ export default function CreateClassModal({
         setCreatedClassData(data);
         onClassCreated?.(data);
       } else {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
         if (err.detail === "IBAN_REQUIRED") {
           setHasIban(false);
           setErrorMessage(err.message || t("cls_cm_err_iban", "Ücretli ders açabilmek için önce IBAN bilgilerinizi tanımlamalısınız."));
+        } else if (Array.isArray(err.detail) && err.detail[0]?.msg) {
+          setErrorMessage(String(err.detail[0].msg));
         } else {
           setErrorMessage(err.detail || err.message || t("cls_cm_err_create", "Sınıf oluşturulurken bir hata oluştu."));
         }
       }
-    } catch (err) {
+    } catch {
       setErrorMessage(t("cls_cm_err_conn", "Sunucu bağlantısı sağlanamadı. Lütfen tekrar deneyin."));
     } finally {
       setIsSubmitting(false);
@@ -304,31 +410,37 @@ export default function CreateClassModal({
         {/* ========================================================================= */}
         {createdClassData ? (
           <div className="p-6 space-y-5 animate-in zoom-in-95 duration-200">
-            <div className="p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 space-y-2 text-center">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/30">
+            <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/30 space-y-2 text-center">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-500/30">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{createdClassData.name}</span>
               </div>
 
-              <div className="text-2xl font-black font-mono tracking-widest text-white">
+              <div className="text-2xl font-black font-mono tracking-widest text-slate-900 dark:text-white">
                 {createdClassData.invite_slug || createdClassData.code}
               </div>
 
-              <p className="text-xs text-slate-300">
-                {createdClassData.price > 0
+              <p className="text-xs text-slate-700 dark:text-slate-300">
+                {createdClassData.billing_model === "both"
+                  ? `💰 Ders Başı: ${createdClassData.price} ${createdClassData.currency} • Aylık: ${createdClassData.monthly_price} ${createdClassData.currency}`
+                  : createdClassData.billing_model === "monthly" || Number(createdClassData.monthly_price) > 0
+                  ? `💰 Aylık Paket: ${createdClassData.monthly_price || createdClassData.price} ${createdClassData.currency}`
+                  : Number(createdClassData.price) > 0
                   ? t("cls_cm_paid_badge", "💰 Ücretli Bilet: {price} {currency}")
                       .replace("{price}", String(createdClassData.price))
                       .replace("{currency}", String(createdClassData.currency))
                   : t("cls_cm_free_badge", "🟢 Ücretsiz Katılım")}
                 {" • "}
-                {scheduleMode === "fixed" ? `${startDate} ${startTime}` : t("cls_cm_flex_slot", "Esnek Slot Seçimi")}
+                {scheduleType === "recurring"
+                  ? `${createdClassData.sessions?.length || recurringWeeks} Haftalık Oturum`
+                  : `${startDate} ${startTime}`}
               </p>
             </div>
 
             {/* Kopyalanabilir Davet Linki */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <LinkIcon className="w-3.5 h-3.5 text-indigo-400" />
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <LinkIcon className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>{t("cls_cm_invite_lbl", "Öğrenci Davet Bağlantısı:")}</span>
               </label>
 
@@ -339,7 +451,7 @@ export default function CreateClassModal({
                   value={`${typeof window !== "undefined" ? window.location.origin : ""}/join/${
                     createdClassData.invite_slug || createdClassData.code
                   }`}
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-indigo-300 font-mono select-all focus:outline-none"
+                  className="flex-1 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-indigo-800 dark:text-indigo-300 font-mono select-all focus:outline-none"
                 />
 
                 <button
@@ -366,11 +478,11 @@ export default function CreateClassModal({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2.5">
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-750 text-white font-bold text-xs transition cursor-pointer"
+                className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer"
               >
                 {t("cls_cm_back_classes", "Sınıflarıma Dön")}
               </button>
@@ -396,10 +508,10 @@ export default function CreateClassModal({
               />
             </div>
 
-            {/* 2. Zamanlama Tipi: Sabit Tarih vs Esnek Slot */}
+            {/* 2. Zamanlama Tipi: Tek Seferlik Ders vs Düzenli / Çoklu Ders */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-900 dark:text-slate-200 flex items-center justify-between">
-                <span>{t("cls_cm_sched_model", "Zamanlama Modeli")}</span>
+                <span>{t("cls_cm_sched_model", "Zamanlama Tipi")}</span>
                 <span className="text-[10px] text-slate-600 dark:text-slate-400 font-normal">
                   {t("cls_cm_local_time", "Yerel Saat:")} {userTimezone}
                 </span>
@@ -408,41 +520,43 @@ export default function CreateClassModal({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setScheduleMode("fixed")}
+                  onClick={() => setScheduleType("one_time")}
                   className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                    scheduleMode === "fixed"
+                    scheduleType === "one_time"
                       ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-300 ring-1 ring-indigo-500/40"
                       : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
                   }`}
                 >
                   <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-bold text-inherit">{t("cls_cm_fixed_date", "Sabit Tarihli")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_fixed_sub", "Tek / Belirli Saat")}</div>
+                    <div className="text-xs font-bold text-inherit">Tek Seferlik Ders</div>
+                    <div className="text-[10px] text-inherit opacity-80">Tek tarih ve saat</div>
                   </div>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setScheduleMode("slot_booking")}
+                  onClick={() => setScheduleType("recurring")}
                   className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                    scheduleMode === "slot_booking"
+                    scheduleType === "recurring"
                       ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-300 ring-1 ring-indigo-500/40"
                       : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
                   }`}
                 >
                   <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-bold text-inherit">{t("cls_cm_flex_slot", "Esnek Slot Seçimi")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_flex_slot_sub", "Öğrenci Müsaitlikten Seçer")}</div>
+                    <div className="text-xs font-bold text-inherit">Düzenli / Çoklu Ders</div>
+                    <div className="text-[10px] text-inherit opacity-80">Haftalık tekrar serisi</div>
                   </div>
                 </button>
               </div>
 
-              {scheduleMode === "fixed" ? (
-                <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
+              <div className="space-y-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
+                <div className="grid grid-cols-3 gap-2">
                   <div className="space-y-1 col-span-1">
-                    <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_date_lbl", "Tarih")}</label>
+                    <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                      {scheduleType === "recurring" ? "Başlangıç" : t("cls_cm_date_lbl", "Tarih")}
+                    </label>
                     <input
                       type="date"
                       required
@@ -477,11 +591,45 @@ export default function CreateClassModal({
                     </select>
                   </div>
                 </div>
-              ) : (
-                <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 dark:bg-indigo-950/30 dark:border-indigo-500/30 dark:text-indigo-300">
-                  {t("cls_cm_flex_note", "📅 Öğrencileriniz ders biletini aldıktan sonra takviminizdeki açık saatlerden uygun olanı seçecektir.")}
-                </div>
-              )}
+
+                {scheduleType === "recurring" && (
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                        Haftalık Tekrar Günü
+                      </label>
+                      <select
+                        value={recurringDay}
+                        onChange={(e) => setRecurringDay(Number(e.target.value))}
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      >
+                        {WEEKDAY_OPTIONS.map((w) => (
+                          <option key={w.value} value={w.value}>
+                            Her {w.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                        Toplam Süre (Hafta)
+                      </label>
+                      <select
+                        value={recurringWeeks}
+                        onChange={(e) => setRecurringWeeks(Number(e.target.value))}
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                      >
+                        {[2, 3, 4, 6, 8, 12].map((w) => (
+                          <option key={w} value={w}>
+                            {w} Hafta ({w} Oturum)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* 2.5 Dersin Anlatım Dili ve İçerik */}
@@ -529,10 +677,10 @@ export default function CreateClassModal({
               </div>
             </div>
 
-            {/* 3. Katılım Modeli (Tek Karar Anahtarı: Ücretsiz vs Ücretli) */}
+            {/* 3. Katılım & Ödeme Modeli (Ücretsiz vs Ücretli + Çift Ödeme Seçeneği) */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-900 dark:text-slate-200">
-                {t("cls_cm_pricing_hdr", "Katılım & Fiyatlandırma Modeli")}
+                {t("cls_cm_pricing_hdr", "Ücret & Ödeme Modeli")}
               </label>
 
               <div className="grid grid-cols-2 gap-2">
@@ -547,8 +695,8 @@ export default function CreateClassModal({
                 >
                   <span className="text-lg">🟢</span>
                   <div>
-                    <div className="text-xs font-bold text-inherit">{t("cls_cm_free_class", "Ücretsiz Sınıf")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_free_sub", "Topluluk & Serbest Katılım")}</div>
+                    <div className="text-xs font-bold text-inherit">Ücretsiz Ders</div>
+                    <div className="text-[10px] text-inherit opacity-80">0 TL • Serbest Katılım</div>
                   </div>
                 </button>
 
@@ -556,9 +704,7 @@ export default function CreateClassModal({
                   type="button"
                   onClick={() => {
                     setIsPaid(true);
-                    const effectivePrice = Number(price) > 0 ? Number(price) : 250;
-                    if (Number(price) <= 0) setPrice(250);
-                    if (effectivePrice > 0 && hasIban === false) {
+                    if (hasIban === false) {
                       onOpenPayoutModal?.();
                     }
                   }}
@@ -571,74 +717,124 @@ export default function CreateClassModal({
                   <span className="text-lg">💰</span>
                   <div>
                     <div className="text-xs font-bold text-inherit">{t("cls_cm_paid_class", "Ücretli Ders")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_paid_sub", "Bilet / Abonelik Geliri")}</div>
+                    <div className="text-[10px] text-inherit opacity-80">Ders Başı / Aylık Gelir</div>
                   </div>
                 </button>
               </div>
 
-              {/* Ücretli Seçildiğinde Tutar ve Ödeme Sıklığı */}
+              {/* Ücretli Seçildiğinde Para Birimi, Ödeme Seçeneği, Tutarlar & AML Limitleri */}
               {isPaid && (
                 <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/80 dark:border-slate-800 animate-in fade-in">
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2 space-y-1">
-                      <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_ticket_amount", "Bilet Tutarı")}</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={price}
-                        onChange={(e) => setPrice(Number(e.target.value))}
-                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none"
-                      />
-                    </div>
+                  {/* Para Birimi */}
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+                      {t("cls_cm_currency_lbl", "Para Birimi")}
+                    </label>
+                    <select
+                      value={currency}
+                      onChange={(e) => {
+                        const nextCurr = e.target.value as "TRY" | "USD" | "EUR";
+                        setCurrency(nextCurr);
+                        if (nextCurr === "TRY") {
+                          if (price < 50 || price > 7500) setPrice(250);
+                          if (monthlyPrice < 100 || monthlyPrice > 30000) setMonthlyPrice(800);
+                        } else {
+                          if (price < 2 || price > 250) setPrice(15);
+                          if (monthlyPrice < 5 || monthlyPrice > 1000) setMonthlyPrice(50);
+                        }
+                      }}
+                      className="bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none"
+                    >
+                      <option value="TRY">TRY (₺)</option>
+                      <option value="USD">USD ($)</option>
+                      <option value="EUR">EUR (€)</option>
+                    </select>
+                  </div>
 
-                    <div className="col-span-1 space-y-1">
-                      <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_currency_lbl", "Para Birimi")}</label>
-                      <select
-                        value={currency}
-                        onChange={(e) => setCurrency(e.target.value as any)}
-                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-2.5 py-2 text-xs font-bold focus:outline-none"
-                      >
-                        <option value="TRY">TRY (₺)</option>
-                        <option value="USD">USD ($)</option>
-                        <option value="EUR">EUR (€)</option>
-                      </select>
+                  {/* Öğrenci Ödeme Seçeneği */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200 block">
+                      Öğrenci Ödeme Seçeneği
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px]">
+                      {[
+                        { id: "per_session" as const, label: "Sadece Ders Başına" },
+                        { id: "monthly" as const, label: "Sadece Aylık Tek Ödeme" },
+                        { id: "both" as const, label: "İkisini de Sun (Preply Modeli)" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setBillingModel(opt.id)}
+                          className={`py-2 px-2 rounded-xl border text-center font-semibold transition cursor-pointer ${
+                            billingModel === opt.id
+                              ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
+                              : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_pay_model", "Ödeme Modeli")}</label>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setBillingType("one_time")}
-                        className={`py-1.5 px-2.5 rounded-xl border text-center font-semibold transition cursor-pointer ${
-                          billingType === "one_time"
-                            ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
-                            : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        {t("cls_cm_one_time", "Tek Seferlik Bilet")}
-                      </button>
+                  {/* Fiyat Inputları */}
+                  <div className={`grid gap-2 ${billingModel === "both" ? "grid-cols-2" : "grid-cols-1"}`}>
+                    {(billingModel === "per_session" || billingModel === "both") && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                          Ders Başı Ücret ({currency})
+                        </label>
+                        <input
+                          type="number"
+                          min={activeCurrencyLimits.perSessionMin}
+                          max={activeCurrencyLimits.perSessionMax}
+                          value={price}
+                          onChange={(e) => setPrice(Number(e.target.value))}
+                          className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    )}
 
-                      <button
-                        type="button"
-                        onClick={() => setBillingType("monthly")}
-                        className={`py-1.5 px-2.5 rounded-xl border text-center font-semibold transition cursor-pointer ${
-                          billingType === "monthly"
-                            ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
-                            : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        {t("cls_cm_monthly_sub", "Aylık Düzenli Abonelik")}
-                      </button>
+                    {(billingModel === "monthly" || billingModel === "both") && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                          Aylık Tek Ödeme ({currency})
+                        </label>
+                        <input
+                          type="number"
+                          min={activeCurrencyLimits.monthlyMin}
+                          max={activeCurrencyLimits.monthlyMax}
+                          value={monthlyPrice}
+                          onChange={(e) => setMonthlyPrice(Number(e.target.value))}
+                          className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Canlı AML Limit Bilgisi ve Uyarı */}
+                  <div
+                    className={`p-2.5 rounded-xl text-[11px] flex items-start gap-2 border ${
+                      amlValidationError
+                        ? "bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300 font-semibold"
+                        : "bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-500/30 text-indigo-900 dark:text-indigo-200"
+                    }`}
+                  >
+                    <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <div>
+                      <div>{activeCurrencyLimits.label}</div>
+                      {amlValidationError && (
+                        <div className="mt-0.5 text-rose-700 dark:text-rose-300">{amlValidationError}</div>
+                      )}
                     </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* İHTİYAÇ ANINDA IBAN KAPISI (Yalnızca ücretli sınıf price > 0 iken) */}
-            {isPaid && Number(price) > 0 && (
+            {/* İHTİYAÇ ANINDA IBAN KAPISI (Yalnızca ücretli sınıf seçiliyse) */}
+            {isPaid && (
               isCheckingIban ? (
                 <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-center gap-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500 dark:text-amber-400" />
@@ -649,7 +845,7 @@ export default function CreateClassModal({
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
-                      {t("cls_cm_iban_warn", "Ücretli ders açabilmek ve hakedişinizin doğrudan hesabınıza yatması için önce IBAN bilginizi tanımlamalısınız.")}
+                      {t("cls_cm_iban_warn", "Ücretli ders açabilmek ve hakedişinizin doğrudan hesabınıza yatması için önce IBAN ve hakediş bilgilerinizi tanımlamalısınız.")}
                     </p>
                   </div>
 
@@ -659,7 +855,7 @@ export default function CreateClassModal({
                     className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 active:scale-95"
                   >
                     <CreditCard className="w-3.5 h-3.5 text-slate-950" />
-                    <span>{t("cls_cm_define_iban", "💳 Hemen IBAN Tanımla")}</span>
+                    <span>💳 Hemen IBAN &amp; Hakediş Tanımla</span>
                   </button>
                 </div>
               ) : hasIban === true ? (
@@ -688,7 +884,7 @@ export default function CreateClassModal({
 
             {/* Hata Mesajı */}
             {errorMessage && (
-              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold animate-in fade-in">
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs font-semibold animate-in fade-in">
                 {errorMessage}
               </div>
             )}
@@ -699,14 +895,14 @@ export default function CreateClassModal({
                 type="button"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-750 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
               >
                 {t("cancel", "Vazgeç")}
               </button>
 
               <button
                 type="submit"
-                disabled={isSubmitting || !className.trim() || (isPaid && hasIban === false)}
+                disabled={isSubmitting || !className.trim() || (isPaid && hasIban === false) || Boolean(amlValidationError)}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
               >
                 {isSubmitting ? (

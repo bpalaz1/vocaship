@@ -1,4 +1,5 @@
 import os
+import re
 import hmac
 import json
 import uuid
@@ -13,7 +14,7 @@ from supabase import Client
 from app.core.database import get_db
 from app.core.local_db import LocalDatabaseClient
 from app.schemas.classroom import PayoutProfileUpsert, CheckoutRequest, WebhookPaymentRequest
-from app.services import payment_service
+from app.services import payment_service, marketplace_payment_service
 
 router = APIRouter()
 _local_payment_db = LocalDatabaseClient()
@@ -93,17 +94,20 @@ def upsert_payout_profile_endpoint(
     if country not in ("TR", "GLOBAL"):
         raise HTTPException(status_code=400, detail="Ülke seçimi 'TR' veya 'GLOBAL' olmalıdır.")
 
-    full_name = (payload.full_name or payload.legal_full_name or "").strip()
+    full_name = (payload.legal_full_name or payload.full_name or "").strip()
     if not full_name:
         raise HTTPException(status_code=400, detail="Hesap sahibi Ad Soyad alanı zorunludur.")
 
     raw_iban = (payload.iban or "").strip()
-    clean_iban = raw_iban.replace(" ", "").upper() if country == "TR" else raw_iban
+    clean_iban = re.sub(r"\s+", "", raw_iban).upper() if country == "TR" else raw_iban
     if country == "TR":
         if not clean_iban or not clean_iban.startswith("TR") or len(clean_iban) < 16:
             raise HTTPException(status_code=400, detail="Türkiye için geçerli bir TR IBAN numarası girilmelidir.")
 
     account_type = (payload.account_type or "individual").strip().lower()
+    if account_type not in ("individual", "company"):
+        account_type = "individual"
+    identity_number = (payload.identity_number or "").strip()
     now_iso = datetime.now(timezone.utc).isoformat()
 
     existing = get_user_payout_profile(user_id, db=db)
@@ -115,6 +119,7 @@ def upsert_payout_profile_endpoint(
             "full_name": full_name,
             "account_type": account_type,
             "legal_full_name": full_name,
+            "identity_number": identity_number,
             "iban": clean_iban,
             "updated_at": now_iso
         }
@@ -133,7 +138,7 @@ def upsert_payout_profile_endpoint(
             "full_name": full_name,
             "account_type": account_type,
             "legal_full_name": full_name,
-            "identity_number": "",
+            "identity_number": identity_number,
             "iban": clean_iban,
             "created_at": now_iso,
             "updated_at": now_iso
@@ -145,11 +150,15 @@ def upsert_payout_profile_endpoint(
                 print(f"[DB Payout Profile Insert Error]: {e}")
         saved_profile = insert_data
 
+    sync_result = marketplace_payment_service.sync_submerchant_profile(saved_profile, db=db)
+    saved_profile = sync_result.get("profile", saved_profile)
     IN_MEMORY_PAYOUT_PROFILES[user_id] = saved_profile
 
     return {
         "success": True,
         "has_profile": True,
+        "sub_merchant_key": sync_result.get("sub_merchant_key"),
+        "sub_merchant_provider": sync_result.get("provider"),
         "profile": saved_profile
     }
 
@@ -232,6 +241,234 @@ def get_teacher_earnings_endpoint(
         raise HTTPException(status_code=400, detail="teacher_id parametresi zorunludur.")
 
     return payment_service.get_teacher_earnings(teacher_id=teacher_id.strip(), db=db)
+
+
+@router.get("/payouts", status_code=status.HTTP_200_OK)
+def get_teacher_payouts_endpoint(
+    teacher_id: str = Query(..., description="Eğitmenin benzersiz ID'si"),
+    db: Client = Depends(get_db)
+):
+    """
+    teacher_payouts tablosundan eğitmenin planlanan (scheduled) ve tamamlanan (paid)
+    tüm hakediş kalemlerini, toplam bekleyen bakiyesini ve toplam ödenen tutarını döndürür.
+    """
+    if not teacher_id.strip():
+        raise HTTPException(status_code=400, detail="teacher_id parametresi zorunludur.")
+
+    return payment_service.get_teacher_payouts(teacher_id=teacher_id.strip(), db=db)
+
+
+class ClassroomCheckoutRequest(BaseModel):
+    user_id: str
+    class_id: str
+    payment_choice: Literal["per_session", "monthly"] = "per_session"
+    session_id: Optional[str] = None
+
+
+class ClassroomSandboxConfirmRequest(BaseModel):
+    transaction_id: Optional[str] = None
+    user_id: Optional[str] = None
+    class_id: Optional[str] = None
+    payment_choice: Optional[str] = None
+    session_id: Optional[str] = None
+
+
+@router.post("/classroom/checkout", status_code=status.HTTP_200_OK)
+def create_classroom_marketplace_checkout_endpoint(
+    payload: ClassroomCheckoutRequest,
+    db: Client = Depends(get_db)
+):
+    """
+    Faz 5 Pazaryeri Split Payment Checkout oturumu başlatır.
+    TRY derslerde iyzico Checkout Form (veya Sandbox), USD/EUR derslerde Stripe Connect (veya Sandbox) döner.
+    AML fiyat limitlerini ve %12 / %88 hakediş paylaşımını hesaplar.
+    """
+    if not payload.user_id.strip() or not payload.class_id.strip():
+        raise HTTPException(status_code=400, detail="user_id ve class_id alanları zorunludur.")
+
+    result = marketplace_payment_service.create_class_checkout_session(
+        user_id=payload.user_id.strip(),
+        class_id=payload.class_id.strip(),
+        payment_choice=payload.payment_choice,
+        session_id=payload.session_id,
+        db=db,
+    )
+
+    if "error" in result:
+        err = result["error"]
+        if err == "CLASS_NOT_FOUND":
+            raise HTTPException(status_code=404, detail=result.get("message", "Sınıf bulunamadı."))
+        if err == "AML_LIMIT_VIOLATION":
+            raise HTTPException(status_code=422, detail=result.get("message", "Fiyat AML sınırları dışında."))
+        raise HTTPException(status_code=400, detail=result.get("message", "Ödeme oturumu başlatılamadı."))
+
+    return result
+
+
+@router.post("/classroom/confirm-sandbox", status_code=status.HTTP_200_OK)
+def confirm_classroom_sandbox_payment_endpoint(
+    payload: ClassroomSandboxConfirmRequest,
+    db: Client = Depends(get_db)
+):
+    """
+    Sandbox Checkout kart formu onaylandığında ödemeyi tamamlar:
+    - per_session ise session_attendees kaydında payment_status='paid' biletini açar.
+    - monthly ise class_subscriptions süresini 30 gün (status='active') uzatır ve dönemdeki oturumlara kaydeder.
+    - teacher_payouts tablosuna NOW()+7 gün güvenlik beklemeli hakediş kalemi ekler.
+    """
+    if not (payload.transaction_id or (payload.user_id and payload.class_id)):
+        raise HTTPException(status_code=400, detail="transaction_id veya user_id + class_id zorunludur.")
+
+    result = marketplace_payment_service.fulfill_marketplace_payment(
+        transaction_id=payload.transaction_id.strip() if payload.transaction_id else None,
+        user_id=payload.user_id.strip() if payload.user_id else None,
+        class_id=payload.class_id.strip() if payload.class_id else None,
+        payment_choice=payload.payment_choice,
+        session_id=payload.session_id,
+        db=db,
+    )
+
+    if "error" in result:
+        err = result["error"]
+        if err == "CLASS_NOT_FOUND":
+            raise HTTPException(status_code=404, detail=result.get("message", "Sınıf bulunamadı."))
+        raise HTTPException(status_code=400, detail=result.get("message", "Ödeme onaylanamadı."))
+
+    return result
+
+
+@router.post("/iyzico/webhook", status_code=status.HTTP_200_OK)
+async def iyzico_marketplace_webhook_endpoint(
+    request: Request,
+    db: Client = Depends(get_db)
+):
+    """
+    iyzico Pazaryeri & Aylık Abonelik Webhook dinleyicisi.
+    X-IYZ-SIGNATURE-V3 başlığını doğrular (veya X-Sandbox-Test: true kabul eder).
+    - status=='SUCCESS' veya iyziEventType=='subscription.order.success' -> dersi / aboneliği aktive eder, hakediş planlar.
+    - iyziEventType=='subscription.order.failure' -> class_subscriptions.status = 'past_due'.
+    """
+    raw_body = await request.body()
+    sig_header = request.headers.get("X-IYZ-SIGNATURE-V3")
+    is_sandbox = request.headers.get("X-Sandbox-Test", "").strip().lower() == "true"
+
+    if not marketplace_payment_service.verify_iyzico_signature_v3(
+        raw_body=raw_body,
+        signature_header=sig_header,
+        is_sandbox_test=is_sandbox,
+    ):
+        raise HTTPException(status_code=401, detail="Geçersiz iyzico webhook imzası.")
+
+    try:
+        data = json.loads(raw_body.decode("utf-8") or "{}")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Geçersiz JSON payload.")
+
+    meta = data.get("metadata") or data.get("customData") or {}
+    if not isinstance(meta, dict):
+        meta = {}
+
+    event_type = str(data.get("iyziEventType") or data.get("eventType") or "").strip()
+    status_val = str(data.get("status") or "").strip().upper()
+
+    tx_id = data.get("transaction_id") or data.get("paymentId") or data.get("conversationId") or meta.get("transaction_id")
+    user_id = data.get("user_id") or meta.get("user_id")
+    class_id = data.get("class_id") or meta.get("class_id")
+    payment_choice = data.get("payment_choice") or meta.get("payment_choice")
+    session_id = data.get("session_id") or meta.get("session_id")
+    subscription_id = data.get("subscription_id") or data.get("subscriptionReferenceCode") or meta.get("subscription_id")
+
+    if event_type == "subscription.order.failure":
+        res = marketplace_payment_service.mark_subscription_past_due(
+            subscription_id=str(subscription_id) if subscription_id else None,
+            class_id=str(class_id) if class_id else None,
+            user_id=str(user_id) if user_id else None,
+            db=db,
+        )
+        return {"received": True, "provider": "iyzico", "event": event_type, **res}
+
+    if status_val == "SUCCESS" or event_type == "subscription.order.success":
+        if not payment_choice and event_type == "subscription.order.success":
+            payment_choice = "monthly"
+        res = marketplace_payment_service.fulfill_marketplace_payment(
+            transaction_id=str(tx_id) if tx_id else None,
+            user_id=str(user_id) if user_id else None,
+            class_id=str(class_id) if class_id else None,
+            payment_choice=str(payment_choice) if payment_choice else None,
+            session_id=str(session_id) if session_id else None,
+            db=db,
+        )
+        return {"received": True, "provider": "iyzico", "event": event_type or "payment.success", **res}
+
+    return {"received": True, "provider": "iyzico", "ignored": True, "event": event_type, "status": status_val}
+
+
+@router.post("/stripe/webhook", status_code=status.HTTP_200_OK)
+async def stripe_connect_webhook_endpoint(
+    request: Request,
+    db: Client = Depends(get_db)
+):
+    """
+    Stripe Connect & Subscription Webhook dinleyicisi.
+    Stripe-Signature başlığını doğrular (veya X-Sandbox-Test: true kabul eder).
+    - checkout.session.completed / invoice.paid -> dersi / aboneliği aktive eder, hakediş planlar.
+    - invoice.payment_failed -> class_subscriptions.status = 'past_due'.
+    """
+    raw_body = await request.body()
+    sig_header = request.headers.get("Stripe-Signature")
+    is_sandbox = request.headers.get("X-Sandbox-Test", "").strip().lower() == "true"
+
+    if not marketplace_payment_service.verify_stripe_signature(
+        raw_body=raw_body,
+        signature_header=sig_header,
+        is_sandbox_test=is_sandbox,
+    ):
+        raise HTTPException(status_code=401, detail="Geçersiz Stripe webhook imzası.")
+
+    try:
+        data = json.loads(raw_body.decode("utf-8") or "{}")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Geçersiz JSON payload.")
+
+    event_type = str(data.get("type") or "").strip()
+    obj = ((data.get("data") or {}).get("object") or data) if isinstance(data.get("data"), dict) else data
+    if not isinstance(obj, dict):
+        obj = {}
+
+    meta = obj.get("metadata") or data.get("metadata") or {}
+    if not isinstance(meta, dict):
+        meta = {}
+
+    tx_id = meta.get("transaction_id") or obj.get("client_reference_id") or data.get("transaction_id")
+    user_id = meta.get("user_id") or data.get("user_id")
+    class_id = meta.get("class_id") or data.get("class_id")
+    payment_choice = meta.get("payment_choice") or data.get("payment_choice")
+    session_id = meta.get("session_id") or data.get("session_id")
+    subscription_id = obj.get("subscription") or meta.get("subscription_id") or data.get("subscription_id")
+
+    if event_type == "invoice.payment_failed":
+        res = marketplace_payment_service.mark_subscription_past_due(
+            subscription_id=str(subscription_id) if subscription_id else None,
+            class_id=str(class_id) if class_id else None,
+            user_id=str(user_id) if user_id else None,
+            db=db,
+        )
+        return {"received": True, "provider": "stripe", "event": event_type, **res}
+
+    if event_type in ("checkout.session.completed", "invoice.paid"):
+        if not payment_choice and event_type == "invoice.paid":
+            payment_choice = "monthly"
+        res = marketplace_payment_service.fulfill_marketplace_payment(
+            transaction_id=str(tx_id) if tx_id else None,
+            user_id=str(user_id) if user_id else None,
+            class_id=str(class_id) if class_id else None,
+            payment_choice=str(payment_choice) if payment_choice else None,
+            session_id=str(session_id) if session_id else None,
+            db=db,
+        )
+        return {"received": True, "provider": "stripe", "event": event_type, **res}
+
+    return {"received": True, "provider": "stripe", "ignored": True, "event": event_type}
 
 
 # =========================================================================

@@ -14,16 +14,46 @@ export function getUserTimeZone(): string {
 
 /**
  * UTC ISO tarihini kullanıcının yerel tarih ve saatine dönüştürür.
- * Örn: "18 Kasım 2026, 20:00 (Europe/Istanbul)"
+ * Örn: "18 Kasım 2026 Çar 20:00 (Europe/Istanbul)"
  */
-export function formatLocalSessionTime(utcIsoString?: string | null): string {
-  if (!utcIsoString) return pickUiText({ tr: "Tarih belirtilmedi", en: "Date not specified", de: "Kein Datum angegeben", es: "Fecha no especificada", fr: "Date non spécifiée", it: "Data non specificata", ru: "Дата не указана" });
+export function formatLocalDateTime(utcIso?: string | null): string {
+  if (!utcIso) {
+    return pickUiText({
+      tr: "Tarih belirtilmedi",
+      en: "Date not specified",
+      de: "Kein Datum angegeben",
+      es: "Fecha no especificada",
+      fr: "Date non spécifiée",
+      it: "Data non specificata",
+      ru: "Дата не указана",
+    });
+  }
   try {
-    const date = new Date(utcIsoString);
-    if (isNaN(date.getTime())) return pickUiText({ tr: "Geçersiz Tarih", en: "Invalid Date", de: "Ungültiges Datum", es: "Fecha inválida", fr: "Date invalide", it: "Data non valida", ru: "Некорректная дата" });
+    const date = new Date(utcIso);
+    if (isNaN(date.getTime())) {
+      return pickUiText({
+        tr: "Geçersiz Tarih",
+        en: "Invalid Date",
+        de: "Ungültiges Datum",
+        es: "Fecha inválida",
+        fr: "Date invalide",
+        it: "Data non valida",
+        ru: "Некорректная дата",
+      });
+    }
 
-    const locMap: Record<string, string> = { tr: "tr-TR", en: "en-US", de: "de-DE", es: "es-ES", fr: "fr-FR", it: "it-IT", ru: "ru-RU" };
-    const locale = locMap[getCurrentUiLang()] || "en-US";
+    const locMap: Record<string, string> = {
+      tr: "tr-TR",
+      en: "en-US",
+      de: "de-DE",
+      es: "es-ES",
+      fr: "fr-FR",
+      it: "it-IT",
+      ru: "ru-RU",
+    };
+    const browserLocale =
+      typeof navigator !== "undefined" && navigator.language ? navigator.language : "tr-TR";
+    const locale = locMap[getCurrentUiLang()] || browserLocale || "tr-TR";
     const userTz = getUserTimeZone();
     const formatted = new Intl.DateTimeFormat(locale, {
       year: "numeric",
@@ -37,39 +67,85 @@ export function formatLocalSessionTime(utcIsoString?: string | null): string {
 
     return `${formatted} (${userTz})`;
   } catch {
-    return utcIsoString;
+    return utcIso;
   }
+}
+
+export function formatLocalSessionTime(utcIsoString?: string | null): string {
+  return formatLocalDateTime(utcIsoString);
+}
+
+export interface DownloadSessionIcsOptions {
+  title: string;
+  scheduledAtUtc: string;
+  durationMinutes?: number;
+  joinUrl?: string;
+  roleLabel?: string;
 }
 
 /**
  * Tek tıkla Google / Apple / Outlook takvimlerine eklenebilen evrensel RFC-5545 .ics dosyası indirir.
  */
+export function downloadSessionIcs(options: DownloadSessionIcsOptions): void;
 export function downloadSessionIcs(
   title: string,
   scheduledAtUtc: string,
-  durationMinutes: number = 60,
-  joinUrl: string = ""
+  durationMinutes?: number,
+  joinUrl?: string
+): void;
+export function downloadSessionIcs(
+  titleOrOptions: string | DownloadSessionIcsOptions,
+  scheduledAtUtcArg?: string,
+  durationMinutesArg: number = 60,
+  joinUrlArg: string = ""
 ): void {
   if (typeof window === "undefined") return;
 
-  const startDate = new Date(scheduledAtUtc);
+  const opts: DownloadSessionIcsOptions =
+    typeof titleOrOptions === "string"
+      ? {
+          title: titleOrOptions,
+          scheduledAtUtc: scheduledAtUtcArg || "",
+          durationMinutes: durationMinutesArg,
+          joinUrl: joinUrlArg,
+        }
+      : titleOrOptions;
+
+  const startDate = new Date(opts.scheduledAtUtc);
   if (isNaN(startDate.getTime())) {
-    alert(pickUiText({ tr: "Geçerli bir ders tarihi bulunamadı.", en: "No valid lesson date found.", de: "Kein gültiges Unterrichtsdatum gefunden.", es: "No se encontró una fecha de clase válida.", fr: "Aucune date de cours valide trouvée.", it: "Nessuna data di lezione valida trovata.", ru: "Подходящая дата урока не найдена." }));
+    alert(
+      pickUiText({
+        tr: "Geçerli bir ders tarihi bulunamadı.",
+        en: "No valid lesson date found.",
+        de: "Kein gültiges Unterrichtsdatum gefunden.",
+        es: "No se encontró una fecha de clase válida.",
+        fr: "Aucune date de cours valide trouvée.",
+        it: "Nessuna data di lezione valida trovata.",
+        ru: "Подходящая дата урока не найдена.",
+      })
+    );
     return;
   }
 
-  const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
+  const duration = Math.max(15, Number(opts.durationMinutes) || 60);
+  const endDate = new Date(startDate.getTime() + duration * 60 * 1000);
 
-  const formatIcsDate = (date: Date): string => {
-    return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  };
+  const formatIcsDate = (date: Date): string =>
+    date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
   const dtStart = formatIcsDate(startDate);
   const dtEnd = formatIcsDate(endDate);
   const dtStamp = formatIcsDate(new Date());
   const uid = `vocaship-session-${Date.now()}-${Math.random().toString(36).substring(2, 8)}@vocaship.com`;
-  const cleanTitle = (title || "VocaShip Canlı Ders").replace(/[\r\n]+/g, " ");
-  const description = `VocaShip Canlı Ders\\nKatılım Bağlantısı: ${joinUrl || window.location.origin}`;
+  const cleanTitle = (opts.title || "VocaShip Canlı Ders").replace(/[\r\n]+/g, " ").trim();
+  const summaryTitle = opts.roleLabel ? `${cleanTitle} (${opts.roleLabel})` : cleanTitle;
+  const resolvedUrl = opts.joinUrl || window.location.origin;
+  const descParts = [
+    "VocaShip Canlı Ders",
+    opts.roleLabel ? `Rol: ${opts.roleLabel}` : "",
+    `Katılım Bağlantısı: ${resolvedUrl}`,
+  ].filter(Boolean);
+  const description = descParts.join("\\n");
 
   const icsLines = [
     "BEGIN:VCALENDAR",
@@ -82,12 +158,12 @@ export function downloadSessionIcs(
     `DTSTAMP:${dtStamp}`,
     `DTSTART:${dtStart}`,
     `DTEND:${dtEnd}`,
-    `SUMMARY:${cleanTitle}`,
+    `SUMMARY:${summaryTitle}`,
     `DESCRIPTION:${description}`,
-    joinUrl ? `URL:${joinUrl}` : "",
+    resolvedUrl ? `URL:${resolvedUrl}` : "",
     "STATUS:CONFIRMED",
     "END:VEVENT",
-    "END:VCALENDAR"
+    "END:VCALENDAR",
   ].filter(Boolean);
 
   const icsContent = icsLines.join("\r\n");

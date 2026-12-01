@@ -1,5 +1,5 @@
 from typing import Optional, List, Dict, Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # =========================================================================
 # FAZ 6: SINIF YÖNETİMİ & EĞİTMEN PORTALI ŞEMALARI
@@ -176,19 +176,66 @@ class PayoutProfileUpsert(BaseModel):
     user_id: str = Field(..., description="Kullanıcı benzersiz ID'si")
     country: Literal["TR", "GLOBAL"] = Field(default="TR", description="'TR' | 'GLOBAL'")
     full_name: Optional[str] = Field(default=None, description="Hesap sahibi Ad Soyad")
-    legal_full_name: Optional[str] = Field(default=None, description="Geriye dönük uyumluluk için Ad Soyad")
-    account_type: Optional[str] = Field(default="individual", description="'individual' | 'company'")
+    legal_full_name: Optional[str] = Field(default=None, description="Yasal Ad Soyad / Unvan")
+    identity_number: Optional[str] = Field(default="", description="TCKN / VKN (opsiyonel)")
+    account_type: str = Field(default="individual", description="'individual' | 'company'")
     iban: Optional[str] = Field(default="", description="Türkiye için TR IBAN, Global için opsiyonel Stripe/Wise hesabı")
+
+
+AML_LIMIT_ERROR_MSG = (
+    "Kara para ile mücadele ve ödeme güvenliği kuralları gereği ücret belirlenen alt/üst limitler içinde olmalıdır."
+)
+
+AML_PRICING_LIMITS: Dict[str, Dict[str, tuple]] = {
+    "TRY": {"per_session": (50.0, 7500.0), "monthly": (100.0, 30000.0)},
+    "USD": {"per_session": (2.0, 250.0), "monthly": (5.0, 1000.0)},
+    "EUR": {"per_session": (2.0, 250.0), "monthly": (5.0, 1000.0)},
+}
+
+
+def validate_aml_pricing_limits(
+    billing_model: str,
+    currency: str,
+    price: float,
+    monthly_price: float,
+) -> None:
+    model = str(billing_model or "free").strip().lower()
+    curr = str(currency or "TRY").strip().upper()
+    if curr not in AML_PRICING_LIMITS:
+        raise ValueError(f"Desteklenmeyen para birimi: {curr}. İzin verilenler: TRY, USD, EUR.")
+    if model not in ("free", "per_session", "monthly", "both"):
+        raise ValueError("billing_model 'free', 'per_session', 'monthly' veya 'both' olmalıdır.")
+
+    p = float(price or 0.0)
+    mp = float(monthly_price or 0.0)
+
+    if model == "free":
+        if p != 0.0 or mp != 0.0:
+            raise ValueError(AML_LIMIT_ERROR_MSG)
+        return
+
+    limits = AML_PRICING_LIMITS[curr]
+    if model in ("per_session", "both"):
+        min_p, max_p = limits["per_session"]
+        if p < min_p or p > max_p:
+            raise ValueError(AML_LIMIT_ERROR_MSG)
+    if model in ("monthly", "both"):
+        min_m, max_m = limits["monthly"]
+        if mp < min_m or mp > max_m:
+            raise ValueError(AML_LIMIT_ERROR_MSG)
 
 
 class ClassCreateRequest(BaseModel):
     teacher_id: str = Field(..., description="Dersi açan öğretmenin ID'si")
     name: str = Field(..., description="Ders / Sınıf Başlığı")
-    price: float = Field(default=0.0, description="0 = Ücretsiz, > 0 = Ücretli")
+    price: float = Field(default=0.0, description="0 = Ücretsiz, > 0 = Ücretli (Ders başı fiyat)")
+    monthly_price: float = Field(default=0.0, description="Aylık tek ödeme fiyatı")
     currency: str = Field(default="TRY", description="'TRY' | 'USD' | 'EUR'")
+    schedule_type: str = Field(default="one_time", description="'one_time' | 'recurring'")
+    billing_model: str = Field(default="free", description="'free' | 'per_session' | 'monthly' | 'both'")
     billing_type: str = Field(default="one_time", description="'one_time' | 'monthly'")
     schedule_mode: str = Field(default="fixed", description="'fixed' | 'slot_booking'")
-    scheduled_dates_utc: List[str] = Field(default=[], description="ISO-8601 UTC tarih-saat listesi (Örn: ['2026-11-18T17:00:00Z'])")
+    scheduled_dates_utc: List[str] = Field(default=[], description="ISO-8601 UTC tarih-saat listesi (Örn: ['2026-12-05T17:00:00Z'])")
     duration_minutes: int = Field(default=60, description="Ders süresi (dakika)")
     monthly_credits: int = Field(default=0, description="Aylık abonelik kredi hakkı")
     visibility: Literal["public", "invite_only"] = Field(default="invite_only", description="'public' | 'invite_only'")
@@ -196,6 +243,47 @@ class ClassCreateRequest(BaseModel):
     teaching_lang: Literal["TR", "EN", "DE", "OTHER"] = Field(default="TR", description="Anlatım dili")
     description: Optional[str] = Field(default=None, description="Ders açıklaması")
     target_audience: Optional[str] = Field(default=None, description="Hedef kitle")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _infer_legacy_billing_model(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        updated = dict(data)
+        if "billing_model" not in updated or updated.get("billing_model") is None:
+            p = float(updated.get("price") or 0.0)
+            mp = float(updated.get("monthly_price") or 0.0)
+            btype = str(updated.get("billing_type") or "one_time").strip().lower()
+            if p > 0 and mp > 0:
+                updated["billing_model"] = "both"
+            elif mp > 0 or (p > 0 and btype == "monthly"):
+                updated["billing_model"] = "monthly"
+                if mp <= 0 and p > 0:
+                    updated["monthly_price"] = p
+                    updated["price"] = 0.0
+            elif p > 0:
+                updated["billing_model"] = "per_session"
+            else:
+                updated["billing_model"] = "free"
+        return updated
+
+    @model_validator(mode="after")
+    def _validate_aml_limits(self) -> "ClassCreateRequest":
+        self.currency = str(self.currency or "TRY").strip().upper()
+        self.billing_model = str(self.billing_model or "free").strip().lower()
+        validate_aml_pricing_limits(
+            billing_model=self.billing_model,
+            currency=self.currency,
+            price=self.price,
+            monthly_price=self.monthly_price,
+        )
+        return self
+
+
+class EnrollClassRequest(BaseModel):
+    user_id: str = Field(..., description="Kayıt olan kullanıcının ID'si")
+    payment_choice: str = Field(default="free", description="'free' | 'per_session' | 'monthly'")
+    session_id: Optional[str] = Field(default=None, description="'per_session' veya tek seferlik derslerde hedef oturum ID")
 
 
 class JoinClassRequest(BaseModel):

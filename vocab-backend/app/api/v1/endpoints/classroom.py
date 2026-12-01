@@ -7,7 +7,7 @@ import time
 import uuid
 from typing import Optional, List, Dict, Any, Union
 from datetime import datetime, timezone
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from fastapi import APIRouter, HTTPException, Depends, Request, Body, UploadFile, File, Form, status
 from fastapi.responses import JSONResponse, FileResponse
 from supabase import Client
@@ -32,8 +32,10 @@ from app.schemas.classroom import (
     BoardSummaryResponse,
     PayoutProfileUpsert,
     ClassCreateRequest,
+    EnrollClassRequest,
     JoinClassRequest,
-    SendMaterialRequest
+    SendMaterialRequest,
+    validate_aml_pricing_limits,
 )
 from app.services import classroom_service
 
@@ -45,18 +47,49 @@ router = APIRouter()
 
 @router.post("/classes", status_code=status.HTTP_201_CREATED)
 async def create_class(
-    payload: Union[ClassCreateRequest, ClassroomCreateRequest],
-    request: Request,
+    raw_payload: Dict[str, Any] = Body(...),
+    request: Request = None,
     db: Client = Depends(get_db),
 ):
     """
     Yeni sınıf açar:
-    1. Faz 2: Tekil kullanıcı sınıfı, ücretli/ücretsiz biletleme, UTC takvim oturumları, IBAN kontrolü ve Public vitrin moderasyonu.
+    1. Faz 2: Tekil kullanıcı sınıfı, ücretli/ücretsiz biletleme, UTC takvim oturumları, AML fiyat limitleri ve IBAN kontrolü.
     2. Geriye dönük uyumluluk: Klasik VRG-XXXX sınıf oluşturma.
     """
-    if isinstance(payload, ClassCreateRequest):
+    is_faz2_payload = any(
+        k in raw_payload
+        for k in (
+            "teacher_id",
+            "billing_model",
+            "price",
+            "monthly_price",
+            "scheduled_dates_utc",
+            "schedule_type",
+        )
+    )
+
+    if is_faz2_payload:
+        try:
+            payload = ClassCreateRequest.model_validate(raw_payload)
+        except ValidationError as val_err:
+            errs = val_err.errors()
+            first_msg = errs[0].get("msg") if errs else "Geçersiz sınıf oluşturma verisi."
+            if isinstance(first_msg, str) and first_msg.startswith("Value error, "):
+                first_msg = first_msg[len("Value error, "):]
+            raise HTTPException(status_code=422, detail=first_msg)
+
         if not payload.name.strip():
             raise HTTPException(status_code=400, detail="Sınıf adı zorunludur.")
+
+        try:
+            validate_aml_pricing_limits(
+                billing_model=payload.billing_model,
+                currency=payload.currency,
+                price=payload.price,
+                monthly_price=payload.monthly_price,
+            )
+        except ValueError as aml_err:
+            raise HTTPException(status_code=422, detail=str(aml_err))
 
         if payload.visibility == "public":
             is_safe = await classroom_service.moderate_public_class_content(
@@ -74,9 +107,12 @@ async def create_class(
             teacher_id=payload.teacher_id,
             name=payload.name,
             price=payload.price,
+            monthly_price=payload.monthly_price,
             currency=payload.currency,
             billing_type=payload.billing_type,
+            billing_model=payload.billing_model,
             schedule_mode=payload.schedule_mode,
+            schedule_type=payload.schedule_type,
             scheduled_dates_utc=payload.scheduled_dates_utc,
             duration_minutes=payload.duration_minutes,
             monthly_credits=payload.monthly_credits,
@@ -92,18 +128,23 @@ async def create_class(
                 status_code=400,
                 content={
                     "detail": "IBAN_REQUIRED",
-                    "message": result.get("message", "Ücretli ders açmak için önce IBAN bilgilerinizi tanımlamalısınız.")
+                    "message": result.get("message", "Ücretli ders açabilmek için önce IBAN ve hakediş bilgilerinizi tanımlamalısınız.")
                 }
             )
         return result
 
     # Klasik ClassroomCreateRequest
+    try:
+        legacy_payload = ClassroomCreateRequest.model_validate(raw_payload)
+    except ValidationError as val_err:
+        raise HTTPException(status_code=422, detail=str(val_err))
+
     require_pro_for_classroom(request)
-    if not payload.name.strip():
+    if not legacy_payload.name.strip():
         raise HTTPException(status_code=400, detail="Sınıf adı zorunludur.")
     new_class = classroom_service.create_classroom(
-        name=payload.name,
-        grade_level=payload.grade_level or "Intermediate",
+        name=legacy_payload.name,
+        grade_level=legacy_payload.grade_level or "Intermediate",
         db=db
     )
     return new_class
@@ -408,13 +449,42 @@ def assign_board_lesson_endpoint(payload: BoardAssignPayload, db: Client = Depen
 @router.get("/invite/{slug}", status_code=status.HTTP_200_OK)
 def get_class_invite_details(slug: str, db: Client = Depends(get_db)):
     """
-    invite_slug ile sınıfı ve yaklaşan oturumlarını (status='scheduled') getirir.
-    Sınıf yoksa 404 döner.
+    invite_slug ile sınıf detaylarını (price, monthly_price, currency, schedule_type, billing_model),
+    eğitmen adını ve aktif (status IN ('scheduled', 'live')) oturum listesini döndürür. Sınıf yoksa 404 döner.
     """
     class_info = classroom_service.get_class_by_invite_slug(slug, db=db)
     if not class_info:
         raise HTTPException(status_code=404, detail="Sınıf bulunamadı.")
     return class_info
+
+
+@router.post("/invite/{slug}/enroll", status_code=status.HTTP_200_OK)
+def enroll_class_via_invite(
+    slug: str,
+    payload: EnrollClassRequest,
+    db: Client = Depends(get_db)
+):
+    """
+    Davet linki üzerinden çift ödemeli sınıf kaydı:
+    - Ücretsiz sınıf: seçilen oturuma veya tüm aktif oturumlara payment_type='free', payment_status='free' olarak kaydeder.
+    - Ücretli sınıf: 'per_session' seçili oturumu, 'monthly' ise 30 günlük class_subscriptions + tüm aktif oturumları açar
+      ve her iki durumda teacher_payouts tablosuna (%12 komisyon / %88 net) hakediş planlar.
+    """
+    if not payload.user_id or not payload.user_id.strip():
+        raise HTTPException(status_code=400, detail="user_id zorunludur.")
+
+    result = classroom_service.enroll_class_by_slug(
+        slug=slug,
+        user_id=payload.user_id.strip(),
+        payment_choice=payload.payment_choice,
+        session_id=payload.session_id,
+        db=db,
+    )
+    if result.get("error") == "NOT_FOUND":
+        raise HTTPException(status_code=404, detail="Sınıf bulunamadı.")
+    if result.get("error") == "INVALID_PAYMENT_CHOICE":
+        raise HTTPException(status_code=400, detail=result.get("message", "Geçersiz ödeme seçimi."))
+    return result
 
 
 @router.post("/invite/{slug}/join", status_code=status.HTTP_200_OK)
@@ -447,9 +517,11 @@ def get_classroom_timeline(
     db: Client = Depends(get_db)
 ):
     """
-    Tekil kullanıcı için iki liste döndürür (otomatik AI özeti veya SM-2 ödevi YOK):
-    1. teaching_sessions: teacher_id == user_id olan yaklaşan (scheduled/live) ve geçmiş (completed) dersler + kayıtlı katılımcı isimleri.
-    2. attending_sessions: kullanıcının katıldığı yaklaşan ve geçmiş dersler + öğretmen adı.
+    Tekil kullanıcı için 4 net liste döndürür (otomatik AI özeti veya SM-2 ödevi YOK):
+    1. teaching_active: eğitmen olduğu aktif (scheduled/live) dersler
+    2. attending_active: katılımcı olduğu aktif (scheduled/live) dersler
+    3. teaching_archive: eğitmen olduğu tamamlanmış (completed) dersler
+    4. attending_archive: katılımcı olduğu tamamlanmış (completed) dersler
     """
     if not user_id or not user_id.strip():
         raise HTTPException(status_code=400, detail="user_id parametresi zorunludur.")
@@ -488,6 +560,35 @@ def start_live_session_endpoint(
         ACTIVE_LIVE_SESSIONS[clean_code] = {
             "id": result["session_id"],
             "classId": class_id,
+            "className": result.get("class_name", "Canlı Ders Odası"),
+            "classCode": join_code,
+            "title": result.get("class_name", "Canlı Ders Odası"),
+            "isLive": True,
+            "is_live": True,
+            "teacherName": "Eğitmen Stüdyosu",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+    return result
+
+
+@router.post("/sessions/{session_id}/start", status_code=status.HTTP_200_OK)
+def start_session_endpoint(
+    session_id: str,
+    db: Client = Depends(get_db),
+):
+    """
+    Eğitmen dersi başlattığında oturum durumunu status='live' yapar.
+    """
+    result = classroom_service.start_session_by_id(session_id=session_id, db=db)
+    if not result:
+        raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+
+    join_code = result.get("join_code") or ""
+    clean_code = join_code.replace("-", "").upper()
+    if clean_code:
+        ACTIVE_LIVE_SESSIONS[clean_code] = {
+            "id": result["session_id"],
+            "classId": result.get("class_id"),
             "className": result.get("class_name", "Canlı Ders Odası"),
             "classCode": join_code,
             "title": result.get("class_name", "Canlı Ders Odası"),

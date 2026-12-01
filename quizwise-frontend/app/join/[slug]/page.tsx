@@ -24,7 +24,7 @@ import confetti from "canvas-confetti";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
-import CheckoutModal from "../../components/payments/CheckoutModal";
+import ClassCheckoutModal from "../../components/classroom/ClassCheckoutModal";
 import { VocaShipLogo } from "../../components/brand/VocaShipLogo";
 
 export default function InviteJoinPage() {
@@ -42,11 +42,12 @@ export default function InviteJoinPage() {
   const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
   const [teacher, setTeacher] = useState<{ id: string; name: string } | null>(null);
 
-  // Katılım, Ödeme ve Şikayet Durumları
+  // Çift Seçenekli Katılım & Ödeme Durumları
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [selectedPaymentChoice, setSelectedPaymentChoice] = useState<"free" | "per_session" | "monthly">("free");
   const [isJoining, setIsJoining] = useState<boolean>(false);
   const [joinResult, setJoinResult] = useState<any | null>(null);
   const [showPaymentCard, setShowPaymentCard] = useState<boolean>(false);
-  const [isSimulatingPayment, setIsSimulatingPayment] = useState<boolean>(false);
   const [paymentSuccess, setPaymentSuccess] = useState<boolean>(false);
   const [pendingAutoJoin, setPendingAutoJoin] = useState<boolean>(false);
   const [reportStatus, setReportStatus] = useState<"idle" | "sending" | "sent">("idle");
@@ -93,9 +94,23 @@ export default function InviteJoinPage() {
         if (res.ok) {
           const data = await res.json();
           if (isMounted) {
-            setClassData(data.class);
-            setUpcomingSessions(data.upcoming_sessions || []);
-            setTeacher(data.teacher || { id: "", name: t("join_instructor_default", "Eğitmen") });
+            const cls = data.class || data;
+            const sessions = data.active_sessions || data.upcoming_sessions || data.sessions || [];
+            setClassData(cls);
+            setUpcomingSessions(sessions);
+            setSelectedSessionId(sessions[0]?.id || null);
+            setTeacher(data.teacher || { id: "", name: data.teacher_name || t("join_instructor_default", "Eğitmen") });
+
+            const p = Number(cls?.price || data?.price || 0);
+            const mp = Number(cls?.monthly_price || data?.monthly_price || 0);
+            const bm = String(cls?.billing_model || data?.billing_model || (p > 0 && mp > 0 ? "both" : mp > 0 ? "monthly" : p > 0 ? "per_session" : "free")).toLowerCase();
+            if (bm === "free" || (p <= 0 && mp <= 0)) {
+              setSelectedPaymentChoice("free");
+            } else if (bm === "monthly") {
+              setSelectedPaymentChoice("monthly");
+            } else {
+              setSelectedPaymentChoice("per_session");
+            }
             setIsLoading(false);
           }
         } else {
@@ -104,7 +119,7 @@ export default function InviteJoinPage() {
             setIsLoading(false);
           }
         }
-      } catch (err) {
+      } catch {
         if (isMounted) {
           setErrorMessage(t("join_slug_server_err", "Sınıf verileri yüklenirken sunucu hatası oluştu."));
           setIsLoading(false);
@@ -118,7 +133,21 @@ export default function InviteJoinPage() {
     };
   }, [slug]);
 
-  // Derse Katıl / Bilet Kontrolü
+  const perSessionPrice = Number(classData?.price || 0);
+  const monthlyPackagePrice = Number(classData?.monthly_price || 0);
+  const resolvedBillingModel = String(
+    classData?.billing_model ||
+      (perSessionPrice > 0 && monthlyPackagePrice > 0
+        ? "both"
+        : monthlyPackagePrice > 0 || classData?.billing_type === "monthly"
+        ? "monthly"
+        : perSessionPrice > 0
+        ? "per_session"
+        : "free")
+  ).toLowerCase();
+  const isFreeClass = resolvedBillingModel === "free" || (perSessionPrice <= 0 && monthlyPackagePrice <= 0);
+
+  // Ücretsiz Kayıt veya Ücretli Ödeme Kapısı Açılışı
   const handleJoinOrRegister = async () => {
     if (!user) {
       setPendingAutoJoin(true);
@@ -126,14 +155,20 @@ export default function InviteJoinPage() {
       return;
     }
 
+    if (!isFreeClass) {
+      setShowPaymentCard(true);
+      return;
+    }
+
     setIsJoining(true);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/classroom/invite/${encodeURIComponent(slug)}/join`, {
+      const res = await fetch(`${API_BASE}/api/v1/classroom/invite/${encodeURIComponent(slug)}/enroll`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           user_id: user.id,
-          selected_session_id: upcomingSessions[0]?.id || null,
+          payment_choice: "free",
+          session_id: selectedSessionId || upcomingSessions[0]?.id || null,
         }),
       });
 
@@ -141,20 +176,20 @@ export default function InviteJoinPage() {
         const data = await res.json();
         setJoinResult(data);
 
-        if (data.access_granted) {
+        if (data.enrolled || data.access_granted) {
           confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
           setPaymentSuccess(true);
           setTimeout(() => {
-            router.push(`/classroom`);
-          }, 1800);
+            router.push(`/classroom?tab=calendar`);
+          }, 1600);
         } else if (data.requires_payment) {
           setShowPaymentCard(true);
         }
       } else {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
         alert(err.detail || t("join_slug_join_err", "Derse katılırken bir hata oluştu."));
       }
-    } catch (err) {
+    } catch {
       alert(t("err_server_conn", "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edin."));
     } finally {
       setIsJoining(false);
@@ -184,63 +219,15 @@ export default function InviteJoinPage() {
     }
   };
 
-  // Faz 5 Ödeme Oturumu Başlat ve Webhook ile Bilet Tanımla
-  const handleProcessCheckout = async () => {
-    if (!user) {
-      setPendingAutoJoin(true);
-      openAuthModal("register");
-      return;
-    }
-
-    setIsSimulatingPayment(true);
-    try {
-      // 1. Ödeme Oturumu Başlat (POST /api/v1/payments/checkout)
-      const res = await fetch(`${API_BASE}/api/v1/payments/checkout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: user.id,
-          class_id: classData.id,
-          session_id: upcomingSessions[0]?.id || null,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || t("pay_err_session", "Ödeme oturumu oluşturulamadı."));
-      }
-
-      const checkoutData = await res.json();
-
-      // 2. Webhook / Sandbox Ödeme Onayı (POST /api/v1/payments/webhook)
-      const webhookRes = await fetch(`${API_BASE}/api/v1/payments/webhook`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          transaction_id: checkoutData.transaction_id,
-          status: "success",
-          user_id: user.id,
-          class_id: classData.id,
-          session_id: upcomingSessions[0]?.id || null,
-          amount: checkoutData.amount,
-        }),
-      });
-
-      if (!webhookRes.ok) {
-        const wErr = await webhookRes.json().catch(() => ({}));
-        throw new Error(wErr.detail || t("pay_err_confirm", "Ödeme onaylanırken bir hata oluştu."));
-      }
-
-      setPaymentSuccess(true);
-      confetti({ particleCount: 90, spread: 90, origin: { y: 0.6 } });
-      setTimeout(() => {
-        router.push(`/classroom?tab=calendar`);
-      }, 1600);
-    } catch (err: any) {
-      alert(err.message || t("pay_err_generic", "Ödeme işlemi sırasında bir hata oluştu."));
-    } finally {
-      setIsSimulatingPayment(false);
-    }
+  // Faz 5 Pazaryeri Split Payment & Sandbox Checkout başarı callback'i
+  const handleClassPaymentSuccess = (confirmData: any) => {
+    setJoinResult(confirmData);
+    setShowPaymentCard(false);
+    setPaymentSuccess(true);
+    confetti({ particleCount: 90, spread: 90, origin: { y: 0.6 } });
+    setTimeout(() => {
+      router.push(`/classroom?tab=calendar`);
+    }, 1600);
   };
 
   return (
@@ -300,17 +287,17 @@ export default function InviteJoinPage() {
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto text-3xl shadow-lg shadow-emerald-500/20">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h2 className="text-xl font-black text-white">{t("join_slug_enrolled_t", "Derse Kaydınız Tamamlandı! 🎉")}</h2>
+            <h2 className="text-xl font-black text-white">Ders aktif takviminize eklendi! 🎉</h2>
             <p className="text-xs text-slate-300">
-              {t("join_slug_enrolled_d", "Sınıf paneline yönlendiriliyorsunuz. Canlı tahtaya veya materyallere hemen erişebilirsiniz.")}
+              {t("join_slug_enrolled_d", "Sınıf paneline yönlendiriliyorsunuz. Canlı tahtaya veya aktif ders takviminize hemen erişebilirsiniz.")}
             </p>
             <div className="w-6 h-6 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto mt-2" />
           </div>
         ) : (
           /* ========================================================================= */
-          /* DERS TANITIM & 10 SANİYELİK KAYIT SAYFASI (2 KOLONLU DÜZEN)               */
+          /* DERS TANITIM & ÇİFT SEÇENEKLİ KAYIT SAYFASI (2 KOLONLU DÜZEN)             */
           /* ========================================================================= */
-          <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
+          <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-6 items-start">
             {/* SOL KOLON: DERS TANITIMI */}
             <div className="p-6 sm:p-8 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl space-y-6">
               <div className="space-y-3">
@@ -388,7 +375,7 @@ export default function InviteJoinPage() {
               </div>
             </div>
 
-            {/* SAĞ KOLON: SABİT BİLET KARTI */}
+            {/* SAĞ KOLON: SABİT BİLET & ÇİFT SEÇENEKLİ KAYIT KARTI */}
             <div className="p-6 rounded-3xl bg-slate-900/95 border border-indigo-500/30 shadow-2xl space-y-5 lg:sticky lg:top-6">
               <div className="flex items-center justify-between pb-4 border-b border-slate-800">
                 <div>
@@ -397,10 +384,14 @@ export default function InviteJoinPage() {
                   </span>
                   <span
                     className={`text-xl font-black font-mono ${
-                      classData.price > 0 ? "text-amber-400" : "text-emerald-400"
+                      !isFreeClass ? "text-amber-400" : "text-emerald-400"
                     }`}
                   >
-                    {classData.price > 0 ? `${classData.price} ${classData.currency}` : "🟢 ÜCRETSİZ"}
+                    {isFreeClass
+                      ? "🟢 ÜCRETSİZ"
+                      : selectedPaymentChoice === "monthly"
+                      ? `${monthlyPackagePrice} ${classData.currency || "TRY"} / Ay`
+                      : `${perSessionPrice} ${classData.currency || "TRY"} / Ders`}
                   </span>
                 </div>
 
@@ -415,12 +406,73 @@ export default function InviteJoinPage() {
                 </div>
               </div>
 
-              {/* Yerel Saat Dilimiyle Yaklaşan Oturumlar */}
+              {/* Ücretli Derslerde Ödeme Seçeneği Kartları (Seçenek A / Seçenek B) */}
+              {!isFreeClass && (
+                <div className="space-y-2">
+                  <span className="text-[11px] font-bold text-slate-300 block">
+                    Ödeme Seçeneğinizi Belirleyin
+                  </span>
+
+                  {(resolvedBillingModel === "per_session" || resolvedBillingModel === "both") && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPaymentChoice("per_session")}
+                      className={`w-full p-3.5 rounded-2xl border text-left transition cursor-pointer space-y-1 ${
+                        selectedPaymentChoice === "per_session"
+                          ? "bg-indigo-600/20 border-indigo-500 ring-2 ring-indigo-500/40 text-white"
+                          : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold">
+                          Seçenek A — Ders Başına Öde
+                        </span>
+                        <span className="text-xs font-black font-mono text-amber-300">
+                          {perSessionPrice} {classData.currency || "TRY"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Aktif oturumlardan istediğinizi seçip tek derslik bilet alın.
+                      </p>
+                    </button>
+                  )}
+
+                  {(resolvedBillingModel === "monthly" || resolvedBillingModel === "both") && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPaymentChoice("monthly")}
+                      className={`w-full p-3.5 rounded-2xl border text-left transition cursor-pointer space-y-1 ${
+                        selectedPaymentChoice === "monthly"
+                          ? "bg-emerald-600/20 border-emerald-500 ring-2 ring-emerald-500/40 text-white"
+                          : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold">
+                          Seçenek B — Aylık Tek Ödeme / Paket
+                        </span>
+                        <span className="text-xs font-black font-mono text-emerald-300">
+                          {monthlyPackagePrice} {classData.currency || "TRY"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        30 gün boyunca bu sınıftaki tüm aktif derslere tek ödemeyle erişim sağlayın.
+                      </p>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Yerel Saat Dilimiyle Aktif Oturumlar (Seçilebilir) */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-300 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>{t("join_slug_schedule", "Ders Takvimi")}</span>
+                    <span>
+                      {selectedPaymentChoice === "per_session" && !isFreeClass
+                        ? "Oturum Seçin (Yerel Saat)"
+                        : t("join_slug_schedule", "Aktif Ders Takvimi")}
+                    </span>
                   </span>
                   <span className="text-[10px] text-slate-400 flex items-center gap-1">
                     <Globe className="w-3 h-3 text-slate-500" />
@@ -429,13 +481,26 @@ export default function InviteJoinPage() {
                 </div>
 
                 {upcomingSessions.length > 0 ? (
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                     {upcomingSessions.map((session, idx) => {
                       const formatted = formatSessionDate(session.session_date_utc);
+                      const isSessSelected =
+                        selectedPaymentChoice === "per_session" && selectedSessionId === session.id;
+                      const isMonthlyAll = selectedPaymentChoice === "monthly" || isFreeClass;
                       return (
-                        <div
+                        <button
                           key={session.id || idx}
-                          className="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center justify-between text-xs"
+                          type="button"
+                          onClick={() => {
+                            if (session.id) setSelectedSessionId(session.id);
+                          }}
+                          className={`w-full text-left p-3 rounded-xl border flex items-center justify-between text-xs transition cursor-pointer ${
+                            isSessSelected
+                              ? "bg-indigo-600/20 border-indigo-400 ring-1 ring-indigo-400/40"
+                              : isMonthlyAll
+                              ? "bg-slate-950/80 border-emerald-500/30"
+                              : "bg-slate-950/80 border-slate-800/80 hover:border-slate-700"
+                          }`}
                         >
                           <div className="space-y-0.5">
                             <span className="font-bold text-white block">{formatted.datePart}</span>
@@ -443,10 +508,24 @@ export default function InviteJoinPage() {
                               {formatted.timePart} ({session.duration_minutes || 60} {t("unit_min_short", "Dk")})
                             </span>
                           </div>
-                          <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 text-[10px] font-bold border border-indigo-500/30">
-                            {idx === 0 ? t("join_slug_first_sess", "İlk Oturum") : `${idx + 1}. Oturum`}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              session.status === "live"
+                                ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                                : isSessSelected
+                                ? "bg-indigo-500 text-white border-indigo-400"
+                                : "bg-indigo-500/15 text-indigo-300 border-indigo-500/30"
+                            }`}
+                          >
+                            {session.status === "live"
+                              ? "🔴 CANLI"
+                              : isSessSelected
+                              ? "✓ Seçili"
+                              : idx === 0
+                              ? t("join_slug_first_sess", "İlk Oturum")
+                              : `${idx + 1}. Oturum`}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -463,7 +542,7 @@ export default function InviteJoinPage() {
                 onClick={handleJoinOrRegister}
                 disabled={isJoining}
                 className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-xl transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-40 ${
-                  classData.price > 0
+                  !isFreeClass
                     ? "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-indigo-600/30"
                     : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30"
                 }`}
@@ -473,15 +552,19 @@ export default function InviteJoinPage() {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>{t("game_join_checking", "Kontrol Ediliyor...")}</span>
                   </>
-                ) : classData.price > 0 ? (
+                ) : !isFreeClass ? (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>💳 Dersi Satın Al ve Katıl</span>
+                    <span>
+                      {selectedPaymentChoice === "monthly"
+                        ? `💳 Aylık Paketle Katıl (${monthlyPackagePrice} ${classData.currency || "TRY"})`
+                        : `💳 Tek Ders Bileti Al (${perSessionPrice} ${classData.currency || "TRY"})`}
+                    </span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 ) : (
                   <>
-                    <span>🟢 Ücretsiz Derse Katıl</span>
+                    <span>🟢 Derse Ücretsiz Katıl &amp; Takvimime Ekle</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -489,7 +572,7 @@ export default function InviteJoinPage() {
 
               {!user && (
                 <p className="text-[11px] text-center text-slate-400">
-                  Henüz hesabınız yoksa tıkladığınızda 10 saniyede hızlıca kayıt olup derse katılabilirsiniz.
+                  Henüz hesabınız yoksa tıkladığınızda hızlıca kayıt olup kaldığınız yerden işleminizi tamamlayabilirsiniz.
                 </p>
               )}
             </div>
@@ -497,28 +580,43 @@ export default function InviteJoinPage() {
         )}
       </main>
 
-      {/* Yalnızca Ücretli Sınıf Ödeme İşleminde Açılan Geçici Checkout Modalı */}
-      <CheckoutModal
+      {/* Yalnızca Ücretli Sınıf Ödeme İşleminde Açılan Pazaryeri Checkout Modalı */}
+      <ClassCheckoutModal
         isOpen={Boolean(showPaymentCard && classData)}
         onClose={() => setShowPaymentCard(false)}
-        mode="class_ticket"
+        userId={user?.id}
         classInfo={
           classData
             ? {
+                classId: classData.id,
                 className: classData.name,
                 inviteSlug: classData.invite_slug || slug,
                 teacherName: teacher?.name || t("join_slug_expert_def", "VocaShip Uzmanı"),
-                price: classData.price || 0,
+                price:
+                  selectedPaymentChoice === "monthly"
+                    ? monthlyPackagePrice
+                    : perSessionPrice,
                 currency: classData.currency || "TRY",
-                billingType: classData.billing_type,
-                sessionSummary: upcomingSessions[0]
-                  ? `${formatSessionDate(upcomingSessions[0].session_date_utc).datePart} • ${formatSessionDate(upcomingSessions[0].session_date_utc).timePart}`
-                  : null,
+                paymentChoice: selectedPaymentChoice === "monthly" ? "monthly" : "per_session",
+                sessionId:
+                  selectedPaymentChoice === "per_session"
+                    ? selectedSessionId || upcomingSessions[0]?.id || null
+                    : null,
+                sessionSummary:
+                  selectedPaymentChoice === "monthly"
+                    ? "30 Günlük Sınırsız Aylık Paket (Tüm Aktif Oturumlar)"
+                    : (() => {
+                        const targetSess =
+                          upcomingSessions.find((s) => s.id === selectedSessionId) ||
+                          upcomingSessions[0];
+                        return targetSess
+                          ? `${formatSessionDate(targetSess.session_date_utc).datePart} • ${formatSessionDate(targetSess.session_date_utc).timePart}`
+                          : null;
+                      })(),
               }
             : null
         }
-        isProcessing={isSimulatingPayment}
-        onConfirmClassCheckout={handleProcessCheckout}
+        onPaymentSuccess={handleClassPaymentSuccess}
       />
 
       {/* Alt Bilgi */}

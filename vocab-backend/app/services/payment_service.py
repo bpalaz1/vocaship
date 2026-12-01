@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any, List
 from supabase import Client
 from app.services.classroom_service import (
@@ -11,6 +11,7 @@ from app.services.classroom_service import (
 
 # Bellek içi işlemler ve işlem kayıtları
 IN_MEMORY_TRANSACTIONS: Dict[str, Dict[str, Any]] = {}
+IN_MEMORY_TEACHER_PAYOUTS: List[Dict[str, Any]] = []
 
 def calculate_split(amount: float, commission_rate: float = 0.12) -> Dict[str, float]:
     """
@@ -349,6 +350,13 @@ def get_teacher_earnings(teacher_id: str, db: Optional[Client] = None) -> Dict[s
                 total_platform_fee += split["platform_fee"]
                 total_teacher_payout += split["teacher_payout"]
 
+    if total_gross <= 0.0:
+        payouts_summary = get_teacher_payouts(teacher_id=teacher_id, db=db)
+        if payouts_summary["total_gross_amount"] > 0:
+            total_gross = payouts_summary["total_gross_amount"]
+            total_platform_fee = payouts_summary["total_platform_fee"]
+            total_teacher_payout = payouts_summary["total_net_amount"]
+
     profile = get_teacher_payout_profile(teacher_id, db=db)
     iban = profile.get("iban") if profile else None
 
@@ -360,7 +368,109 @@ def get_teacher_earnings(teacher_id: str, db: Optional[Client] = None) -> Dict[s
         "currency": "TRY",
         "has_payout_profile": bool(iban),
         "iban": iban,
-        "legal_full_name": profile.get("legal_full_name") if profile else None,
+        "legal_full_name": (profile.get("legal_full_name") or profile.get("full_name")) if profile else None,
         "successful_transactions_count": len(matching_txs)
+    }
+
+
+def create_teacher_payout_record(
+    teacher_id: str,
+    class_id: str,
+    gross_amount: float,
+    currency: str = "TRY",
+    session_id: Optional[str] = None,
+    student_id: Optional[str] = None,
+    payment_type: str = "per_session",
+    payout_status: str = "scheduled",
+    scheduled_payout_date: Optional[str] = None,
+    db: Optional[Client] = None,
+) -> Dict[str, Any]:
+    """
+    Ücretli ders kayıtlarında eğitmen için %12 platform komisyonu düşülerek
+    %88 net hakediş (teacher_payouts) planlama kaydı oluşturur.
+    """
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.isoformat()
+    gross = round(max(0.0, float(gross_amount)), 2)
+    platform_fee = round(gross * 0.12, 2)
+    net_teacher_amount = round(gross - platform_fee, 2)
+    payout_date = scheduled_payout_date or (now_dt + timedelta(days=7)).isoformat()
+
+    payout_record = {
+        "id": str(uuid.uuid4()),
+        "teacher_id": teacher_id,
+        "class_id": class_id,
+        "session_id": session_id,
+        "student_id": student_id,
+        "payment_type": payment_type,
+        "gross_amount": gross,
+        "platform_fee": platform_fee,
+        "net_teacher_amount": net_teacher_amount,
+        "currency": (currency or "TRY").upper(),
+        "payout_status": payout_status,
+        "scheduled_payout_date": payout_date,
+        "paid_at": now_iso if payout_status == "paid" else None,
+        "created_at": now_iso,
+    }
+
+    if db:
+        try:
+            db.table("teacher_payouts").insert(payout_record).execute()
+        except Exception as e:
+            print(f"[DB Teacher Payout Insert Notice]: {e}")
+
+    IN_MEMORY_TEACHER_PAYOUTS.insert(0, payout_record)
+    return payout_record
+
+
+def get_teacher_payouts(teacher_id: str, db: Optional[Client] = None) -> Dict[str, Any]:
+    """
+    teacher_payouts tablosundan eğitmenin planlanan (scheduled) ve tamamlanan (paid)
+    tüm hakediş kalemlerini, toplam bekleyen bakiyesini ve toplam ödenen tutarını döndürür.
+    """
+    merged: Dict[str, Dict[str, Any]] = {}
+    for item in IN_MEMORY_TEACHER_PAYOUTS:
+        if item.get("teacher_id") == teacher_id and item.get("id"):
+            merged[str(item["id"])] = dict(item)
+
+    if db:
+        try:
+            res = db.table("teacher_payouts").select("*").eq("teacher_id", teacher_id).execute()
+            for row in (res.data or []):
+                rid = str(row.get("id") or "")
+                if rid:
+                    merged[rid] = row
+        except Exception as e:
+            print(f"[DB Get Teacher Payouts Error]: {e}")
+
+    all_payouts = sorted(
+        merged.values(),
+        key=lambda x: str(x.get("created_at") or x.get("scheduled_payout_date") or ""),
+        reverse=True,
+    )
+
+    scheduled_payouts = [p for p in all_payouts if str(p.get("payout_status") or "scheduled").lower() == "scheduled"]
+    paid_payouts = [p for p in all_payouts if str(p.get("payout_status") or "").lower() == "paid"]
+
+    total_pending_amount = round(sum(float(p.get("net_teacher_amount") or 0.0) for p in scheduled_payouts), 2)
+    total_paid_amount = round(sum(float(p.get("net_teacher_amount") or 0.0) for p in paid_payouts), 2)
+    total_gross_amount = round(sum(float(p.get("gross_amount") or 0.0) for p in all_payouts), 2)
+    total_platform_fee = round(sum(float(p.get("platform_fee") or 0.0) for p in all_payouts), 2)
+    total_net_amount = round(total_pending_amount + total_paid_amount, 2)
+
+    return {
+        "teacher_id": teacher_id,
+        "payouts": all_payouts,
+        "scheduled_payouts": scheduled_payouts,
+        "paid_payouts": paid_payouts,
+        "total_pending_amount": total_pending_amount,
+        "total_paid_amount": total_paid_amount,
+        "pending_balance": total_pending_amount,
+        "paid_balance": total_paid_amount,
+        "total_gross_amount": total_gross_amount,
+        "total_platform_fee": total_platform_fee,
+        "total_net_amount": total_net_amount,
+        "currency": all_payouts[0].get("currency", "TRY") if all_payouts else "TRY",
+        "count": len(all_payouts),
     }
 

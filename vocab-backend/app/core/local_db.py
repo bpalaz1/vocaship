@@ -468,6 +468,7 @@ class LocalDatabaseClient:
                 legal_full_name TEXT DEFAULT '',
                 identity_number TEXT DEFAULT '',
                 iban TEXT DEFAULT '',
+                sub_merchant_key TEXT DEFAULT '',
                 created_at TEXT,
                 updated_at TEXT
             );
@@ -477,9 +478,12 @@ class LocalDatabaseClient:
                 teacher_id TEXT NOT NULL,
                 name TEXT NOT NULL,
                 price REAL DEFAULT 0.0,
+                monthly_price REAL DEFAULT 0.0,
                 currency TEXT DEFAULT 'TRY',
                 billing_type TEXT DEFAULT 'one_time',
+                billing_model TEXT DEFAULT 'free',
                 schedule_mode TEXT DEFAULT 'fixed',
+                schedule_type TEXT DEFAULT 'one_time',
                 duration_minutes INTEGER DEFAULT 60,
                 monthly_credits INTEGER DEFAULT 0,
                 invite_slug TEXT UNIQUE NOT NULL,
@@ -513,9 +517,70 @@ class LocalDatabaseClient:
                 class_id TEXT NOT NULL,
                 session_id TEXT,
                 user_id TEXT NOT NULL,
+                payment_type TEXT DEFAULT 'free',
                 payment_status TEXT DEFAULT 'free',
+                amount_paid REAL DEFAULT 0.0,
+                transaction_id TEXT,
+                remaining_credits INTEGER,
                 joined_at TEXT,
+                created_at TEXT,
+                updated_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS class_subscriptions (
+                id TEXT PRIMARY KEY,
+                class_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                status TEXT DEFAULT 'active',
+                price_paid REAL DEFAULT 0.0,
+                currency TEXT DEFAULT 'TRY',
+                current_period_start TEXT,
+                current_period_end TEXT,
+                created_at TEXT,
+                updated_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS teacher_payouts (
+                id TEXT PRIMARY KEY,
+                teacher_id TEXT NOT NULL,
+                class_id TEXT NOT NULL,
+                session_id TEXT,
+                student_id TEXT,
+                payment_type TEXT DEFAULT 'per_session',
+                gross_amount REAL DEFAULT 0.0,
+                platform_fee REAL DEFAULT 0.0,
+                net_teacher_amount REAL DEFAULT 0.0,
+                currency TEXT DEFAULT 'TRY',
+                payout_status TEXT DEFAULT 'scheduled',
+                scheduled_payout_date TEXT,
+                paid_at TEXT,
                 created_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS transactions (
+                id TEXT PRIMARY KEY,
+                transaction_id TEXT UNIQUE NOT NULL,
+                user_id TEXT NOT NULL,
+                class_id TEXT NOT NULL,
+                session_id TEXT,
+                teacher_id TEXT,
+                class_name TEXT,
+                amount REAL DEFAULT 0.0,
+                currency TEXT DEFAULT 'TRY',
+                billing_type TEXT DEFAULT 'one_time',
+                payment_choice TEXT DEFAULT 'per_session',
+                platform_fee REAL DEFAULT 0.0,
+                teacher_payout REAL DEFAULT 0.0,
+                commission_rate REAL DEFAULT 0.12,
+                teacher_iban TEXT,
+                sub_merchant_key TEXT,
+                provider TEXT DEFAULT 'sandbox',
+                checkout_mode TEXT DEFAULT 'sandbox',
+                status TEXT DEFAULT 'pending',
+                checkout_url TEXT,
+                is_sandbox INTEGER DEFAULT 1,
+                created_at TEXT,
+                updated_at TEXT
             );
 
             CREATE TABLE IF NOT EXISTS material_deliveries (
@@ -564,9 +629,20 @@ class LocalDatabaseClient:
             _safe_add_columns("payout_profiles", [
                 ("country", "TEXT DEFAULT 'TR'"),
                 ("full_name", "TEXT DEFAULT ''"),
+                ("sub_merchant_key", "TEXT DEFAULT ''"),
+            ])
+
+            _safe_add_columns("transactions", [
+                ("payment_choice", "TEXT DEFAULT 'per_session'"),
+                ("sub_merchant_key", "TEXT"),
+                ("provider", "TEXT DEFAULT 'sandbox'"),
+                ("checkout_mode", "TEXT DEFAULT 'sandbox'"),
             ])
 
             _safe_add_columns("classes", [
+                ("monthly_price", "REAL DEFAULT 0.0"),
+                ("billing_model", "TEXT DEFAULT 'free'"),
+                ("schedule_type", "TEXT DEFAULT 'one_time'"),
                 ("visibility", "TEXT DEFAULT 'invite_only'"),
                 ("category", "TEXT DEFAULT 'english'"),
                 ("teaching_lang", "TEXT DEFAULT 'TR'"),
@@ -574,6 +650,14 @@ class LocalDatabaseClient:
                 ("target_audience", "TEXT DEFAULT ''"),
                 ("report_count", "INTEGER DEFAULT 0"),
                 ("is_hidden", "INTEGER DEFAULT 0"),
+            ])
+
+            _safe_add_columns("session_attendees", [
+                ("payment_type", "TEXT DEFAULT 'free'"),
+                ("amount_paid", "REAL DEFAULT 0.0"),
+                ("transaction_id", "TEXT"),
+                ("remaining_credits", "INTEGER"),
+                ("updated_at", "TEXT"),
             ])
 
             # Ensure default user exists

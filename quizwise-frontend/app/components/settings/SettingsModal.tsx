@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   X,
   User,
@@ -19,11 +19,19 @@ import {
   Lock,
   KeyRound,
   CheckCircle2,
+  CreditCard,
+  Building2,
+  Shield,
+  TrendingUp,
+  Clock,
+  AlertCircle,
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage, AVAILABLE_LANGUAGES, Language } from "../../context/LanguageContext";
 import { usePersona } from "../../context/PersonaContext";
+import { API_BASE } from "../../config";
 import AvatarPickerModal from "../profile/AvatarPickerModal";
 import { getInitials, isImageAvatarUrl } from "../../utils/avatarHelper";
 import { NEURAL_VOICES, setStoredNeuralVoice, getLocalizedNeuralVoice } from "../../utils/ttsVoices";
@@ -31,17 +39,18 @@ import { NEURAL_VOICES, setStoredNeuralVoice, getLocalizedNeuralVoice } from "..
 export interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: "profile" | "learning" | "audio_theme";
+  initialTab?: "profile" | "learning" | "audio_theme" | "payout";
 }
 
 export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsModalProps) {
+  const { user } = useAuth();
   const { userProfile, updateProfile } = useProfile();
   const { setAppTheme } = useAppTheme();
   const { language, setLanguage, t } = useLanguage();
   const { selectedCharacter, setSelectedCharacter } = usePersona();
 
-  // Aktif Sekme (1: Profil, 2: Öğrenme, 3: Ses & Görünüm)
-  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "audio_theme">("profile");
+  // Aktif Sekme (1: Profil, 2: Öğrenme, 3: Ses & Görünüm, 4: Ödeme & Hakediş)
+  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "audio_theme" | "payout">("profile");
 
   // Sekme 1: Profil & Kimlik Form Durumları
   const [fullName, setFullName] = useState("");
@@ -77,6 +86,76 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
 
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  // Sekme 4: Ödeme & Hakediş Profili ve Ödemeler
+  const [accountType, setAccountType] = useState<"individual" | "company">("individual");
+  const [legalFullName, setLegalFullName] = useState("");
+  const [identityNumber, setIdentityNumber] = useState("");
+  const [payoutIban, setPayoutIban] = useState("");
+  const [subMerchantKey, setSubMerchantKey] = useState("");
+  const [payoutLoading, setPayoutLoading] = useState(false);
+  const [payoutSaving, setPayoutSaving] = useState(false);
+  const [payoutToast, setPayoutToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [payoutSummary, setPayoutSummary] = useState<{
+    total_pending_amount: number;
+    total_paid_amount: number;
+    currency: string;
+    scheduled_payouts: any[];
+    paid_payouts: any[];
+  } | null>(null);
+
+  const payoutUserId =
+    user?.id ||
+    userProfile?.id ||
+    userProfile?.username ||
+    "00000000-0000-0000-0000-000000000001";
+
+  const formatPayoutIbanInput = (val: string) => {
+    const clean = val.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (clean.length > 34) return clean.slice(0, 34).match(/.{1,4}/g)?.join(" ") || clean.slice(0, 34);
+    return clean.match(/.{1,4}/g)?.join(" ") || clean;
+  };
+
+  const loadPayoutData = useCallback(async () => {
+    setPayoutLoading(true);
+    try {
+      const [profileRes, payoutsRes] = await Promise.all([
+        fetch(`${API_BASE}/api/v1/payments/payout-profile?user_id=${encodeURIComponent(payoutUserId)}`),
+        fetch(`${API_BASE}/api/v1/payments/payouts?teacher_id=${encodeURIComponent(payoutUserId)}`),
+      ]);
+      if (profileRes.ok) {
+        const pData = await profileRes.json();
+        if (pData?.has_profile && pData.profile) {
+          const prof = pData.profile;
+          setAccountType(prof.account_type === "company" ? "company" : "individual");
+          setLegalFullName(prof.legal_full_name || prof.full_name || "");
+          setIdentityNumber(prof.identity_number || "");
+          setPayoutIban(prof.iban ? formatPayoutIbanInput(prof.iban) : "");
+          setSubMerchantKey(prof.sub_merchant_key || "");
+        }
+      }
+      if (payoutsRes.ok) {
+        const sData = await payoutsRes.json();
+        setPayoutSummary({
+          total_pending_amount: Number(sData.total_pending_amount ?? sData.pending_balance ?? 0),
+          total_paid_amount: Number(sData.total_paid_amount ?? sData.paid_balance ?? 0),
+          currency: sData.currency || "TRY",
+          scheduled_payouts: Array.isArray(sData.scheduled_payouts) ? sData.scheduled_payouts : [],
+          paid_payouts: Array.isArray(sData.paid_payouts) ? sData.paid_payouts : [],
+        });
+      }
+    } catch (err) {
+      console.warn("[SettingsModal] Hakediş verisi yüklenemedi:", err);
+    } finally {
+      setPayoutLoading(false);
+    }
+  }, [payoutUserId]);
+
+  useEffect(() => {
+    if (isOpen && activeTab === "payout") {
+      loadPayoutData();
+    }
+  }, [isOpen, activeTab, loadPayoutData]);
 
   // Modal her açıldığında mevcut değerleri forma doldur (localStorage + ProfileContext)
   useEffect(() => {
@@ -229,6 +308,81 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
     }
   };
 
+  const handleSavePayoutProfile = async () => {
+    setPayoutToast(null);
+    if (!legalFullName.trim()) {
+      setPayoutToast({
+        type: "error",
+        text: "IBAN ile eşleşen Yasal Ad Soyad alanı zorunludur.",
+      });
+      return;
+    }
+    const cleanId = identityNumber.replace(/\D/g, "");
+    if (accountType === "individual" && cleanId.length !== 11) {
+      setPayoutToast({
+        type: "error",
+        text: "Bireysel hesaplar için 11 haneli T.C. Kimlik Numarası (TCKN) giriniz.",
+      });
+      return;
+    }
+    if (accountType === "company" && cleanId.length !== 10) {
+      setPayoutToast({
+        type: "error",
+        text: "Şirket / Serbest Meslek hesapları için 10 haneli Vergi Numarası (VKN) giriniz.",
+      });
+      return;
+    }
+    const cleanIban = payoutIban.replace(/\s+/g, "").toUpperCase();
+    const isValidTrIban = /^TR[0-9A-Z]{24}$/.test(cleanIban);
+    const isValidIntlIban = !cleanIban.startsWith("TR") && /^[A-Z]{2}[0-9A-Z]{13,32}$/.test(cleanIban);
+    if (!isValidTrIban && !isValidIntlIban) {
+      setPayoutToast({
+        type: "error",
+        text: "Geçerli bir IBAN numarası giriniz (TR ile başlayan 26 hane veya uluslararası IBAN).",
+      });
+      return;
+    }
+
+    setPayoutSaving(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/payments/payout-profile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: payoutUserId,
+          account_type: accountType,
+          legal_full_name: legalFullName.trim(),
+          full_name: legalFullName.trim(),
+          identity_number: cleanId,
+          country: cleanIban.startsWith("TR") ? "TR" : "GLOBAL",
+          iban: cleanIban,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Hakediş profili kaydedilemedi.");
+      }
+      const saveData = await res.json().catch(() => ({}));
+      const syncedKey = saveData?.sub_merchant_key || saveData?.profile?.sub_merchant_key || "";
+      if (syncedKey) {
+        setSubMerchantKey(syncedKey);
+      }
+      setPayoutIban(formatPayoutIbanInput(cleanIban));
+      setPayoutToast({
+        type: "success",
+        text: "Hakediş profiliniz güvenli şekilde kaydedildi.",
+      });
+      await loadPayoutData();
+    } catch (err: any) {
+      setPayoutToast({
+        type: "error",
+        text: err?.message || "Hakediş profili kaydedilirken bir hata oluştu.",
+      });
+    } finally {
+      setPayoutSaving(false);
+    }
+  };
+
   return (
     <>
       <div
@@ -238,8 +392,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         }}
       >
         <div
-          data-theme-preserve="dark"
-          className="relative w-full max-w-xl rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden text-slate-100 my-auto"
+          className="relative w-full max-w-xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 my-auto"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
@@ -248,16 +401,16 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
           <div className="absolute -bottom-24 -left-24 w-60 h-60 rounded-full bg-violet-500/10 blur-3xl pointer-events-none" />
 
           {/* Modal Üst Başlığı */}
-          <div className="relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-800/80">
+          <div className="relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-200 dark:border-slate-800/80 bg-slate-50/90 dark:bg-slate-900/90">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-black text-white tracking-tight">
+                <h2 className="text-base text-slate-900 dark:text-white font-extrabold tracking-tight">
                   {t("settings_title")}
                 </h2>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
                   {t("settings_subtitle")}
                 </p>
               </div>
@@ -266,23 +419,23 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
               aria-label={t("auth_close")}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* 3'lü Sekme Çubuğu */}
-          <div className="relative z-10 px-6 pt-4 pb-2 border-b border-slate-800/60 bg-slate-950/40">
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-950 border border-slate-800">
+          {/* 4'lü Sekme Çubuğu */}
+          <div className="relative z-10 px-6 pt-4 pb-2 border-b border-slate-200 dark:border-slate-800/60 bg-slate-100/70 dark:bg-slate-950/40">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-200/80 dark:bg-slate-950 border border-slate-300 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setActiveTab("profile")}
                 className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === "profile"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-400 hover:text-white"
+                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <User className="w-3.5 h-3.5 shrink-0" />
@@ -295,7 +448,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === "learning"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-400 hover:text-white"
+                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
@@ -308,11 +461,24 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === "audio_theme"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-400 hover:text-white"
+                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <Volume2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{t("settings_tab_audio_theme")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("payout")}
+                className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  activeTab === "payout"
+                    ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
+                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t("settings_tab_payout", "Ödeme & Hakediş")}</span>
               </button>
             </div>
           </div>
@@ -337,22 +503,22 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                   </div>
 
                   <div className="flex-1 flex flex-col justify-center">
-                    <span className="text-xs font-bold text-white">{t("settings_photo_avatar")}</span>
-                    <span className="text-[11px] text-slate-400">{t("settings_avatar_sub")}</span>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">{t("settings_photo_avatar")}</span>
+                    <span className="text-[11px] text-slate-600 dark:text-slate-400">{t("settings_avatar_sub")}</span>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setIsAvatarPickerOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/30 border border-indigo-300 dark:border-indigo-500/40 text-indigo-800 dark:text-indigo-300 text-xs font-semibold transition cursor-pointer"
                       >
-                        <Palette className="w-3.5 h-3.5 text-indigo-400" />
+                        <Palette className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                         <span>{t("settings_change_avatar")}</span>
                       </button>
                       {selectedAvatar && (
                         <button
                           type="button"
                           onClick={() => setSelectedAvatar("")}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold transition cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800/90 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-xs font-semibold transition cursor-pointer"
                         >
                           <span>Monograma Dön</span>
                         </button>
@@ -363,7 +529,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
 
                 {/* Ad Soyad */}
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                     {t("settings_fullname")}
                   </label>
                   <div className="relative">
@@ -373,7 +539,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder={t("settings_fullname_ph")}
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
                     />
                   </div>
                 </div>
@@ -381,9 +547,9 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 {/* Kullanıcı Adı (RUMUZ) - DEĞİŞTİRİLEBİLDİĞİ TEK YER */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                       <span>{t("settings_username")}</span>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 border border-indigo-500/30 font-semibold">
                         {t("settings_central_mgmt")}
                       </span>
                     </label>
@@ -398,10 +564,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       value={username}
                       onChange={(e) => setUsername(e.target.value.replace(/^@+/, ""))}
                       placeholder={t("settings_username_ph")}
-                      className="w-full pl-4 pr-3.5 py-2.5 rounded-xl bg-slate-950 border border-indigo-500/50 focus:border-indigo-400 text-xs text-indigo-200 placeholder-slate-500 focus:outline-none transition font-mono font-semibold"
+                      className="w-full pl-4 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-indigo-400 dark:border-indigo-500/50 focus:border-indigo-500 text-xs text-indigo-900 dark:text-indigo-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition font-mono font-semibold"
                     />
                   </div>
-                  <p className="text-[10px] text-slate-400 italic">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 italic">
                     {t("settings_username_hint")}
                   </p>
                 </div>
@@ -409,7 +575,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 {/* E-posta Adresi */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-300">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                       {t("settings_email")}
                     </label>
                   </div>
@@ -421,48 +587,48 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       if (emailError) setEmailError(null);
                     }}
                     placeholder="ornek@mail.com"
-                    className={`w-full pl-4 pr-3.5 py-2.5 rounded-xl bg-slate-950 border text-xs text-white placeholder-slate-500 focus:outline-none transition font-mono ${
+                    className={`w-full pl-4 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition font-mono ${
                       emailError
                         ? "border-rose-500 focus:border-rose-400"
-                        : "border-slate-800 focus:border-indigo-500"
+                        : "border-slate-300 dark:border-slate-800 focus:border-indigo-500"
                     }`}
                   />
                   {emailError && (
-                    <p className="text-[11px] text-rose-400 font-medium">
+                    <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
                       {emailError}
                     </p>
                   )}
                 </div>
 
                 {/* Şifre Güncelleme Bölümü */}
-                <div className="pt-2 border-t border-slate-800/60">
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800/60">
                   <button
                     type="button"
                     onClick={() => setShowPasswordChange((prev) => !prev)}
-                    className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 transition flex items-center gap-1.5 cursor-pointer"
+                    className="text-xs font-semibold text-indigo-700 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300 transition flex items-center gap-1.5 cursor-pointer"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>{showPasswordChange ? t("settings_close_pw") : t("settings_change_pw")}</span>
                   </button>
 
                   {showPasswordChange && (
-                    <div className="mt-3 space-y-2.5 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 animate-in fade-in">
+                    <div className="mt-3 space-y-2.5 p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 animate-in fade-in">
                       <input
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder={t("settings_new_pw_ph")}
-                        className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                       />
                       <input
                         type="password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder={t("settings_confirm_pw_ph")}
-                        className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                        className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                       />
                       {passwordToast && (
-                        <p className="text-[11px] text-amber-400 font-medium">
+                        <p className="text-[11px] text-amber-700 dark:text-amber-400 font-medium">
                           {passwordToast}
                         </p>
                       )}
@@ -479,8 +645,8 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <div className="space-y-4 animate-in fade-in duration-200">
                 {/* 1. Arayüz Dili Seçimi */}
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Globe className="w-3.5 h-3.5 text-indigo-400" />
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     <span>{t("ui_language")}</span>
                   </label>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -493,12 +659,12 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           onClick={() => setSelectedLang(lang.code)}
                           className={`p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                             isSelected
-                              ? "bg-indigo-600/20 border-indigo-500 ring-2 ring-indigo-500/40 text-white font-bold scale-[1.02]"
-                              : "bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+                              ? "bg-indigo-50 border-indigo-500 ring-2 ring-indigo-500/40 text-indigo-950 dark:bg-indigo-600/20 dark:text-white font-bold scale-[1.02]"
+                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-200 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800"
                           }`}
                         >
                           <span className="text-base font-extrabold tracking-wide leading-none">{lang.code.toUpperCase()}</span>
-                          <span className={`text-xs font-medium truncate max-w-full ${isSelected ? "text-indigo-200" : "text-slate-300"}`}>
+                          <span className={`text-xs font-medium truncate max-w-full ${isSelected ? "text-indigo-700 dark:text-indigo-200" : "text-slate-700 dark:text-slate-300"}`}>
                             {lang.nativeLabel}
                           </span>
                         </button>
@@ -508,9 +674,9 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 </div>
 
                 {/* 2. Varsayılan Çalışma Seviyesi (CEFR) */}
-                <div className="space-y-2 pt-2 border-t border-slate-800/60">
-                  <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Target className="w-3.5 h-3.5 text-amber-400" />
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800/60">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Target className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     <span>{t("settings_default_cefr")}</span>
                   </label>
                   <div className="grid grid-cols-5 gap-2">
@@ -523,8 +689,8 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           onClick={() => setStudyLevel(lvl)}
                           className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer text-center ${
                             isSelected
-                              ? "bg-amber-500/20 border-amber-500/80 text-amber-300 shadow-sm"
-                              : "bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200"
+                              ? "bg-amber-100 border-amber-500 text-amber-950 dark:bg-amber-500/20 dark:border-amber-500/80 dark:text-amber-300 shadow-sm"
+                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                           }`}
                         >
                           {lvl}
@@ -532,15 +698,15 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       );
                     })}
                   </div>
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
                     {t("settings_cefr_hint")}
                   </p>
                 </div>
 
                 {/* 3. Günlük SM-2 Hedefi */}
-                <div className="space-y-2 pt-2 border-t border-slate-800/60">
-                  <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800/60">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>{t("settings_daily_goal")}</span>
                   </label>
                   <div className="grid grid-cols-3 gap-2.5">
@@ -557,8 +723,8 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           onClick={() => setDailyGoal(item.goal)}
                           className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
                             isSelected
-                              ? "bg-emerald-500/20 border-emerald-500/80 text-emerald-300 shadow-sm"
-                              : "bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200"
+                              ? "bg-emerald-50 border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-500/80 dark:text-emerald-300 shadow-sm"
+                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                           }`}
                         >
                           <div className="text-xs font-bold">{item.label}</div>
@@ -579,11 +745,11 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 {/* 1. Nöral Ses Tonu Seçimi (6 Ses Kartı) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                      <Volume2 className="w-3.5 h-3.5 text-indigo-400" />
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                       <span>{t("settings_neural_voice")}</span>
                     </label>
-                    <span className="text-[10px] text-slate-400 font-medium">{t("settings_voices_sub")}</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">{t("settings_voices_sub")}</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {NEURAL_VOICES.map((v) => {
@@ -596,16 +762,16 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           onClick={() => setVoiceTone(v.id)}
                           className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 relative ${
                             isSelected
-                              ? "bg-indigo-600/20 border-indigo-500 text-indigo-200 ring-2 ring-indigo-500/40 shadow-sm"
-                              : "bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700"
+                              ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-2 ring-indigo-500/40 shadow-sm"
+                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-slate-700"
                           }`}
                         >
                           <span className="text-2xl shrink-0">{v.avatar}</span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-bold text-slate-200 truncate">{locVoice.name}</span>
+                              <span className="text-xs font-bold text-slate-900 dark:text-slate-200 truncate">{locVoice.name}</span>
                               {locVoice.badge && (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0">
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 shrink-0">
                                   {locVoice.badge}
                                 </span>
                               )}
@@ -619,9 +785,9 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 </div>
 
                 {/* 2. Oynatma Hızı */}
-                <div className="space-y-2 pt-2 border-t border-slate-800/60">
-                  <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800/60">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Gauge className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                     <span>{t("settings_playback_speed")}</span>
                   </label>
                   <div className="grid grid-cols-3 gap-2.5">
@@ -638,8 +804,8 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           onClick={() => setPlaybackSpeed(item.speed)}
                           className={`p-2.5 rounded-2xl border text-center transition cursor-pointer ${
                             isSelected
-                              ? "bg-cyan-500/20 border-cyan-500/80 text-cyan-300 shadow-sm"
-                              : "bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200"
+                              ? "bg-cyan-50 border-cyan-500 text-cyan-950 dark:bg-cyan-500/20 dark:border-cyan-500/80 dark:text-cyan-300 shadow-sm"
+                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                           }`}
                         >
                           <div className="text-xs font-bold">{item.speed}</div>
@@ -651,9 +817,9 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 </div>
 
                 {/* 3. Tema Geçişi */}
-                <div className="space-y-2 pt-2 border-t border-slate-800/60">
-                  <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Moon className="w-3.5 h-3.5 text-violet-400" />
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800/60">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Moon className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                     <span>{t("settings_theme_label")}</span>
                   </label>
                   <div className="grid grid-cols-2 gap-3">
@@ -665,13 +831,13 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       }}
                       className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
                         themeMode === "dark"
-                          ? "bg-violet-600/20 border-violet-500 text-violet-300 ring-2 ring-violet-500/40"
-                          : "bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200"
+                          ? "bg-violet-50 border-violet-500 text-violet-950 dark:bg-violet-600/20 dark:border-violet-500 dark:text-violet-300 ring-2 ring-violet-500/40"
+                          : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                       }`}
                     >
-                      <Moon className="w-4 h-4 text-violet-400 shrink-0" />
+                      <Moon className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
                       <div>
-                        <div className="text-xs font-bold text-white">{t("settings_dark_mode")}</div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white">{t("settings_dark_mode")}</div>
                         <div className="text-[10px] opacity-80">{t("settings_dark_desc")}</div>
                       </div>
                     </button>
@@ -684,13 +850,13 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       }}
                       className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
                         themeMode === "light"
-                          ? "bg-amber-600/20 border-amber-500 text-amber-300 ring-2 ring-amber-500/40"
-                          : "bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200"
+                          ? "bg-amber-50 border-amber-500 text-amber-950 dark:bg-amber-600/20 dark:border-amber-500 dark:text-amber-300 ring-2 ring-amber-500/40"
+                          : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                       }`}
                     >
-                      <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                      <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <div>
-                        <div className="text-xs font-bold text-white">{t("settings_light_mode")}</div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white">{t("settings_light_mode")}</div>
                         <div className="text-[10px] opacity-80">{t("settings_light_desc")}</div>
                       </div>
                     </button>
@@ -699,43 +865,344 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               </div>
             )}
 
+            {/* =================================================================== */}
+            {/* SEKME 4: ÖDEME & HAKEDİŞ                                           */}
+            {/* =================================================================== */}
+            {activeTab === "payout" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                {/* Hakediş & Ödeme Planı Özeti */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/30 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-amber-900 dark:text-amber-300">
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>Planlanan Bekleyen Hakediş</span>
+                      </span>
+                      <span className="text-[10px] font-mono opacity-80">
+                        {payoutSummary?.scheduled_payouts?.length ?? 0} kalem
+                      </span>
+                    </div>
+                    <div className="text-lg font-black font-mono text-slate-900 dark:text-white">
+                      {payoutLoading ? "..." : `${payoutSummary?.total_pending_amount ?? 0} ${payoutSummary?.currency || "TRY"}`}
+                    </div>
+                    <p className="text-[10px] text-amber-800 dark:text-amber-200/80">
+                      7 Gün Güvenlik Beklemesi
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-emerald-900 dark:text-emerald-300">
+                      <span className="flex items-center gap-1.5">
+                        <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                        <span>Ödenen Toplam Tutar</span>
+                      </span>
+                      <span className="text-[10px] font-mono opacity-80">
+                        {payoutSummary?.paid_payouts?.length ?? 0} ödeme
+                      </span>
+                    </div>
+                    <div className="text-lg font-black font-mono text-slate-900 dark:text-white">
+                      {payoutLoading ? "..." : `${payoutSummary?.total_paid_amount ?? 0} ${payoutSummary?.currency || "TRY"}`}
+                    </div>
+                    <p className="text-[10px] text-emerald-800 dark:text-emerald-200/80">
+                      Doğrudan IBAN aktarımları (%88 net)
+                    </p>
+                  </div>
+                </div>
+
+                {/* Hakediş Profili Formu */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>Hakediş Profili Formu</span>
+                    </h3>
+                    {subMerchantKey ? (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Alt Üye İşyeri Doğrulandı</span>
+                        <span className="font-mono text-[9px] opacity-80">({subMerchantKey})</span>
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Şifreli IBAN &amp; Kimlik Doğrulaması
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Hesap Türü */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                      Hesap Türü
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAccountType("individual")}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                          accountType === "individual"
+                            ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
+                            : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                        }`}
+                      >
+                        <User className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span className="text-xs font-bold">Bireysel (TCKN)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setAccountType("company")}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                          accountType === "company"
+                            ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
+                            : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                        }`}
+                      >
+                        <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span className="text-xs font-bold">Şirket / Serbest Meslek (VKN)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Yasal Ad Soyad */}
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                      Yasal Ad Soyad (IBAN ile eşleşen ad)
+                    </label>
+                    <input
+                      type="text"
+                      value={legalFullName}
+                      onChange={(e) => setLegalFullName(e.target.value)}
+                      placeholder={accountType === "company" ? "Örn: VocaShip Eğitim A.Ş." : "Örn: Ahmet Yılmaz"}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  {/* TCKN / VKN */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        {accountType === "company" ? "Vergi Numarası (VKN)" : "T.C. Kimlik Numarası (TCKN)"}
+                      </label>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {accountType === "company" ? "10 hane VKN" : "11 hane TCKN"}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={accountType === "company" ? 10 : 11}
+                      value={identityNumber}
+                      onChange={(e) => setIdentityNumber(e.target.value.replace(/\D/g, ""))}
+                      placeholder={accountType === "company" ? "1234567890" : "12345678901"}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-wider text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  {/* IBAN Numarası */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        IBAN Numarası
+                      </label>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                        TR + 24 hane veya uluslararası IBAN
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={payoutIban}
+                      onChange={(e) => setPayoutIban(formatPayoutIbanInput(e.target.value))}
+                      placeholder="TR00 0000 0000 0000 0000 0000 00"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-widest uppercase text-emerald-800 dark:text-emerald-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  {payoutToast && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                        payoutToast.type === "success"
+                          ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                          : "bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300"
+                      }`}
+                    >
+                      {payoutToast.type === "success" ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>{payoutToast.text}</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={handleSavePayoutProfile}
+                      disabled={payoutSaving}
+                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-emerald-600/25 cursor-pointer active:scale-95"
+                    >
+                      {payoutSaving ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Kaydediliyor...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Kaydet / Güncelle</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Eğitmen Hakediş Kalemleri Listesi (%12 Platform / %88 Net) */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <TrendingUp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>Hakediş Kalemleri &amp; Komisyon Dökümü</span>
+                    </h3>
+                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      %88 Eğitmen / %12 Platform
+                    </span>
+                  </div>
+
+                  {(() => {
+                    const allPayoutItems = [
+                      ...(payoutSummary?.scheduled_payouts || []),
+                      ...(payoutSummary?.paid_payouts || []),
+                    ];
+                    if (payoutLoading) {
+                      return (
+                        <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                          Hakediş kalemleri yükleniyor...
+                        </div>
+                      );
+                    }
+                    if (allPayoutItems.length === 0) {
+                      return (
+                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                          Henüz planlanan veya aktarılan bir hakediş kalemi bulunmuyor.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                        {allPayoutItems.map((item: any, idx: number) => {
+                          const cur = item.currency || payoutSummary?.currency || "TRY";
+                          const isPaid = String(item.payout_status || "").toLowerCase() === "paid";
+                          const schedDate = item.scheduled_payout_date
+                            ? new Date(item.scheduled_payout_date).toLocaleDateString("tr-TR", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : "-";
+                          return (
+                            <div
+                              key={item.id || idx}
+                              className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-2 text-[11px]"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-800 dark:text-slate-200">
+                                  {item.payment_type === "monthly" ? "Aylık Paket Satışı" : "Tekil Ders Bileti"}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                    isPaid
+                                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                  }`}
+                                >
+                                  {isPaid ? "Ödendi" : "Planlandı (7 Gün Bekleme)"}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                                <div>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Brüt Tutar</span>
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                    {item.gross_amount ?? 0} {cur}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Platform Komisyonu %12</span>
+                                  <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                                    -{item.platform_fee ?? 0} {cur}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Net Hakediş %88</span>
+                                  <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                                    {item.net_teacher_amount ?? 0} {cur}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Planlanan Aktarım Tarihi</span>
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                    {schedDate}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
+
             {/* Bildirim Alanı */}
-            {successToast && (
-              <div className="mt-4 p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs text-center font-bold animate-in fade-in flex items-center justify-center gap-1.5">
+            {successToast && activeTab !== "payout" && (
+              <div className="mt-4 p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs text-center font-bold animate-in fade-in flex items-center justify-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>{successToast}</span>
               </div>
             )}
 
             {/* Alt Eylem Butonları */}
-            <div className="mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={isSaving}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-semibold transition cursor-pointer"
-              >
-                {t("btn_cancel")}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSave()}
-                disabled={isSaving || !username.trim()}
-                className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-indigo-600/30 cursor-pointer active:scale-95"
-              >
-                {isSaving ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>{t("settings_saving")}</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>{t("settings_save_changes")}</span>
-                  </>
-                )}
-              </button>
-            </div>
+            {activeTab !== "payout" ? (
+              <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={isSaving}
+                  className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
+                >
+                  {t("btn_cancel")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSave()}
+                  disabled={isSaving || !username.trim()}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-indigo-600/30 cursor-pointer active:scale-95"
+                >
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>{t("settings_saving")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{t("settings_save_changes")}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
+                >
+                  {t("close", "Kapat")}
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>

@@ -1,0 +1,571 @@
+"use client";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Calendar,
+  Archive,
+  Clock,
+  Users,
+  Video,
+  Tv,
+  Search,
+  Globe,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
+import { API_BASE } from "../../config";
+import {
+  getUserTimeZone,
+  formatLocalDateTime,
+  downloadSessionIcs,
+} from "../../utils/calendarUtils";
+
+export interface TimelineSessionItem {
+  session_id: string;
+  class_id: string;
+  class_name: string;
+  session_date_utc?: string | null;
+  duration_minutes?: number;
+  status: string;
+  started_at?: string | null;
+  ended_at?: string | null;
+  join_code?: string | null;
+  price?: number;
+  monthly_price?: number;
+  currency?: string;
+  billing_model?: string;
+  attendee_names?: string[];
+  attendees_count?: number;
+  invite_slug?: string | null;
+  teacher_id?: string | null;
+  teacher_name?: string | null;
+  payment_type?: string;
+  payment_status?: string;
+  material_url?: string | null;
+  attachment_url?: string | null;
+}
+
+type RoleTaggedSession = TimelineSessionItem & { role: "teacher" | "student" };
+
+export interface ClassroomTimelineViewProps {
+  userId?: string | null;
+  refreshTrigger?: number;
+  onTimelineLoaded?: (counts: {
+    activeCount: number;
+    archiveCount: number;
+  }) => void;
+}
+
+function getPaymentModelLabel(session: TimelineSessionItem): string {
+  const bm = String(session.billing_model || "").toLowerCase();
+  const price = Number(session.price || 0);
+  const mp = Number(session.monthly_price || 0);
+  if (bm === "both" || (price > 0 && mp > 0)) return "Ders Başı & Aylık";
+  if (bm === "monthly" || mp > 0) return "Aylık Paket";
+  if (bm === "per_session" || price > 0) return "Ders Başı";
+  return "Ücretsiz";
+}
+
+function getTicketStatusLabel(session: TimelineSessionItem): string {
+  const pType = String(session.payment_type || "").toLowerCase();
+  const pStatus = String(session.payment_status || "").toLowerCase();
+  if (pType === "monthly" || pStatus === "subscription_active") return "Aylık Paket (Aktif)";
+  if (pType === "per_session" || pStatus === "paid") return "Bilet Onaylı";
+  return "Ücretsiz Kayıt";
+}
+
+export default function ClassroomTimelineView({
+  userId,
+  refreshTrigger = 0,
+  onTimelineLoaded,
+}: ClassroomTimelineViewProps) {
+  const router = useRouter();
+  const [subView, setSubView] = useState<"active" | "archive">("active");
+  const [roleFilter, setRoleFilter] = useState<"all" | "teacher" | "student">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [teachingActive, setTeachingActive] = useState<TimelineSessionItem[]>([]);
+  const [attendingActive, setAttendingActive] = useState<TimelineSessionItem[]>([]);
+  const [teachingArchive, setTeachingArchive] = useState<TimelineSessionItem[]>([]);
+  const [attendingArchive, setAttendingArchive] = useState<TimelineSessionItem[]>([]);
+
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [startingSessionId, setStartingSessionId] = useState<string | null>(null);
+
+  const userTimezone = useMemo(() => getUserTimeZone(), []);
+
+  const loadTimeline = useCallback(async () => {
+    if (!userId) {
+      setTeachingActive([]);
+      setAttendingActive([]);
+      setTeachingArchive([]);
+      setAttendingArchive([]);
+      onTimelineLoaded?.({ activeCount: 0, archiveCount: 0 });
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/v1/classroom/timeline?user_id=${encodeURIComponent(userId)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const tActive: TimelineSessionItem[] = Array.isArray(data.teaching_active)
+          ? data.teaching_active
+          : (data.teaching_sessions || []).filter((s: any) => s.status !== "completed");
+        const aActive: TimelineSessionItem[] = Array.isArray(data.attending_active)
+          ? data.attending_active
+          : (data.attending_sessions || []).filter((s: any) => s.status !== "completed");
+        const tArch: TimelineSessionItem[] = Array.isArray(data.teaching_archive)
+          ? data.teaching_archive
+          : (data.teaching_sessions || []).filter((s: any) => s.status === "completed");
+        const aArch: TimelineSessionItem[] = Array.isArray(data.attending_archive)
+          ? data.attending_archive
+          : (data.attending_sessions || []).filter((s: any) => s.status === "completed");
+
+        setTeachingActive(tActive);
+        setAttendingActive(aActive);
+        setTeachingArchive(tArch);
+        setAttendingArchive(aArch);
+
+        onTimelineLoaded?.({
+          activeCount: tActive.length + aActive.length,
+          archiveCount: tArch.length + aArch.length,
+        });
+      }
+    } catch (err) {
+      console.warn("[ClassroomTimelineView] Timeline yüklenemedi:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId, onTimelineLoaded]);
+
+  useEffect(() => {
+    loadTimeline();
+  }, [loadTimeline, refreshTrigger]);
+
+  const activeItems = useMemo<RoleTaggedSession[]>(() => {
+    const merged: RoleTaggedSession[] = [
+      ...teachingActive.map((s) => ({ ...s, role: "teacher" as const })),
+      ...attendingActive.map((s) => ({ ...s, role: "student" as const })),
+    ];
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = merged.filter((item) => {
+      if (roleFilter !== "all" && item.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        item.class_name?.toLowerCase().includes(q) ||
+        item.teacher_name?.toLowerCase().includes(q) ||
+        item.attendee_names?.some((n) => n.toLowerCase().includes(q))
+      );
+    });
+
+    return filtered.sort((a, b) => {
+      if (a.status === "live" && b.status !== "live") return -1;
+      if (b.status === "live" && a.status !== "live") return 1;
+      return String(a.session_date_utc || "").localeCompare(String(b.session_date_utc || ""));
+    });
+  }, [teachingActive, attendingActive, roleFilter, searchQuery]);
+
+  const archiveItems = useMemo<RoleTaggedSession[]>(() => {
+    const merged: RoleTaggedSession[] = [
+      ...teachingArchive.map((s) => ({ ...s, role: "teacher" as const })),
+      ...attendingArchive.map((s) => ({ ...s, role: "student" as const })),
+    ];
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = merged.filter((item) => {
+      if (!q) return true;
+      return (
+        item.class_name?.toLowerCase().includes(q) ||
+        item.teacher_name?.toLowerCase().includes(q) ||
+        item.attendee_names?.some((n) => n.toLowerCase().includes(q))
+      );
+    });
+
+    return filtered.sort((a, b) =>
+      String(b.ended_at || b.session_date_utc || "").localeCompare(
+        String(a.ended_at || a.session_date_utc || "")
+      )
+    );
+  }, [teachingArchive, attendingArchive, searchQuery]);
+
+  const handleTeacherStartOrEnter = async (session: RoleTaggedSession) => {
+    const boardUrl = `/classroom/board?classId=${encodeURIComponent(
+      session.class_id
+    )}&sessionId=${encodeURIComponent(session.session_id)}&live=1&role=teacher&className=${encodeURIComponent(
+      session.class_name
+    )}`;
+
+    if (session.status === "live") {
+      router.push(boardUrl);
+      return;
+    }
+
+    setStartingSessionId(session.session_id);
+    try {
+      await fetch(
+        `${API_BASE}/api/v1/classroom/sessions/${encodeURIComponent(session.session_id)}/start`,
+        { method: "POST" }
+      );
+    } catch {
+      // Ağ hatasında dahi canlı odaya geçişi bloklama
+    } finally {
+      setStartingSessionId(null);
+      router.push(boardUrl);
+    }
+  };
+
+  const totalActiveCount = teachingActive.length + attendingActive.length;
+  const totalArchiveCount = teachingArchive.length + attendingArchive.length;
+
+  return (
+    <div className="rounded-3xl bg-white dark:bg-[#111827]/95 border border-slate-200 dark:border-slate-800/80 p-4 sm:p-5 shadow-xl space-y-4 text-slate-900 dark:text-slate-100">
+      {/* ÜST ALT-GÖRÜNÜM SEKMELERİ + ARAMA / SAAT DİLİMİ */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
+        <div className="flex items-center p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => setSubView("active")}
+            className={`px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+              subView === "active"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <span>📅 Aktif Ders Takvimi</span>
+            <span
+              className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                subView === "active"
+                  ? "bg-white/20 text-white"
+                  : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              {totalActiveCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubView("archive")}
+            className={`px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+              subView === "archive"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <span>🗂️ Pasif Ders Arşivi</span>
+            <span
+              className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                subView === "archive"
+                  ? "bg-white/20 text-white"
+                  : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              {totalArchiveCount}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+            <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span>{userTimezone}</span>
+          </span>
+
+          <div className="relative w-48 sm:w-56">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Ders, eğitmen veya öğrenci ara..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={loadTimeline}
+            disabled={isLoading}
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer"
+            title="Takvimi Yenile"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* AKTİF TAKVİM FİLTRE HAPLARI */}
+      {subView === "active" && (
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "all" as const, label: `Tümü (${totalActiveCount})` },
+            { id: "teacher" as const, label: `🔵 Verdiğim Dersler (${teachingActive.length})` },
+            { id: "student" as const, label: `🟢 Aldığım Dersler (${attendingActive.length})` },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setRoleFilter(pill.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                roleFilter === pill.id
+                  ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
+                  : "bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* GÖVDE İÇERİĞİ */}
+      {isLoading && totalActiveCount === 0 && totalArchiveCount === 0 ? (
+        <div className="p-10 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-center gap-3 text-sm text-slate-600 dark:text-slate-300">
+          <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
+          <span>Ders takvimi senkronize ediliyor...</span>
+        </div>
+      ) : subView === "active" ? (
+        activeItems.length === 0 ? (
+          <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-center space-y-2">
+            <Clock className="w-7 h-7 mx-auto text-slate-400 dark:text-slate-500" />
+            <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+              Aktif Takvimde Planlı Ders Bulunmuyor
+            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Yeni bir ders oluşturduğunuzda veya davet bağlantısıyla bir derse katıldığınızda burada yerel saatinizle görünecektir.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[62vh] overflow-y-auto pr-1">
+            {activeItems.map((session) => {
+              const isTeacher = session.role === "teacher";
+              const isLive = session.status === "live";
+              const joinUrl =
+                typeof window !== "undefined"
+                  ? `${window.location.origin}/classroom/board?classId=${encodeURIComponent(
+                      session.class_id
+                    )}&sessionId=${encodeURIComponent(session.session_id)}&className=${encodeURIComponent(
+                      session.class_name
+                    )}`
+                  : "";
+
+              return (
+                <div
+                  key={`${session.role}-${session.session_id}`}
+                  className={`p-4 rounded-2xl border bg-slate-50 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800 hover:shadow-md transition space-y-3 ${
+                    isTeacher ? "border-l-4 border-l-sky-500" : "border-l-4 border-l-emerald-500"
+                  }`}
+                >
+                  {/* Üst Rozetler ve .ics Butonu */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isTeacher ? (
+                          <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-300 text-[10px] font-bold">
+                            🔵 Verdiğim Ders
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+                            🟢 Aldığım Ders
+                          </span>
+                        )}
+
+                        <span className="px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold">
+                          {isTeacher ? getPaymentModelLabel(session) : getTicketStatusLabel(session)}
+                        </span>
+
+                        {isLive && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-[10px] font-black animate-pulse">
+                            🔴 CANLI
+                          </span>
+                        )}
+                      </div>
+
+                      <h4 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        {session.class_name}
+                      </h4>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadSessionIcs({
+                          title: session.class_name,
+                          scheduledAtUtc: session.session_date_utc || new Date().toISOString(),
+                          durationMinutes: session.duration_minutes || 60,
+                          joinUrl,
+                          roleLabel: isTeacher ? "Verdiğim Ders" : "Aldığım Ders",
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition cursor-pointer shrink-0"
+                      title="Google / Apple / Outlook Takvimine Ekle"
+                    >
+                      <span>📅 .ics Ekle</span>
+                    </button>
+                  </div>
+
+                  {/* Yerel Saat & Katılımcı / Eğitmen Bilgisi */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300 font-semibold">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      <span>{formatLocalDateTime(session.session_date_utc)}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400">
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                      {isTeacher ? (
+                        <span>
+                          {session.attendees_count ?? session.attendee_names?.length ?? 0} Kayıtlı Öğrenci
+                        </span>
+                      ) : (
+                        <span>Eğitmen: {session.teacher_name || "Eğitmen"}</span>
+                      )}
+                    </span>
+                  </div>
+
+                  {/* Aksiyon Butonu */}
+                  <div>
+                    {isTeacher ? (
+                      <button
+                        type="button"
+                        onClick={() => handleTeacherStartOrEnter(session)}
+                        disabled={startingSessionId === session.session_id}
+                        className={`w-full py-2.5 px-3 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition active:scale-95 cursor-pointer disabled:opacity-60 ${
+                          isLive
+                            ? "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500"
+                            : "bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500"
+                        }`}
+                      >
+                        {startingSessionId === session.session_id ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Oda Başlatılıyor...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Video className="w-3.5 h-3.5" />
+                            <span>
+                              {isLive ? "🔴 Odaya Gir (Canlı)" : "🔴 Dersi Başlat / Odaya Gir"}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <Link
+                        href={`/classroom/board?classId=${encodeURIComponent(
+                          session.class_id
+                        )}&sessionId=${encodeURIComponent(session.session_id)}&role=student&className=${encodeURIComponent(
+                          session.class_name
+                        )}`}
+                        className={`w-full py-2.5 px-3 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition active:scale-95 ${
+                          isLive
+                            ? "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500"
+                            : "bg-emerald-600 hover:bg-emerald-500"
+                        }`}
+                      >
+                        <Tv className="w-3.5 h-3.5" />
+                        <span>{isLive ? "🔴 Canlı Derse Katıl" : "🖥️ Derse Katıl"}</span>
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : /* PASİF DERS ARŞİVİ (Salt Okunur Geçmiş Kayıtlar) */
+      archiveItems.length === 0 ? (
+        <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-center space-y-2">
+          <Archive className="w-7 h-7 mx-auto text-slate-400 dark:text-slate-500" />
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+            Pasif Ders Arşiviniz Henüz Boş
+          </p>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Tamamlanan ders oturumlarınız otomatik olarak salt okunur kayıt biçiminde buraya aktarılır.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[62vh] overflow-y-auto pr-1">
+          {archiveItems.map((session) => {
+            const isTeacher = session.role === "teacher";
+            const materialLink = session.material_url || session.attachment_url;
+
+            return (
+              <div
+                key={`arch-${session.role}-${session.session_id}`}
+                className={`p-4 rounded-2xl border bg-slate-50 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800 space-y-2 ${
+                  isTeacher ? "border-l-4 border-l-sky-500/70" : "border-l-4 border-l-emerald-500/70"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
+                    {formatLocalDateTime(session.ended_at || session.session_date_utc)}
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        isTeacher
+                          ? "bg-sky-500/15 border-sky-500/30 text-sky-800 dark:text-sky-300"
+                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                      }`}
+                    >
+                      {isTeacher ? "🔵 Verdiğim Ders" : "🟢 Aldığım Ders"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                      <span>Tamamlandı</span>
+                    </span>
+                  </div>
+                </div>
+
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {session.class_name}
+                </h4>
+
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {isTeacher ? (
+                    <span>
+                      Katılımcılar:{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {session.attendee_names && session.attendee_names.length > 0
+                          ? session.attendee_names.join(", ")
+                          : `${session.attendees_count || 0} Öğrenci`}
+                      </span>
+                    </span>
+                  ) : (
+                    <span>
+                      Eğitmen:{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {session.teacher_name || "Eğitmen"}
+                      </span>
+                    </span>
+                  )}
+                </p>
+
+                {materialLink && (
+                  <a
+                    href={materialLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline pt-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Eğitmen Materyal Bağlantısı</span>
+                  </a>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
