@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Radio,
   MessageSquareText,
+  ChevronDown,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { usePersona } from "../context/PersonaContext";
@@ -2521,42 +2522,24 @@ function SpeakingContent() {
             </button>
           </div>
 
-          {/* Kompakt Nöral Mentor Seçici Dropdown (Hızlı Geçiş) */}
-          <select
-            value={activeVoiceOption.id}
-            onChange={(e) => {
-              const nextVoice = e.target.value;
-              setActiveVoiceId(nextVoice);
-              setStoredNeuralVoice(nextVoice);
-            }}
-            aria-label={t("speak_select_mentor", "Nöral Mentor Seç")}
-            title={t("speak_select_mentor", "Nöral Mentor Seç")}
-            className={`px-2.5 py-1 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm outline-none cursor-pointer transition ${
-              isDark
-                ? "bg-slate-900/90 border-slate-700/80 text-slate-100 hover:border-indigo-400/60"
-                : "bg-white/95 border-slate-300 text-slate-900 hover:border-indigo-400"
-            }`}
-          >
-            {NEURAL_VOICES.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.avatar} {getNeuralVoiceShortName(v.id)}
-              </option>
-            ))}
-          </select>
-
-          {/* Seçili Mentor Avatarı & Kilitli Seviye Rozeti (Konuşurken speaking animasyonu) */}
+          {/* Tekil Birleşik Nöral Mentor & Seviye Seçici Rozeti ([ 👧 Ana • 🔒 A2 ⌄ ]) */}
           <div
             data-avatar-state={isAiSpeaking ? "speaking" : isListening ? "listening" : "idle"}
-            className={`flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border backdrop-blur-md transition-all duration-300 ${
+            title={
+              isStoryLevelLocked
+                ? t("speak_level_story_lock", "Hikaye seviyesi kilitli")
+                : t("speak_select_mentor", "Nöral Mentor Seç")
+            }
+            className={`relative flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full border backdrop-blur-md transition-all duration-300 cursor-pointer ${
               isAiSpeaking
                 ? "bg-indigo-600/25 border-indigo-400/70 shadow-lg shadow-indigo-500/35 ring-2 ring-indigo-400/50 scale-[1.03]"
                 : isDark
-                ? "bg-slate-900/85 border-slate-700/80"
-                : "bg-white/90 border-slate-300"
+                ? "bg-slate-900/90 hover:border-indigo-400/60 border-slate-700/80"
+                : "bg-white/95 hover:border-indigo-400 border-slate-300"
             }`}
           >
             <div
-              className={`relative w-7 h-7 rounded-full overflow-hidden flex items-center justify-center shrink-0 border ${
+              className={`relative w-6 h-6 rounded-full overflow-hidden flex items-center justify-center shrink-0 border ${
                 isAiSpeaking
                   ? "border-indigo-300 animate-pulse"
                   : isDark
@@ -2575,45 +2558,78 @@ function SpeakingContent() {
                 <span className="text-sm leading-none">{activePersonaIcon}</span>
               )}
               {isAiSpeaking && (
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-ping" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-ping" />
               )}
             </div>
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`text-xs font-bold leading-none ${
-                  isDark ? "text-white" : "text-slate-900"
-                }`}
-              >
-                {activeVoiceName}
+
+            <span
+              className={`text-xs font-bold leading-none ${
+                isDark ? "text-white" : "text-slate-900"
+              }`}
+            >
+              {activeVoiceName}
+            </span>
+
+            <span
+              className={`text-[10px] leading-none ${
+                isDark ? "text-slate-500" : "text-slate-400"
+              }`}
+              aria-hidden="true"
+            >
+              •
+            </span>
+
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none border ${
+                isDark
+                  ? "bg-indigo-500/20 border-indigo-400/40 text-indigo-200"
+                  : "bg-indigo-100 border-indigo-300 text-indigo-800"
+              }`}
+            >
+              🔒 {activeLevel}
+            </span>
+
+            {isAiSpeaking && (
+              <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
+                <span className="w-0.5 h-2 bg-indigo-400 rounded-full animate-bounce" />
+                <span
+                  className="w-0.5 h-3 bg-emerald-400 rounded-full animate-bounce"
+                  style={{ animationDelay: "120ms" }}
+                />
+                <span
+                  className="w-0.5 h-1.5 bg-cyan-400 rounded-full animate-bounce"
+                  style={{ animationDelay: "240ms" }}
+                />
               </span>
-              <span
-                title={
-                  isStoryLevelLocked
-                    ? t("speak_level_story_lock", "Hikaye seviyesi kilitli")
-                    : t("speak_level_settings_lock", "Ayarlar CEFR seviyesi kilitli")
-                }
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none border ${
-                  isDark
-                    ? "bg-indigo-500/20 border-indigo-400/40 text-indigo-200"
-                    : "bg-indigo-100 border-indigo-300 text-indigo-800"
-                }`}
-              >
-                🔒 {activeLevel}
-              </span>
-              {isAiSpeaking && (
-                <span className="inline-flex items-end gap-0.5 h-3 ml-0.5" aria-hidden="true">
-                  <span className="w-0.5 h-2 bg-indigo-400 rounded-full animate-bounce" />
-                  <span
-                    className="w-0.5 h-3 bg-emerald-400 rounded-full animate-bounce"
-                    style={{ animationDelay: "120ms" }}
-                  />
-                  <span
-                    className="w-0.5 h-1.5 bg-cyan-400 rounded-full animate-bounce"
-                    style={{ animationDelay: "240ms" }}
-                  />
-                </span>
-              )}
-            </div>
+            )}
+
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 ${
+                isDark ? "text-slate-400" : "text-slate-600"
+              }`}
+              aria-hidden="true"
+            />
+
+            <select
+              value={activeVoiceOption.id}
+              onChange={(e) => {
+                const nextVoice = e.target.value;
+                setActiveVoiceId(nextVoice);
+                setStoredNeuralVoice(nextVoice);
+              }}
+              aria-label={t("speak_select_mentor", "Nöral Mentor Seç")}
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            >
+              {NEURAL_VOICES.map((v) => (
+                <option
+                  key={v.id}
+                  value={v.id}
+                  className="bg-slate-900 text-slate-100"
+                >
+                  {v.avatar} {getNeuralVoiceShortName(v.id)}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Kullanıcı Rozeti */}
