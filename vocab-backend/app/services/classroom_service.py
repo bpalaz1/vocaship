@@ -2113,11 +2113,115 @@ def get_class_by_invite_slug(slug: str, db=None) -> Optional[Dict[str, Any]]:
     }
 
 
+def _is_class_paid(class_record: Dict[str, Any]) -> bool:
+    """Sınıfın ücretli olup olmadığını fiyat ve billing_model üzerinden deterministik belirler."""
+    price = float(class_record.get("price") or 0.0)
+    monthly_price = float(class_record.get("monthly_price") or 0.0)
+    billing_model = str(class_record.get("billing_model") or "free").strip().lower()
+    return price > 0.0 or monthly_price > 0.0 or billing_model != "free"
+
+
+def _has_paid_class_access(class_id: str, user_id: Optional[str], db=None) -> Optional[str]:
+    """
+    Ücretli sınıfta kullanıcının onaylı ödemesi ('paid'/'subscription_active') veya aktif aboneliği
+    ('active') varsa ödeme durumunu döndürür; yoksa None döner.
+    """
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        return None
+
+    for a in IN_MEMORY_SESSION_ATTENDEES:
+        if (
+            str(a.get("class_id") or "") == class_id
+            and str(a.get("user_id") or "").strip() == clean_uid
+            and str(a.get("payment_status") or "").lower() in ("paid", "subscription_active")
+        ):
+            return str(a.get("payment_status") or "paid")
+
+    for sub in IN_MEMORY_CLASS_SUBSCRIPTIONS:
+        if (
+            str(sub.get("class_id") or "") == class_id
+            and str(sub.get("user_id") or "").strip() == clean_uid
+            and str(sub.get("status") or "").lower() == "active"
+        ):
+            return "subscription_active"
+
+    if db:
+        try:
+            a_res = (
+                db.table("session_attendees")
+                .select("payment_status")
+                .eq("class_id", class_id)
+                .eq("user_id", clean_uid)
+                .execute()
+            )
+            for row in (a_res.data or []):
+                ps = str(row.get("payment_status") or "").lower()
+                if ps in ("paid", "subscription_active"):
+                    return ps
+        except Exception as e:
+            print(f"[DB Check Paid Attendee Error]: {e}")
+
+        try:
+            s_res = (
+                db.table("class_subscriptions")
+                .select("status")
+                .eq("class_id", class_id)
+                .eq("user_id", clean_uid)
+                .execute()
+            )
+            for row in (s_res.data or []):
+                if str(row.get("status") or "").lower() == "active":
+                    return "subscription_active"
+        except Exception as e:
+            print(f"[DB Check Active Subscription Error]: {e}")
+
+    return None
+
+
+def _has_free_class_enrollment(class_id: str, user_id: Optional[str], db=None) -> Optional[str]:
+    """Ücretsiz sınıfta kullanıcının kayıtlı (free/paid/subscription_active) olup olmadığını kontrol eder."""
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        return None
+
+    paid_status = _has_paid_class_access(class_id, clean_uid, db=db)
+    if paid_status:
+        return paid_status
+
+    for a in IN_MEMORY_SESSION_ATTENDEES:
+        if (
+            str(a.get("class_id") or "") == class_id
+            and str(a.get("user_id") or "").strip() == clean_uid
+            and str(a.get("payment_status") or "").lower() in ("free", "paid", "subscription_active")
+        ):
+            return str(a.get("payment_status") or "free")
+
+    if db:
+        try:
+            a_res = (
+                db.table("session_attendees")
+                .select("payment_status")
+                .eq("class_id", class_id)
+                .eq("user_id", clean_uid)
+                .execute()
+            )
+            for row in (a_res.data or []):
+                ps = str(row.get("payment_status") or "").lower()
+                if ps in ("free", "paid", "subscription_active"):
+                    return ps
+        except Exception:
+            pass
+
+    return None
+
+
 def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[str] = None, db=None) -> Dict[str, Any]:
     """
     Sınıfa katılma işlemi:
-    - price == 0 ve monthly_price == 0: session_attendees tablosuna payment_status='free' olarak kaydet, erişim ver.
-    - ücretliyse: session_attendees tablosunda 'paid' veya 'subscription_active' kontrolü yap.
+    - Eğitmen (teacher_id == user_id): doğrudan erişim.
+    - Ücretsiz sınıf: session_attendees tablosuna payment_status='free' olarak kaydet, erişim ver.
+    - Ücretli sınıf: session_attendees ('paid'/'subscription_active') veya class_subscriptions ('active') kontrolü yap.
     """
     class_info = get_class_by_invite_slug(slug, db=db)
     if not class_info:
@@ -2125,34 +2229,47 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
 
     class_record = class_info["class"]
     class_id = class_record["id"]
+    invite_slug = class_info.get("invite_slug") or class_record.get("invite_slug") or ""
+    clean_uid = str(user_id or "").strip()
     price = float(class_record.get("price") or 0.0)
     monthly_price = float(class_record.get("monthly_price") or 0.0)
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    if price == 0 and monthly_price == 0:
+    if clean_uid and str(class_record.get("teacher_id") or "").strip() == clean_uid:
+        return {
+            "access_granted": True,
+            "requires_payment": False,
+            "role": "teacher",
+            "class_id": class_id,
+            "invite_slug": invite_slug,
+            "session_id": selected_session_id,
+            "payment_status": "teacher",
+        }
+
+    if not _is_class_paid(class_record):
         # Ücretsiz sınıf: Katılımcı kaydını oluştur
         existing_attendee = None
-        if db:
+        if db and clean_uid:
             try:
-                a_res = db.table("session_attendees").select("*").eq("class_id", class_id).eq("user_id", user_id).execute()
+                a_res = db.table("session_attendees").select("*").eq("class_id", class_id).eq("user_id", clean_uid).execute()
                 if a_res.data and len(a_res.data) > 0:
                     existing_attendee = a_res.data[0]
             except Exception as e:
                 print(f"[DB Check Attendee Error]: {e}")
 
-        if not existing_attendee:
+        if not existing_attendee and clean_uid:
             existing_attendee = next(
-                (a for a in IN_MEMORY_SESSION_ATTENDEES if a.get("class_id") == class_id and a.get("user_id") == user_id),
+                (a for a in IN_MEMORY_SESSION_ATTENDEES if a.get("class_id") == class_id and a.get("user_id") == clean_uid),
                 None
             )
 
-        if not existing_attendee:
+        if not existing_attendee and clean_uid:
             attendee_id = str(uuid.uuid4())
             new_attendee = {
                 "id": attendee_id,
                 "class_id": class_id,
                 "session_id": selected_session_id,
-                "user_id": user_id,
+                "user_id": clean_uid,
                 "payment_type": "free",
                 "payment_status": "free",
                 "amount_paid": 0.0,
@@ -2173,49 +2290,166 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
         return {
             "access_granted": True,
             "requires_payment": False,
+            "role": "student",
             "class_id": class_id,
+            "invite_slug": invite_slug,
             "session_id": selected_session_id,
             "payment_status": "free"
         }
 
-    else:
-        # Ücretli sınıf: Ödeme veya abonelik durumunu kontrol et
-        paid_attendee = None
-        if db:
-            try:
-                a_res = db.table("session_attendees").select("*").eq("class_id", class_id).eq("user_id", user_id).execute()
-                for row in (a_res.data or []):
-                    if row.get("payment_status") in ("paid", "subscription_active"):
-                        paid_attendee = row
-                        break
-            except Exception as e:
-                print(f"[DB Check Paid Attendee Error]: {e}")
+    # Ücretli sınıf: Ödeme veya aktif abonelik zorunlu (kayıtsız/ödemesiz kullanıcıyı asla ekleme)
+    paid_status = _has_paid_class_access(class_id, clean_uid, db=db)
+    if paid_status:
+        return {
+            "access_granted": True,
+            "requires_payment": False,
+            "role": "student",
+            "class_id": class_id,
+            "invite_slug": invite_slug,
+            "session_id": selected_session_id,
+            "payment_status": paid_status,
+        }
 
-        if not paid_attendee:
-            paid_attendee = next(
-                (a for a in IN_MEMORY_SESSION_ATTENDEES if a.get("class_id") == class_id and a.get("user_id") == user_id and a.get("payment_status") in ("paid", "subscription_active")),
-                None
-            )
+    return {
+        "access_granted": False,
+        "requires_payment": True,
+        "price": price,
+        "monthly_price": monthly_price,
+        "currency": class_record.get("currency", "TRY"),
+        "class_id": class_id,
+        "invite_slug": invite_slug,
+        "billing_type": class_record.get("billing_type", "one_time"),
+        "billing_model": class_record.get("billing_model", "per_session"),
+    }
 
-        if paid_attendee:
+
+def join_by_pin(pin: str, user_id: Optional[str] = None, db=None) -> Dict[str, Any]:
+    """
+    PIN / davet kodu ile katılım doğrulaması:
+    - Ücretli sınıfta ödeme/abonelik kaydı yoksa kullanıcıyı EKLEMEZ, requires_payment=True döner.
+    - Eğitmen veya ödemesi onaylı öğrenciyse access_granted=True döner.
+    """
+    class_info = get_class_by_invite_slug(pin, db=db)
+    if not class_info:
+        return {"error": "NOT_FOUND", "message": "Bu PIN koduna ait aktif bir sınıf bulunamadı."}
+
+    class_record = class_info["class"]
+    class_id = class_record["id"]
+    invite_slug = class_info.get("invite_slug") or class_record.get("invite_slug") or ""
+    clean_uid = str(user_id or "").strip()
+
+    if clean_uid and str(class_record.get("teacher_id") or "").strip() == clean_uid:
+        return {
+            "access_granted": True,
+            "requires_payment": False,
+            "role": "teacher",
+            "class_id": class_id,
+            "invite_slug": invite_slug,
+        }
+
+    if _is_class_paid(class_record):
+        paid_status = _has_paid_class_access(class_id, clean_uid, db=db)
+        if paid_status:
             return {
                 "access_granted": True,
                 "requires_payment": False,
+                "role": "student",
                 "class_id": class_id,
-                "session_id": selected_session_id,
-                "payment_status": paid_attendee.get("payment_status", "paid")
+                "invite_slug": invite_slug,
+                "payment_status": paid_status,
             }
-        else:
+        return {
+            "access_granted": False,
+            "requires_payment": True,
+            "class_id": class_id,
+            "invite_slug": invite_slug,
+            "price": float(class_record.get("price") or 0.0),
+            "monthly_price": float(class_record.get("monthly_price") or 0.0),
+            "currency": class_record.get("currency", "TRY"),
+        }
+
+    # Ücretsiz sınıf: user_id varsa ücretsiz kaydı garanti et, yoksa /join/[slug] kayıt kapısına yönlendir
+    if not clean_uid:
+        return {
+            "access_granted": False,
+            "requires_payment": False,
+            "requires_auth": True,
+            "class_id": class_id,
+            "invite_slug": invite_slug,
+        }
+
+    return join_class_by_slug(slug=invite_slug or pin, user_id=clean_uid, db=db)
+
+
+def verify_class_access(class_id: str, user_id: Optional[str] = None, db=None) -> Dict[str, Any]:
+    """
+    Oda ve tahta URL koruması:
+    Eğitmen (teacher_id == user_id) veya geçerli kaydı ('free' / 'paid' / 'subscription_active') olan öğrenci
+    dışındaki hiçbir kullanıcının doğrudan URL ile odaya girmesine izin vermez.
+    """
+    class_record = get_class_by_id(class_id, db=db)
+    if not class_record:
+        return {
+            "allowed": False,
+            "requires_payment": False,
+            "class_id": class_id,
+            "invite_slug": None,
+            "reason": "NOT_FOUND",
+        }
+
+    invite_slug = class_record.get("invite_slug") or ""
+    clean_uid = str(user_id or "").strip()
+    is_paid = _is_class_paid(class_record)
+
+    if clean_uid and str(class_record.get("teacher_id") or "").strip() == clean_uid:
+        return {
+            "allowed": True,
+            "requires_payment": False,
+            "is_paid": is_paid,
+            "role": "teacher",
+            "class_id": class_record["id"],
+            "invite_slug": invite_slug,
+        }
+
+    if is_paid:
+        paid_status = _has_paid_class_access(class_record["id"], clean_uid, db=db)
+        if paid_status:
             return {
-                "access_granted": False,
-                "requires_payment": True,
-                "price": price,
-                "monthly_price": monthly_price,
-                "currency": class_record.get("currency", "TRY"),
-                "class_id": class_id,
-                "billing_type": class_record.get("billing_type", "one_time"),
-                "billing_model": class_record.get("billing_model", "per_session"),
+                "allowed": True,
+                "requires_payment": False,
+                "is_paid": True,
+                "role": "student",
+                "payment_status": paid_status,
+                "class_id": class_record["id"],
+                "invite_slug": invite_slug,
             }
+        return {
+            "allowed": False,
+            "requires_payment": True,
+            "is_paid": True,
+            "class_id": class_record["id"],
+            "invite_slug": invite_slug,
+        }
+
+    free_status = _has_free_class_enrollment(class_record["id"], clean_uid, db=db)
+    if free_status:
+        return {
+            "allowed": True,
+            "requires_payment": False,
+            "is_paid": False,
+            "role": "student",
+            "payment_status": free_status,
+            "class_id": class_record["id"],
+            "invite_slug": invite_slug,
+        }
+
+    return {
+        "allowed": False,
+        "requires_payment": False,
+        "is_paid": False,
+        "class_id": class_record["id"],
+        "invite_slug": invite_slug,
+    }
 
 
 def enroll_class_by_slug(

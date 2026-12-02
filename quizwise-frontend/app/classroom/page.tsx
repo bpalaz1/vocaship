@@ -286,33 +286,47 @@ function ClassroomContent() {
     setClassrooms(updated);
   };
 
-  // 3. Öğrenci PIN ile Katılım -> Tek canonical invite_slug üzerinden birleşik /join/[slug] kapısına alır
+  // 3. Öğrenci PIN ile Katılım -> Backend join-by-pin doğrulaması sonrası yetkiliyse tahtaya, ödemesiz/kayıtsızsa /join/[slug] ödeme kapısına yönlendir
   const handleStudentJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = studentPin.trim().toUpperCase();
     if (!clean) return;
 
-    let resolvedSlug = "";
     try {
-      const res = await fetch(`${API_BASE}/api/v1/classroom/invite/${encodeURIComponent(clean)}`);
-      if (res.ok) {
-        const info = await res.json();
-        const slugCandidate = info?.invite_slug || info?.class?.invite_slug || info?.class?.pin || clean;
-        const resolvedId = info?.class?.id || info?.class_id || info?.id;
-        if (resolvedId && slugCandidate) {
-          resolvedSlug = String(slugCandidate).trim().toUpperCase();
-        }
+      const res = await fetch(`${API_BASE}/api/v1/classroom/join-by-pin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pin: clean,
+          user_id: currentUserId || undefined,
+        }),
+      });
+
+      if (!res.ok) {
+        alert(t("cls_pin_not_found", "Bu PIN koduna ait aktif bir sınıf bulunamadı. Lütfen eğitmeninizin paylaştığı kodu kontrol edin."));
+        return;
       }
-    } catch {}
 
-    if (!resolvedSlug) {
+      const data = await res.json();
+      const resolvedSlug = String(data?.invite_slug || clean).trim().toUpperCase();
+
+      if (data?.requires_payment === true || !data?.access_granted) {
+        setShowJoinPinModal(false);
+        setStudentPin("");
+        router.push(`/join/${encodeURIComponent(resolvedSlug)}`);
+        return;
+      }
+
+      setShowJoinPinModal(false);
+      setStudentPin("");
+      router.push(
+        `/classroom/board?classId=${encodeURIComponent(data.class_id)}&live=1&role=${
+          data.role === "teacher" ? "teacher" : "student"
+        }`
+      );
+    } catch {
       alert(t("cls_pin_not_found", "Bu PIN koduna ait aktif bir sınıf bulunamadı. Lütfen eğitmeninizin paylaştığı kodu kontrol edin."));
-      return;
     }
-
-    setShowJoinPinModal(false);
-    setStudentPin("");
-    router.push(`/join/${encodeURIComponent(resolvedSlug)}`);
   };
 
   // 4. Yeni Ödev Ekleme

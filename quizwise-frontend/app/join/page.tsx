@@ -38,52 +38,64 @@ function JoinContent() {
     grade_level?: string;
   } | null>(null);
 
-  // 1. Sınıf bilgilerini davet/PIN endpoint'inden çöz (gerçek classId UUID için)
+  // 1. Sınıf bilgilerini davet/PIN endpoint'inden çözüp doğrudan birleşik /join/[slug] ödeme/kayıt kapısına aktar
   useEffect(() => {
     if (!codeParam) return;
+    const cleanCode = codeParam.trim().toUpperCase();
     const fetchClassInfo = async () => {
       try {
-        const invRes = await fetch(`${API_BASE}/api/v1/classroom/invite/${encodeURIComponent(codeParam)}`);
+        const invRes = await fetch(`${API_BASE}/api/v1/classroom/invite/${encodeURIComponent(cleanCode)}`);
         if (invRes.ok) {
           const invData = await invRes.json();
-          const resolvedId = invData?.class?.id || invData?.class_id || codeParam;
-          setClassInfo({
-            id: String(resolvedId),
-            name: invData?.class?.title || invData?.class?.name || t("join_default_cls_name", "VocaShip Canlı Sınıfı"),
-            grade_level: invData?.class?.level || "B2-C1",
-          });
+          const canonicalSlug = invData?.invite_slug || invData?.class?.invite_slug || cleanCode;
+          router.replace(`/join/${encodeURIComponent(String(canonicalSlug))}`);
           return;
         }
       } catch {}
       try {
-        const res = await fetch(`${API_BASE}/api/v1/classroom/assignments/${encodeURIComponent(codeParam)}`);
+        const res = await fetch(`${API_BASE}/api/v1/classroom/assignments/${encodeURIComponent(cleanCode)}`);
         if (res.ok) {
           const data = await res.json();
           setClassInfo({
-            id: data.class_id || codeParam,
+            id: data.class_id || cleanCode,
             name: data.class_name || t("join_default_cls_name", "VocaShip Canlı Sınıfı"),
             grade_level: data.grade_level || "B2-C1",
           });
         }
       } catch {
         setClassInfo({
-          id: codeParam,
+          id: cleanCode,
           name: t("join_default_cls_name", "VocaShip Canlı Sınıfı"),
           grade_level: t("join_grade_general", "Genel"),
         });
       }
     };
     fetchClassInfo();
-  }, [codeParam]);
+  }, [codeParam, router]);
 
-  // 2. Kullanıcı Zaten Oturum Açmışsa: Doğrudan Canlı Derse Yönlendir
+  // 2. Kullanıcı Zaten Oturum Açmışsa: join-by-pin ile yetki kontrolü yap
   useEffect(() => {
     if (user && codeParam && classInfo?.id) {
       setAutoRedirecting(true);
-      const timer = setTimeout(() => {
-        const targetUrl = `/classroom/board?classId=${encodeURIComponent(classInfo.id!)}&live=1${sessionParam ? `&sessionId=${encodeURIComponent(sessionParam)}` : ""}&role=student`;
-        router.push(targetUrl);
-      }, 600);
+      const timer = setTimeout(async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/v1/classroom/join-by-pin`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pin: codeParam.trim().toUpperCase(), user_id: user.id }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.requires_payment || !data?.access_granted) {
+              router.replace(`/join/${encodeURIComponent(data?.invite_slug || codeParam.trim().toUpperCase())}`);
+              return;
+            }
+            router.replace(`/classroom/board?classId=${encodeURIComponent(data.class_id)}&live=1${sessionParam ? `&sessionId=${encodeURIComponent(sessionParam)}` : ""}&role=student`);
+            return;
+          }
+        } catch {}
+        router.replace(`/join/${encodeURIComponent(codeParam.trim().toUpperCase())}`);
+      }, 400);
       return () => clearTimeout(timer);
     }
   }, [user, codeParam, classInfo, sessionParam, router]);
@@ -100,6 +112,11 @@ function JoinContent() {
         localStorage.setItem("vocaship_last_class_code", codeParam);
       }
     } catch {}
+
+    if (codeParam.trim()) {
+      router.push(`/join/${encodeURIComponent(codeParam.trim().toUpperCase())}`);
+      return;
+    }
 
     const targetClassId = classInfo?.id || codeParam;
     const targetUrl = `/classroom/board?classId=${encodeURIComponent(targetClassId)}&live=1${sessionParam ? `&sessionId=${encodeURIComponent(sessionParam)}` : ""}&role=student&guestName=${encodeURIComponent(cleanName)}`;

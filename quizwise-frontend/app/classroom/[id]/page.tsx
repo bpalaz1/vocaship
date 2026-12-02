@@ -52,11 +52,11 @@ export default function ClassroomRoomPage() {
   const router = useRouter();
   const classId = String(params?.id || "");
   const { userProfile } = useProfile();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const { isDark } = useAppTheme();
   const { t } = useLanguage();
 
-  const currentUserId = user?.id || userProfile?.id || "00000000-0000-0000-0000-000000000001";
+  const currentUserId = user?.id || userProfile?.id || "";
   const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
   const [classInfo, setClassInfo] = useState<RoomClassInfo | null>(null);
@@ -69,8 +69,27 @@ export default function ClassroomRoomPage() {
   const [isSendMaterialOpen, setIsSendMaterialOpen] = useState<boolean>(false);
 
   const loadRoomData = useCallback(async () => {
-    if (!classId) return;
+    if (!classId || authLoading) return;
     setIsLoading(true);
+
+    // Ödeme / Bilet / Eğitmen erişim kapısı doğrulaması
+    try {
+      const verifyRes = await fetch(
+        `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(classId)}/verify-access?user_id=${encodeURIComponent(
+          currentUserId
+        )}`
+      );
+      if (verifyRes.ok) {
+        const verifyData = await verifyRes.json();
+        if (verifyData?.allowed === false) {
+          const target = verifyData?.invite_slug
+            ? `/join/${encodeURIComponent(String(verifyData.invite_slug))}`
+            : "/classroom";
+          router.replace(target);
+          return;
+        }
+      }
+    } catch {}
 
     let localMatch: RoomClassInfo | null = null;
     try {
@@ -206,7 +225,7 @@ export default function ClassroomRoomPage() {
     setSessions(matchedSessions);
     setIsOwner(ownerFlag);
     setIsLoading(false);
-  }, [classId, currentUserId, apiUrl, t]);
+  }, [classId, currentUserId, apiUrl, t, authLoading, router]);
 
   useEffect(() => {
     loadRoomData();

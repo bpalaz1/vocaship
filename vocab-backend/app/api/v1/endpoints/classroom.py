@@ -180,6 +180,23 @@ def get_class_detail(class_id: str, db: Client = Depends(get_db)):
     return class_info
 
 
+@router.get("/classes/{class_id}/verify-access", status_code=status.HTTP_200_OK)
+def verify_class_access_endpoint(
+    class_id: str,
+    user_id: Optional[str] = None,
+    db: Client = Depends(get_db),
+):
+    """
+    Oda ve akıllı tahta erişim doğrulama kapısı:
+    Eğitmen veya geçerli bilet/abonelik sahibi (free/paid/subscription_active) öğrenci değilse allowed=False döner.
+    """
+    return classroom_service.verify_class_access(
+        class_id=class_id,
+        user_id=user_id,
+        db=db,
+    )
+
+
 @router.get("/public-showcase", status_code=status.HTTP_200_OK)
 def get_public_showcase(
     category: Optional[str] = None,
@@ -495,6 +512,36 @@ def enroll_class_via_invite(
         raise HTTPException(status_code=404, detail="Sınıf bulunamadı.")
     if result.get("error") == "INVALID_PAYMENT_CHOICE":
         raise HTTPException(status_code=400, detail=result.get("message", "Geçersiz ödeme seçimi."))
+    return result
+
+
+class JoinByPinPayload(BaseModel):
+    pin: Optional[str] = None
+    code: Optional[str] = None
+    slug: Optional[str] = None
+    user_id: Optional[str] = None
+
+
+@router.post("/join-by-pin", status_code=status.HTTP_200_OK)
+def join_class_by_pin_endpoint(
+    payload: JoinByPinPayload,
+    db: Client = Depends(get_db),
+):
+    """
+    PIN / davet kodu üzerinden sınıf katılım doğrulaması:
+    Ücretli sınıfta ödeme/abonelik kaydı yoksa kullanıcıyı eklemez ve requires_payment=True döner.
+    """
+    raw_pin = (payload.pin or payload.code or payload.slug or "").strip()
+    if not raw_pin:
+        raise HTTPException(status_code=400, detail="PIN kodu zorunludur.")
+
+    result = classroom_service.join_by_pin(
+        pin=raw_pin,
+        user_id=payload.user_id,
+        db=db,
+    )
+    if result.get("error") == "NOT_FOUND":
+        raise HTTPException(status_code=404, detail=result.get("message", "Sınıf bulunamadı."))
     return result
 
 

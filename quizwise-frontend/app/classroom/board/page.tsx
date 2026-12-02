@@ -62,7 +62,7 @@ import {
   type RaisedHandEntry,
 } from "../../components/board/LiveKitClassroomStage";
 import { API_BASE } from "../../config";
-import { getAuthToken } from "../../context/AuthContext";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import {
@@ -116,10 +116,15 @@ function SmartBoardConsoleContent() {
   const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user, isLoading: authLoading } = useAuth();
   const { userProfile } = useProfile();
 
   // Yalnızca URL'deki classId kullanılır (asla sessionId veya sahte oda kullanılmaz)
   const roomKey = (searchParams.get("classId") || "").trim();
+  const effectiveUserId = user?.id || userProfile?.id || "";
+
+  const [accessState, setAccessState] = useState<"checking" | "allowed" | "denied">("checking");
+  const [verifiedRole, setVerifiedRole] = useState<"teacher" | "student" | null>(null);
 
   useEffect(() => {
     if (!roomKey) {
@@ -129,6 +134,49 @@ function SmartBoardConsoleContent() {
       return () => clearTimeout(timer);
     }
   }, [roomKey, router]);
+
+  // Doğrudan URL koruması: Ödemesi onaylı veya eğitmen değilse /join/[invite_slug] kapısına yönlendir
+  useEffect(() => {
+    if (!roomKey || authLoading) return;
+    let cancelled = false;
+
+    const checkAccess = async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
+            roomKey
+          )}/verify-access?user_id=${encodeURIComponent(effectiveUserId)}`
+        );
+        if (!res.ok) {
+          if (!cancelled) setAccessState("allowed");
+          return;
+        }
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (data?.allowed === false) {
+          setAccessState("denied");
+          const target = data?.invite_slug
+            ? `/join/${encodeURIComponent(String(data.invite_slug))}`
+            : "/classroom";
+          router.replace(target);
+          return;
+        }
+
+        if (data?.role === "teacher" || data?.role === "student") {
+          setVerifiedRole(data.role);
+        }
+        setAccessState("allowed");
+      } catch {
+        if (!cancelled) setAccessState("allowed");
+      }
+    };
+
+    checkAccess();
+    return () => {
+      cancelled = true;
+    };
+  }, [roomKey, authLoading, effectiveUserId, router]);
 
   if (!roomKey) {
     return (
@@ -150,22 +198,37 @@ function SmartBoardConsoleContent() {
     );
   }
 
+  if (accessState !== "allowed") {
+    return (
+      <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <Loader2 className="w-7 h-7 animate-spin text-indigo-400" />
+        <p className="text-xs text-slate-400 font-medium">
+          {accessState === "denied"
+            ? t("brd_redirect_gate", "Ödeme ve kayıt kapısına yönlendiriliyorsunuz...")
+            : t("brd_verifying_access", "Sınıf erişim yetkiniz doğrulanıyor...")}
+        </p>
+      </div>
+    );
+  }
+
   const sessionId = searchParams.get("sessionId") || searchParams.get("session_id") || "";
   const activeClassName = searchParams.get("className") || searchParams.get("class_name") || t("brd_default_room", "Ders / Tahta Odası");
   const roleParam = searchParams.get("role");
   const teacherIdParam = searchParams.get("teacherId") || searchParams.get("teacher_id");
   const isOwnerMismatch = Boolean(
-    teacherIdParam && userProfile?.id && String(teacherIdParam) !== String(userProfile.id)
+    teacherIdParam && effectiveUserId && String(teacherIdParam) !== String(effectiveUserId)
   );
   const isStudentViewer =
-    roleParam === "student" || roleParam === "attendee" || isOwnerMismatch;
-  const isTeacher = !isStudentViewer;
+    verifiedRole === "student" ||
+    (verifiedRole !== "teacher" &&
+      (roleParam === "student" || roleParam === "attendee" || isOwnerMismatch));
+  const isTeacher = verifiedRole === "teacher" || !isStudentViewer;
 
   return (
     <LiveKitBoardProvider
       classId={roomKey}
-      userId={userProfile.id || undefined}
-      userName={userProfile.full_name || userProfile.username || undefined}
+      userId={effectiveUserId || undefined}
+      userName={user?.fullName || userProfile.full_name || userProfile.username || undefined}
       role={isTeacher ? "teacher" : "student"}
     >
       <SmartBoardConsoleInner
