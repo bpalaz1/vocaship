@@ -116,9 +116,9 @@ export default function CreateClassModal({
   const [recurringWeeks, setRecurringWeeks] = useState<number>(4);
   const [durationMinutes, setDurationMinutes] = useState<number>(60);
 
-  // Katılım Modeli (Ücretsiz vs Ücretli + Preply Çift Ödeme Modeli)
+  // Katılım Modeli (Ücretsiz vs Ücretli VocaShip Canlı Sınıf Ödeme Modeli)
   const [isPaid, setIsPaid] = useState<boolean>(false);
-  const [billingModel, setBillingModel] = useState<"per_session" | "monthly" | "both">("per_session");
+  const [billingModel, setBillingModel] = useState<"per_session" | "monthly">("per_session");
   const [price, setPrice] = useState<number>(250);
   const [monthlyPrice, setMonthlyPrice] = useState<number>(800);
   const [currency, setCurrency] = useState<"TRY" | "USD" | "EUR">("TRY");
@@ -148,13 +148,13 @@ export default function CreateClassModal({
   const activeCurrencyLimits = AML_LIMITS[currency] || AML_LIMITS.TRY;
   const amlValidationError = (() => {
     if (!isPaid) return null;
-    if (billingModel === "per_session" || billingModel === "both") {
+    if (billingModel === "per_session") {
       const p = Number(price);
       if (!Number.isFinite(p) || p < activeCurrencyLimits.perSessionMin || p > activeCurrencyLimits.perSessionMax) {
         return `Ders başı ücret ${activeCurrencyLimits.perSessionMin}–${activeCurrencyLimits.perSessionMax} ${activeCurrencyLimits.symbol} aralığında olmalıdır.`;
       }
     }
-    if (billingModel === "monthly" || billingModel === "both") {
+    if (billingModel === "monthly") {
       const mp = Number(monthlyPrice);
       if (!Number.isFinite(mp) || mp < activeCurrencyLimits.monthlyMin || mp > activeCurrencyLimits.monthlyMax) {
         return `Aylık tek ödeme ${activeCurrencyLimits.monthlyMin}–${activeCurrencyLimits.monthlyMax} ${activeCurrencyLimits.symbol} aralığında olmalıdır.`;
@@ -339,7 +339,7 @@ export default function CreateClassModal({
           schedule_mode: "fixed",
           scheduled_dates_utc: scheduledDatesUtc,
           duration_minutes: Number(durationMinutes),
-          monthly_credits: resolvedBillingModel === "monthly" || resolvedBillingModel === "both" ? 4 : 0,
+          monthly_credits: resolvedBillingModel === "monthly" ? 4 : 0,
           visibility: "invite_only",
           description: description.trim() || null,
           target_audience: targetAudience.trim() || null,
@@ -754,22 +754,40 @@ export default function CreateClassModal({
                     </select>
                   </div>
 
-                  {/* Öğrenci Ödeme Seçeneği */}
+                  {/* Öğrenci Ödeme Seçeneği (Tekli Seçim) */}
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200 block">
                       Öğrenci Ödeme Seçeneği
                     </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px]">
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
                       {[
-                        { id: "per_session" as const, label: "Sadece Ders Başına" },
-                        { id: "monthly" as const, label: "Sadece Aylık Tek Ödeme" },
-                        { id: "both" as const, label: "İkisini de Sun (Preply Modeli)" },
+                        { id: "per_session" as const, label: "Ders Başına Ödeme" },
+                        { id: "monthly" as const, label: "Aylık Tek Ödeme" },
                       ].map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setBillingModel(opt.id)}
-                          className={`py-2 px-2 rounded-xl border text-center font-semibold transition cursor-pointer ${
+                          onClick={() => {
+                            setBillingModel(opt.id);
+                            if (opt.id === "per_session") {
+                              if (
+                                !Number.isFinite(price) ||
+                                price < activeCurrencyLimits.perSessionMin ||
+                                price > activeCurrencyLimits.perSessionMax
+                              ) {
+                                setPrice(currency === "TRY" ? 250 : 15);
+                              }
+                            } else {
+                              if (
+                                !Number.isFinite(monthlyPrice) ||
+                                monthlyPrice < activeCurrencyLimits.monthlyMin ||
+                                monthlyPrice > activeCurrencyLimits.monthlyMax
+                              ) {
+                                setMonthlyPrice(currency === "TRY" ? 800 : 50);
+                              }
+                            }
+                          }}
+                          className={`py-2 px-3 rounded-xl border text-center font-semibold transition cursor-pointer ${
                             billingModel === opt.id
                               ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
                               : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
@@ -781,39 +799,57 @@ export default function CreateClassModal({
                     </div>
                   </div>
 
-                  {/* Fiyat Inputları */}
-                  <div className={`grid gap-2 ${billingModel === "both" ? "grid-cols-2" : "grid-cols-1"}`}>
-                    {(billingModel === "per_session" || billingModel === "both") && (
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
-                          Ders Başı Ücret ({currency})
-                        </label>
-                        <input
-                          type="number"
-                          min={activeCurrencyLimits.perSessionMin}
-                          max={activeCurrencyLimits.perSessionMax}
-                          value={price}
-                          onChange={(e) => setPrice(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-                    )}
+                  {/* Fiyat Inputları (Seçilmeyen alan pasif / disabled görünür) */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label
+                        className={`text-[10px] font-semibold block ${
+                          billingModel === "per_session"
+                            ? "text-slate-900 dark:text-slate-200"
+                            : "text-slate-400 dark:text-slate-500"
+                        }`}
+                      >
+                        Ders Başı Ücret ({currency})
+                      </label>
+                      <input
+                        type="number"
+                        disabled={billingModel !== "per_session"}
+                        min={activeCurrencyLimits.perSessionMin}
+                        max={activeCurrencyLimits.perSessionMax}
+                        value={billingModel === "per_session" ? price : 0}
+                        onChange={(e) => setPrice(Number(e.target.value))}
+                        className={`w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none transition ${
+                          billingModel === "per_session"
+                            ? "bg-white border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white focus:border-indigo-500"
+                            : "opacity-40 cursor-not-allowed bg-slate-900/30 border-slate-300/60 dark:border-slate-800/60 text-slate-500 dark:text-slate-500"
+                        }`}
+                      />
+                    </div>
 
-                    {(billingModel === "monthly" || billingModel === "both") && (
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
-                          Aylık Tek Ödeme ({currency})
-                        </label>
-                        <input
-                          type="number"
-                          min={activeCurrencyLimits.monthlyMin}
-                          max={activeCurrencyLimits.monthlyMax}
-                          value={monthlyPrice}
-                          onChange={(e) => setMonthlyPrice(Number(e.target.value))}
-                          className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-                    )}
+                    <div className="space-y-1">
+                      <label
+                        className={`text-[10px] font-semibold block ${
+                          billingModel === "monthly"
+                            ? "text-slate-900 dark:text-slate-200"
+                            : "text-slate-400 dark:text-slate-500"
+                        }`}
+                      >
+                        Aylık Tek Ödeme ({currency})
+                      </label>
+                      <input
+                        type="number"
+                        disabled={billingModel !== "monthly"}
+                        min={activeCurrencyLimits.monthlyMin}
+                        max={activeCurrencyLimits.monthlyMax}
+                        value={billingModel === "monthly" ? monthlyPrice : 0}
+                        onChange={(e) => setMonthlyPrice(Number(e.target.value))}
+                        className={`w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none transition ${
+                          billingModel === "monthly"
+                            ? "bg-white border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white focus:border-indigo-500"
+                            : "opacity-40 cursor-not-allowed bg-slate-900/30 border-slate-300/60 dark:border-slate-800/60 text-slate-500 dark:text-slate-500"
+                        }`}
+                      />
+                    </div>
                   </div>
 
                   {/* Canlı AML Limit Bilgisi ve Uyarı */}
