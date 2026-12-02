@@ -18,6 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { API_BASE } from "../../config";
+import WeeklyScheduleGrid, { GridRoleTaggedSession } from "./WeeklyScheduleGrid";
 import {
   getUserTimeZone,
   formatLocalDateTime,
@@ -30,6 +31,7 @@ export interface TimelineSessionItem {
   class_name: string;
   session_date_utc?: string | null;
   duration_minutes?: number;
+  actual_duration_minutes?: number | null;
   status: string;
   started_at?: string | null;
   ended_at?: string | null;
@@ -54,6 +56,7 @@ type RoleTaggedSession = TimelineSessionItem & { role: "teacher" | "student" };
 export interface ClassroomTimelineViewProps {
   userId?: string | null;
   refreshTrigger?: number;
+  onCreateFromSlot?: (isoUtcString: string) => void;
   onTimelineLoaded?: (counts: {
     activeCount: number;
     archiveCount: number;
@@ -78,13 +81,51 @@ function getTicketStatusLabel(session: TimelineSessionItem): string {
   return "Ücretsiz Kayıt";
 }
 
+function formatArchiveDateTimeRange(
+  startIso?: string | null,
+  endedIso?: string | null,
+  fallbackDuration: number = 60
+): string {
+  const baseIso = startIso || endedIso;
+  if (!baseIso) return "Tarih belirtilmedi";
+  const startDate = new Date(baseIso);
+  if (isNaN(startDate.getTime())) return "Geçersiz Tarih";
+  const endDate =
+    endedIso && !isNaN(new Date(endedIso).getTime())
+      ? new Date(endedIso)
+      : new Date(startDate.getTime() + Math.max(1, fallbackDuration) * 60 * 1000);
+
+  const tz = getUserTimeZone();
+  const datePart = new Intl.DateTimeFormat("tr-TR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    weekday: "short",
+    timeZone: tz,
+  }).format(startDate);
+  const sTime = new Intl.DateTimeFormat("tr-TR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: tz,
+  }).format(startDate);
+  const eTime = new Intl.DateTimeFormat("tr-TR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: tz,
+  }).format(endDate);
+
+  return `${datePart} • ${sTime} – ${eTime}`;
+}
+
 export default function ClassroomTimelineView({
   userId,
   refreshTrigger = 0,
+  onCreateFromSlot,
   onTimelineLoaded,
 }: ClassroomTimelineViewProps) {
   const router = useRouter();
   const [subView, setSubView] = useState<"active" | "archive">("active");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [roleFilter, setRoleFilter] = useState<"all" | "teacher" | "student">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -148,6 +189,21 @@ export default function ClassroomTimelineView({
   useEffect(() => {
     loadTimeline();
   }, [loadTimeline, refreshTrigger]);
+
+  const allActiveForGrid = useMemo<GridRoleTaggedSession[]>(() => {
+    const merged: GridRoleTaggedSession[] = [
+      ...teachingActive.map((s) => ({ ...s, role: "teacher" as const })),
+      ...attendingActive.map((s) => ({ ...s, role: "student" as const })),
+    ];
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return merged;
+    return merged.filter(
+      (item) =>
+        item.class_name?.toLowerCase().includes(q) ||
+        item.teacher_name?.toLowerCase().includes(q) ||
+        item.attendee_names?.some((n) => n.toLowerCase().includes(q))
+    );
+  }, [teachingActive, attendingActive, searchQuery]);
 
   const activeItems = useMemo<RoleTaggedSession[]>(() => {
     const merged: RoleTaggedSession[] = [
@@ -302,27 +358,61 @@ export default function ClassroomTimelineView({
         </div>
       </div>
 
-      {/* AKTİF TAKVİM FİLTRE HAPLARI */}
+      {/* AKTİF TAKVİM GÖRÜNÜM ANAHTARI & LİSTE FİLTRE HAPLARI */}
       {subView === "active" && (
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { id: "all" as const, label: `Tümü (${totalActiveCount})` },
-            { id: "teacher" as const, label: `🔵 Verdiğim Dersler (${teachingActive.length})` },
-            { id: "student" as const, label: `🟢 Aldığım Dersler (${attendingActive.length})` },
-          ].map((pill) => (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {viewMode === "list" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: "all" as const, label: `Tümü (${totalActiveCount})` },
+                { id: "teacher" as const, label: `🔵 Verdiğim Dersler (${teachingActive.length})` },
+                { id: "student" as const, label: `🟢 Aldığım Dersler (${attendingActive.length})` },
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setRoleFilter(pill.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                    roleFilter === pill.id
+                      ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
+                      : "bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Boş bir saat hücresine tıklayarak o tarih ve saatle hemen yeni ders planlayabilirsiniz.
+            </div>
+          )}
+
+          {/* Görünüm Anahtarı: Haftalık Izgara (Varsayılan) vs Liste */}
+          <div className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-bold shrink-0">
             <button
-              key={pill.id}
               type="button"
-              onClick={() => setRoleFilter(pill.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                roleFilter === pill.id
-                  ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
-                  : "bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              onClick={() => setViewMode("grid")}
+              className={`px-3 py-1 rounded-lg transition cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              {pill.label}
+              📅 Haftalık Izgara
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`px-3 py-1 rounded-lg transition cursor-pointer ${
+                viewMode === "list"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              📋 Liste
+            </button>
+          </div>
         </div>
       )}
 
@@ -333,7 +423,26 @@ export default function ClassroomTimelineView({
           <span>Ders takvimi senkronize ediliyor...</span>
         </div>
       ) : subView === "active" ? (
-        activeItems.length === 0 ? (
+        viewMode === "grid" ? (
+          <WeeklyScheduleGrid
+            activeSessions={allActiveForGrid}
+            archiveSessions={archiveItems}
+            roleFilter={roleFilter}
+            onRoleFilterChange={setRoleFilter}
+            onTeacherStartOrEnter={handleTeacherStartOrEnter}
+            onStudentJoin={(session) => {
+              router.push(
+                `/classroom/board?classId=${encodeURIComponent(
+                  session.class_id
+                )}&sessionId=${encodeURIComponent(session.session_id)}&role=student&className=${encodeURIComponent(
+                  session.class_name
+                )}`
+              );
+            }}
+            onSelectEmptySlot={(iso) => onCreateFromSlot?.(iso)}
+            startingSessionId={startingSessionId}
+          />
+        ) : activeItems.length === 0 ? (
           <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-center space-y-2">
             <Clock className="w-7 h-7 mx-auto text-slate-400 dark:text-slate-500" />
             <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
@@ -505,9 +614,18 @@ export default function ClassroomTimelineView({
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
-                    {formatLocalDateTime(session.ended_at || session.session_date_utc)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
+                      {formatArchiveDateTimeRange(
+                        session.session_date_utc,
+                        session.ended_at,
+                        session.duration_minutes || 60
+                      )}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-800 dark:text-indigo-300 text-[10px] font-bold">
+                      ⏱️ {session.actual_duration_minutes ?? session.duration_minutes ?? 60} dk sürdü
+                    </span>
+                  </div>
 
                   <div className="flex items-center gap-1.5">
                     <span

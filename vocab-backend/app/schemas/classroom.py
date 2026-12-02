@@ -16,6 +16,20 @@ class ClassroomResponse(BaseModel):
     student_count: int = 0
     grade_level: Optional[str] = "Intermediate"
     created_at: Optional[str] = None
+    teacher_id: Optional[str] = None
+    invite_slug: Optional[str] = None
+    price: float = 0.0
+    monthly_price: float = 0.0
+    currency: str = "TRY"
+    billing_model: str = "free"
+    schedule_type: str = "one_time"
+    duration_minutes: int = 60
+    total_sessions: int = 0
+    completed_sessions: int = 0
+    active_sessions: int = 0
+    next_session_at: Optional[str] = None
+    is_fully_completed: bool = False
+    user_role: str = "teacher"
 
 class AssignmentExtractRequest(BaseModel):
     content: Optional[str] = Field(default="", description="Öğretmenin yapıştırdığı metin")

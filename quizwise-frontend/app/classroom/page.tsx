@@ -78,7 +78,7 @@ function ClassroomContent() {
   const { isDark } = useAppTheme();
 
   const currentUserId = user?.id || userProfile?.id || "";
-  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "https://vocaship-api.onrender.com").replace(/\/+$/, "");
+  const apiUrl = API_BASE.replace(/\/+$/, "");
 
   // PRO Yetki Kontrolü (Yalnızca ücretli PRO üyeler veya admin sınıf oluşturabilir)
   const isUserPro =
@@ -95,6 +95,7 @@ function ClassroomContent() {
   const [showPayoutModal, setShowPayoutModal] = useState(false);
   const [payoutRefreshKey, setPayoutRefreshKey] = useState(0);
   const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
+  const [prefilledSlotIso, setPrefilledSlotIso] = useState<string | null>(null);
 
   const handleOpenCreateClass = () => {
     if (!user && isGuest) {
@@ -212,9 +213,24 @@ function ClassroomContent() {
                   id: rc.id,
                   name: rc.name,
                   code: rc.code || rc.invite_slug || "VRG-0000",
+                  invite_slug: rc.invite_slug || rc.code || null,
                   student_count: rc.student_count ?? 0,
-                  teacher_id: rc.teacher_id,
+                  teacher_id: rc.teacher_id ?? null,
                   created_at: rc.created_at,
+                  price: Number(rc.price ?? 0),
+                  monthly_price: Number(rc.monthly_price ?? 0),
+                  currency: rc.currency || "TRY",
+                  billing_model: rc.billing_model || "free",
+                  schedule_type: rc.schedule_type || "one_time",
+                  duration_minutes: Number(rc.duration_minutes ?? 60),
+                  total_sessions: Number(rc.total_sessions ?? 0),
+                  completed_sessions: Number(rc.completed_sessions ?? 0),
+                  active_sessions: Number(rc.active_sessions ?? 0),
+                  next_session_at: rc.next_session_at ?? null,
+                  is_fully_completed: Boolean(rc.is_fully_completed),
+                  user_role:
+                    rc.user_role ||
+                    (rc.teacher_id === currentUserId ? "teacher" : "student"),
                 });
                 seenIds.add(rc.id);
               }
@@ -228,6 +244,13 @@ function ClassroomContent() {
     };
 
     loadClasses();
+    const handleRefreshClasses = () => {
+      loadClasses();
+    };
+    window.addEventListener("vocaship_active_class_change", handleRefreshClasses);
+    return () => {
+      window.removeEventListener("vocaship_active_class_change", handleRefreshClasses);
+    };
   }, [apiUrl, currentUserId, user, isGuest]);
 
   // Timeline Verisini Çek
@@ -325,6 +348,9 @@ function ClassroomContent() {
     );
   });
 
+  const activeClasses = classrooms.filter((cls) => !cls.is_fully_completed);
+  const completedClasses = classrooms.filter((cls) => Boolean(cls.is_fully_completed));
+
   const upcomingSessions = filteredCombined.filter((s) => s.status !== "completed");
   const completedSessions = filteredCombined.filter((s) => s.status === "completed");
 
@@ -369,7 +395,7 @@ function ClassroomContent() {
               >
                 <span>{t("cls_tab_rooms", "🏫 Sınıflarım")}</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">
-                  {classrooms.length}
+                  {activeClasses.length}
                 </span>
               </button>
 
@@ -420,7 +446,7 @@ function ClassroomContent() {
       {/* ========================================================================= */}
       {/* 2. ANA İÇERİK ALANI                                                       */}
       {/* ========================================================================= */}
-      <main className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1 w-full flex flex-col justify-between ${activeTab === "classes" ? "lg:max-h-[calc(100vh-8.5rem)]" : ""}`}>
+      <main className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1 w-full flex flex-col justify-between ${activeTab === "classes" && classrooms.length === 0 ? "lg:max-h-[calc(100vh-8.5rem)]" : ""}`}>
         {/* ======================================================================= */}
         {/* TAB 1: SINIFLARIM / ODALAR                                              */}
         {/* ======================================================================= */}
@@ -495,57 +521,126 @@ function ClassroomContent() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className={`text-base sm:text-lg font-bold flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
-                      <span>{t("cls_reg_hdr", "Kayıtlı Sınıflar & Odalar")}</span>
-                      <span className={`text-xs font-normal ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                        {t("cls_active_cnt", "({count} Aktif Sınıf)", { count: classrooms.length })}
-                      </span>
-                    </h2>
-                    <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                      {t("cls_reg_sub", "Branşsız evrensel akıllı tahtada ders başlatmak veya materyal göndermek için sınıf kartını kullanın.")}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Sınıf Kartları Izgarası */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {classrooms.map((cls) => {
-                    const isCurrentActive = activeSession?.classId === cls.id;
-                    return (
-                      <ClassCard
-                        key={cls.id}
-                        classroom={cls}
-                        isActiveLesson={isCurrentActive}
-                        onOpenPinModal={() => setPinModalClass(cls)}
-                        onOpenAssignments={() => setAssignmentModalClass(cls)}
-                        onOpenBoard={() => {
-                          router.push(`/classroom/${cls.id}`);
-                        }}
-                        onSendMaterial={() => setSendMaterialClass(cls)}
-                        onDeleteClass={() => handleDeleteClass(cls.id)}
-                      />
-                    );
-                  })}
-
-                  {/* Yeni Sınıf Ekleme Kesikli Butonu */}
-                  <button
-                    type="button"
-                    onClick={handleOpenCreateClass}
-                    className={`p-6 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center gap-2 min-h-[160px] cursor-pointer group shadow-sm ${
-                      isDark
-                        ? "border-slate-800 hover:border-indigo-500 bg-slate-900/40 hover:bg-slate-900/80 text-slate-400 hover:text-white"
-                        : "border-indigo-300 hover:border-indigo-500 bg-[#f8fafc] hover:bg-white text-indigo-700 hover:text-indigo-900"
-                    }`}
-                  >
-                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition ${isDark ? "bg-slate-800 group-hover:bg-indigo-600/20 text-slate-400 group-hover:text-indigo-400" : "bg-indigo-50 group-hover:bg-indigo-100 text-indigo-600"}`}>
-                      <Plus className="w-5 h-5" />
+              <div className="space-y-8 animate-in fade-in duration-200">
+                {/* BÖLÜM A — 🏫 AKTİF SINIFLARIM */}
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h2 className={`text-base sm:text-lg font-bold flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
+                        <span>🏫 Aktif Sınıflarım</span>
+                        <span className={`text-xs font-normal ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                          ({activeClasses.length} Aktif Sınıf)
+                        </span>
+                      </h2>
+                      <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                        {t("cls_reg_sub", "Branşsız evrensel akıllı tahtada ders başlatmak veya materyal göndermek için sınıf kartını kullanın.")}
+                      </p>
                     </div>
-                    <span className="text-xs font-bold">{t("cls_add_more", "+ Yeni Sınıf Ekle")}</span>
-                  </button>
-                </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {activeClasses.map((cls) => {
+                      const isCurrentActive = activeSession?.classId === cls.id;
+                      return (
+                        <ClassCard
+                          key={cls.id}
+                          classroom={cls}
+                          currentUserId={currentUserId}
+                          isActiveLesson={isCurrentActive}
+                          onOpenPinModal={() => setPinModalClass(cls)}
+                          onOpenAssignments={() => setAssignmentModalClass(cls)}
+                          onOpenBoard={() => {
+                            router.push(`/classroom/${cls.id}`);
+                          }}
+                          onSendMaterial={() => setSendMaterialClass(cls)}
+                          onDeleteClass={() => handleDeleteClass(cls.id)}
+                        />
+                      );
+                    })}
+
+                    {/* Yeni Sınıf Ekleme Kesikli Butonu */}
+                    <button
+                      type="button"
+                      onClick={handleOpenCreateClass}
+                      className={`p-6 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center gap-2 min-h-[220px] cursor-pointer group shadow-sm ${
+                        isDark
+                          ? "border-slate-800 hover:border-indigo-500 bg-slate-900/40 hover:bg-slate-900/80 text-slate-400 hover:text-white"
+                          : "border-indigo-300 hover:border-indigo-500 bg-[#f8fafc] hover:bg-white text-indigo-700 hover:text-indigo-900"
+                      }`}
+                    >
+                      <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition ${isDark ? "bg-slate-800 group-hover:bg-indigo-600/20 text-slate-400 group-hover:text-indigo-400" : "bg-indigo-50 group-hover:bg-indigo-100 text-indigo-600"}`}>
+                        <Plus className="w-5 h-5" />
+                      </div>
+                      <span className="text-xs font-bold">{t("cls_add_more", "+ Yeni Sınıf Ekle")}</span>
+                    </button>
+                  </div>
+                </section>
+
+                {/* BÖLÜM B — 🗂️ TAMAMLANAN SINIFLAR (PASİF ARŞİV) */}
+                {completedClasses.length > 0 && (
+                  <section className="space-y-4 pt-4 border-t border-slate-800/80">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div>
+                        <h2 className="text-base sm:text-lg font-bold text-slate-300 flex items-center gap-2">
+                          <span>🗂️ Tamamlanan Sınıflar (Pasif)</span>
+                          <span className="text-xs font-normal text-slate-500">
+                            ({completedClasses.length})
+                          </span>
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Tüm ders oturumları tamamlanmış sınıflar salt okunur arşiv olarak burada saklanır.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {completedClasses.map((cls) => {
+                        const isTeacher =
+                          cls.user_role === "teacher" ||
+                          (cls.user_role !== "student" && cls.teacher_id === currentUserId);
+                        const total = Number(cls.total_sessions || 0);
+                        const done = Number(cls.completed_sessions || total);
+
+                        return (
+                          <div
+                            key={`completed-${cls.id}`}
+                            className="p-5 rounded-3xl border border-slate-800 bg-slate-900/40 opacity-65 grayscale flex flex-col justify-between gap-4 select-none"
+                          >
+                            <div className="space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300">
+                                  {isTeacher ? "🔵 Verdiğim Sınıf" : "🟢 Aldığım Sınıf"}
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800 text-slate-200">
+                                  ✅ Tüm Dersler Tamamlandı ({done}/{total})
+                                </span>
+                              </div>
+
+                              <h3 className="text-base font-bold text-slate-200 truncate">
+                                {cls.name}
+                              </h3>
+
+                              <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                                <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                <span>{cls.student_count || 0} {t("cls_students_unit", "Öğrenci")}</span>
+                              </div>
+                            </div>
+
+                            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+                              <span className="inline-flex items-center gap-1">
+                                <Archive className="w-3.5 h-3.5 text-slate-500" />
+                                <span>Salt Okunur Arşiv</span>
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {cls.code}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
               </div>
             )}
 
@@ -612,6 +707,10 @@ function ClassroomContent() {
             <ClassroomTimelineView
               userId={currentUserId}
               refreshTrigger={timelineRefreshKey}
+              onCreateFromSlot={(isoUtcString) => {
+                setPrefilledSlotIso(isoUtcString);
+                handleOpenCreateClass();
+              }}
             />
           </div>
         )}
@@ -641,16 +740,32 @@ function ClassroomContent() {
         onClose={() => {
           setShowCreateClassModal(false);
           setShowPayoutModal(false);
+          setPrefilledSlotIso(null);
         }}
+        initialDateTime={prefilledSlotIso}
         payoutRefreshKey={payoutRefreshKey}
         onClassCreated={(newClass) => {
+          const sessionsList = Array.isArray(newClass.sessions) ? newClass.sessions : [];
           const newCls: ClassroomItem = {
             id: newClass.id,
             name: newClass.name,
             code: newClass.invite_slug || newClass.code || generateClassPin(),
+            invite_slug: newClass.invite_slug || newClass.code || null,
             student_count: 0,
             teacher_id: newClass.teacher_id || currentUserId,
             created_at: newClass.created_at || new Date().toISOString(),
+            price: Number(newClass.price ?? 0),
+            monthly_price: Number(newClass.monthly_price ?? 0),
+            currency: newClass.currency || "TRY",
+            billing_model: newClass.billing_model || "free",
+            schedule_type: newClass.schedule_type || "one_time",
+            duration_minutes: Number(newClass.duration_minutes ?? 60),
+            total_sessions: sessionsList.length,
+            completed_sessions: 0,
+            active_sessions: sessionsList.length,
+            next_session_at: sessionsList[0]?.session_date_utc || null,
+            is_fully_completed: false,
+            user_role: "teacher",
           };
           const updated = [newCls, ...classrooms];
           setClassrooms(updated);

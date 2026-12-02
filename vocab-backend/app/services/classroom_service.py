@@ -235,79 +235,162 @@ _STALE_TEST_CLASS_NAMES_LOWER = {
 
 
 def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Kullanıcının yalnızca gerçek oluşturduğu veya katıldığı sınıfları listeler."""
+    """
+    Kullanıcının hem eğitmen (teacher_id == user_id) hem öğrenci (session_attendees / class_subscriptions / class_members)
+    olarak yer aldığı tüm sınıfları oturum özetleriyle (total_sessions, completed_sessions, active_sessions,
+    next_session_at, is_fully_completed, user_role) birlikte döndürür.
+    """
     clean_uid = str(user_id or "").strip()
     if not clean_uid:
         return []
 
-    rows: List[Dict[str, Any]] = []
-    if db:
-        try:
-            for tbl in ("classes", "classrooms"):
-                try:
-                    res = db.table(tbl).select("*").order("created_at", desc=True).execute()
-                    if res.data:
-                        rows.extend(res.data)
-                except Exception:
-                    pass
-        except Exception as e:
-            print(f"[DB Classroom Select]: {e}")
-
-    if not rows:
-        rows = list(IN_MEMORY_CLASSES)
-
-    # Sahte demo ve sahipsiz test sınıflarını her koşulda ele
-    cleaned: List[Dict[str, Any]] = []
-    seen_ids = set()
-    for r in rows:
-        rid = r.get("id")
-        rname = str(r.get("name") or "").strip()
-        r_teacher = str(r.get("teacher_id") or "").strip()
-        if (
-            not rid
-            or rid in seen_ids
-            or not r_teacher
-            or rname in _DEMO_CLASS_NAMES
-            or rname.lower() in _STALE_TEST_CLASS_NAMES_LOWER
-        ):
-            continue
-        seen_ids.add(rid)
-        cleaned.append(r)
-
+    # 1. Kullanıcının öğrenci olarak katıldığı sınıf ID'lerini topla
     joined_class_ids = set()
     for m in IN_MEMORY_CLASS_MEMBERS:
-        if str(m.get("user_id") or "") == clean_uid or str(m.get("student_id") or "") == clean_uid:
-            cid = m.get("class_id")
-            if cid:
-                joined_class_ids.add(cid)
+        if str(m.get("user_id") or "").strip() == clean_uid or str(m.get("student_id") or "").strip() == clean_uid:
+            if m.get("class_id"):
+                joined_class_ids.add(str(m["class_id"]))
+
+    for a in IN_MEMORY_SESSION_ATTENDEES:
+        if str(a.get("user_id") or "").strip() == clean_uid and a.get("class_id"):
+            joined_class_ids.add(str(a["class_id"]))
+
+    for sub in IN_MEMORY_CLASS_SUBSCRIPTIONS:
+        if str(sub.get("user_id") or "").strip() == clean_uid and sub.get("class_id"):
+            sub_status = str(sub.get("status") or "active").lower()
+            if sub_status not in ("cancelled", "canceled"):
+                joined_class_ids.add(str(sub["class_id"]))
 
     if db:
-        try:
-            cm_u = db.table("class_members").select("class_id").eq("user_id", clean_uid).execute()
-            for a in cm_u.data or []:
-                if a.get("class_id"):
-                    joined_class_ids.add(a["class_id"])
-        except Exception:
-            pass
-        try:
-            cm_s = db.table("class_members").select("class_id").eq("student_id", clean_uid).execute()
-            for a in cm_s.data or []:
-                if a.get("class_id"):
-                    joined_class_ids.add(a["class_id"])
-        except Exception:
-            pass
-        try:
-            att = db.table("session_attendees").select("class_id").eq("user_id", clean_uid).execute()
-            for a in att.data or []:
-                if a.get("class_id"):
-                    joined_class_ids.add(a["class_id"])
-        except Exception:
-            pass
+        for tbl, col in (
+            ("class_members", "user_id"),
+            ("class_members", "student_id"),
+            ("session_attendees", "user_id"),
+            ("class_subscriptions", "user_id"),
+        ):
+            try:
+                res_j = db.table(tbl).select("class_id").eq(col, clean_uid).execute()
+                for row in (res_j.data or []):
+                    if row.get("class_id"):
+                        joined_class_ids.add(str(row["class_id"]))
+            except Exception:
+                pass
 
-    return [
-        c for c in cleaned
-        if str(c.get("teacher_id") or "").strip() == clean_uid or c.get("id") in joined_class_ids
-    ]
+    # 2. DB + bellek içi tüm sınıfları tek haritada birleştir (IN_MEMORY_CLASSES_V2 dahil)
+    merged_classes: Dict[str, Dict[str, Any]] = {}
+    for mem_row in IN_MEMORY_CLASSES:
+        rid = str(mem_row.get("id") or "").strip()
+        if rid:
+            merged_classes[rid] = dict(mem_row)
+
+    for mem_v2 in IN_MEMORY_CLASSES_V2:
+        rid = str(mem_v2.get("id") or "").strip()
+        if rid:
+            merged_classes[rid] = {**merged_classes.get(rid, {}), **mem_v2}
+
+    if db:
+        for tbl in ("classes", "classrooms"):
+            try:
+                res = db.table(tbl).select("*").order("created_at", desc=True).execute()
+                for row in (res.data or []):
+                    rid = str(row.get("id") or "").strip()
+                    if rid:
+                        merged_classes[rid] = {**merged_classes.get(rid, {}), **row}
+            except Exception:
+                pass
+
+    # 3. Demo/test çöplerini ele ve kullanıcıya ait (eğitmen VEYA katılımcı) sınıfları filtrele
+    user_classes: List[Dict[str, Any]] = []
+    for rid, c in merged_classes.items():
+        rname = str(c.get("name") or "").strip()
+        r_teacher = str(c.get("teacher_id") or "").strip()
+        is_teacher = r_teacher == clean_uid
+        is_joined = rid in joined_class_ids
+
+        if rname in _DEMO_CLASS_NAMES or rname.lower() in _STALE_TEST_CLASS_NAMES_LOWER:
+            continue
+        if not (is_teacher or is_joined):
+            continue
+
+        # Sınıfın tüm oturumlarını (DB + bellek) birleştir
+        sessions_map: Dict[str, Dict[str, Any]] = {}
+        for s in IN_MEMORY_CLASS_SESSIONS:
+            if str(s.get("class_id") or "").strip() == rid and s.get("id"):
+                sessions_map[str(s["id"])] = dict(s)
+        if db:
+            try:
+                s_res = db.table("class_sessions").select("*").eq("class_id", rid).execute()
+                for s_row in (s_res.data or []):
+                    sid = str(s_row.get("id") or "").strip()
+                    if sid:
+                        sessions_map[sid] = {**sessions_map.get(sid, {}), **s_row}
+            except Exception:
+                pass
+
+        sessions_list = list(sessions_map.values())
+        total_sessions = len(sessions_list)
+        completed_sessions = sum(
+            1 for s in sessions_list if str(s.get("status") or "").lower() == "completed"
+        )
+        active_session_rows = [
+            s for s in sessions_list
+            if str(s.get("status") or "scheduled").lower() in ("scheduled", "live")
+        ]
+        active_sessions = len(active_session_rows)
+
+        # Yaklaşan en yakın aktif oturum (live öncelikli, ardından tarihsel en yakın)
+        next_session_at: Optional[str] = None
+        if active_session_rows:
+            active_session_rows.sort(
+                key=lambda s: (
+                    0 if str(s.get("status") or "").lower() == "live" else 1,
+                    str(s.get("session_date_utc") or "9999-12-31T23:59:59Z"),
+                )
+            )
+            next_session_at = active_session_rows[0].get("session_date_utc")
+
+        is_fully_completed = bool(total_sessions > 0 and active_sessions == 0)
+        user_role = "teacher" if is_teacher else "student"
+
+        pricing = _resolve_class_pricing(c)
+        invite_slug = c.get("invite_slug") or c.get("code")
+        resolved_code = str(c.get("code") or invite_slug or f"VCS-{rid[:6].upper()}")
+
+        # Öğrenci sayısını session_attendees / student_count içinden en doğru değere çek
+        stu_count = int(c.get("student_count") or 0)
+        mem_att_uids = {
+            str(a.get("user_id")) for a in IN_MEMORY_SESSION_ATTENDEES
+            if str(a.get("class_id") or "") == rid and a.get("user_id")
+        }
+        if len(mem_att_uids) > stu_count:
+            stu_count = len(mem_att_uids)
+
+        enriched = {
+            **c,
+            "id": rid,
+            "name": rname or "Canlı Sınıf",
+            "code": resolved_code,
+            "invite_slug": invite_slug,
+            "teacher_id": r_teacher or None,
+            "student_count": stu_count,
+            "grade_level": c.get("grade_level") or "Intermediate",
+            "price": pricing["price"],
+            "monthly_price": pricing["monthly_price"],
+            "currency": pricing["currency"],
+            "billing_model": pricing["billing_model"],
+            "schedule_type": c.get("schedule_type") or c.get("schedule_mode") or "one_time",
+            "duration_minutes": int(c.get("duration_minutes") or 60),
+            "total_sessions": total_sessions,
+            "completed_sessions": completed_sessions,
+            "active_sessions": active_sessions,
+            "next_session_at": next_session_at,
+            "is_fully_completed": is_fully_completed,
+            "user_role": user_role,
+        }
+        user_classes.append(enriched)
+
+    user_classes.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+    return user_classes
 
 def create_assignment(data: dict, db=None) -> Dict[str, Any]:
     """Sınıfa yeni bir ödev bağlar."""
@@ -2270,6 +2353,19 @@ def enroll_class_by_slug(
     }
 
 
+def _compute_actual_duration_minutes(session_row: Dict[str, Any]) -> Optional[int]:
+    """ended_at mevcutsa oturumun gerçekleşen süresini (dakika) hesaplar."""
+    ended_raw = session_row.get("ended_at")
+    if not ended_raw:
+        return None
+    ended_dt = _parse_iso_utc(str(ended_raw))
+    sched_raw = session_row.get("session_date_utc") or session_row.get("started_at")
+    sched_dt = _parse_iso_utc(str(sched_raw)) if sched_raw else None
+    if ended_dt and sched_dt:
+        return max(1, round((ended_dt - sched_dt).total_seconds() / 60))
+    return int(session_row.get("duration_minutes") or 60)
+
+
 def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
     """
     Tekil kullanıcı için 4 net liste döndürür (otomatik AI özeti veya SM-2 ödevi YOK):
@@ -2348,13 +2444,15 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
             sess_uids = list(dict.fromkeys(a["user_id"] for a in sess_attendees if a.get("user_id")))
             sess_names = [user_names_map.get(uid, f"Öğrenci-{uid[:4]}") for uid in sess_uids]
             status_val = str(s.get("status") or "scheduled").lower()
+            actual_duration = _compute_actual_duration_minutes(s)
 
             entry = {
                 "session_id": sid,
                 "class_id": cid,
                 "class_name": c_data.get("name", "Sınıf"),
                 "session_date_utc": s.get("session_date_utc"),
-                "duration_minutes": s.get("duration_minutes", 60),
+                "duration_minutes": int(s.get("duration_minutes") or 60),
+                "actual_duration_minutes": actual_duration,
                 "status": status_val,
                 "started_at": s.get("started_at"),
                 "ended_at": s.get("ended_at"),
@@ -2395,6 +2493,31 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                     attended_map[str(row["id"])] = row
         except Exception as e:
             print(f"[DB Attended Records Error]: {e}")
+
+    # Aylık abonelik sahiplerini de öğrenci katılım haritasına ekle (oturum kaydı eksikse tüm oturumları görsün)
+    covered_att_cids = {str(a.get("class_id")) for a in attended_map.values() if a.get("class_id")}
+    sub_rows: List[Dict[str, Any]] = [
+        dict(s) for s in IN_MEMORY_CLASS_SUBSCRIPTIONS
+        if str(s.get("user_id") or "") == user_id and str(s.get("status") or "active").lower() not in ("cancelled", "canceled")
+    ]
+    if db:
+        try:
+            sub_res = db.table("class_subscriptions").select("*").eq("user_id", user_id).execute()
+            sub_rows.extend(sub_res.data or [])
+        except Exception:
+            pass
+    for sub in sub_rows:
+        scid = str(sub.get("class_id") or "")
+        if scid and scid not in covered_att_cids:
+            covered_att_cids.add(scid)
+            attended_map[f"sub_{scid}"] = {
+                "id": f"sub_{scid}",
+                "class_id": scid,
+                "user_id": user_id,
+                "session_id": None,
+                "payment_type": "monthly",
+                "payment_status": "subscription_active",
+            }
 
     attending_active: List[Dict[str, Any]] = []
     attending_archive: List[Dict[str, Any]] = []
@@ -2456,6 +2579,7 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
             if key not in seen_session_keys:
                 seen_session_keys.add(key)
                 status_val = str(s.get("status") or "scheduled").lower()
+                actual_duration = _compute_actual_duration_minutes(s)
                 entry = {
                     "session_id": s["id"],
                     "class_id": cid,
@@ -2464,7 +2588,8 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                     "teacher_name": teacher_name,
                     "teacher": {"id": teacher_id, "name": teacher_name},
                     "session_date_utc": s.get("session_date_utc"),
-                    "duration_minutes": s.get("duration_minutes", 60),
+                    "duration_minutes": int(s.get("duration_minutes") or 60),
+                    "actual_duration_minutes": actual_duration,
                     "status": status_val,
                     "started_at": s.get("started_at"),
                     "ended_at": s.get("ended_at"),

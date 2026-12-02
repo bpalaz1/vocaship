@@ -33,6 +33,7 @@ export interface CreateClassModalProps {
   onOpenIbanSettings?: () => void;
   onOpenPayoutModal?: () => void;
   payoutRefreshKey?: number;
+  initialDateTime?: string | null;
 }
 
 const AML_LIMITS: Record<
@@ -89,6 +90,7 @@ export default function CreateClassModal({
   onOpenIbanSettings,
   onOpenPayoutModal,
   payoutRefreshKey = 0,
+  initialDateTime = null,
 }: CreateClassModalProps) {
   const { user } = useAuth();
   const { userProfile } = useProfile();
@@ -162,19 +164,37 @@ export default function CreateClassModal({
     return null;
   })();
 
-  // Modal sıfırlama
+  // Modal sıfırlama (veya takvimdeki boş hücreden gelen tarih/saatle ön doldurma)
   useEffect(() => {
     if (isOpen) {
-      const tomorrow = getTomorrowDate();
+      let defaultDate = getTomorrowDate();
+      let defaultTime = "18:00";
+      let defaultWeekday = 1;
+      try {
+        if (initialDateTime) {
+          const pre = new Date(initialDateTime);
+          if (!isNaN(pre.getTime())) {
+            const y = pre.getFullYear();
+            const m = String(pre.getMonth() + 1).padStart(2, "0");
+            const d = String(pre.getDate()).padStart(2, "0");
+            const hh = String(pre.getHours()).padStart(2, "0");
+            const mm = String(pre.getMinutes()).padStart(2, "0");
+            defaultDate = `${y}-${m}-${d}`;
+            defaultTime = `${hh}:${mm}`;
+            defaultWeekday = pre.getDay();
+          }
+        } else {
+          defaultWeekday = new Date(`${defaultDate}T12:00:00`).getDay();
+        }
+      } catch {
+        defaultWeekday = 1;
+      }
+
       setClassName("");
       setScheduleType("one_time");
-      setStartDate(tomorrow);
-      setStartTime("18:00");
-      try {
-        setRecurringDay(new Date(`${tomorrow}T12:00:00`).getDay());
-      } catch {
-        setRecurringDay(1);
-      }
+      setStartDate(defaultDate);
+      setStartTime(defaultTime);
+      setRecurringDay(defaultWeekday);
       setRecurringWeeks(4);
       setDurationMinutes(60);
       setIsPaid(false);
@@ -192,7 +212,7 @@ export default function CreateClassModal({
       setCreatedClassData(null);
       setIsCopied(false);
     }
-  }, [isOpen]);
+  }, [isOpen, initialDateTime]);
 
   // Bağımsız Korumalı Hakediş Penceresini Aç (yalnızca ücretli sınıf akışında)
   const handleOpenIbanModal = () => {
