@@ -1588,11 +1588,11 @@ function WritingStudioContent() {
                       }
                       className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer flex items-center gap-1 ${
                         isUsed
-                          ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-800 dark:text-emerald-300 shadow-sm shadow-emerald-500/20"
-                          : "bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-300 hover:border-indigo-500/50"
+                          ? "bg-emerald-100 border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-400 dark:text-emerald-200 shadow-sm shadow-emerald-500/20"
+                          : "bg-slate-200 border-slate-400 text-slate-900 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100 hover:border-indigo-500"
                       }`}
                     >
-                      {isUsed && <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />}
+                      {isUsed && <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-300" />}
                       <span>{item.word}</span>
                     </button>
                   );
@@ -1741,10 +1741,10 @@ function WritingStudioContent() {
               <div className="w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
                 <Sparkles className="w-7 h-7" />
               </div>
-              <h2 className="text-base font-bold text-white">{t("wr_report_title", "Yazım Analizi & Karne")}</h2>
-              <p className="text-xs sm:text-sm text-slate-400 max-w-md leading-relaxed">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">{t("wr_report_title", "Yazım Analizi & Karne")}</h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md leading-relaxed">
                 {t("wr_report_empty_prefix", "Metnini tamamlayıp")}{" "}
-                <strong className="text-indigo-300">{t("wr_btn_analyze", "Analiz Et")}</strong>{" "}
+                <strong className="text-indigo-700 dark:text-indigo-300">{t("wr_btn_analyze", "Analiz Et")}</strong>{" "}
                 {t(
                   "wr_report_empty_suffix",
                   "butonuna bastığında yazım, gramer ve {level} akıcılık karnen burada açılacak.",
@@ -1755,9 +1755,9 @@ function WritingStudioContent() {
           ) : (
             <div className="space-y-4 animate-in fade-in duration-200">
               {/* 1. CEFR Seviye Rozeti & Doğru Kullanılan Hedef Kelimeler */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-2">
-                  <span className="px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-xs font-black">
+                  <span className="px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/40 text-indigo-800 dark:text-indigo-300 text-xs font-black">
                     {t("wr_level_badge", "Yazının Seviyesi: {level}", { level: analysisResult.cefr_level })}
                   </span>
                 </div>
@@ -1765,7 +1765,7 @@ function WritingStudioContent() {
                   {(analysisResult.used_target_words || []).map((w) => (
                     <span
                       key={w}
-                      className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold"
+                      className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-400 dark:text-emerald-200 text-[11px] font-bold"
                     >
                       ✓ {w}
                     </span>
@@ -1775,11 +1775,11 @@ function WritingStudioContent() {
 
               {/* 2. Yazım & Gramer Düzeltmeleri (Diff View) */}
               <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   {t("wr_corrections_hdr", "Yazım & Gramer Düzeltmeleri")}
                 </h3>
                 {analysisResult.corrections.length === 0 ? (
-                  <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 font-semibold">
+                  <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
                     {t("wr_no_errors", "Harika! Kritik bir yazım veya gramer hatası bulunmadı.")}
                   </div>
                 ) : (
@@ -1787,18 +1787,18 @@ function WritingStudioContent() {
                     {analysisResult.corrections.map((corr, idx) => (
                       <div
                         key={idx}
-                        className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1"
+                        className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1"
                       >
                         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                          <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 line-through">
+                          <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300 line-through">
                             {corr.original}
                           </span>
                           <span className="text-slate-500">→</span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                             {corr.corrected}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-300">{corr.explanation}</p>
+                        <p className="text-xs text-slate-700 dark:text-slate-300">{corr.explanation}</p>
                       </div>
                     ))}
                   </div>
@@ -1806,33 +1806,33 @@ function WritingStudioContent() {
               </div>
 
               {/* 3. Altın Versiyon (Dinamik Seviye Doğal Akış) & Önerilen Kelimeler */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/50 via-slate-950/80 to-emerald-950/30 border border-indigo-500/35 space-y-3">
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50 via-white to-emerald-50 dark:from-indigo-950/50 dark:via-slate-950/80 dark:to-emerald-950/30 border border-indigo-200 dark:border-indigo-500/35 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-amber-300">
+                  <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
                     ✨ {t("wr_gold_version", "Altın Versiyon (Hedef: {level})", { level: activeLevel })}
                   </span>
                   <button
                     type="button"
                     onClick={() => speakPreview(analysisResult.c1_natural_version)}
-                    className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs text-slate-200 flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-indigo-400" />
+                    <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     <span>{t("wr_listen", "Dinle")}</span>
                   </button>
                 </div>
-                <p className="text-sm text-slate-100 leading-relaxed">
+                <p className="text-sm text-slate-900 dark:text-slate-100 leading-relaxed">
                   {analysisResult.c1_natural_version}
                 </p>
 
                 {analysisResult.suggested_words.length > 0 && (
-                  <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-slate-400">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                         {t("wr_suggested_words_hdr", "Desteye Eklenebilecek Yeni Kelimeler:")}
                       </span>
                       {decks.length > 0 ? (
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-slate-400">{t("wr_target_deck_lbl", "Hedef Deste:")}</span>
+                          <span className="text-[11px] text-slate-600 dark:text-slate-400">{t("wr_target_deck_lbl", "Hedef Deste:")}</span>
                           <select
                             value={selectedDeckId}
                             onChange={(e) => setSelectedDeckId(e.target.value)}
@@ -1846,7 +1846,7 @@ function WritingStudioContent() {
                           </select>
                         </div>
                       ) : (
-                        <span className="text-[11px] font-semibold text-amber-300">
+                        <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                           {t("wr_create_deck_first", "Önce Kelime Havuzu'ndan bir deste oluşturun")}
                         </span>
                       )}
@@ -1857,16 +1857,16 @@ function WritingStudioContent() {
                         return (
                           <div
                             key={sw.word}
-                            className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs"
+                            className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 text-xs"
                           >
                             <div className="min-w-0">
-                              <span className="font-bold text-white">{sw.word}</span>
+                              <span className="font-bold text-slate-900 dark:text-white">{sw.word}</span>
                               {sw.phonetic && (
-                                <span className="ml-1.5 text-[10px] font-mono text-indigo-300">
+                                <span className="ml-1.5 text-[10px] font-mono text-indigo-700 dark:text-indigo-300">
                                   {sw.phonetic}
                                 </span>
                               )}
-                              <span className="ml-2 text-emerald-300">— {sw.meaning}</span>
+                              <span className="ml-2 text-emerald-700 dark:text-emerald-300">— {sw.meaning}</span>
                             </div>
                             <button
                               type="button"
@@ -1874,7 +1874,7 @@ function WritingStudioContent() {
                               onClick={() => handleSaveSuggestedWord(sw)}
                               className={`px-2.5 py-1 rounded-lg font-bold text-[11px] shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
                                 isSaved
-                                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                  ? "bg-emerald-100 text-emerald-900 border border-emerald-400 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40"
                                   : "bg-indigo-600 hover:bg-indigo-500 text-white"
                               }`}
                             >
@@ -1920,39 +1920,39 @@ function WritingStudioContent() {
       </div>
 
       {/* 3. AÇILIR/KAPANIR YAZIM ARŞİVİM ÇEKMECESİ */}
-      <section className="rounded-2xl bg-slate-900/80 border border-slate-800 overflow-hidden">
+      <section className="rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 overflow-hidden">
         <button
           type="button"
           onClick={() => setArchiveOpen((prev) => !prev)}
-          className="w-full px-5 py-3.5 flex items-center justify-between text-xs sm:text-sm font-bold text-slate-200 hover:bg-slate-800/50 transition cursor-pointer"
+          className="w-full px-5 py-3.5 flex items-center justify-between text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50 transition cursor-pointer"
         >
           <span className="flex items-center gap-2">
-            <Archive className="w-4 h-4 text-indigo-400" />
+            <Archive className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <span>🗂️ {t("wr_archive_title", "Yazım Arşivim ({count})", { count: archiveList.length })}</span>
           </span>
           {archiveOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
 
         {archiveOpen && (
-          <div className="p-4 pt-0 space-y-2.5 border-t border-slate-800/80">
+          <div className="p-4 pt-0 space-y-2.5 border-t border-slate-200 dark:border-slate-800/80">
             {archiveList.length === 0 ? (
-              <p className="text-xs text-slate-400 py-3 text-center">
+              <p className="text-xs text-slate-600 dark:text-slate-400 py-3 text-center">
                 {t("wr_archive_empty", "Henüz kaydedilmiş bir yazım çalışmanız bulunmuyor.")}
               </p>
             ) : (
               archiveList.map((entry) => (
                 <div
                   key={entry.id}
-                  className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5"
+                  className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold text-indigo-300">{entry.sourceTitle}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 font-mono font-bold">
+                    <span className="font-bold text-indigo-700 dark:text-indigo-300">{entry.sourceTitle}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 font-mono font-bold">
                       {entry.cefrLevel}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-200 line-clamp-2">{entry.text}</p>
-                  <p className="text-[11px] text-emerald-300/90 italic line-clamp-2">
+                  <p className="text-xs text-slate-900 dark:text-slate-200 line-clamp-2">{entry.text}</p>
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300/90 italic line-clamp-2">
                     {t("wr_natural_flow", "{level} Doğal Akış:", { level: entry.cefrLevel })} {entry.c1Version}
                   </p>
                 </div>

@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Mic, Gamepad2, GraduationCap, Layers } from "lucide-react";
+import { BookOpen, Mic, PenTool, Gamepad2, GraduationCap, Layers } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
 
 export interface TabItem {
@@ -19,35 +19,42 @@ export const DEFAULT_TABS: TabItem[] = [
     id: "study",
     label: "Kelimeler",
     href: "/",
-    icon: <Layers className="w-5 h-5" />,
+    icon: <Layers className="w-4 h-4" />,
     isActive: (path) => path === "/" || path.startsWith("/study"),
   },
   {
     id: "reading",
     label: "Okuma",
     href: "/reading",
-    icon: <BookOpen className="w-5 h-5" />,
+    icon: <BookOpen className="w-4 h-4" />,
     isActive: (path) => path.startsWith("/reading"),
   },
   {
     id: "speaking",
     label: "Speaking",
     href: "/speaking",
-    icon: <Mic className="w-5 h-5" />,
+    icon: <Mic className="w-4 h-4" />,
     isActive: (path) => path.startsWith("/speaking"),
+  },
+  {
+    id: "writing",
+    label: "Writing",
+    href: "/writing",
+    icon: <PenTool className="w-4 h-4" />,
+    isActive: (path) => path.startsWith("/writing"),
   },
   {
     id: "games",
     label: "Oyunlar",
     href: "/games",
-    icon: <Gamepad2 className="w-5 h-5" />,
+    icon: <Gamepad2 className="w-4 h-4" />,
     isActive: (path) => path.startsWith("/games"),
   },
   {
     id: "classroom",
     label: "Sınıflar",
     href: "/classroom",
-    icon: <GraduationCap className="w-5 h-5" />,
+    icon: <GraduationCap className="w-4 h-4" />,
     isActive: (path) => path.startsWith("/classroom"),
   },
 ];
@@ -65,6 +72,7 @@ export default function MobileBottomTabbar({
     study: { tr: "Kelimeler", en: "Pool" },
     reading: { tr: "Okuma", en: "Reading" },
     speaking: { tr: "Speaking", en: "Speaking" },
+    writing: { tr: "Writing", en: "Writing" },
     games: { tr: "Oyunlar", en: "Games" },
     classroom: { tr: "Sınıflar", en: "Classes" },
   };
@@ -72,7 +80,8 @@ export default function MobileBottomTabbar({
   return (
     <nav
       data-testid="mobile-bottom-tabbar"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-xl px-1.5 py-1.5 flex justify-around items-center md:hidden shadow-[0_-8px_24px_rgba(0,0,0,0.6)] pb-[env(safe-area-inset-bottom)]"
+      data-theme-preserve="dark"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-xl px-1 py-1.5 grid grid-cols-6 items-center md:hidden shadow-[0_-8px_24px_rgba(0,0,0,0.6)] pb-[env(safe-area-inset-bottom)]"
       aria-label={t("aria_mobile_nav", "Mobil Alt Navigasyon")}
     >
       {tabs.map((tab) => {
@@ -84,9 +93,9 @@ export default function MobileBottomTabbar({
           <Link
             key={tab.id}
             href={tab.href}
-            className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all duration-200 select-none relative group ${
+            className={`min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 select-none relative group ${
               active
-                ? "text-indigo-400 font-bold scale-105"
+                ? "text-indigo-400 font-bold"
                 : "text-slate-400 hover:text-slate-200 font-medium"
             }`}
           >
@@ -101,7 +110,7 @@ export default function MobileBottomTabbar({
             </div>
 
             {/* Metin Etiketi */}
-            <span className="text-[10px] mt-0.5 tracking-tight truncate max-w-[62px]">
+            <span className="text-[10px] font-semibold mt-0.5 tracking-tight truncate w-full text-center px-0.5">
               {displayLabel}
             </span>
 
@@ -115,4 +124,3 @@ export default function MobileBottomTabbar({
     </nav>
   );
 }
-

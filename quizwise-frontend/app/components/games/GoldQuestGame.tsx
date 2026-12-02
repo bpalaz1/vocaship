@@ -717,9 +717,12 @@ export default function GoldQuestGame({
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto rounded-3xl bg-slate-950 border border-amber-500/30 shadow-2xl overflow-hidden flex flex-col relative text-slate-100 min-h-[640px]">
+    <div className="w-full max-w-5xl mx-auto rounded-3xl bg-white dark:bg-slate-950 border border-amber-300 dark:border-amber-500/30 shadow-2xl overflow-hidden flex flex-col relative text-slate-900 dark:text-slate-100 min-h-[640px]">
       {/* Üst Bilgi Barı: Altın Sayacı, Geri Sayım Sayacı, Ses & Kapat Butonları */}
-      <header className="px-5 py-3.5 bg-gradient-to-r from-slate-900 via-amber-950/40 to-slate-900 border-b border-amber-500/20 flex items-center justify-between gap-3 flex-wrap">
+      <header
+        data-theme-preserve="dark"
+        className="px-5 py-3.5 bg-gradient-to-r from-slate-900 via-amber-950/40 to-slate-900 border-b border-amber-500/20 flex items-center justify-between gap-3 flex-wrap text-white"
+      >
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-black text-sm sm:text-base shadow-inner">
             <Coins className="w-5 h-5 text-amber-400 animate-bounce" />
@@ -767,7 +770,7 @@ export default function GoldQuestGame({
       {/* Ana Oyun Alanı & Canlı Sağ Sıralama Çubuğu */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-4 relative">
         {/* SOL: Oyun Aşamaları (3 kolon) */}
-        <div className="lg:col-span-3 p-6 sm:p-8 flex flex-col justify-center items-center relative overflow-hidden bg-gradient-to-b from-slate-950/40 to-slate-900/60">
+        <div className="lg:col-span-3 p-6 sm:p-8 flex flex-col justify-center items-center relative overflow-hidden bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950/40 dark:to-slate-900/60">
           {/* 1. BAŞLANGIÇ EKRANI */}
           {phase === "START" && (
             <div className="max-w-md text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
@@ -775,20 +778,20 @@ export default function GoldQuestGame({
                 <span className="text-4xl">🏴‍☠️</span>
               </div>
               <div className="space-y-2">
-                <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
                   {t("treasure_hunt_title", "Hazine & Altın Avı")}
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-300">
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                   {t("treasure_hunt_subtitle", "\"{deck}\" destesinden kelime sorularını doğru cevapla, gizemli sandıkları aç, rakiplerinden altın çal ve sınıf lideri ol!", { deck: resolvedDeckTitle })}
                 </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-900/80 border border-amber-500/20 text-left text-xs text-slate-300 space-y-2">
-                <div className="flex items-center gap-2 font-bold text-amber-300">
-                  <Coins className="w-4 h-4 text-amber-400" />
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/80 border border-amber-300 dark:border-amber-500/20 text-left text-xs text-slate-700 dark:text-slate-300 space-y-2 shadow-sm">
+                <div className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
+                  <Coins className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <span>{t("pirate_rules_title", "Korsan Kuralları:")}</span>
                 </div>
-                <ul className="space-y-1 list-disc list-inside text-slate-400">
+                <ul className="space-y-1 list-disc list-inside text-slate-600 dark:text-slate-400">
                   <li>{t("pirate_rule_1", "Doğru cevaplar Altın Sandığı açma şansı verir.")}</li>
                   <li>{t("pirate_rule_2", "Sandıklardan +Altın, 2x Çarpan, Altın Çalma veya Bomba çıkabilir!")}</li>
                   <li>{t("pirate_rule_3", "Süre: 3 Dakika. En çok altını toplayan podyuma çıkar!")}</li>
@@ -812,17 +815,17 @@ export default function GoldQuestGame({
               <StreakMilestoneBar streak={streak} />
 
               {/* Soru Başlığı */}
-              <div className="text-center space-y-2 p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl relative overflow-hidden">
-                <span className="text-[11px] font-bold tracking-wider uppercase text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full border border-amber-400/20">
+              <div className="text-center space-y-2 p-6 rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 shadow-xl relative overflow-hidden">
+                <span className="inline-block text-[11px] font-bold tracking-wider uppercase text-amber-800 bg-amber-100 border-amber-300 dark:text-amber-400 dark:bg-amber-400/10 px-3 py-1 rounded-full border dark:border-amber-400/20">
                   {t("game_word_num", "Kelime #{n}", { n: questionIndex + 1 })}
                 </span>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-wide pt-1">
+                <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-wide pt-1">
                   {currentQuestion.prompt}
                 </h3>
                 {currentQuestion.phonetic && (
-                  <p className="text-xs font-mono text-slate-400">{currentQuestion.phonetic}</p>
+                  <p className="text-xs font-mono text-slate-600 dark:text-slate-300">{currentQuestion.phonetic}</p>
                 )}
-                <p className="text-xs text-slate-400 pt-1">{t("game_gq_which_meaning", "Bu kelimenin doğru karşılığı hangisidir?")}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 pt-1">{t("game_gq_which_meaning", "Bu kelimenin doğru karşılığı hangisidir?")}</p>
               </div>
 
               {/* 4 Şık Butonu */}
@@ -833,15 +836,15 @@ export default function GoldQuestGame({
                   const isCorrectFeedback = phase === "FEEDBACK_WRONG" && opt.isCorrect;
 
                   let style =
-                    "bg-slate-900/90 border-slate-800 hover:border-amber-500/60 hover:bg-slate-850 text-slate-200";
+                    "bg-white dark:bg-slate-900/90 border-slate-300 dark:border-slate-800 hover:border-amber-500 text-slate-900 dark:text-slate-200";
 
                   if (selectedOptionIdx !== null) {
                     if (opt.isCorrect) {
-                      style = "bg-emerald-600/30 border-emerald-500 text-emerald-200 ring-2 ring-emerald-500/50";
+                      style = "bg-emerald-100 dark:bg-emerald-600/30 border-emerald-500 text-emerald-950 dark:text-emerald-200 ring-2 ring-emerald-500/50";
                     } else if (isWrongFeedback) {
-                      style = "bg-rose-600/30 border-rose-500 text-rose-200 ring-2 ring-rose-500/50";
+                      style = "bg-rose-100 dark:bg-rose-600/30 border-rose-500 text-rose-950 dark:text-rose-200 ring-2 ring-rose-500/50";
                     } else {
-                      style = "bg-slate-900/40 border-slate-800/60 text-slate-500 opacity-50";
+                      style = "bg-slate-100 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800/60 text-slate-500 opacity-50";
                     }
                   }
 
@@ -850,10 +853,10 @@ export default function GoldQuestGame({
                       key={optIdx}
                       disabled={selectedOptionIdx !== null}
                       onClick={() => handleAnswer(optIdx)}
-                      className={`p-4 rounded-2xl border text-sm sm:text-base font-bold transition-all text-left flex items-center justify-between gap-3 shadow-md ${style}`}
+                      className={`p-4 rounded-2xl border text-xs sm:text-sm sm:text-base font-bold transition-all text-left flex items-center justify-between gap-3 shadow-md ${style}`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-800/90 border border-slate-700/80 flex items-center justify-center text-[11px] font-mono font-bold text-amber-300 shrink-0">
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700/80 flex items-center justify-center text-[11px] font-mono font-bold text-amber-800 dark:text-amber-300 shrink-0">
                           [{optIdx + 1}]
                         </span>
                         <span className="leading-snug">{opt.text}</span>
@@ -877,13 +880,13 @@ export default function GoldQuestGame({
           {phase === "CHEST_SELECT" && (
             <div className="w-full max-w-xl text-center space-y-6 animate-in fade-in zoom-in-95 duration-300">
               <div className="space-y-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 bg-emerald-400/10 px-3 py-1 rounded-full border border-emerald-400/20">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 border-emerald-300 dark:text-emerald-400 dark:bg-emerald-400/10 px-3 py-1 rounded-full border dark:border-emerald-400/20">
                   {t("game_gq_correct_badge", "🎯 Doğru Cevap!")}
                 </span>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
                   {t("game_gq_pick_chest", "Bir Hazine Sandığı Seç!")}
                 </h3>
-                <p className="text-xs text-slate-400">{t("game_gq_pick_chest_sub", "Sandıkların ardında gizlenmiş altınlar ve sürprizler var.")}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-400">{t("game_gq_pick_chest_sub", "Sandıkların ardında gizlenmiş altınlar ve sürprizler var.")}</p>
               </div>
 
               {/* 3 Tıklanabilir Sandık */}
@@ -892,15 +895,15 @@ export default function GoldQuestGame({
                   <button
                     key={cIdx}
                     onClick={() => handleSelectChest(cIdx)}
-                    className="group relative p-6 sm:p-8 rounded-3xl bg-gradient-to-b from-amber-950/40 via-slate-900 to-slate-950 border-2 border-amber-500/40 hover:border-amber-400 hover:shadow-2xl hover:shadow-amber-500/25 transition-all duration-300 transform hover:-translate-y-2 active:scale-95 flex flex-col items-center justify-center gap-3"
+                    className="group relative p-6 sm:p-8 rounded-3xl bg-gradient-to-b from-amber-50 via-white to-amber-50/70 dark:from-amber-950/40 dark:via-slate-900 dark:to-slate-950 border-2 border-amber-300 dark:border-amber-500/40 hover:border-amber-500 dark:hover:border-amber-400 hover:shadow-2xl hover:shadow-amber-500/25 transition-all duration-300 transform hover:-translate-y-2 active:scale-95 flex flex-col items-center justify-center gap-3"
                   >
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-4xl sm:text-5xl transition-transform group-hover:scale-110 group-hover:rotate-3 shadow-inner">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-100 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/20 flex items-center justify-center text-4xl sm:text-5xl transition-transform group-hover:scale-110 group-hover:rotate-3 shadow-inner">
                       🎁
                     </div>
-                    <span className="text-xs sm:text-sm font-black text-amber-300 group-hover:text-amber-200">
+                    <span className="text-xs sm:text-sm font-black text-amber-800 dark:text-amber-300 group-hover:text-amber-950 dark:group-hover:text-amber-200">
                       {t("game_myst_chest_n", "Sandık #{n}", { n: cIdx + 1 })}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
+                    <span className="text-[10px] text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider">
                       {t("game_gq_click_open", "Açmak İçin Tıkla")}
                     </span>
                   </button>
@@ -917,18 +920,18 @@ export default function GoldQuestGame({
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-2xl sm:text-3xl font-black text-white">
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
                   {activeReward.title}
                 </h3>
-                <p className="text-sm text-slate-300">{activeReward.description}</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300">{activeReward.description}</p>
               </div>
 
               {/* Diğer Sandıklarda Ne Vardı? */}
-              <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs text-slate-400">
-                <span className="font-semibold text-slate-300 block mb-1">{t("game_gq_other_chests", "Diğer sandıklarda ne vardı?")}</span>
+              <div className="p-3 rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+                <span className="font-semibold text-slate-800 dark:text-slate-300 block mb-1">{t("game_gq_other_chests", "Diğer sandıklarda ne vardı?")}</span>
                 <div className="flex justify-around items-center pt-1 text-[11px]">
                   {chestRewards.map((cr, idx) => (
-                    <span key={idx} className={idx === selectedChestIdx ? "text-amber-400 font-bold" : "text-slate-500"}>
+                    <span key={idx} className={idx === selectedChestIdx ? "text-amber-700 dark:text-amber-400 font-bold" : "text-slate-500"}>
                       #{idx + 1}: {cr.title}
                     </span>
                   ))}
@@ -951,11 +954,11 @@ export default function GoldQuestGame({
           {phase === "STEAL_SELECT" && (
             <div className="w-full max-w-lg text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
               <div className="space-y-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-rose-400 bg-rose-400/10 px-3 py-1 rounded-full border border-rose-400/20">
+                <span className="text-xs font-bold uppercase tracking-wider text-rose-800 bg-rose-100 border-rose-300 dark:text-rose-400 dark:bg-rose-400/10 px-3 py-1 rounded-full border dark:border-rose-400/20">
                   {t("game_gq_pirate_raid", "🏴‍☠️ Korsan Baskını")}
                 </span>
-                <h3 className="text-2xl font-black text-white">{t("game_gq_steal_who", "Kimin Altınını Çalacaksın?")}</h3>
-                <p className="text-xs text-slate-400">{t("game_gq_steal_desc", "Seçtiğin arkadaşının hazinesinin %25'ini anında kasanıza aktaracaksın!")}</p>
+                <h3 className="text-2xl font-black text-slate-900 dark:text-white">{t("game_gq_steal_who", "Kimin Altınını Çalacaksın?")}</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400">{t("game_gq_steal_desc", "Seçtiğin arkadaşının hazinesinin %25'ini anında kasanıza aktaracaksın!")}</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-2">
@@ -967,20 +970,20 @@ export default function GoldQuestGame({
                       <button
                         key={player.id}
                         onClick={() => handleStealFromPlayer(player)}
-                        className="p-4 rounded-2xl bg-slate-900 border border-slate-800 hover:border-amber-400 hover:bg-slate-850 transition transform hover:-translate-y-1 text-left space-y-2 group"
+                        className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 hover:border-amber-500 transition transform hover:-translate-y-1 text-left space-y-2 group"
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-2xl">{player.avatar}</span>
-                          <span className="text-xs font-black text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-md">
+                          <span className="text-xs font-black text-amber-800 bg-amber-100 dark:text-amber-400 dark:bg-amber-400/10 px-2 py-0.5 rounded-md">
                             +{stealable} 💰 {t("game_gq_steal_btn", "Çal")}
                           </span>
                         </div>
                         <div>
-                          <div className="font-bold text-sm text-white group-hover:text-amber-300">
+                          <div className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-300">
                             {player.name}
                           </div>
-                          <div className="text-xs text-slate-400">
-                            {t("game_gq_current_lbl", "Mevcut:")} <span className="font-mono text-slate-300">{player.gold}</span> 💰
+                          <div className="text-xs text-slate-600 dark:text-slate-400">
+                            {t("game_gq_current_lbl", "Mevcut:")} <span className="font-mono text-slate-800 dark:text-slate-300">{player.gold}</span> 💰
                           </div>
                         </div>
                       </button>
@@ -994,11 +997,11 @@ export default function GoldQuestGame({
           {phase === "GAME_OVER" && (
             <div className="w-full max-w-lg text-center space-y-6 animate-in fade-in zoom-in-90 duration-500">
               <div className="space-y-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full border border-amber-400/20">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 border-amber-300 dark:text-amber-400 dark:bg-amber-400/10 px-3 py-1 rounded-full border dark:border-amber-400/20">
                   {t("game_gq_time_up", "⏱️ Süre Doldu!")}
                 </span>
-                <h2 className="text-3xl font-black text-white">{t("game_gq_championship", "Hazine Avı Şampiyonası")}</h2>
-                <p className="text-xs text-slate-300">{t("game_gq_championship_sub", "İşte 3 dakikalık rekabetin ardından sınıf liderlik podyumu!")}</p>
+                <h2 className="text-3xl font-black text-slate-900 dark:text-white">{t("game_gq_championship", "Hazine Avı Şampiyonası")}</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{t("game_gq_championship_sub", "İşte 3 dakikalık rekabetin ardından sınıf liderlik podyumu!")}</p>
               </div>
 
               {/* 3'lü Podyum Tasarımı (1st, 2nd, 3rd) */}
@@ -1056,18 +1059,18 @@ export default function GoldQuestGame({
               </div>
 
               {/* Kullanıcı Skor Kartı */}
-              <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/30 flex items-center justify-between text-left">
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-500/30 flex items-center justify-between text-left">
                 <div>
-                  <div className="text-xs text-slate-400">{t("game_gq_your_rank", "Senin Sıralaman:")}</div>
-                  <div className="text-base font-black text-white flex items-center gap-1.5">
+                  <div className="text-xs text-slate-600 dark:text-slate-400">{t("game_gq_your_rank", "Senin Sıralaman:")}</div>
+                  <div className="text-base font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                     <span>{t("game_gq_ranked_n", "{rank}. Sıradasın", { rank: userRank })}</span>
-                    <span className="text-xs font-bold text-amber-400 font-mono">({userGold} {t("game_gold", "Altın")})</span>
+                    <span className="text-xs font-bold text-amber-700 dark:text-amber-400 font-mono">({userGold} {t("game_gold", "Altın")})</span>
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-slate-400">{t("game_gq_earned_xp_bonus", "Kazanılan XP Bonusu:")}</div>
-                  <div className="text-sm font-black text-emerald-400 flex items-center gap-1 justify-end">
-                    <Sparkles className="w-4 h-4 text-emerald-400" />
+                  <div className="text-xs text-slate-600 dark:text-slate-400">{t("game_gq_earned_xp_bonus", "Kazanılan XP Bonusu:")}</div>
+                  <div className="text-sm font-black text-emerald-700 dark:text-emerald-400 flex items-center gap-1 justify-end">
+                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>+{Math.max(20, Math.floor(userGold * 0.15) + (userRank === 1 ? 35 : userRank === 2 ? 20 : 10))} XP</span>
                   </div>
                 </div>
@@ -1152,22 +1155,22 @@ export default function GoldQuestGame({
         </div>
 
         {/* SAĞ: Solo Modda Kişisel Seri/Altın/Rekor Paneli, Çok Oyunculu Modda Canlı Sıralama */}
-        <aside className="p-5 bg-slate-900/90 border-t lg:border-t-0 lg:border-l border-slate-800/80 flex flex-col justify-between space-y-4">
+        <aside className="p-5 bg-white dark:bg-slate-900/90 border-t lg:border-t-0 lg:border-l border-slate-300 dark:border-slate-800/80 flex flex-col justify-between space-y-4">
           {isSoloMode ? (
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <Flame className="w-3.5 h-3.5 text-amber-400" />
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>{t("game_gq_solo_panel", "SOLO PERFORMANS PANELİ")}</span>
                 </h4>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               </div>
 
               {/* 1. 5'li Seri Durumu */}
-              <div className="p-3 rounded-2xl bg-slate-950/90 border border-amber-500/30 space-y-2">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/90 border border-amber-300 dark:border-amber-500/30 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-300">{t("game_gq_5streak_state", "5'li Seri Durumu")}</span>
-                  <span className="font-mono font-black text-amber-300">
+                  <span className="font-bold text-slate-800 dark:text-slate-300">{t("game_gq_5streak_state", "5'li Seri Durumu")}</span>
+                  <span className="font-mono font-black text-amber-700 dark:text-amber-300">
                     {streak === 0 ? 0 : ((streak - 1) % 5) + 1} / 5 ({getStreakMultiplier(streak).multiplier}x)
                   </span>
                 </div>
@@ -1179,49 +1182,49 @@ export default function GoldQuestGame({
                         key={step}
                         className={`h-2 rounded-full transition-all ${
                           step <= activeSteps
-                            ? "bg-gradient-to-r from-amber-400 to-yellow-300 shadow-[0_0_6px_rgba(251,191,36,0.6)]"
-                            : "bg-slate-800"
+                            ? "bg-gradient-to-r from-amber-500 to-yellow-400 shadow-[0_0_6px_rgba(251,191,36,0.6)]"
+                            : "bg-slate-200 dark:bg-slate-800"
                         }`}
                       />
                     );
                   })}
                 </div>
-                <p className="text-[10px] text-slate-400 leading-tight">
+                <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-tight">
                   {t("game_gq_streak_rules", "5. doğruda x2 & +25🪙 • 10. doğruda x3 & +50🪙 + Sandık • 15+ doğruda x5 & +100🪙")}
                 </p>
               </div>
 
               {/* 2. Kazanılan Altın */}
-              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
+              <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-amber-300/80 block">
+                  <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300/80 block">
                     {t("game_earned_gold", "Kazanılan Altın")}
                   </span>
-                  <span className="text-lg font-black font-mono text-amber-300">
+                  <span className="text-lg font-black font-mono text-amber-700 dark:text-amber-300">
                     {userGold} 🪙
                   </span>
                 </div>
-                <Coins className="w-6 h-6 text-amber-400" />
+                <Coins className="w-6 h-6 text-amber-600 dark:text-amber-400" />
               </div>
 
               {/* 3. Kişisel Rekor */}
-              <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold text-indigo-300 flex items-center gap-1">
-                    <Trophy className="w-3 h-3 text-amber-400" />
+                  <span className="text-[10px] uppercase font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
+                    <Trophy className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                     <span>{t("game_gq_personal_best", "Kişisel Rekor")}</span>
                   </span>
-                  <span className="text-xs font-mono font-black text-white">
+                  <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
                     {Math.max(personalBestGold, userGold)} 🪙
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
                   <span>{t("game_gq_best_streak", "En Yüksek Seri:")}</span>
-                  <span className="font-mono font-bold text-emerald-400">{maxStreak} {t("game_correct_short", "Doğru")}</span>
+                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{maxStreak} {t("game_correct_short", "Doğru")}</span>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
                   <span>{t("game_gq_cw_ratio", "Doğru / Yanlış:")}</span>
-                  <span className="font-mono font-bold text-slate-200">
+                  <span className="font-mono font-bold text-slate-900 dark:text-slate-200">
                     {stats.correct}{t("game_c_abbr", "D")} / {stats.wrong}{t("game_w_abbr", "Y")}
                   </span>
                 </div>
@@ -1230,11 +1233,11 @@ export default function GoldQuestGame({
           ) : (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                   <Trophy className="w-3.5 h-3.5" />
                   <span>{t("label_live_leaderboard", "CANLI SIRALAMA")}</span>
                 </h4>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               </div>
 
               {/* Sıralama Listesi */}
@@ -1245,8 +1248,8 @@ export default function GoldQuestGame({
                       key={player.id}
                       className={`p-2.5 rounded-xl border transition-all duration-300 flex items-center justify-between gap-2 ${
                         player.isUser
-                          ? "bg-amber-500/15 border-amber-500/40 text-amber-200 shadow-md ring-1 ring-amber-400/40"
-                          : "bg-slate-950/60 border-slate-800/80 text-slate-300"
+                          ? "bg-amber-100 border-amber-400 text-amber-950 dark:bg-amber-500/15 dark:border-amber-500/40 dark:text-amber-200 shadow-md ring-1 ring-amber-400/40"
+                          : "bg-slate-50 border-slate-200 text-slate-800 dark:bg-slate-950/60 dark:border-slate-800/80 dark:text-slate-300"
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -1257,17 +1260,17 @@ export default function GoldQuestGame({
                             ? "bg-slate-300 text-slate-950"
                             : idx === 2
                             ? "bg-amber-700 text-white"
-                            : "bg-slate-800 text-slate-400"
+                            : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400"
                         }`}>
                           {idx + 1}
                         </span>
                         <span className="text-base shrink-0">{player.avatar}</span>
-                        <span className={`text-xs font-bold truncate ${player.isUser ? "text-amber-300" : "text-slate-200"}`}>
+                        <span className={`text-xs font-bold truncate ${player.isUser ? "text-amber-800 dark:text-amber-300" : "text-slate-900 dark:text-slate-200"}`}>
                           {player.name} {player.isUser && `(${t("label_you", "Sen")})`}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1 font-mono text-xs font-black text-amber-400 shrink-0">
+                      <div className="flex items-center gap-1 font-mono text-xs font-black text-amber-700 dark:text-amber-400 shrink-0">
                         <span>{player.gold}</span>
                         <span className="text-[10px]">💰</span>
                       </div>
@@ -1279,17 +1282,17 @@ export default function GoldQuestGame({
           )}
 
           {/* Canlı Olay Akışı (Ticker) */}
-          <div className="pt-3 border-t border-slate-800 space-y-1.5">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 flex items-center gap-1">
-              <Flame className="w-3 h-3 text-orange-400" />
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1">
+              <Flame className="w-3 h-3 text-orange-500 dark:text-orange-400" />
               <span>{t("game_gq_feed_hdr", "Oyun Akışı")}</span>
             </span>
-            <div className="space-y-1 min-h-[60px] text-[11px] text-slate-400">
+            <div className="space-y-1 min-h-[60px] text-[11px] text-slate-600 dark:text-slate-400">
               {activityFeed.length === 0 ? (
                 <p className="text-slate-500 italic text-[10px]">{t("game_gq_feed_empty", "Oyun başladığında olaylar burada akacak...")}</p>
               ) : (
                 activityFeed.slice(0, 3).map((item, idx) => (
-                  <div key={idx} className="truncate animate-in fade-in slide-in-from-bottom-1 duration-200 text-slate-300">
+                  <div key={idx} className="truncate animate-in fade-in slide-in-from-bottom-1 duration-200 text-slate-700 dark:text-slate-300">
                     {item}
                   </div>
                 ))

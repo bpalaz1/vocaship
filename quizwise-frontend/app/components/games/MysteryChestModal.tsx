@@ -181,23 +181,23 @@ export default function MysteryChestModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 relative overflow-hidden text-center">
+      <div className="w-full max-w-lg bg-white dark:bg-slate-900 border-2 border-amber-400 dark:border-amber-500/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 relative overflow-hidden text-center text-slate-900 dark:text-slate-100">
         {/* Arka plan ışıltıları */}
         <div className="absolute -top-20 -right-20 w-48 h-48 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-20 -left-20 w-48 h-48 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
 
         {/* ÜST BAŞLIK */}
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold font-mono">
-            <Flame className="w-3.5 h-3.5 text-amber-400" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-bold font-mono">
+            <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>{t("game_myst_streak_bonus", "{n} Doğru Kombo Bonusu!", { n: streak })}</span>
           </div>
 
-          <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center justify-center gap-2">
+          <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center justify-center gap-2">
             <span>{t("game_myst_hdr", "🎁 3 Gizemli Sandık")}</span>
           </h3>
 
-          <p className="text-xs sm:text-sm text-slate-300 max-w-sm mx-auto">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-sm mx-auto">
             {t("game_myst_pick_desc", "3 sandıktan 1 tanesini seç ve içindeki sürpriz ödülü hemen kazan!")}
           </p>
         </div>
@@ -218,10 +218,10 @@ export default function MysteryChestModal({
                 onClick={selectedChestIndex === null ? () => handleOpenChest(idx) : undefined}
                 className={`relative group p-4 sm:p-5 rounded-2xl border-2 transition-all flex flex-col items-center justify-center min-h-[140px] sm:min-h-[160px] ${
                   isThisOpened
-                    ? "bg-slate-800/90 border-amber-400 shadow-xl shadow-amber-500/20 scale-105 cursor-default"
+                    ? "bg-amber-50 dark:bg-slate-800/90 border-amber-500 dark:border-amber-400 shadow-xl shadow-amber-500/20 scale-105 cursor-default"
                     : isLockedOut
-                    ? "bg-slate-950/60 border-slate-800 pointer-events-none opacity-50 cursor-not-allowed"
-                    : "bg-slate-950/90 hover:bg-slate-850 border-slate-800 hover:border-amber-500/60 hover:scale-105 shadow-md cursor-pointer"
+                    ? "bg-slate-100 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 pointer-events-none opacity-50 cursor-not-allowed"
+                    : "bg-slate-50 hover:bg-amber-50/70 dark:bg-slate-950/90 dark:hover:bg-slate-850 border-slate-300 dark:border-slate-800 hover:border-amber-500 hover:scale-105 shadow-md cursor-pointer"
                 }`}
               >
                 {isThisOpened && reward && locReward ? (
@@ -229,10 +229,10 @@ export default function MysteryChestModal({
                     <span className="text-3xl sm:text-4xl block animate-bounce">
                       {reward.icon}
                     </span>
-                    <span className="text-[11px] font-black text-amber-300 block leading-tight">
+                    <span className="text-[11px] font-black text-amber-800 dark:text-amber-300 block leading-tight">
                       {locReward.title}
                     </span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 font-bold uppercase block">
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200 font-bold uppercase block">
                       {locReward.badge}
                     </span>
                   </div>
@@ -246,8 +246,8 @@ export default function MysteryChestModal({
                       📦
                     </div>
                     <span
-                      className={`text-xs font-bold text-slate-300 transition ${
-                        selectedChestIndex === null ? "group-hover:text-amber-300" : ""
+                      className={`text-xs font-bold text-slate-800 dark:text-slate-300 transition ${
+                        selectedChestIndex === null ? "group-hover:text-amber-700 dark:group-hover:text-amber-300" : ""
                       }`}
                     >
                       {t("game_myst_chest_n", "Sandık #{n}", { n: idx + 1 })}
@@ -263,16 +263,16 @@ export default function MysteryChestModal({
         {currentReward && (() => {
           const locCurrent = getLocalizedReward(currentReward);
           return (
-          <div className="space-y-3 pt-2 border-t border-slate-800/80 animate-in fade-in slide-in-from-bottom-2 duration-200">
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/10 via-yellow-500/10 to-amber-500/10 border border-amber-500/30 text-left flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-xl shrink-0">
+          <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800/80 animate-in fade-in slide-in-from-bottom-2 duration-200">
+            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-gradient-to-r dark:from-amber-500/10 dark:via-yellow-500/10 dark:to-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-left flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-200 dark:bg-amber-500/20 flex items-center justify-center text-xl shrink-0">
                 {currentReward.icon}
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-xs sm:text-sm font-black text-amber-200 block">
+                <span className="text-xs sm:text-sm font-black text-amber-900 dark:text-amber-200 block">
                   {locCurrent.title}
                 </span>
-                <span className="text-[11px] text-slate-300 block">
+                <span className="text-[11px] text-slate-700 dark:text-slate-300 block">
                   {locCurrent.description}
                 </span>
               </div>

@@ -236,30 +236,30 @@ export default function SpeedRecallGame({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-slate-100 p-4 sm:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#dce3ec] text-slate-900 dark:bg-slate-950 dark:text-slate-100 p-4 sm:p-6 overflow-y-auto">
       {/* 1. Üst Bar: Zamanlayıcı, Skor, Kombo, Çıkış */}
-      <div className="max-w-2xl mx-auto w-full flex items-center justify-between pb-4 border-b border-slate-800">
+      <div className="max-w-2xl mx-auto w-full flex items-center justify-between pb-4 border-b border-slate-300 dark:border-slate-800">
         <div className="flex items-center space-x-3">
-          <div className="p-2 rounded-xl bg-purple-600/20 text-purple-400 border border-purple-500/30">
+          <div className="p-2 rounded-xl bg-purple-100 text-purple-700 border border-purple-300 dark:bg-purple-600/20 dark:text-purple-400 dark:border-purple-500/30">
             <Zap className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-black text-white">{t("game_speed_recall_hdr", "{s}s Hızlı Kombo (Speed Recall)", { s: roundTimeLimit })}</h2>
-            <p className="text-xs text-slate-400 font-medium">{resolvedDeckTitle}</p>
+            <h2 className="text-base font-black text-slate-900 dark:text-white">{t("game_speed_recall_hdr", "{s}s Hızlı Kombo (Speed Recall)", { s: roundTimeLimit })}</h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">{resolvedDeckTitle}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
           {/* Kombo Sayacı */}
           {combo > 1 && (
-            <div className="flex items-center gap-1 bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 rounded-xl text-amber-300 font-bold text-xs animate-bounce">
-              <Flame className="w-3.5 h-3.5 text-amber-400" />
+            <div className="flex items-center gap-1 bg-amber-100 border border-amber-300 text-amber-800 dark:bg-amber-500/15 dark:border-amber-500/30 px-2.5 py-1 rounded-xl dark:text-amber-300 font-bold text-xs animate-bounce">
+              <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>{t("game_combo_x", "{n}x Kombo!", { n: combo })}</span>
             </div>
           )}
 
           {/* Skor */}
-          <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono font-bold text-yellow-400">
+          <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-xs font-mono font-bold text-amber-700 dark:text-yellow-400">
             {score} {t("game_points_unit", "Puan")}
           </div>
 
@@ -295,15 +295,15 @@ export default function SpeedRecallGame({
       <div className="max-w-2xl mx-auto w-full flex-1 flex flex-col justify-center py-6 space-y-6">
         {/* 5 Saniyelik Nabız Çemberi */}
         <div className="flex items-center justify-between px-2">
-          <span className="text-xs font-mono text-slate-400">
+          <span className="text-xs font-mono text-slate-600 dark:text-slate-400 font-semibold">
             {t("game_round_of", "Tur {cur} / {total}", { cur: currentRound + 1, total: totalRounds })}
           </span>
 
           <div
             className={`w-12 h-12 rounded-full border-2 flex items-center justify-center font-black font-mono text-lg transition-all ${
               timer <= 2
-                ? "border-rose-500 text-rose-400 bg-rose-500/10 animate-ping"
-                : "border-purple-500 text-purple-300 bg-purple-500/10"
+                ? "border-rose-500 text-rose-700 dark:text-rose-400 bg-rose-100 dark:bg-rose-500/10 animate-ping"
+                : "border-purple-500 text-purple-800 dark:text-purple-300 bg-purple-100 dark:bg-purple-500/10"
             }`}
           >
             {timer}
@@ -311,11 +311,11 @@ export default function SpeedRecallGame({
         </div>
 
         {/* Hedef Kelime Kartı */}
-        <div className="p-8 rounded-3xl bg-slate-900 border-2 border-indigo-500/30 shadow-2xl text-center space-y-2">
-          <span className="text-[10px] uppercase font-bold tracking-widest text-indigo-400">
+        <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-300 dark:border-indigo-500/30 shadow-2xl text-center space-y-2">
+          <span className="text-[10px] uppercase font-bold tracking-widest text-indigo-700 dark:text-indigo-400">
             {t("game_target_word_lbl", "Hedef Kelime:")}
           </span>
-          <h3 className="text-3xl sm:text-4xl font-black text-white font-mono tracking-wide">
+          <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
             {activeCard.word}
           </h3>
         </div>
@@ -326,15 +326,15 @@ export default function SpeedRecallGame({
             const isCorrect = opt === activeCard.meaning;
             const isSelected = selectedOption === opt;
 
-            let btnStyle = "bg-slate-900/90 border-slate-800 hover:border-indigo-500 text-slate-200";
+            let btnStyle = "bg-white dark:bg-slate-900/90 border-slate-300 dark:border-slate-800 hover:border-indigo-500 text-slate-900 dark:text-slate-200";
 
             if (isAnswered) {
               if (isCorrect) {
-                btnStyle = "bg-emerald-500/20 border-emerald-500 text-emerald-300 ring-2 ring-emerald-500/40";
+                btnStyle = "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 ring-2 ring-emerald-500/40";
               } else if (isSelected) {
-                btnStyle = "bg-rose-500/20 border-rose-500 text-rose-300 ring-2 ring-rose-500/40";
+                btnStyle = "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300 ring-2 ring-rose-500/40";
               } else {
-                btnStyle = "bg-slate-950/60 border-slate-800 text-slate-600 opacity-40";
+                btnStyle = "bg-slate-100 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-500 opacity-40";
               }
             }
 
@@ -347,7 +347,7 @@ export default function SpeedRecallGame({
                 className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold text-left transition-all duration-200 cursor-pointer shadow-md flex items-center justify-between gap-2 ${btnStyle}`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-950/90 text-indigo-300 border border-slate-700 shrink-0 font-bold">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-950/90 text-indigo-700 dark:text-indigo-300 border border-slate-300 dark:border-slate-700 shrink-0 font-bold">
                     [{i + 1}]
                   </span>
                   <span className="truncate">{opt}</span>

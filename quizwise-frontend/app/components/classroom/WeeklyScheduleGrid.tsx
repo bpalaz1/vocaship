@@ -238,18 +238,18 @@ export default function WeeklyScheduleGrid({
   return (
     <div className="space-y-3">
       {/* ÜST KONTROL ŞERİDİ */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-slate-100 dark:bg-slate-950/70 border border-slate-300 dark:border-slate-800/80">
         {/* Sol: Bugün + Oklar + Hafta Aralığı */}
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => setWeekAnchorDate(new Date())}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-white transition cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white transition cursor-pointer"
           >
             Bugün
           </button>
 
-          <div className="flex items-center rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
+          <div className="flex items-center rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 overflow-hidden">
             <button
               type="button"
               onClick={() =>
@@ -259,7 +259,7 @@ export default function WeeklyScheduleGrid({
                   return d;
                 })
               }
-              className="p-1.5 hover:bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer"
+              className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
               title="Önceki Hafta"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -273,14 +273,14 @@ export default function WeeklyScheduleGrid({
                   return d;
                 })
               }
-              className="p-1.5 hover:bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer border-l border-slate-800"
+              className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer border-l border-slate-300 dark:border-slate-800"
               title="Sonraki Hafta"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          <h3 className="text-sm font-black text-white px-1 tracking-tight">
+          <h3 className="text-sm font-black text-slate-900 dark:text-white px-1 tracking-tight">
             {weekRangeLabel}
           </h3>
         </div>
@@ -300,7 +300,7 @@ export default function WeeklyScheduleGrid({
                 className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                   roleFilter === pill.id
                     ? "bg-indigo-600 border-indigo-500 text-white shadow-sm"
-                    : "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white"
+                    : "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-800 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700"
                 }`}
               >
                 {pill.label}
@@ -313,8 +313,8 @@ export default function WeeklyScheduleGrid({
             onClick={() => setShowCompleted((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
               showCompleted
-                ? "bg-slate-800 border-slate-600 text-slate-100"
-                : "bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200"
+                ? "bg-slate-800 border-slate-600 text-white"
+                : "bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             <span>{showCompleted ? "☑️" : "⬜"}</span>
@@ -363,13 +363,13 @@ export default function WeeklyScheduleGrid({
       )}
 
       {/* 7 GÜNLÜK SAAT IZGARASI */}
-      <div className="rounded-2xl border border-slate-800 bg-[#0B0F19] overflow-x-auto">
+      <div className="rounded-2xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-[#0B0F19] overflow-x-auto">
         <div className="min-w-[820px]">
           {/* Gün Sütunu Başlıkları */}
-          <div className="grid grid-cols-[76px_repeat(7,minmax(0,1fr))] border-b border-slate-800 bg-slate-950/90 sticky top-0 z-10">
-            <div className="p-2 border-r border-slate-800/80 flex flex-col justify-center items-center text-center">
-              <span className="text-[10px] font-black text-indigo-300">{gmtLabel}</span>
-              <span className="text-[9px] text-slate-400 truncate max-w-[68px]" title={userTimezone}>
+          <div className="grid grid-cols-[76px_repeat(7,minmax(0,1fr))] border-b border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/90 sticky top-0 z-10">
+            <div className="p-2 border-r border-slate-300 dark:border-slate-800/80 flex flex-col justify-center items-center text-center">
+              <span className="text-[10px] font-black text-indigo-700 dark:text-indigo-300">{gmtLabel}</span>
+              <span className="text-[9px] text-slate-600 dark:text-slate-400 truncate max-w-[68px]" title={userTimezone}>
                 {userTimezone}
               </span>
             </div>
@@ -387,21 +387,21 @@ export default function WeeklyScheduleGrid({
               return (
                 <div
                   key={key}
-                  className={`py-2.5 px-2 text-center border-r last:border-r-0 border-slate-800/80 transition ${
+                  className={`py-2.5 px-2 text-center border-r last:border-r-0 border-slate-300 dark:border-slate-800/80 transition ${
                     isToday
-                      ? "bg-indigo-600/15 border-b-2 border-b-indigo-500"
+                      ? "bg-indigo-100/70 dark:bg-indigo-600/15 border-b-2 border-b-indigo-500"
                       : ""
                   }`}
                 >
                   <div
                     className={`text-xs font-extrabold ${
-                      isToday ? "text-indigo-300" : "text-slate-200"
+                      isToday ? "text-indigo-700 dark:text-indigo-300" : "text-slate-900 dark:text-slate-200"
                     }`}
                   >
                     {datePart} {weekdayPart}
                   </div>
                   {isToday && (
-                    <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded-full bg-indigo-500/25 text-[9px] font-bold text-indigo-200">
+                    <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded-full bg-indigo-200 dark:bg-indigo-500/25 text-[9px] font-bold text-indigo-900 dark:text-indigo-200">
                       Bugün
                     </span>
                   )}
@@ -414,13 +414,13 @@ export default function WeeklyScheduleGrid({
           <div className="max-h-[58vh] overflow-y-auto relative">
             <div className="grid grid-cols-[76px_repeat(7,minmax(0,1fr))] relative">
               {/* Saat Ekseni Kolonu */}
-              <div className="border-r border-slate-800/80 bg-slate-950/50">
+              <div className="border-r border-slate-300 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/50">
                 {hours.map((hour) => (
                   <div
                     key={`axis-${hour}`}
-                    className="h-16 border-b border-slate-800/60 px-2 flex items-start justify-end pt-1"
+                    className="h-16 border-b border-slate-200 dark:border-slate-800/60 px-2 flex items-start justify-end pt-1"
                   >
-                    <span className="text-[11px] font-mono font-semibold text-slate-400">
+                    <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-400">
                       {String(hour).padStart(2, "0")}:00
                     </span>
                   </div>
@@ -482,10 +482,10 @@ export default function WeeklyScheduleGrid({
                                   : `${String(hour).padStart(2, "0")}:00`;
 
                                 const blockStyle = isCompleted
-                                  ? "bg-slate-800/50 border-l-4 border-slate-500 text-slate-400 opacity-65 hover:opacity-90"
+                                  ? "bg-slate-200/80 border-l-4 border-slate-500 text-slate-700 opacity-75 hover:opacity-100 dark:bg-slate-800/50 dark:border-slate-500 dark:text-slate-400 dark:opacity-65 dark:hover:opacity-90"
                                   : isTeacher
-                                  ? "bg-sky-500/20 border-l-4 border-sky-500 text-sky-100 hover:bg-sky-500/30"
-                                  : "bg-emerald-500/20 border-l-4 border-emerald-500 text-emerald-100 hover:bg-emerald-500/30";
+                                  ? "bg-sky-100 border-l-4 border-sky-600 text-sky-950 hover:bg-sky-200/80 dark:bg-sky-500/20 dark:border-sky-500 dark:text-sky-100 dark:hover:bg-sky-500/30"
+                                  : "bg-emerald-100 border-l-4 border-emerald-600 text-emerald-950 hover:bg-emerald-200/80 dark:bg-emerald-500/20 dark:border-emerald-500 dark:text-emerald-100 dark:hover:bg-emerald-500/30";
 
                                 return (
                                   <button
@@ -541,7 +541,7 @@ export default function WeeklyScheduleGrid({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700/80 p-5 shadow-2xl space-y-4 text-slate-100"
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 p-5 shadow-2xl space-y-4 text-slate-900 dark:text-slate-100"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
@@ -549,26 +549,26 @@ export default function WeeklyScheduleGrid({
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                       selectedSession.role === "teacher"
-                        ? "bg-sky-500/15 border-sky-500/30 text-sky-300"
-                        : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                        ? "bg-sky-100 border-sky-300 text-sky-900 dark:bg-sky-500/15 dark:border-sky-500/30 dark:text-sky-300"
+                        : "bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300"
                     }`}
                   >
                     {selectedSession.role === "teacher" ? "🔵 Verdiğim Ders" : "🟢 Aldığım Ders"}
                   </span>
 
                   {selectedSession.status === "completed" ? (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 text-[10px] font-bold inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                       <span>Tamamlandı (Salt Okunur)</span>
                     </span>
                   ) : selectedSession.status === "live" ? (
-                    <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-black animate-pulse">
+                    <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 dark:bg-rose-500/20 dark:border-rose-500/40 dark:text-rose-300 text-[10px] font-black animate-pulse">
                       🔴 CANLI
                     </span>
                   ) : null}
                 </div>
 
-                <h4 className="text-base font-black text-white truncate">
+                <h4 className="text-base font-black text-slate-900 dark:text-white truncate">
                   {selectedSession.class_name}
                 </h4>
               </div>
@@ -576,20 +576,20 @@ export default function WeeklyScheduleGrid({
               <button
                 type="button"
                 onClick={() => setSelectedSession(null)}
-                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2 text-xs">
-              <div className="flex items-center gap-2 text-indigo-300 font-semibold">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+              <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300 font-semibold">
                 <Calendar className="w-4 h-4 shrink-0" />
                 <span>{formatLocalDateTime(selectedSession.session_date_utc)}</span>
               </div>
 
-              <div className="flex items-center gap-2 text-slate-300">
-                <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span>
                   Saat: {formatHourRange(
                     selectedSession.session_date_utc,
@@ -605,8 +605,8 @@ export default function WeeklyScheduleGrid({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 text-slate-300">
-                <Users className="w-4 h-4 text-slate-400 shrink-0" />
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                <Users className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                 {selectedSession.role === "teacher" ? (
                   <span>
                     Katılımcılar:{" "}

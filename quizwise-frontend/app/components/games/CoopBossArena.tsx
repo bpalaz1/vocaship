@@ -560,9 +560,9 @@ export default function CoopBossArena({
           </div>
 
           {/* OYUNCUNUN SORU & SALDIRI PANELİ */}
-          <div className="p-5 sm:p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4">
+          <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>{t("game_coop_answer_prompt", "Doğru Cevapla ve Ejderhaya Hasar Vur!")}</span>
               </span>
@@ -576,11 +576,11 @@ export default function CoopBossArena({
 
             {/* Soru Kelimesi */}
             <div className="text-center py-2">
-              <h3 className="text-2xl sm:text-3xl font-black text-white font-mono tracking-wide">
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
                 {activeCard.word}
               </h3>
               {activeCard.phonetic && (
-                <p className="text-xs text-slate-400 font-mono mt-0.5">{activeCard.phonetic}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 font-mono mt-0.5">{activeCard.phonetic}</p>
               )}
             </div>
 
@@ -590,13 +590,13 @@ export default function CoopBossArena({
                 const isSelected = answeredIndex === idx;
                 const isCorrect = opt === activeCard.meaning;
 
-                let btnStyle = "bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-200";
+                let btnStyle = "bg-slate-50 hover:bg-indigo-50 dark:bg-slate-950/80 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200";
 
                 if (feedback !== null) {
                   if (isCorrect) {
-                    btnStyle = "bg-emerald-500/20 border-emerald-500 text-emerald-300 font-black shadow-md shadow-emerald-500/20";
+                    btnStyle = "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 font-black shadow-md shadow-emerald-500/20";
                   } else if (isSelected) {
-                    btnStyle = "bg-rose-500/20 border-rose-500 text-rose-300";
+                    btnStyle = "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300";
                   }
                 }
 
@@ -608,7 +608,7 @@ export default function CoopBossArena({
                     onClick={() => handleAnswer(opt, idx)}
                     className={`p-3.5 sm:p-4 rounded-2xl border text-xs sm:text-sm font-semibold text-left transition-all cursor-pointer active:scale-98 ${btnStyle}`}
                   >
-                    <span className="text-slate-400 font-mono mr-2">{idx + 1}.</span>
+                    <span className="text-slate-600 dark:text-slate-400 font-mono mr-2">{idx + 1}.</span>
                     <span>{opt}</span>
                   </button>
                 );

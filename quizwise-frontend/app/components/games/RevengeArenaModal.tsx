@@ -228,22 +228,22 @@ export default function RevengeArenaModal({
   if (isSessionComplete) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-        <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-amber-500/50 p-6 sm:p-8 shadow-2xl text-center space-y-5">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border-2 border-amber-400 dark:border-amber-500/50 p-6 sm:p-8 shadow-2xl text-center space-y-5 text-slate-900 dark:text-slate-100">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 flex items-center justify-center text-amber-600 dark:text-amber-400">
             <Trophy className="w-8 h-8 animate-bounce" />
           </div>
 
           <div className="space-y-1.5">
-            <h3 className="text-lg sm:text-xl font-black text-white">
+            <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
               {t("game_revenge_done_title", "🎯 Telafi Seansı Tamamlandı!")}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-300">
-              <strong className="text-emerald-400">{clearedWordsCount} {t("words", "kelime")}</strong>{" "}
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              <strong className="text-emerald-700 dark:text-emerald-400">{clearedWordsCount} {t("words", "kelime")}</strong>{" "}
               {t("game_revenge_done_desc", "hafızana geri kazandırıldı ve Unutma Destesi'nden temizlendi.")}
             </p>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center gap-2 font-mono text-sm font-black text-amber-300">
+          <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 flex items-center justify-center gap-2 font-mono text-sm font-black text-amber-800 dark:text-amber-300">
             <Zap className="w-4 h-4 text-amber-400" />
             <span>{t("game_revenge_earned_xp", "+{xp} Telafi XP Kazandın!", { xp: clearedWordsCount * 25 })}</span>
           </div>
@@ -263,21 +263,21 @@ export default function RevengeArenaModal({
   // DURUM 3: CANLI TELAFİ DÜELLOSU
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg rounded-3xl bg-slate-900 border-2 border-rose-500/40 p-6 sm:p-7 shadow-2xl space-y-5 relative overflow-hidden">
+      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border-2 border-rose-300 dark:border-rose-500/40 p-6 sm:p-7 shadow-2xl space-y-5 relative overflow-hidden text-slate-900 dark:text-slate-100">
         {/* Üst Bar: Başlık, İlerleme, Çıkış */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400">
+            <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 border border-rose-300 dark:border-rose-500/40 flex items-center justify-center text-rose-600 dark:text-rose-400">
               <Target className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <span>{t("game_revenge_title", "🎯 İntikam Arenası")}</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30">
                   {mistakes.length} {t("game_mistake_unit", "Hata")}
                 </span>
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 {t("game_revenge_q_progress", "Soru {cur} / {total} • Doğru bilinen hata listesinden silinir (+25 XP)", { cur: currentIndex + 1, total: sessionQueue.length })}
               </p>
             </div>
@@ -286,7 +286,7 @@ export default function RevengeArenaModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
+            className="p-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -294,15 +294,15 @@ export default function RevengeArenaModal({
 
         {/* Aktif Hata Kelimesi */}
         {currentMistake && (
-          <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-1">
-            <span className="text-[10px] font-bold text-rose-400 uppercase tracking-widest block">
+          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-center space-y-1">
+            <span className="text-[10px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-widest block">
               {t("game_revenge_prev_wrong", "Daha Önce Yanlış Yapılan Kelime")}
             </span>
-            <h4 className="text-2xl sm:text-3xl font-black text-white font-mono tracking-wide">
+            <h4 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
               {currentMistake.word}
             </h4>
             {currentMistake.phonetic && (
-              <p className="text-xs text-slate-400 font-mono">{currentMistake.phonetic}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono">{currentMistake.phonetic}</p>
             )}
           </div>
         )}
@@ -316,13 +316,13 @@ export default function RevengeArenaModal({
               (opt === currentMistake.meanings?.[0]?.translation ||
                 opt === currentMistake.meanings?.[0]?.definition);
 
-            let btnStyle = "bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-200";
+            let btnStyle = "bg-slate-50 hover:bg-rose-50/50 dark:bg-slate-950/80 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200";
 
             if (isAnswered) {
               if (isCorrect) {
-                btnStyle = "bg-emerald-500/20 border-emerald-500 text-emerald-300 font-black shadow-md shadow-emerald-500/20";
+                btnStyle = "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 font-black shadow-md shadow-emerald-500/20";
               } else if (isSelected) {
-                btnStyle = "bg-rose-500/20 border-rose-500 text-rose-300";
+                btnStyle = "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300";
               }
             }
 

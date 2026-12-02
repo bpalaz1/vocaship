@@ -132,7 +132,7 @@ export default function GameOverSummary({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/95 backdrop-blur-xl animate-in fade-in duration-300 overflow-y-auto">
-      <div className="w-full max-w-lg rounded-3xl bg-slate-900 border-2 border-indigo-500/40 p-5 sm:p-7 shadow-2xl shadow-indigo-950/70 text-center space-y-5 animate-in zoom-in-95 duration-200 relative overflow-hidden my-auto">
+      <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-300 dark:border-indigo-500/40 p-5 sm:p-7 shadow-2xl shadow-indigo-950/20 dark:shadow-indigo-950/70 text-center space-y-5 animate-in zoom-in-95 duration-200 relative overflow-hidden my-auto text-slate-900 dark:text-slate-100">
         {/* Arka plan ışıltısı */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -147,34 +147,34 @@ export default function GameOverSummary({
 
         {/* Başlık & Tebrik */}
         <div className="space-y-1">
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             {t("game_great_perf", "Harika Performans!")}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 font-medium truncate">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 font-medium truncate">
             {gameTitle} {deckTitle ? `• ${deckTitle}` : ""}
           </p>
         </div>
 
         {/* İstatistikler Izgarası */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-          <div className="p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-0.5">
-            <span className="text-[10px] text-slate-500 uppercase font-bold block">{t("game_total_score", "Toplam Skor")}</span>
-            <span className="text-base sm:text-lg font-black text-white font-mono">{score}</span>
+          <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-0.5">
+            <span className="text-[10px] text-slate-600 dark:text-slate-500 uppercase font-bold block">{t("game_total_score", "Toplam Skor")}</span>
+            <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white font-mono">{score}</span>
           </div>
 
-          <div className="p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-0.5">
-            <span className="text-[10px] text-slate-500 uppercase font-bold block">{t("game_earned_xp", "Kazanılan XP")}</span>
-            <span className="text-base sm:text-lg font-black text-indigo-400 font-mono">+{awardedXP}</span>
+          <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-0.5">
+            <span className="text-[10px] text-slate-600 dark:text-slate-500 uppercase font-bold block">{t("game_earned_xp", "Kazanılan XP")}</span>
+            <span className="text-base sm:text-lg font-black text-indigo-700 dark:text-indigo-400 font-mono">+{awardedXP}</span>
           </div>
 
-          <div className="p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-0.5">
-            <span className="text-[10px] text-slate-500 uppercase font-bold block">{t("game_gold", "Altın")}</span>
-            <span className="text-base sm:text-lg font-black text-amber-400 font-mono">+{awardedGold} 🪙</span>
+          <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-0.5">
+            <span className="text-[10px] text-slate-600 dark:text-slate-500 uppercase font-bold block">{t("game_gold", "Altın")}</span>
+            <span className="text-base sm:text-lg font-black text-amber-700 dark:text-amber-400 font-mono">+{awardedGold} 🪙</span>
           </div>
 
-          <div className="p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-0.5">
-            <span className="text-[10px] text-slate-500 uppercase font-bold block">{t("game_time_accuracy", "Süre / Başarı")}</span>
-            <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono">
+          <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-0.5">
+            <span className="text-[10px] text-slate-600 dark:text-slate-500 uppercase font-bold block">{t("game_time_accuracy", "Süre / Başarı")}</span>
+            <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 font-mono">
               {timeSeconds > 0 ? formatTime(timeSeconds) : `%${accuracyPercent}`}
             </span>
           </div>
@@ -182,8 +182,8 @@ export default function GameOverSummary({
 
         {/* Seri Bonusu Rozeti */}
         {streakCount > 0 && (
-          <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center gap-2 text-xs font-bold text-amber-300">
-            <Flame className="w-3.5 h-3.5 text-amber-400" />
+          <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/20 flex items-center justify-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
+            <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>{t("game_streak_applied", "{n}x Seri Çarpanı Uygulandı!", { n: streakCount })}</span>
           </div>
         )}
@@ -192,19 +192,19 @@ export default function GameOverSummary({
         {/* 5 SANİYELİK HATA TELAFİSİ KARTLARI (EN FAZLA 3 KELİME)                  */}
         {/* ======================================================================= */}
         {reviewMistakes.length > 0 && (
-          <div className="p-3 sm:p-4 rounded-2xl bg-slate-950/90 border border-amber-500/30 text-left space-y-2.5">
+          <div className="p-3 sm:p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/90 border border-amber-300 dark:border-amber-500/30 text-left space-y-2.5">
             <div className="flex items-center justify-between flex-wrap gap-1">
-              <div className="flex items-center gap-1.5 text-amber-300 font-bold text-xs">
-                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+              <div className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-bold text-xs">
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>{t("game_5s_recovery", "🎯 5 Saniyelik Hata Telafisi")}</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 font-semibold">
                 {t("game_per_listen_15", "Her Dinlemede +15 🪙")}
               </span>
             </div>
 
-            <p className="text-[11px] text-slate-400 leading-snug">
-              {t("game_mistakes_saved_desc_pre", "Yanlış yaptığın kelimeler")} <strong className="text-amber-300">&quot;{t("deck_arena_mistakes_name", "🎯 Oyun Hatalarım")}&quot;</strong> {t("game_mistakes_saved_desc_post", "destesine kaydedildi. Sesli dinleyerek anında +15 Telafi Altını kazan!")}
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+              {t("game_mistakes_saved_desc_pre", "Yanlış yaptığın kelimeler")} <strong className="text-amber-800 dark:text-amber-300">&quot;{t("deck_arena_mistakes_name", "🎯 Oyun Hatalarım")}&quot;</strong> {t("game_mistakes_saved_desc_post", "destesine kaydedildi. Sesli dinleyerek anında +15 Telafi Altını kazan!")}
             </p>
 
             <div className="space-y-1.5 pt-1">
@@ -216,11 +216,11 @@ export default function GameOverSummary({
                 return (
                   <div
                     key={m.word}
-                    className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 transition hover:border-slate-700"
+                    className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 transition hover:border-slate-300 dark:hover:border-slate-700"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs sm:text-sm font-black text-white font-mono">
+                        <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white font-mono">
                           {m.word}
                         </span>
                         {m.phonetic && (
@@ -229,7 +229,7 @@ export default function GameOverSummary({
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-300 truncate">
+                      <p className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
                         {m.meaning}
                       </p>
                     </div>

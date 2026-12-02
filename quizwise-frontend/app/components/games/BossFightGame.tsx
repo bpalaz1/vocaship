@@ -638,14 +638,14 @@ export default function BossFightGame({
         {/* Ejderha Adı & Ünvanı (sm+) */}
         <div className="hidden sm:block space-y-0.5">
           <div className="flex items-center justify-center gap-2">
-            <h2 className="text-base sm:text-lg font-black text-white tracking-wide">
+            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-wide">
               🐉 {t("game_boss_name", "Antik Volkanik Ejderha Ignis")}
             </h2>
             <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30">
               BOSS
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 font-medium">
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
             {t("game_boss_sub", "Magma ve kül efendisi hazineyi savunuyor!")}
           </p>
         </div>
@@ -653,11 +653,11 @@ export default function BossFightGame({
         {/* DİNAMİK LAV CAN BARI (sm+) */}
         <div className="hidden sm:block w-full max-w-md mx-auto space-y-1.5">
           <div className="flex items-center justify-between text-xs font-mono font-bold">
-            <span className="text-rose-400 flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>{t("game_boss_hp_lbl", "Can:")} {bossHp} / {MAX_BOSS_HP} HP</span>
             </span>
-            <span className="text-amber-300 font-black">%{hpPercent}</span>
+            <span className="text-amber-700 dark:text-amber-300 font-black">%{hpPercent}</span>
           </div>
           <div className="w-full h-3.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700/60 p-0.5 shadow-inner">
             <div
@@ -711,17 +711,17 @@ export default function BossFightGame({
             const isCorrectOption = option === activeCard.meaning;
 
             let btnStyle =
-              "bg-slate-900 border-slate-800 text-slate-200 hover:border-rose-500/50 hover:bg-slate-800/80 shadow-md";
+              "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-slate-800/80 shadow-md";
 
             if (feedback !== null) {
               if (isCorrectOption) {
                 btnStyle =
-                  "bg-emerald-600/30 border-emerald-500 text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.4)] ring-1 ring-emerald-400";
+                  "bg-emerald-100 dark:bg-emerald-600/30 border-emerald-500 text-emerald-950 dark:text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.4)] ring-1 ring-emerald-400";
               } else if (isSelected && !isCorrectOption) {
                 btnStyle =
-                  "bg-rose-600/30 border-rose-500 text-rose-200 shadow-[0_0_15px_rgba(244,63,94,0.4)] ring-1 ring-rose-400 animate-shake";
+                  "bg-rose-100 dark:bg-rose-600/30 border-rose-500 text-rose-950 dark:text-rose-200 shadow-[0_0_15px_rgba(244,63,94,0.4)] ring-1 ring-rose-400 animate-shake";
               } else {
-                btnStyle = "bg-slate-900/50 border-slate-800 text-slate-500 opacity-40";
+                btnStyle = "bg-slate-100 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-500 opacity-40";
               }
             }
 
@@ -733,7 +733,7 @@ export default function BossFightGame({
                 onClick={() => handleAnswer(option, idx)}
                 className={`p-2.5 sm:py-3.5 sm:px-4 rounded-2xl border text-xs sm:text-sm font-bold text-left transition-all active:scale-95 flex items-center gap-2 min-h-[52px] cursor-pointer ${btnStyle}`}
               >
-                <span className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 rounded-md bg-slate-950/90 text-amber-300 border border-slate-700 shrink-0 font-bold">
+                <span className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-950/90 text-amber-800 dark:text-amber-300 border border-slate-300 dark:border-slate-700 shrink-0 font-bold">
                   [{idx + 1}]
                 </span>
                 <span className="line-clamp-2 leading-tight">{option}</span>

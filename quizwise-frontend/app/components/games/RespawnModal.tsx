@@ -182,26 +182,26 @@ export default function RespawnModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-slate-900 border-2 border-emerald-500/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 relative overflow-hidden">
+      <div className="w-full max-w-lg bg-white dark:bg-slate-900 border-2 border-emerald-400 dark:border-emerald-500/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 relative overflow-hidden text-slate-900 dark:text-slate-100">
         {/* Parıltı Efekti */}
         <div className="absolute -top-24 -right-24 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
         {/* ÜST BAŞLIK */}
         <div className="text-center space-y-2">
           <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-rose-500/20 via-emerald-500/20 to-emerald-500/10 border border-emerald-500/40 flex items-center justify-center shadow-lg shadow-emerald-500/10">
-            <Heart className="w-8 h-8 text-emerald-400 animate-pulse" />
+            <Heart className="w-8 h-8 text-emerald-600 dark:text-emerald-400 animate-pulse" />
           </div>
 
-          <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+          <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             {t("game_respawn_title", "⚡ Son Şans: Kurtarma Odası!")}
           </h3>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
             <strong>{t("game_respawn_sub", "3 kelimeyi doğru bil, +1 Can ile oyuna geri dön!")}</strong>
           </p>
         </div>
 
         {/* İLERLEME ADIMLARI (3'TE KAÇ DOĞRU) */}
-        <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-around">
+        <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 flex items-center justify-around">
           {[1, 2, 3].map((step) => {
             const isCompleted = consecutiveCount >= step;
             return (
@@ -210,12 +210,12 @@ export default function RespawnModal({
                   className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs transition-all ${
                     isCompleted
                       ? "bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/30 scale-110"
-                      : "bg-slate-800 text-slate-400 border border-slate-700"
+                      : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700"
                   }`}
                 >
                   {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : step}
                 </div>
-                <span className="text-xs font-bold text-slate-300 hidden sm:inline">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 hidden sm:inline">
                   {t("game_respawn_step", "{n}. Doğru", { n: step })}
                 </span>
               </div>
@@ -224,15 +224,15 @@ export default function RespawnModal({
         </div>
 
         {/* AKTİF KELİME KARTI */}
-        <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-1">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-center space-y-1">
+          <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">
             {t("game_pick_meaning", "Kelime Anlamını Seç")}
           </span>
-          <h4 className="text-2xl sm:text-3xl font-black text-white font-mono tracking-wide">
+          <h4 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
             {activeCard.word}
           </h4>
           {activeCard.phonetic && (
-            <p className="text-xs text-slate-400 font-mono">{activeCard.phonetic}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 font-mono">{activeCard.phonetic}</p>
           )}
         </div>
 
@@ -242,13 +242,13 @@ export default function RespawnModal({
             const isSelected = selectedOption === opt;
             const isCorrect = opt === activeCard.meaning;
 
-            let btnStyle = "bg-slate-950/80 hover:bg-slate-800/80 border-slate-800 text-slate-200";
+            let btnStyle = "bg-slate-50 hover:bg-emerald-50/50 dark:bg-slate-950/80 dark:hover:bg-slate-800/80 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200";
 
             if (isAnswered) {
               if (isCorrect) {
-                btnStyle = "bg-emerald-500/20 border-emerald-500 text-emerald-300 font-black shadow-md shadow-emerald-500/20";
+                btnStyle = "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 font-black shadow-md shadow-emerald-500/20";
               } else if (isSelected) {
-                btnStyle = "bg-rose-500/20 border-rose-500 text-rose-300";
+                btnStyle = "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300";
               }
             }
 
@@ -260,7 +260,7 @@ export default function RespawnModal({
                 onClick={() => handleSelectOption(opt)}
                 className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold text-left transition-all cursor-pointer flex items-center gap-2.5 ${btnStyle}`}
               >
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-900 text-emerald-300 border border-slate-700 shrink-0 font-bold">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 border border-slate-300 dark:border-slate-700 shrink-0 font-bold">
                   [{idx + 1}]
                 </span>
                 <span className="leading-snug">{opt}</span>
