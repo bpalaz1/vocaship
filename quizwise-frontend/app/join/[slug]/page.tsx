@@ -311,11 +311,6 @@ export default function InviteJoinPage() {
                       {classData.category}
                     </span>
                   )}
-                  {classData.teaching_lang && (
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                      🌐 {classData.teaching_lang}
-                    </span>
-                  )}
                 </div>
 
                 <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">

@@ -254,7 +254,8 @@ class ClassCreateRequest(BaseModel):
     monthly_credits: int = Field(default=0, description="Aylık abonelik kredi hakkı")
     visibility: Literal["public", "invite_only"] = Field(default="invite_only", description="'public' | 'invite_only'")
     category: Literal["speaking", "exam", "business", "reading", "english", "other"] = Field(default="speaking", description="İngilizce oda kategorisi")
-    teaching_lang: Literal["TR", "EN", "DE", "OTHER"] = Field(default="TR", description="Anlatım dili")
+    teaching_lang: Optional[str] = Field(default=None, description="Geriye dönük uyumluluk için opsiyonel anlatım dili")
+    teaching_language: Optional[str] = Field(default=None, description="Geriye dönük uyumluluk için opsiyonel alan")
     description: Optional[str] = Field(default=None, description="Ders açıklaması")
     target_audience: Optional[str] = Field(default=None, description="Hedef kitle")
 

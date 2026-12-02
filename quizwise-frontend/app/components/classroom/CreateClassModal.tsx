@@ -123,8 +123,7 @@ export default function CreateClassModal({
   const [monthlyPrice, setMonthlyPrice] = useState<number>(800);
   const [currency, setCurrency] = useState<"TRY" | "USD" | "EUR">("TRY");
 
-  // Anlatım Dili & Açıklama
-  const [teachingLang, setTeachingLang] = useState<"TR" | "EN" | "DE" | "OTHER">("TR");
+  // Ders Açıklaması & Hedef Kitle
   const [description, setDescription] = useState("");
   const [targetAudience, setTargetAudience] = useState("");
 
@@ -202,7 +201,6 @@ export default function CreateClassModal({
       setPrice(250);
       setMonthlyPrice(800);
       setCurrency("TRY");
-      setTeachingLang("TR");
       setDescription("");
       setTargetAudience("");
       setHasIban(null);
@@ -343,7 +341,6 @@ export default function CreateClassModal({
           duration_minutes: Number(durationMinutes),
           monthly_credits: resolvedBillingModel === "monthly" || resolvedBillingModel === "both" ? 4 : 0,
           visibility: "invite_only",
-          teaching_lang: teachingLang,
           description: description.trim() || null,
           target_audience: targetAudience.trim() || null,
         }),
@@ -652,24 +649,8 @@ export default function CreateClassModal({
               </div>
             </div>
 
-            {/* 2.5 Dersin Anlatım Dili ve İçerik */}
+            {/* 2.5 Ders İçeriği ve Hedef Kitle */}
             <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
-                  {t("cls_cm_teach_lang", "Dersin Anlatım Dili")}
-                </label>
-                <select
-                  value={teachingLang}
-                  onChange={(e) => setTeachingLang(e.target.value as any)}
-                  className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="TR">{t("cls_cm_lang_tr", "Türkçe (TR)")}</option>
-                  <option value="EN">{t("cls_cm_lang_en", "İngilizce (EN)")}</option>
-                  <option value="DE">{t("cls_cm_lang_de", "Almanca (DE)")}</option>
-                  <option value="OTHER">{t("cls_cm_lang_other", "Diğer")}</option>
-                </select>
-              </div>
-
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
                   {t("cls_cm_short_desc", "Kısa Ders İçeriği")}
