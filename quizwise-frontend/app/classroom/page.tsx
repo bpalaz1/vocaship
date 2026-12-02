@@ -74,11 +74,26 @@ function ClassroomContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { userProfile } = useProfile();
-  const { user, isGuest, openRegistrationGate } = useAuth();
+  const { user, isGuest, isLoading: authLoading, openRegistrationGate } = useAuth();
   const { isDark } = useAppTheme();
 
   const currentUserId = user?.id || userProfile?.id || "";
   const apiUrl = API_BASE.replace(/\/+$/, "");
+
+  const fetchWithRetry = async (url: string, retries = 2, delayMs = 2000): Promise<Response | null> => {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (res.ok || (res.status >= 400 && res.status < 500)) {
+          return res;
+        }
+      } catch {}
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    return null;
+  };
 
   // PRO Yetki Kontrolü (Yalnızca ücretli PRO üyeler veya admin sınıf oluşturabilir)
   const isUserPro =
@@ -191,19 +206,34 @@ function ClassroomContent() {
       } catch {}
     }
 
+    let cancelled = false;
+
     const loadClasses = async () => {
-      if (!user || isGuest || !currentUserId) {
-        setClassrooms([]);
-        setIsLoaded(true);
+      if (authLoading) return;
+
+      const userId = (user?.id || userProfile?.id || "").trim();
+      if (!user || isGuest || !userId) {
+        if (!cancelled) {
+          setClassrooms([]);
+          setIsLoaded(true);
+        }
         return;
       }
 
+      if (!cancelled && classrooms.length === 0) {
+        setIsLoaded(false);
+      }
+
       let remoteClasses: ClassroomItem[] = [];
+      let fetchedOk = false;
       try {
-        const res = await fetch(
-          `${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(currentUserId)}`
-        ).catch(() => null);
+        const res = await fetchWithRetry(
+          `${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(userId)}`,
+          2,
+          2000
+        );
         if (res && res.ok) {
+          fetchedOk = true;
           const remoteList = await res.json();
           if (Array.isArray(remoteList)) {
             const seenIds = new Set<string>();
@@ -231,7 +261,7 @@ function ClassroomContent() {
                   is_fully_completed: Boolean(rc.is_fully_completed),
                   user_role:
                     rc.user_role ||
-                    (rc.teacher_id === currentUserId ? "teacher" : "student"),
+                    (rc.teacher_id === userId ? "teacher" : "student"),
                 });
                 seenIds.add(rc.id);
               }
@@ -240,8 +270,12 @@ function ClassroomContent() {
         }
       } catch {}
 
-      setClassrooms(remoteClasses);
-      setIsLoaded(true);
+      if (!cancelled) {
+        if (fetchedOk || classrooms.length === 0) {
+          setClassrooms(remoteClasses);
+        }
+        setIsLoaded(true);
+      }
     };
 
     loadClasses();
@@ -250,21 +284,29 @@ function ClassroomContent() {
     };
     window.addEventListener("vocaship_active_class_change", handleRefreshClasses);
     return () => {
+      cancelled = true;
       window.removeEventListener("vocaship_active_class_change", handleRefreshClasses);
     };
-  }, [apiUrl, currentUserId, user, isGuest]);
+  }, [apiUrl, currentUserId, user, isGuest, authLoading]);
 
-  // Timeline Verisini Çek
+  // Timeline Verisini Çek (Soğuk başlangıçta 2 sn arayla 2 kez yeniden dene)
   const fetchTimeline = async () => {
-    if (!user || isGuest || !currentUserId) {
+    if (authLoading) return;
+    const userId = (user?.id || userProfile?.id || "").trim();
+    if (!user || isGuest || !userId) {
       setTeachingSessions([]);
       setAttendingSessions([]);
+      setTimelineLoading(false);
       return;
     }
     setTimelineLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/v1/classroom/timeline?user_id=${encodeURIComponent(currentUserId)}`);
-      if (res.ok) {
+      const res = await fetchWithRetry(
+        `${apiUrl}/api/v1/classroom/timeline?user_id=${encodeURIComponent(userId)}`,
+        2,
+        2000
+      );
+      if (res && res.ok) {
         const data = await res.json();
         setTeachingSessions(data.teaching_sessions || []);
         setAttendingSessions(data.attending_sessions || []);
@@ -278,7 +320,7 @@ function ClassroomContent() {
 
   useEffect(() => {
     fetchTimeline();
-  }, [currentUserId, user, isGuest]);
+  }, [currentUserId, user, isGuest, authLoading]);
 
   // 2. Sınıf Silme
   const handleDeleteClass = (id: string) => {
