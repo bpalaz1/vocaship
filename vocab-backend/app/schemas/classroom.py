@@ -18,6 +18,7 @@ class ClassroomResponse(BaseModel):
     created_at: Optional[str] = None
     teacher_id: Optional[str] = None
     invite_slug: Optional[str] = None
+    pin: Optional[str] = None
     price: float = 0.0
     monthly_price: float = 0.0
     currency: str = "TRY"

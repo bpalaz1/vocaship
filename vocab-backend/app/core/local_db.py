@@ -487,6 +487,7 @@ class LocalDatabaseClient:
                 duration_minutes INTEGER DEFAULT 60,
                 monthly_credits INTEGER DEFAULT 0,
                 invite_slug TEXT UNIQUE NOT NULL,
+                pin TEXT,
                 code TEXT,
                 student_count INTEGER DEFAULT 0,
                 visibility TEXT DEFAULT 'invite_only',

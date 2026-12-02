@@ -682,8 +682,8 @@ function SmartBoardConsoleInner({
           setLiveSessionId(data.session_id);
           syncLocalActiveClass(data.session_id);
         }
-        if (data.join_code) {
-          setLiveJoinCode(data.join_code);
+        if (data.invite_slug || data.join_code) {
+          setLiveJoinCode(data.invite_slug || data.join_code);
         }
       })
       .catch((e) => console.warn("Arka plan canlı oturum başlatma hatası:", e));
@@ -2333,17 +2333,6 @@ function SmartBoardConsoleInner({
           >
             <span>{t("brd_people_in_room", "👥 {count} Kişi Odada • #{room}", { count: liveParticipantsCount, room: roomSuffix })}</span>
           </div>
-
-          {liveJoinCode && (
-            <button
-              type="button"
-              onClick={() => setIsQRModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black tracking-wider font-mono transition active:scale-95 cursor-pointer shrink-0"
-              title={t("brd_show_qr_title", "QR Kodu Büyüt")}
-            >
-              <span>📱 {t("brd_class_code_lbl", "Sınıf Kodu")}: {liveJoinCode}</span>
-            </button>
-          )}
         </div>
 
         {/* Sağ: Ders PDF Durumu & Tam Ekran (Mükerrer Yansıt & Materyal Gönder kaldırıldı) */}

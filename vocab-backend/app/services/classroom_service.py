@@ -353,8 +353,8 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
         user_role = "teacher" if is_teacher else "student"
 
         pricing = _resolve_class_pricing(c)
-        invite_slug = c.get("invite_slug") or c.get("code")
-        resolved_code = str(c.get("code") or invite_slug or f"VCS-{rid[:6].upper()}")
+        invite_slug = str(c.get("invite_slug") or c.get("pin") or c.get("code") or f"VCS-{rid[:4].upper()}").strip().upper()
+        resolved_code = invite_slug
 
         # Öğrenci sayısını session_attendees / student_count içinden en doğru değere çek
         stu_count = int(c.get("student_count") or 0)
@@ -371,6 +371,7 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
             "name": rname or "Canlı Sınıf",
             "code": resolved_code,
             "invite_slug": invite_slug,
+            "pin": invite_slug,
             "teacher_id": r_teacher or None,
             "student_count": stu_count,
             "grade_level": c.get("grade_level") or "Intermediate",
@@ -1433,11 +1434,12 @@ IN_MEMORY_MATERIAL_DELIVERIES: List[Dict[str, Any]] = []
 
 
 def generate_invite_slug(db=None) -> str:
-    """Benzersiz 6 haneli kısa davet kodu üretir (Örn: 7A2-5K9)."""
-    chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    """Benzersiz kısa davet / PIN kodu üretir (Örn: VRG-2535 formatında 3 harf + 4 rakam)."""
+    letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    digits = "0123456789"
     for _ in range(50):
-        part1 = "".join(random.choices(chars, k=3))
-        part2 = "".join(random.choices(chars, k=3))
+        part1 = "".join(random.choices(letters, k=3))
+        part2 = "".join(random.choices(digits, k=4))
         slug = f"{part1}-{part2}"
 
         # DB ve bellek kontrolü
@@ -1450,10 +1452,89 @@ def generate_invite_slug(db=None) -> str:
             except Exception:
                 pass
         if not exists:
-            if not any(c.get("invite_slug") == slug for c in IN_MEMORY_CLASSES_V2):
+            if not any(str(c.get("invite_slug") or "").upper() == slug for c in IN_MEMORY_CLASSES_V2):
                 return slug
 
-    return f"{uuid.uuid4().hex[:3].upper()}-{uuid.uuid4().hex[3:6].upper()}"
+    return f"{uuid.uuid4().hex[:3].upper()}-{str(random.randint(1000, 9999))}"
+
+
+def _resolve_class_invite_slug(class_id: str, db=None) -> Optional[str]:
+    """Bir sınıfın tek canonical invite_slug (PIN) kodunu döner."""
+    cid = str(class_id or "").strip()
+    if not cid:
+        return None
+
+    mem_cls = next((c for c in IN_MEMORY_CLASSES_V2 if str(c.get("id") or "") == cid), None)
+    if mem_cls:
+        slug = str(mem_cls.get("invite_slug") or mem_cls.get("pin") or mem_cls.get("code") or "").strip().upper()
+        if slug:
+            return slug
+
+    if db:
+        for tbl in ("classes", "classrooms"):
+            try:
+                c_res = db.table(tbl).select("*").eq("id", cid).limit(1).execute()
+                if c_res.data and len(c_res.data) > 0:
+                    row = c_res.data[0]
+                    slug = str(row.get("invite_slug") or row.get("pin") or row.get("code") or "").strip().upper()
+                    if slug:
+                        return slug
+            except Exception:
+                pass
+
+    mem_legacy = next((c for c in IN_MEMORY_CLASSES if str(c.get("id") or "") == cid), None)
+    if mem_legacy:
+        slug = str(mem_legacy.get("invite_slug") or mem_legacy.get("code") or "").strip().upper()
+        if slug:
+            return slug
+    return None
+
+
+def get_class_by_id(class_id: str, db=None) -> Optional[Dict[str, Any]]:
+    """Tek bir sınıfı id ile getirir; invite_slug / pin / code alanlarını tek kodda eşitler."""
+    cid = str(class_id or "").strip()
+    if not cid:
+        return None
+
+    class_record: Optional[Dict[str, Any]] = next(
+        (dict(c) for c in IN_MEMORY_CLASSES_V2 if str(c.get("id") or "") == cid),
+        None,
+    )
+    if db:
+        for tbl in ("classes", "classrooms"):
+            try:
+                res = db.table(tbl).select("*").eq("id", cid).limit(1).execute()
+                if res.data and len(res.data) > 0:
+                    class_record = {**(class_record or {}), **res.data[0]}
+                    break
+            except Exception:
+                pass
+
+    if not class_record:
+        class_record = next(
+            (dict(c) for c in IN_MEMORY_CLASSES if str(c.get("id") or "") == cid),
+            None,
+        )
+
+    if not class_record:
+        return None
+
+    pricing = _resolve_class_pricing(class_record)
+    canonical_slug = str(
+        class_record.get("invite_slug")
+        or class_record.get("pin")
+        or class_record.get("code")
+        or ""
+    ).strip().upper()
+
+    return {
+        **class_record,
+        **pricing,
+        "id": str(class_record.get("id") or cid),
+        "invite_slug": canonical_slug,
+        "pin": canonical_slug,
+        "code": canonical_slug,
+    }
 
 
 _MODERATION_BLOCKLIST = re.compile(
@@ -1575,13 +1656,13 @@ def create_faz2_class(
         "duration_minutes": int(duration_minutes),
         "monthly_credits": int(monthly_credits),
         "invite_slug": invite_slug,
-        "code": invite_slug,
         "student_count": 0,
         "created_at": now_iso,
     }
 
     class_record = {
         **core_record,
+        "pin": invite_slug,
         "monthly_price": resolved_monthly_price,
         "billing_model": raw_billing_model,
         "schedule_type": resolved_schedule_type,
@@ -1600,11 +1681,16 @@ def create_faz2_class(
         except Exception as e:
             print(f"[DB classes Insert Fallback]: {e}")
             try:
-                db.table("classes").insert(core_record).execute()
-            except Exception as e2:
-                print(f"[DB classes Core Insert Error]: {e2}")
+                no_pin_record = {k: v for k, v in class_record.items() if k != "pin"}
+                db.table("classes").insert(no_pin_record).execute()
+            except Exception:
+                try:
+                    db.table("classes").insert(core_record).execute()
+                except Exception as e2:
+                    print(f"[DB classes Core Insert Error]: {e2}")
 
-    IN_MEMORY_CLASSES_V2.insert(0, class_record)
+    mem_class_record = {**class_record, "code": invite_slug}
+    IN_MEMORY_CLASSES_V2.insert(0, mem_class_record)
 
     # Oturumları toplu oluştur (class_sessions)
     created_sessions: List[Dict[str, Any]] = []
@@ -1656,6 +1742,7 @@ def create_faz2_class(
         "report_count": class_record["report_count"],
         "is_hidden": class_record["is_hidden"],
         "invite_slug": invite_slug,
+        "pin": invite_slug,
         "code": invite_slug,
         "sessions": created_sessions,
         "created_at": now_iso
@@ -1901,20 +1988,31 @@ def _safe_insert_attendee(attendee_record: Dict[str, Any], db=None) -> None:
 
 def get_class_by_invite_slug(slug: str, db=None) -> Optional[Dict[str, Any]]:
     """
-    Davet linki (slug) ile sınıfı ve aktif ('scheduled', 'live') oturumlarını getirir.
+    Davet linki veya PIN (invite_slug) ile büyük/küçük harf duyarsız olarak sınıfı ve aktif oturumlarını getirir.
     """
     clean_slug = slug.strip().upper()
+    if not clean_slug:
+        return None
     class_record = None
 
     if db:
-        try:
-            res = db.table("classes").select("*").eq("invite_slug", clean_slug).execute()
-            if res.data and len(res.data) > 0:
-                class_record = res.data[0]
-        except Exception as e:
-            print(f"[DB Get Class by Slug Error]: {e}")
+        for col in ("invite_slug", "pin", "code"):
+            try:
+                res = db.table("classes").select("*").eq(col, clean_slug).execute()
+                if res.data and len(res.data) > 0:
+                    class_record = res.data[0]
+                    break
+            except Exception:
+                pass
+            try:
+                res_ilike = db.table("classes").select("*").ilike(col, clean_slug).execute()
+                if res_ilike.data and len(res_ilike.data) > 0:
+                    class_record = res_ilike.data[0]
+                    break
+            except Exception:
+                pass
 
-        # Canlı oturum PIN kodu (join_code: örn. Z46-EXK) ile eşleştirme
+        # Canlı oturum PIN kodu (join_code) ile geriye dönük eşleştirme
         if not class_record:
             try:
                 sess_res = (
@@ -1934,8 +2032,14 @@ def get_class_by_invite_slug(slug: str, db=None) -> Optional[Dict[str, Any]]:
 
     if not class_record:
         class_record = next(
-            (c for c in IN_MEMORY_CLASSES_V2 if c.get("invite_slug", "").upper() == clean_slug or c.get("code", "").upper() == clean_slug),
-            None
+            (
+                c
+                for c in IN_MEMORY_CLASSES_V2
+                if str(c.get("invite_slug") or "").strip().upper() == clean_slug
+                or str(c.get("pin") or "").strip().upper() == clean_slug
+                or str(c.get("code") or "").strip().upper() == clean_slug
+            ),
+            None,
         )
     if not class_record:
         matched_sess = next(
@@ -2456,7 +2560,7 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                 "status": status_val,
                 "started_at": s.get("started_at"),
                 "ended_at": s.get("ended_at"),
-                "join_code": s.get("join_code"),
+                "join_code": c_data.get("invite_slug") or s.get("join_code"),
                 "price": c_data.get("price", 0.0),
                 "monthly_price": c_data.get("monthly_price", 0.0),
                 "currency": c_data.get("currency", "TRY"),
@@ -2593,7 +2697,7 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                     "status": status_val,
                     "started_at": s.get("started_at"),
                     "ended_at": s.get("ended_at"),
-                    "join_code": s.get("join_code"),
+                    "join_code": (c_record.get("invite_slug") if c_record else None) or s.get("join_code"),
                     "invite_slug": c_record.get("invite_slug") if c_record else None,
                     "payment_type": a.get("payment_type", "free"),
                     "payment_status": a.get("payment_status", "free"),
@@ -2675,8 +2779,9 @@ def start_live_session(
         )
 
     if existing_live:
-        join_code = existing_live.get("join_code") or _generate_live_join_code()
-        if not existing_live.get("join_code"):
+        class_invite_slug = _resolve_class_invite_slug(class_id, db=db)
+        join_code = class_invite_slug or existing_live.get("join_code") or generate_invite_slug(db=db)
+        if existing_live.get("join_code") != join_code:
             existing_live["join_code"] = join_code
             if db:
                 try:
@@ -2689,14 +2794,15 @@ def start_live_session(
             "class_id": class_id,
             "class_name": resolved_name,
             "status": "live",
+            "invite_slug": join_code,
             "join_code": join_code,
             "started_at": existing_live.get("started_at") or now_iso,
             "already_live": True,
         }
 
-    # 2. Yeni canlı oturum oluştur
+    # 2. Yeni canlı oturum oluştur (sınıfın tek canonical invite_slug kodu ile)
     session_id = str(uuid.uuid4())
-    join_code = _generate_live_join_code()
+    join_code = _resolve_class_invite_slug(class_id, db=db) or generate_invite_slug(db=db)
     new_session = {
         "id": session_id,
         "class_id": class_id,
@@ -2723,6 +2829,7 @@ def start_live_session(
         "class_id": class_id,
         "class_name": resolved_name,
         "status": "live",
+        "invite_slug": join_code,
         "join_code": join_code,
         "started_at": now_iso,
         "already_live": False,
@@ -2750,8 +2857,8 @@ def start_session_by_id(session_id: str, db=None) -> Optional[Dict[str, Any]]:
 
     now_iso = datetime.now(timezone.utc).isoformat()
     started_at = session_record.get("started_at") or now_iso
-    join_code = session_record.get("join_code") or _generate_live_join_code()
     class_id = session_record.get("class_id") or ""
+    join_code = _resolve_class_invite_slug(class_id, db=db) or session_record.get("join_code") or generate_invite_slug(db=db)
 
     session_record["status"] = "live"
     session_record["started_at"] = started_at
@@ -2791,6 +2898,7 @@ def start_session_by_id(session_id: str, db=None) -> Optional[Dict[str, Any]]:
         "class_id": class_id,
         "class_name": class_name,
         "status": "live",
+        "invite_slug": join_code,
         "join_code": join_code,
         "started_at": started_at,
     }

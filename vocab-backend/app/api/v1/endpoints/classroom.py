@@ -169,6 +169,17 @@ def get_classes(request: Request, user_id: Optional[str] = None, db: Client = De
     return classroom_service.list_classrooms(db=db, user_id=effective_user_id)
 
 
+@router.get("/classes/{class_id}", status_code=status.HTTP_200_OK)
+def get_class_detail(class_id: str, db: Client = Depends(get_db)):
+    """
+    Tek bir sınıfın detaylarını ve birleşik tek davet/PIN kodunu (invite_slug) döndürür.
+    """
+    class_info = classroom_service.get_class_by_id(class_id, db=db)
+    if not class_info:
+        raise HTTPException(status_code=404, detail="Sınıf bulunamadı.")
+    return class_info
+
+
 @router.get("/public-showcase", status_code=status.HTTP_200_OK)
 def get_public_showcase(
     category: Optional[str] = None,

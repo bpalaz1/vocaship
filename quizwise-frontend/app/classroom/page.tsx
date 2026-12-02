@@ -28,7 +28,7 @@ import {
 import confetti from "canvas-confetti";
 import { API_BASE } from "../config";
 import ClassCard, { ClassroomItem } from "../components/classroom/ClassCard";
-import ClassPinModal, { generateClassPin } from "../components/classroom/ClassPinModal";
+import ClassPinModal from "../components/classroom/ClassPinModal";
 import CreateClassModal from "../components/classroom/CreateClassModal";
 import ClassroomTimelineView from "../components/classroom/ClassroomTimelineView";
 import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
@@ -209,11 +209,12 @@ function ClassroomContent() {
             const seenIds = new Set<string>();
             for (const rc of remoteList) {
               if (rc && rc.id && !seenIds.has(rc.id)) {
+                const canonicalSlug = rc.invite_slug || rc.pin || rc.code || "";
                 remoteClasses.push({
                   id: rc.id,
                   name: rc.name,
-                  code: rc.code || rc.invite_slug || "VRG-0000",
-                  invite_slug: rc.invite_slug || rc.code || null,
+                  code: canonicalSlug,
+                  invite_slug: canonicalSlug || null,
                   student_count: rc.student_count ?? 0,
                   teacher_id: rc.teacher_id ?? null,
                   created_at: rc.created_at,
@@ -285,40 +286,33 @@ function ClassroomContent() {
     setClassrooms(updated);
   };
 
-  // 3. Öğrenci PIN ile Katılım -> Doğrudan gerçek classId ile LiveKit destekli /classroom/board sahnesine yönlendir
+  // 3. Öğrenci PIN ile Katılım -> Tek canonical invite_slug üzerinden birleşik /join/[slug] kapısına alır
   const handleStudentJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = studentPin.trim();
+    const clean = studentPin.trim().toUpperCase();
     if (!clean) return;
-    const upper = clean.toUpperCase();
 
-    const matchedSession = [...teachingSessions, ...attendingSessions].find(
-      (s) => String(s.class_id || "").toUpperCase() === upper
-    );
-
-    let targetClassId = matchedSession?.class_id || "";
-    if (!targetClassId) {
-      try {
-        const res = await fetch(`${API_BASE}/api/v1/classroom/invite/${encodeURIComponent(clean)}`);
-        if (res.ok) {
-          const info = await res.json();
-          const resolvedId = info?.class?.id || info?.class_id || info?.id;
-          if (resolvedId) {
-            targetClassId = String(resolvedId);
-          }
+    let resolvedSlug = "";
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/classroom/invite/${encodeURIComponent(clean)}`);
+      if (res.ok) {
+        const info = await res.json();
+        const slugCandidate = info?.invite_slug || info?.class?.invite_slug || info?.class?.pin || clean;
+        const resolvedId = info?.class?.id || info?.class_id || info?.id;
+        if (resolvedId && slugCandidate) {
+          resolvedSlug = String(slugCandidate).trim().toUpperCase();
         }
-      } catch {}
-    }
+      }
+    } catch {}
 
-    if (!targetClassId) {
+    if (!resolvedSlug) {
       alert(t("cls_pin_not_found", "Bu PIN koduna ait aktif bir sınıf bulunamadı. Lütfen eğitmeninizin paylaştığı kodu kontrol edin."));
       return;
     }
 
     setShowJoinPinModal(false);
-    router.push(
-      `/classroom/board?classId=${encodeURIComponent(targetClassId)}&live=1&role=student`
-    );
+    setStudentPin("");
+    router.push(`/join/${encodeURIComponent(resolvedSlug)}`);
   };
 
   // 4. Yeni Ödev Ekleme
@@ -631,9 +625,11 @@ function ClassroomContent() {
                                 <Archive className="w-3.5 h-3.5 text-slate-500" />
                                 <span>Salt Okunur Arşiv</span>
                               </span>
-                              <span className="font-mono text-[10px] text-slate-500">
-                                {cls.code}
-                              </span>
+                              {(cls.invite_slug || cls.code) && (
+                                <span className="font-mono text-[10px] text-slate-500">
+                                  {cls.invite_slug || cls.code}
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
@@ -746,11 +742,12 @@ function ClassroomContent() {
         payoutRefreshKey={payoutRefreshKey}
         onClassCreated={(newClass) => {
           const sessionsList = Array.isArray(newClass.sessions) ? newClass.sessions : [];
+          const canonicalSlug = newClass.invite_slug || newClass.pin || newClass.code || "";
           const newCls: ClassroomItem = {
             id: newClass.id,
             name: newClass.name,
-            code: newClass.invite_slug || newClass.code || generateClassPin(),
-            invite_slug: newClass.invite_slug || newClass.code || null,
+            code: canonicalSlug,
+            invite_slug: canonicalSlug || null,
             student_count: 0,
             teacher_id: newClass.teacher_id || currentUserId,
             created_at: newClass.created_at || new Date().toISOString(),
@@ -790,16 +787,8 @@ function ClassroomContent() {
       <ClassPinModal
         isOpen={Boolean(pinModalClass)}
         onClose={() => setPinModalClass(null)}
-        classCode={pinModalClass?.code || null}
+        classCode={pinModalClass?.invite_slug || pinModalClass?.code || null}
         className={pinModalClass?.name}
-        onRegeneratePin={(newPin) => {
-          if (pinModalClass) {
-            const updated = classrooms.map((c) =>
-              c.id === pinModalClass.id ? { ...c, code: newPin } : c
-            );
-            setClassrooms(updated);
-          }
-        }}
       />
 
       {/* C) Manuel Materyal Gönder Modalı (Faz 4) */}
@@ -913,8 +902,8 @@ function ClassroomContent() {
             <form onSubmit={handleStudentJoin} className="space-y-3">
               <input
                 type="text"
-                maxLength={8}
-                placeholder={t("cls_pin_ph", "Örn: 7A2-5K9")}
+                maxLength={12}
+                placeholder={t("cls_pin_ph", "Örn: VRG-2535")}
                 value={studentPin}
                 onChange={(e) => setStudentPin(e.target.value.toUpperCase())}
                 className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-center font-mono font-bold text-lg text-white uppercase placeholder-slate-600 focus:outline-none"

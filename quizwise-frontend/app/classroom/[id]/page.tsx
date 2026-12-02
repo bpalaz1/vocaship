@@ -88,8 +88,9 @@ export default function ClassroomRoomPage() {
     const matchedSessions: RoomSession[] = [];
 
     try {
-      const [clsRes, tlRes] = await Promise.all([
-        fetch(`${apiUrl}/api/v1/classroom/classes`).catch(() => null),
+      const [clsRes, singleClsRes, tlRes] = await Promise.all([
+        fetch(`${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(currentUserId)}`).catch(() => null),
+        fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(classId)}`).catch(() => null),
         fetch(`${apiUrl}/api/v1/classroom/timeline?user_id=${encodeURIComponent(currentUserId)}`).catch(() => null),
       ]);
 
@@ -98,16 +99,33 @@ export default function ClassroomRoomPage() {
         if (Array.isArray(clsList)) {
           const found = clsList.find((c: any) => c.id === classId);
           if (found) {
+            const canonicalSlug = found.invite_slug || found.pin || found.code || "";
             resolvedClass = {
               id: found.id,
               name: found.name,
-              code: found.code || found.invite_slug || "VRG-2535",
-              invite_slug: found.invite_slug,
+              code: canonicalSlug,
+              invite_slug: canonicalSlug,
               student_count: found.student_count ?? 0,
               teacher_id: found.teacher_id,
               created_at: found.created_at,
             };
           }
+        }
+      }
+
+      if (!resolvedClass && singleClsRes && singleClsRes.ok) {
+        const found = await singleClsRes.json();
+        if (found && found.id) {
+          const canonicalSlug = found.invite_slug || found.pin || found.code || "";
+          resolvedClass = {
+            id: found.id,
+            name: found.name,
+            code: canonicalSlug,
+            invite_slug: canonicalSlug,
+            student_count: found.student_count ?? 0,
+            teacher_id: found.teacher_id,
+            created_at: found.created_at,
+          };
         }
       }
 
@@ -120,17 +138,29 @@ export default function ClassroomRoomPage() {
           if (s.class_id === classId) {
             matchedSessions.push({ ...s, role: "teacher" });
             ownerFlag = true;
+            if (!resolvedClass) {
+              const canonicalSlug = s.invite_slug || "";
+              resolvedClass = {
+                id: classId,
+                name: s.class_name || t("cls_room_default_name", "Sınıf Odası"),
+                code: canonicalSlug,
+                invite_slug: canonicalSlug,
+                student_count: s.attendees_count ?? 0,
+                teacher_id: currentUserId,
+              };
+            }
           }
         }
         for (const s of attending) {
           if (s.class_id === classId) {
             matchedSessions.push({ ...s, role: "attendee" });
             if (!resolvedClass) {
+              const canonicalSlug = s.invite_slug || "";
               resolvedClass = {
                 id: classId,
                 name: s.class_name || t("cls_room_default_name", "Sınıf Odası"),
-                code: s.invite_slug || "LIVE",
-                invite_slug: s.invite_slug,
+                code: canonicalSlug,
+                invite_slug: canonicalSlug,
                 student_count: s.attendees_count ?? 0,
               };
             }
@@ -168,7 +198,8 @@ export default function ClassroomRoomPage() {
       resolvedClass || {
         id: classId,
         name: t("cls_room_default_name", "Sınıf Odası"),
-        code: "VRG-2535",
+        code: "",
+        invite_slug: "",
         student_count: 0,
       }
     );
@@ -227,17 +258,18 @@ export default function ClassroomRoomPage() {
     );
   };
 
+  const activeInviteCode = classInfo?.invite_slug || classInfo?.code || "";
+
   const handleCopyCode = () => {
-    if (!classInfo?.code) return;
-    navigator.clipboard.writeText(classInfo.code);
+    if (!activeInviteCode) return;
+    navigator.clipboard.writeText(activeInviteCode);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 1800);
   };
 
   const handleCopyInviteLink = () => {
-    if (!classInfo) return;
-    const slugOrCode = classInfo.invite_slug || classInfo.code;
-    const url = `${window.location.origin}/join/${encodeURIComponent(slugOrCode)}`;
+    if (!activeInviteCode) return;
+    const url = `${window.location.origin}/join/${encodeURIComponent(activeInviteCode)}`;
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 1800);
@@ -295,9 +327,6 @@ export default function ClassroomRoomPage() {
                     {classInfo?.student_count ?? 0} {t("cls_room_participants", "Katılımcı")}
                   </span>
                 </span>
-                {isOwner && classInfo?.code && (
-                  <span className="font-mono text-indigo-300">PIN: {classInfo.code}</span>
-                )}
               </div>
             </div>
           </div>
@@ -358,7 +387,8 @@ export default function ClassroomRoomPage() {
                 <button
                   type="button"
                   onClick={handleCopyCode}
-                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  disabled={!activeInviteCode}
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     isDark
                       ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-indigo-300"
                       : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-indigo-700"
@@ -368,14 +398,15 @@ export default function ClassroomRoomPage() {
                   <span>
                     {copiedCode
                       ? t("copied", "Kopyalandı")
-                      : `${t("cls_room_copy_pin", "PIN Kopyala")}: ${classInfo?.code}`}
+                      : `${t("cls_room_copy_pin", "PIN Kopyala")}: ${activeInviteCode || "—"}`}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleCopyInviteLink}
-                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  disabled={!activeInviteCode}
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     isDark
                       ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-200"
                       : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800"

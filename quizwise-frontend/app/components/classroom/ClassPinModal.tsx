@@ -46,7 +46,7 @@ export default function ClassPinModal({
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState("http://localhost:3000");
-  const [activePin, setActivePin] = useState<string>(classCode || "7A2-5K9");
+  const [activePin, setActivePin] = useState<string>(classCode || "");
   const [guestStudent, setGuestStudent] = useState<string | null>(
     "Caner T. (Misafir)"
   );
@@ -63,9 +63,9 @@ export default function ClassPinModal({
     }
   }, [classCode]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !activePin) return null;
 
-  const joinUrl = `${origin}/join?code=${encodeURIComponent(activePin)}`;
+  const joinUrl = `${origin}/join/${encodeURIComponent(activePin)}`;
 
   const handleCopy = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -142,15 +142,17 @@ export default function ClassPinModal({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono">
                   {t("cls_pin_lbl", "Ders Katılım PIN")}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleRegenerate}
-                  className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 font-semibold transition cursor-pointer"
-                  title={t("cls_pin_regen_tip", "Yeni bir PIN kodu oluştur")}
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>↻</span>
-                </button>
+                {onRegeneratePin && (
+                  <button
+                    type="button"
+                    onClick={handleRegenerate}
+                    className="text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 font-semibold transition cursor-pointer"
+                    title={t("cls_pin_regen_tip", "Yeni bir PIN kodu oluştur")}
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>↻</span>
+                  </button>
+                )}
               </div>
 
               <div className="mt-2.5 py-3 px-4 rounded-xl bg-indigo-950/30 border border-indigo-500/30">
