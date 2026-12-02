@@ -849,11 +849,13 @@ export default function LandingPage() {
       {/* ========================================================================= */}
       {showAddToDeckModal && (
         <div
-          onClick={() => setShowAddToDeckModal(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowAddToDeckModal(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-slate-900 border border-indigo-500/40 p-6 sm:p-7 shadow-2xl shadow-indigo-950/60 space-y-5 animate-in zoom-in-95 duration-200 text-center"
           >
             <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 text-2xl shadow-inner">

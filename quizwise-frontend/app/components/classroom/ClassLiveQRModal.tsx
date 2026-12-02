@@ -98,14 +98,16 @@ export default function ClassLiveQRModal({
 
   return (
     <div
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-[100] flex flex-col items-center justify-between p-4 sm:p-8 bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 select-none overflow-y-auto"
     >
       {/* ========================================================================= */}
       {/* 1. ÜST BAR: KONTROLLER & CANLI YAYIN ROZETİ                               */}
       {/* ========================================================================= */}
       <div
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         className="w-full max-w-4xl flex items-center justify-between gap-4 pb-4 border-b border-slate-800"
       >
         <div className="flex items-center gap-3">

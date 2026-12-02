@@ -75,11 +75,13 @@ export default function GameModeSelectModal({
 
   return (
     <div
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         className={`w-full max-w-2xl rounded-3xl border p-6 sm:p-7 shadow-2xl space-y-6 animate-in zoom-in-95 duration-200 relative overflow-hidden ${
           isDark
             ? "bg-slate-900/95 border-slate-800 shadow-indigo-950/50"

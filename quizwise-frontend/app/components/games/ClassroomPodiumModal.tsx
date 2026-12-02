@@ -171,11 +171,13 @@ export default function ClassroomPodiumModal({
 
   return (
     <div
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         className="w-full max-w-2xl rounded-3xl bg-slate-900/95 border border-slate-800 p-5 sm:p-7 shadow-2xl shadow-indigo-950/60 relative overflow-hidden space-y-5 my-4"
       >
         {/* Dekoratif Işık Efektleri */}

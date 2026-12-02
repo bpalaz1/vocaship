@@ -55,10 +55,13 @@ export default function ProUpgradeModal({
   return (
     <div
       className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         data-testid="pro-upgrade-modal"
+        onMouseDown={(e) => e.stopPropagation()}
         className={`relative w-full max-w-lg rounded-3xl border shadow-2xl overflow-hidden p-6 sm:p-8 space-y-6 ${
           isDark
             ? "bg-slate-900 border-amber-500/40 shadow-amber-950/40 text-slate-100"

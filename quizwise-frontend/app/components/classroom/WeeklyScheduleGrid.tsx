@@ -536,11 +536,13 @@ export default function WeeklyScheduleGrid({
       {/* HÜCRE BLOĞU TIKLANINCA AÇILAN AKSİYON / SALT OKUNUR ÖZET POPOVER MODALI */}
       {selectedSession && (
         <div
-          onClick={() => setSelectedSession(null)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSelectedSession(null);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 p-5 shadow-2xl space-y-4 text-slate-900 dark:text-slate-100"
           >
             <div className="flex items-start justify-between gap-3">

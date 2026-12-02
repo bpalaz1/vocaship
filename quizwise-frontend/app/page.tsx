@@ -2645,11 +2645,13 @@ export default function Home() {
       {/* 5. Hızlı Çalışma Kapsam Seçici Modalı */}
       {isQuickStudyModalOpen && (
         <div
-          onClick={() => setIsQuickStudyModalOpen(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsQuickStudyModalOpen(false);
+          }}
           className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-150"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 text-slate-100 max-h-[90vh] flex flex-col"
           >
             {/* Üst Başlık */}
@@ -2897,11 +2899,13 @@ export default function Home() {
       {/* 6. Klasör Adını Düzenle Modalı */}
       {renamingFolder && (
         <div
-          onClick={() => setRenamingFolder(null)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setRenamingFolder(null);
+          }}
           className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center gap-2">

@@ -466,11 +466,13 @@ export default function WordCardModal({
 
     return (
         <div
-            onClick={onClose}
+            onMouseDown={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-150"
         >
             <div
-                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
                 className="bg-slate-900 border border-slate-700/80 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative space-y-4"
             >
                 <button

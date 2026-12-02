@@ -108,7 +108,9 @@ export default function ClassLeaderboardModal({
       {/* 1. Backdrop */}
       <div
         className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
-        onClick={onClose}
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       />
 
       {/* 2. Modal Gövdesi */}

@@ -328,12 +328,14 @@ export default function Transform3DModal({
     <div
       data-testid="transform-3d-modal-backdrop"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         data-testid="transform-3d-modal"
         className="relative w-full max-w-2xl rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden text-slate-100 flex flex-col"
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         {/* ÜST BAŞLIK */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 bg-slate-950/90 border-b border-slate-800">

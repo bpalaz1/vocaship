@@ -211,7 +211,9 @@ export default function AvatarPickerModal({
   return (
     <div
       className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150 overflow-y-auto"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         className={`relative w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden my-auto ${
@@ -219,7 +221,7 @@ export default function AvatarPickerModal({
             ? "bg-slate-900 border-slate-800 text-slate-100"
             : "bg-white border-slate-300 text-slate-900"
         }`}
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Dekoratif Işıltı Efektleri */}
         <div className="absolute -top-24 -right-24 w-60 h-60 rounded-full bg-indigo-500/15 blur-3xl pointer-events-none" />

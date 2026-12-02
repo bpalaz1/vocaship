@@ -120,11 +120,13 @@ export default function ShareModal({
 
     return (
         <div
-            onClick={onClose}
+            onMouseDown={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-200"
         >
             <div
-                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
                 className="bg-slate-900 border border-slate-700/80 rounded-3xl w-full max-w-lg p-6 sm:p-7 shadow-2xl relative space-y-5 animate-in zoom-in-95 duration-200"
             >
                 <button

@@ -433,11 +433,13 @@ export default function ChestShop({
         <div
           data-testid="milestone-info-modal"
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={() => setActiveInfoModal(null)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setActiveInfoModal(null);
+          }}
         >
           <div
             className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150 relative"
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
           >
             <button
               type="button"
@@ -492,11 +494,13 @@ export default function ChestShop({
         <div
           data-testid="celebration-modal"
           className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
-          onClick={() => setCelebrationChar(null)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setCelebrationChar(null);
+          }}
         >
           <div
             className="w-full max-w-md rounded-3xl bg-gradient-to-b from-indigo-950/80 via-slate-900 to-slate-950 border-2 border-amber-400/60 p-6 shadow-2xl text-center space-y-4 relative overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
           >
             <div className="absolute top-0 right-0 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 

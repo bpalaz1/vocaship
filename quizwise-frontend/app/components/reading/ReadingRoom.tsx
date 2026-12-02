@@ -1578,11 +1578,13 @@ export default function ReadingRoom({
       {/* ========================================================================= */}
       {isPasteModalOpen && (
         <div
-          onClick={() => setIsPasteModalOpen(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsPasteModalOpen(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-indigo-500/40 p-6 sm:p-7 shadow-2xl shadow-indigo-950/60 space-y-5 animate-in zoom-in-95 duration-200"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">

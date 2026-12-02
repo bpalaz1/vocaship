@@ -444,12 +444,14 @@ export default function ChestOpenModal({
 
   return (
     <div
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center px-4 sm:px-6 py-3 sm:py-4 bg-slate-950/85 backdrop-blur-xl animate-in fade-in select-none overflow-y-auto"
     >
       <div
         data-theme-preserve="dark"
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         className="w-full max-w-[1680px] mx-auto rounded-3xl bg-slate-900 border border-indigo-500/30 px-4 sm:px-6 py-5 sm:py-6 shadow-2xl shadow-indigo-950/70 text-slate-100 space-y-5 animate-in zoom-in-95 duration-200 relative my-auto overflow-hidden max-h-[94vh] overflow-y-auto"
       >
         {/* Atmosferik Arka Plan Işıkları */}

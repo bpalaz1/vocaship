@@ -529,11 +529,13 @@ export default function StoryGeneratorModal({
 
   return (
     <div
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-slate-900 border border-indigo-500/40 p-5 sm:p-7 shadow-2xl shadow-indigo-950/70 space-y-6 animate-in zoom-in-95 duration-200 focus:outline-none"
       >
         {/* Üst Başlık & Kapatma Butonu */}

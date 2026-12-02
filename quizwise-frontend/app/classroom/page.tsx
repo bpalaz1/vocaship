@@ -816,11 +816,13 @@ function ClassroomContent() {
       {/* D) Ödevler Modalı */}
       {assignmentModalClass && (
         <div
-          onClick={() => setAssignmentModalClass(null)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setAssignmentModalClass(null);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 p-6 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -889,11 +891,13 @@ function ClassroomContent() {
       {/* E) Öğrenci Hızlı PIN Giriş Modalı */}
       {showJoinPinModal && (
         <div
-          onClick={() => setShowJoinPinModal(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowJoinPinModal(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-800 p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 text-center"
           >
             <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center text-xl">

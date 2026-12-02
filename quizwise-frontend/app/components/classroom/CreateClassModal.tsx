@@ -382,11 +382,13 @@ export default function CreateClassModal({
 
   return (
     <div
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         className="relative w-full max-w-lg rounded-3xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-100 my-auto"
       >
         {/* Parıltı Efektleri */}
