@@ -56,6 +56,7 @@ import SendMaterialModal, {
 import ClassLiveQRModal from "../../components/classroom/ClassLiveQRModal";
 import {
   LiveKitBoardProvider,
+  MobileLiveVideoStrip,
   TeamsParticipantGallery,
   useLiveKitBoard,
   type RaisedHandEntry,
@@ -2414,10 +2415,16 @@ function SmartBoardConsoleInner({
         </div>
       </header>
 
+      {/* MOBİL YATAY CANLI KAMERA ŞERİDİ (lg altı ekranlarda görünür) */}
+      <MobileLiveVideoStrip
+        role={isTeacher ? "teacher" : "student"}
+        raisedHands={raisedHands}
+      />
+
       {/* ========================================================================= */}
       {/* 2. ANA ÇALIŞMA ALANI (PDF VEYA EKRAN PAYLAŞIMI + ŞEFFAF CANVAS) & SAĞ PANEL */}
       {/* ========================================================================= */}
-      <main className="flex-1 flex overflow-hidden relative w-full h-[calc(100vh-56px)]">
+      <main className="flex-1 min-h-0 flex overflow-hidden relative w-full">
         {/* SOL: DERS ÇALIŞMA SAHNESİ */}
         <section
           ref={workspaceRef}
@@ -3125,7 +3132,7 @@ function SmartBoardConsoleInner({
         </section>
 
         {/* SAĞ: TEAMS TARZI BİRLEŞİK KATILIMCI GALERİSİ & DERS EYLEMLERİ */}
-        <aside className="hidden md:flex w-80 shrink-0 bg-slate-900 border-l border-slate-800 p-3 flex-col gap-3 h-full overflow-hidden select-none z-20">
+        <aside className="hidden lg:flex w-80 shrink-0 bg-slate-900 border-l border-slate-800 p-3 flex-col gap-3 h-full overflow-hidden select-none z-20">
           {/* 1. ÜST BLOK (SABİT): LESSON ACTIONS (Yalnızca Eğitmen İçin) */}
           {isTeacher && (
           <div className="space-y-2 shrink-0">
@@ -3203,9 +3210,9 @@ function SmartBoardConsoleInner({
       {/* ========================================================================= */}
       {/* 4. C) ALT MİNİ DOKÜMAN KONTROL HAPI (bottom-3 — PDF'İ KAPATMAZ)           */}
       {/* ========================================================================= */}
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 md:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900/80 border border-slate-700/70 shadow-xl rounded-full backdrop-blur-md pointer-events-auto">
-        {/* Mobil ekranlarda (< md) sağ sütun gizliyken öğrenci/eğitmen ses & kamera erişimi */}
-        <div className="flex md:hidden items-center gap-1 pr-1.5 border-r border-slate-700/70">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900/80 border border-slate-700/70 shadow-xl rounded-full backdrop-blur-md pointer-events-auto max-w-[96vw]">
+        {/* Mobil ekranlarda (< lg) sağ sütun gizliyken öğrenci/eğitmen ses & kamera erişimi */}
+        <div className="flex lg:hidden items-center gap-1 pr-1.5 border-r border-slate-700/70">
           <button
             type="button"
             onClick={toggleMicrophone}
@@ -3221,14 +3228,15 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={toggleCamera}
-            className={`p-1.5 rounded-full transition cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] font-bold whitespace-nowrap ${
               isCameraActive
-                ? "bg-emerald-500/25 text-emerald-300"
-                : "text-slate-300 hover:bg-slate-800"
+                ? "bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50"
+                : "text-slate-200 hover:bg-slate-800"
             }`}
             title={isCameraActive ? t("brd_cam_off", "Kamerayı Kapat") : t("brd_cam_on", "Kamerayı Aç")}
           >
-            {isCameraActive ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
+            {isCameraActive ? <Video className="w-3.5 h-3.5 shrink-0" /> : <VideoOff className="w-3.5 h-3.5 shrink-0" />}
+            <span>Kamera</span>
           </button>
           {!isTeacher && (
             <button

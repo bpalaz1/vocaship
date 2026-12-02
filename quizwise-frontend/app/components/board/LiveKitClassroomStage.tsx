@@ -233,7 +233,10 @@ function LiveKitBoardBridge({
     setMediaError(null);
     const next = !localParticipant.isCameraEnabled;
     try {
-      await localParticipant.setCameraEnabled(next);
+      await localParticipant.setCameraEnabled(
+        next,
+        next ? { facingMode: "user" } : undefined
+      );
       setIsCameraEnabled(Boolean(localParticipant.isCameraEnabled));
     } catch (err: any) {
       console.warn("[LiveKit] Kamera hatası:", err);
@@ -349,7 +352,7 @@ function LiveKitBoardBridge({
 
       {/* Canlı Ekran Paylaşımı Sahnesi (Track.Source.ScreenShare) */}
       {activeScreenTrack && screenExpanded && (
-        <div className="fixed inset-x-0 top-16 bottom-24 z-30 pointer-events-none flex items-center justify-center px-3 sm:px-6 lg:pr-[340px]">
+        <div className="fixed inset-x-0 top-[156px] lg:top-16 bottom-24 z-30 pointer-events-none flex items-center justify-center px-3 sm:px-6 lg:pr-[340px]">
           <div className="pointer-events-auto relative w-full h-full max-w-6xl rounded-2xl overflow-hidden border border-indigo-500/50 bg-slate-950 shadow-2xl flex items-center justify-center">
             <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-600/90 text-white text-[11px] font-bold shadow">
               <Monitor className="w-3.5 h-3.5" />
@@ -510,7 +513,7 @@ export function TeamsParticipantGallery({
         {hasVideo ? (
           <VideoTrack
             trackRef={trackRef}
-            className="w-full h-full object-cover"
+            className={`w-full h-full object-cover ${p.isLocal ? "scale-x-[-1]" : ""}`}
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-slate-900 to-slate-950 p-2">
@@ -777,6 +780,140 @@ export function TeamsParticipantGallery({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+export interface MobileLiveVideoStripProps {
+  role: "teacher" | "student";
+  raisedHands?: Record<string, RaisedHandEntry>;
+}
+
+/**
+ * Mobil & tablet görünümlerde sağ panel gizlendiğinde üst header'ın hemen altında
+ * eğitmen, kendi aynalanmış önizlemesi ve diğer katılımcıları yatay şeritte gösterir.
+ */
+export function MobileLiveVideoStrip({
+  role,
+  raisedHands = {},
+}: MobileLiveVideoStripProps) {
+  const { localIdentity, localName, mediaError } = useLiveKitBoard();
+  const participants = useParticipants();
+  const cameraTracks = useTracks(
+    [{ source: Track.Source.Camera, withPlaceholder: true }],
+    { onlySubscribed: false }
+  );
+
+  // Sıralama: 1) Eğitmen, 2) Sen (Self-View), 3) El kaldıranlar / Konuşanlar / Kamerası açık olanlar / Diğerleri
+  const orderedTracks = useMemo(() => {
+    const rankOf = (tr: (typeof cameraTracks)[number]) => {
+      const p = tr.participant;
+      const isTeacher = isTeacherIdentity(p, role);
+      const isSelf = Boolean(p.isLocal || (localIdentity && p.identity === localIdentity));
+      const hand = raisedHands[p.identity];
+      const isSpeaking = Boolean(p.isSpeaking);
+      const hasCam = isTrackReference(tr) && !tr.publication.isMuted;
+      const hasMic = Boolean(p.isMicrophoneEnabled);
+
+      if (isTeacher) return { tier: 0, ts: 0 };
+      if (isSelf) return { tier: 1, ts: 0 };
+      if (hand) return { tier: 2, ts: hand.raisedAt || 0 };
+      if (hasCam) return { tier: 3, ts: 0 };
+      if (isSpeaking || hasMic) return { tier: 4, ts: 0 };
+      return { tier: 5, ts: 0 };
+    };
+
+    return [...cameraTracks].sort((a, b) => {
+      const ra = rankOf(a);
+      const rb = rankOf(b);
+      if (ra.tier !== rb.tier) return ra.tier - rb.tier;
+      return ra.ts - rb.ts;
+    });
+  }, [cameraTracks, role, raisedHands, localIdentity]);
+
+  return (
+    <div className="block lg:hidden shrink-0">
+      <div className="flex items-center gap-2 overflow-x-auto px-3 py-2 bg-slate-900/95 border-b border-slate-800 shrink-0">
+        {orderedTracks.length === 0 ? (
+          <div className="w-28 h-20 rounded-xl shrink-0 relative overflow-hidden bg-slate-950 border-2 border-indigo-500/70 flex flex-col items-center justify-center gap-1 p-1.5">
+            <div className="w-8 h-8 rounded-full bg-indigo-600/25 border border-indigo-500/40 flex items-center justify-center text-indigo-200 font-black text-xs">
+              {(localName || (role === "teacher" ? "EĞ" : "SN")).slice(0, 2).toUpperCase()}
+            </div>
+            <span className="text-[10px] font-semibold text-slate-300 truncate max-w-full">
+              {participants.length > 0 ? localName || "Katılımcı" : "Bağlanıyor..."}
+            </span>
+          </div>
+        ) : (
+          orderedTracks.map((trackRef) => {
+            const p = trackRef.participant;
+            const isTeacher = isTeacherIdentity(p, role);
+            const isSelf = Boolean(p.isLocal || (localIdentity && p.identity === localIdentity));
+            const isSpeaking = Boolean(p.isSpeaking);
+            const hasVideo = isTrackReference(trackRef) && !trackRef.publication.isMuted;
+            const displayName = p.name || p.identity || (isSelf ? localName : "Katılımcı") || "Katılımcı";
+            const isMutedAudio = !p.isMicrophoneEnabled;
+            const isRaised = !isTeacher && Boolean(raisedHands[p.identity]);
+
+            return (
+              <div
+                key={`mobile-${p.identity}-${trackRef.source}`}
+                className={`relative w-28 h-20 rounded-xl shrink-0 overflow-hidden bg-slate-950 ${
+                  isTeacher
+                    ? "border-2 border-indigo-500 shadow-md shadow-indigo-500/20"
+                    : isRaised
+                    ? "border-2 border-amber-400"
+                    : isSpeaking
+                    ? "border-2 border-emerald-400"
+                    : isSelf
+                    ? "border-2 border-sky-500/70"
+                    : "border border-slate-700"
+                }`}
+              >
+                {hasVideo ? (
+                  <VideoTrack
+                    trackRef={trackRef}
+                    className={`w-full h-full object-cover ${isSelf ? "scale-x-[-1]" : ""}`}
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-slate-950 pb-3">
+                    <div className="w-8 h-8 rounded-full bg-indigo-600/25 border border-indigo-500/40 flex items-center justify-center text-indigo-200 font-black text-xs">
+                      {displayName.slice(0, 2).toUpperCase()}
+                    </div>
+                  </div>
+                )}
+
+                {isTeacher ? (
+                  <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-indigo-600/90 text-[8px] font-black text-white leading-none shadow">
+                    EĞİTMEN
+                  </span>
+                ) : isSelf ? (
+                  <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-sky-600/90 text-[8px] font-black text-white leading-none shadow">
+                    SEN
+                  </span>
+                ) : isRaised ? (
+                  <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-amber-400 text-[9px] font-black text-slate-950 leading-none shadow">
+                    ✋
+                  </span>
+                ) : null}
+
+                <div className="absolute inset-x-0 bottom-0 px-1.5 py-0.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex items-center justify-between gap-1 text-[9px] font-semibold text-white">
+                  <span className="truncate">{isSelf && !isTeacher ? `${displayName} (Sen)` : displayName}</span>
+                  {isMutedAudio ? (
+                    <MicOff className="w-2.5 h-2.5 text-rose-400 shrink-0" />
+                  ) : (
+                    <Mic className={`w-2.5 h-2.5 shrink-0 ${isSpeaking ? "text-emerald-400" : "text-slate-300"}`} />
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+      {mediaError && (
+        <div className="px-3 py-1 bg-rose-950/90 border-b border-rose-500/40 text-[10px] font-semibold text-rose-200 truncate">
+          📷 {mediaError}
+        </div>
+      )}
     </div>
   );
 }
