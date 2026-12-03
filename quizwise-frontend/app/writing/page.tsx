@@ -832,30 +832,57 @@ function WritingStudioContent() {
   }, []);
 
   const loadUserDecks = useCallback(async () => {
-    const authToken = token || getAuthToken();
-    if (!authToken) {
-      setDecks([]);
-      return [];
+    const cacheScope = user?.id || userProfile?.id || "guest";
+    const decksCacheKey = `vocaship_cache_${cacheScope}_decks`;
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem(decksCacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setDecks(parsed);
+            setSelectedDeckId((prev) =>
+              prev && parsed.some((d: any) => d.id === prev) ? prev : parsed[0].id
+            );
+          }
+        }
+      } catch {}
     }
+
+    const authToken = token || getAuthToken();
     try {
-      const res = await fetch(`${API_BASE}/api/v1/decks`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      if (!res.ok) return [];
-      const list = await res.json();
+      let list: any[] = [];
+      if (authToken) {
+        const res = await fetch(`${API_BASE}/api/v1/decks`, {
+          headers: { Authorization: `Bearer ${authToken}` },
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) list = data;
+        }
+      }
+      if (list.length === 0) {
+        list = await fetchDecksList().catch(() => []);
+      }
+
       const realDecks = (Array.isArray(list) ? list : []).filter(
         (d: any) => d?.id && !String(d.id).startsWith("preset_") && !String(d.id).startsWith("guest_")
       );
-      setDecks(realDecks);
-      setSelectedDeckId((prev) => {
-        if (prev && realDecks.some((d: any) => d.id === prev)) return prev;
-        return realDecks[0]?.id || "";
-      });
+      if (realDecks.length > 0) {
+        setDecks(realDecks);
+        try {
+          localStorage.setItem(decksCacheKey, JSON.stringify(realDecks));
+        } catch {}
+        setSelectedDeckId((prev) =>
+          prev && realDecks.some((d: any) => d.id === prev) ? prev : realDecks[0].id
+        );
+      }
       return realDecks;
     } catch {
       return [];
     }
-  }, [token]);
+  }, [token, user?.id, userProfile?.id]);
 
   useEffect(() => {
     loadUserDecks();
@@ -1969,8 +1996,9 @@ export default function WritingStudioPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#0B0F19] text-white flex items-center justify-center">
-          <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+        <div className="min-h-[calc(100vh-4rem)] bg-[#0B0F19] text-white p-4 sm:p-6 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="h-[460px] rounded-3xl border border-slate-800 bg-slate-900/70 animate-pulse" />
+          <div className="h-[460px] rounded-3xl border border-slate-800 bg-slate-900/70 animate-pulse" />
         </div>
       }
     >

@@ -316,7 +316,7 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
     for rid, c in merged_classes.items():
         rname = str(c.get("name") or "").strip()
         r_teacher = str(c.get("teacher_id") or "").strip()
-        is_teacher = r_teacher == clean_uid
+        is_teacher = r_teacher.lower() == clean_uid.lower()
         is_joined = rid in joined_class_ids
 
         if rname in _DEMO_CLASS_NAMES or rname.lower() in _STALE_TEST_CLASS_NAMES_LOWER:
@@ -1503,25 +1503,25 @@ def _resolve_class_invite_slug(class_id: str, db=None) -> Optional[str]:
 
 
 def get_class_by_id(class_id: str, db=None) -> Optional[Dict[str, Any]]:
-    """Tek bir sınıfı id ile getirir; invite_slug / pin / code alanlarını tek kodda eşitler."""
+    """Tek bir sınıfı id ile doğrudan kalıcı DB üzerinden getirir; invite_slug / pin / code alanlarını eşitler."""
     cid = str(class_id or "").strip()
     if not cid:
         return None
 
-    class_record: Optional[Dict[str, Any]] = next(
-        (dict(c) for c in IN_MEMORY_CLASSES_V2 if str(c.get("id") or "") == cid),
-        None,
-    )
+    class_record: Optional[Dict[str, Any]] = None
     if db:
-        for tbl in ("classes", "classrooms"):
-            try:
-                res = db.table(tbl).select("*").eq("id", cid).limit(1).execute()
-                if res.data and len(res.data) > 0:
-                    class_record = {**(class_record or {}), **res.data[0]}
-                    break
-            except Exception:
-                pass
+        try:
+            res = db.table("classes").select("*").eq("id", cid).limit(1).execute()
+            if res.data and len(res.data) > 0:
+                class_record = dict(res.data[0])
+        except Exception as e:
+            print(f"[DB get_class_by_id error]: {e}")
 
+    if not class_record:
+        class_record = next(
+            (dict(c) for c in IN_MEMORY_CLASSES_V2 if str(c.get("id") or "") == cid),
+            None,
+        )
     if not class_record:
         class_record = next(
             (dict(c) for c in IN_MEMORY_CLASSES if str(c.get("id") or "") == cid),
@@ -1534,6 +1534,7 @@ def get_class_by_id(class_id: str, db=None) -> Optional[Dict[str, Any]]:
     pricing = _resolve_class_pricing(class_record)
     canonical_slug = str(
         class_record.get("invite_slug")
+        or class_record.get("join_code")
         or class_record.get("pin")
         or class_record.get("code")
         or ""
@@ -1681,12 +1682,13 @@ def create_faz2_class(
         "created_at": now_iso,
     }
 
+    persisted_row: Optional[Dict[str, Any]] = None
     if db:
         try:
-            db.table("classes").insert(class_record).execute()
+            ins_res = db.table("classes").insert(class_record).execute()
+            persisted_row = ins_res.data[0] if getattr(ins_res, "data", None) else class_record
         except Exception as e:
             print(f"[DB classes Insert Fallback]: {e}")
-            # local_db veya farklı şema sütunları için minimal çekirdek uyumluluğu
             minimal_record = {
                 "id": class_id,
                 "teacher_id": teacher_id,
@@ -1700,19 +1702,25 @@ def create_faz2_class(
                 "created_at": now_iso,
             }
             try:
-                db.table("classes").insert(minimal_record).execute()
+                ins_res2 = db.table("classes").insert(minimal_record).execute()
+                persisted_row = ins_res2.data[0] if getattr(ins_res2, "data", None) else minimal_record
             except Exception as e2:
                 print(f"[DB classes Core Insert Error]: {e2}")
+                raise RuntimeError(f"DB_CLASS_INSERT_FAILED: {e2}")
 
-    # Oturumları kalıcı DB'ye (scheduled_at) toplu oluştur
+    persisted_id = str((persisted_row or {}).get("id") or class_id)
+    persisted_teacher_id = str((persisted_row or {}).get("teacher_id") or teacher_id)
+    persisted_slug = str((persisted_row or {}).get("invite_slug") or invite_slug).strip().upper()
+
+    # İlk aktif oturumu daima public.class_sessions (status='scheduled') tablosuna kalıcı yaz
     created_sessions: List[Dict[str, Any]] = []
     db_sessions_payload: List[Dict[str, Any]] = []
-    dates = scheduled_dates_utc or []
+    dates = scheduled_dates_utc if scheduled_dates_utc else [now_iso]
     for date_str in dates:
         session_id = str(uuid.uuid4())
         db_session_row = {
             "id": session_id,
-            "class_id": class_id,
+            "class_id": persisted_id,
             "scheduled_at": date_str,
             "duration_minutes": int(duration_minutes),
             "status": "scheduled",
@@ -1749,9 +1757,9 @@ def create_faz2_class(
                         print(f"[DB class_sessions Insert Error]: {e2}")
 
     return {
-        "id": class_id,
-        "teacher_id": teacher_id,
-        "name": class_record["name"],
+        "id": persisted_id,
+        "teacher_id": persisted_teacher_id,
+        "name": (persisted_row or {}).get("name") or class_record["name"],
         "price": class_record["price"],
         "monthly_price": class_record["monthly_price"],
         "currency": class_record["currency"],
@@ -1768,11 +1776,11 @@ def create_faz2_class(
         "target_audience": class_record["target_audience"],
         "report_count": class_record["report_count"],
         "is_hidden": class_record["is_hidden"],
-        "invite_slug": invite_slug,
-        "pin": invite_slug,
-        "code": invite_slug,
+        "invite_slug": persisted_slug,
+        "pin": persisted_slug,
+        "code": persisted_slug,
         "sessions": created_sessions,
-        "created_at": now_iso
+        "created_at": (persisted_row or {}).get("created_at") or now_iso
     }
 
 
@@ -2247,7 +2255,7 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
     monthly_price = float(class_record.get("monthly_price") or 0.0)
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    if clean_uid and str(class_record.get("teacher_id") or "").strip() == clean_uid:
+    if clean_uid and str(class_record.get("teacher_id") or "").strip().lower() == clean_uid.lower():
         return {
             "access_granted": True,
             "requires_payment": False,
@@ -2350,7 +2358,7 @@ def join_by_pin(pin: str, user_id: Optional[str] = None, db=None) -> Dict[str, A
     invite_slug = class_info.get("invite_slug") or class_record.get("invite_slug") or ""
     clean_uid = str(user_id or "").strip()
 
-    if clean_uid and str(class_record.get("teacher_id") or "").strip() == clean_uid:
+    if clean_uid and str(class_record.get("teacher_id") or "").strip().lower() == clean_uid.lower():
         return {
             "access_granted": True,
             "requires_payment": False,
@@ -2413,7 +2421,7 @@ def verify_class_access(class_id: str, user_id: Optional[str] = None, db=None) -
     clean_uid = str(user_id or "").strip()
     is_paid = _is_class_paid(class_record)
 
-    if clean_uid and str(class_record.get("teacher_id") or "").strip() == clean_uid:
+    if clean_uid and str(class_record.get("teacher_id") or "").strip().lower() == clean_uid.lower():
         return {
             "allowed": True,
             "requires_payment": False,

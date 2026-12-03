@@ -254,11 +254,38 @@ export default function Home() {
   }, []);
 
   const refreshLibraryData = useCallback(async () => {
+    const cacheScope = user?.id || "guest";
+    const decksCacheKey = `vocaship_cache_${cacheScope}_decks`;
+    const foldersCacheKey = `vocaship_cache_${cacheScope}_folders`;
+
+    if (typeof window !== "undefined") {
+      try {
+        const cachedDecksRaw = localStorage.getItem(decksCacheKey);
+        const cachedFoldersRaw = localStorage.getItem(foldersCacheKey);
+        if (cachedDecksRaw) {
+          const parsedDecks = JSON.parse(cachedDecksRaw);
+          if (Array.isArray(parsedDecks) && parsedDecks.length > 0) {
+            setDecks(parsedDecks);
+            setLoadingDecks(false);
+          }
+        }
+        if (cachedFoldersRaw) {
+          const parsedFolders = JSON.parse(cachedFoldersRaw);
+          if (Array.isArray(parsedFolders)) {
+            setFolders(parsedFolders);
+          }
+        }
+      } catch {}
+    }
+
     try {
-      const [fetchedFolders, fetchedDecks] = await Promise.all([
+      const [foldersRes, decksRes] = await Promise.allSettled([
         fetchFoldersList(),
         fetchDecksList(),
       ]);
+
+      const fetchedFolders = foldersRes.status === "fulfilled" ? foldersRes.value : [];
+      const fetchedDecks = decksRes.status === "fulfilled" ? decksRes.value : [];
 
       // Eski preset/guest kayıtlarını filtrele; klasörsüz (folder_id === null) paylaşılan/kopyalanan desteleri KORU
       const cleanDecks = fetchedDecks.filter(
@@ -268,10 +295,19 @@ export default function Home() {
         (f) => !String(f.id || "").startsWith("guest_")
       );
 
-      setFolders(finalFolders);
-      setDecks(cleanDecks);
-
-      hydrateDeckCards(cleanDecks);
+      if (foldersRes.status === "fulfilled") {
+        setFolders(finalFolders);
+        try {
+          localStorage.setItem(foldersCacheKey, JSON.stringify(finalFolders));
+        } catch {}
+      }
+      if (decksRes.status === "fulfilled") {
+        setDecks(cleanDecks);
+        try {
+          localStorage.setItem(decksCacheKey, JSON.stringify(cleanDecks));
+        } catch {}
+        hydrateDeckCards(cleanDecks);
+      }
     } finally {
       setLoadingDecks(false);
     }

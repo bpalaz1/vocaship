@@ -72,20 +72,18 @@ export default function ClassroomRoomPage() {
     if (!classId || authLoading) return;
     setIsLoading(true);
 
-    // Ödeme / Bilet / Eğitmen erişim kapısı doğrulaması
+    // Ödeme / Bilet / Eğitmen erişim kapısı doğrulaması (geçici ağ/cold-start hatasında sessizce geri atmaz)
     try {
       const verifyRes = await fetch(
         `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(classId)}/verify-access?user_id=${encodeURIComponent(
           currentUserId
-        )}`
+        )}`,
+        { cache: "no-store" }
       );
       if (verifyRes.ok) {
         const verifyData = await verifyRes.json();
-        if (verifyData?.allowed === false) {
-          const target = verifyData?.invite_slug
-            ? `/join/${encodeURIComponent(String(verifyData.invite_slug))}`
-            : "/classroom";
-          router.replace(target);
+        if (verifyData?.allowed === false && verifyData?.reason !== "NOT_FOUND" && verifyData?.invite_slug) {
+          router.replace(`/join/${encodeURIComponent(String(verifyData.invite_slug))}`);
           return;
         }
       }
@@ -93,11 +91,16 @@ export default function ClassroomRoomPage() {
 
     let localMatch: RoomClassInfo | null = null;
     try {
-      const saved = localStorage.getItem("vocaship_classes");
+      const cacheKey = currentUserId ? `vocaship_cache_${currentUserId}_classes` : null;
+      const saved = (cacheKey && localStorage.getItem(cacheKey)) || localStorage.getItem("vocaship_classes");
       if (saved) {
         const list = JSON.parse(saved);
         if (Array.isArray(list)) {
           localMatch = list.find((c: any) => c.id === classId) || null;
+          if (localMatch && !classInfo) {
+            setClassInfo(localMatch);
+            setIsLoading(false);
+          }
         }
       }
     } catch {}
@@ -294,14 +297,32 @@ export default function ClassroomRoomPage() {
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
-  if (isLoading) {
+  if (isLoading && !classInfo) {
     return (
       <div
-        className={`min-h-[calc(100vh-4rem)] flex items-center justify-center ${
-          isDark ? "bg-[#0B0F19] text-white" : "bg-[#dce3ec] text-slate-900"
+        className={`min-h-[calc(100vh-4rem)] w-full flex flex-col ${
+          isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
         }`}
       >
-        <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+        <header data-theme-preserve="dark" className="border-b border-slate-800 bg-slate-900 px-4 sm:px-6 lg:px-8 py-4">
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="h-8 w-24 rounded-xl bg-slate-800 animate-pulse" />
+              <div className="h-7 w-48 rounded-xl bg-slate-800 animate-pulse" />
+            </div>
+            <div className="h-10 w-32 rounded-2xl bg-slate-800 animate-pulse" />
+          </div>
+        </header>
+        <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className={`h-40 rounded-3xl border animate-pulse ${
+                isDark ? "bg-slate-900/80 border-slate-800" : "bg-white border-slate-300"
+              }`}
+            />
+          ))}
+        </main>
       </div>
     );
   }

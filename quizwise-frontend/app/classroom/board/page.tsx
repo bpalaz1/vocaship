@@ -123,60 +123,104 @@ function SmartBoardConsoleContent() {
   const roomKey = (searchParams.get("classId") || "").trim();
   const effectiveUserId = user?.id || userProfile?.id || "";
 
-  const [accessState, setAccessState] = useState<"checking" | "allowed" | "denied">("checking");
   const [verifiedRole, setVerifiedRole] = useState<"teacher" | "student" | null>(null);
+  const [accessWarning, setAccessWarning] = useState<{
+    message: string;
+    inviteSlug?: string | null;
+    requiresPayment?: boolean;
+  } | null>(null);
+  const [verifyRetryKey, setVerifyRetryKey] = useState(0);
 
-  useEffect(() => {
-    if (!roomKey) {
-      const timer = setTimeout(() => {
-        router.replace("/classroom");
-      }, 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [roomKey, router]);
-
-  // Doğrudan URL koruması: Ödemesi onaylı veya eğitmen değilse /join/[invite_slug] kapısına yönlendir
+  // Arka planda erişim doğrulaması (arayüzü kilitlemez, geçici ağ hatasında kullanıcıyı geri atmaz)
   useEffect(() => {
     if (!roomKey || authLoading) return;
     let cancelled = false;
 
-    const checkAccess = async () => {
-      try {
-        const res = await fetch(
-          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
-            roomKey
-          )}/verify-access?user_id=${encodeURIComponent(effectiveUserId)}`
-        );
-        if (!res.ok) {
-          if (!cancelled) setAccessState("allowed");
-          return;
-        }
-        const data = await res.json();
+    const checkAccessWithRetry = async () => {
+      for (let attempt = 0; attempt <= 2; attempt++) {
         if (cancelled) return;
+        try {
+          const res = await fetch(
+            `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
+              roomKey
+            )}/verify-access?user_id=${encodeURIComponent(effectiveUserId)}`,
+            { cache: "no-store" }
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (cancelled) return;
 
-        if (data?.allowed === false) {
-          setAccessState("denied");
-          const target = data?.invite_slug
-            ? `/join/${encodeURIComponent(String(data.invite_slug))}`
-            : "/classroom";
-          router.replace(target);
-          return;
-        }
+            if (data?.allowed === true) {
+              if (data?.role === "teacher" || data?.role === "student") {
+                setVerifiedRole(data.role);
+              }
+              setAccessWarning(null);
+              return;
+            }
 
-        if (data?.role === "teacher" || data?.role === "student") {
-          setVerifiedRole(data.role);
+            if (data?.requires_payment === true) {
+              setVerifiedRole("student");
+              setAccessWarning({
+                message: t(
+                  "brd_payment_gate_warn",
+                  "Bu ücretli derse devam edebilmek için kayıt/ödeme işlemini tamamlamanız gerekir."
+                ),
+                inviteSlug: data?.invite_slug || null,
+                requiresPayment: true,
+              });
+              return;
+            }
+
+            if (data?.reason === "NOT_FOUND") {
+              if (attempt < 2) {
+                await new Promise((r) => setTimeout(r, 1500));
+                continue;
+              }
+              setAccessWarning({
+                message: t(
+                  "brd_class_sync_warn",
+                  "Sınıf kaydı sunucu ile henüz eşleştirilemedi. Bağlantınızı kontrol edip tekrar deneyebilirsiniz."
+                ),
+                inviteSlug: null,
+                requiresPayment: false,
+              });
+              return;
+            }
+
+            setAccessWarning({
+              message: t(
+                "brd_access_gate_warn",
+                "Bu sınıf için kayıt doğrulanamadı. Davet sayfasından katılımınızı onaylayabilirsiniz."
+              ),
+              inviteSlug: data?.invite_slug || null,
+              requiresPayment: false,
+            });
+            return;
+          }
+        } catch {}
+
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 2000));
         }
-        setAccessState("allowed");
-      } catch {
-        if (!cancelled) setAccessState("allowed");
+      }
+
+      if (!cancelled) {
+        setAccessWarning({
+          message: t(
+            "brd_verify_timeout_warn",
+            "Sunucu uyanırken erişim doğrulaması gecikti; tahta açık tutuldu."
+          ),
+          inviteSlug: null,
+          requiresPayment: false,
+        });
       }
     };
 
-    checkAccess();
+    checkAccessWithRetry();
     return () => {
       cancelled = true;
     };
-  }, [roomKey, authLoading, effectiveUserId, router]);
+  }, [roomKey, authLoading, effectiveUserId, verifyRetryKey, t]);
 
   if (!roomKey) {
     return (
@@ -186,7 +230,7 @@ function SmartBoardConsoleContent() {
         </div>
         <h2 className="text-base sm:text-lg font-bold">{t("brd_no_class_title", "Sınıf kimliği (classId) bulunamadı")}</h2>
         <p className="text-xs sm:text-sm text-slate-400 max-w-md">
-          {t("brd_no_class_desc", "Geçerli bir sınıf seçilmeden canlı ders odasına girilemez. Sınıflarım sayfasına yönlendiriliyorsunuz...")}
+          {t("brd_no_class_desc", "Geçerli bir sınıf seçilmeden canlı ders odasına girilemez. Sınıflarım sayfasına geri dönebilirsiniz.")}
         </p>
         <Link
           href="/classroom"
@@ -194,19 +238,6 @@ function SmartBoardConsoleContent() {
         >
           {t("brd_back_classes", "← Sınıflarım Sayfasına Dön")}
         </Link>
-      </div>
-    );
-  }
-
-  if (accessState !== "allowed") {
-    return (
-      <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
-        <Loader2 className="w-7 h-7 animate-spin text-indigo-400" />
-        <p className="text-xs text-slate-400 font-medium">
-          {accessState === "denied"
-            ? t("brd_redirect_gate", "Ödeme ve kayıt kapısına yönlendiriliyorsunuz...")
-            : t("brd_verifying_access", "Sınıf erişim yetkiniz doğrulanıyor...")}
-        </p>
       </div>
     );
   }
@@ -225,19 +256,87 @@ function SmartBoardConsoleContent() {
   const isTeacher = verifiedRole === "teacher" || !isStudentViewer;
 
   return (
-    <LiveKitBoardProvider
-      classId={roomKey}
-      userId={effectiveUserId || undefined}
-      userName={user?.fullName || userProfile.full_name || userProfile.username || undefined}
-      role={isTeacher ? "teacher" : "student"}
-    >
-      <SmartBoardConsoleInner
-        classId={roomKey}
-        sessionId={sessionId}
-        activeClassName={activeClassName}
-        isTeacher={isTeacher}
-      />
-    </LiveKitBoardProvider>
+    <>
+      {accessWarning && (
+        <div className="fixed top-16 inset-x-0 z-50 px-3 sm:px-6 pt-2 pointer-events-none flex justify-center">
+          <div className="pointer-events-auto max-w-2xl w-full rounded-2xl bg-amber-950/95 border border-amber-500/60 px-4 py-2.5 shadow-2xl backdrop-blur-md flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="font-medium">{accessWarning.message}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {accessWarning.inviteSlug && (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/join/${encodeURIComponent(accessWarning.inviteSlug!)}`)}
+                  className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer transition"
+                >
+                  {accessWarning.requiresPayment
+                    ? t("brd_go_payment_gate", "Ödeme & Kayıt Kapısına Git")
+                    : t("brd_go_invite_gate", "Davet Sayfasına Git")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setVerifyRetryKey((k) => k + 1)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold cursor-pointer transition"
+              >
+                {t("brd_retry_verify", "Tekrar Dene")}
+              </button>
+              {!accessWarning.requiresPayment && (
+                <button
+                  type="button"
+                  onClick={() => setAccessWarning(null)}
+                  className="p-1 rounded-lg text-amber-300 hover:text-white hover:bg-amber-500/20 cursor-pointer"
+                  aria-label={t("close", "Kapat")}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {accessWarning?.requiresPayment && accessWarning.inviteSlug ? (
+        <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4 p-6 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+            <AlertCircle className="w-7 h-7" />
+          </div>
+          <h2 className="text-lg font-black">{t("brd_payment_required_hdr", "Bu Ders İçin Bilet veya Abonelik Gerekli")}</h2>
+          <p className="text-xs sm:text-sm text-slate-300 max-w-md">{accessWarning.message}</p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push(`/join/${encodeURIComponent(accessWarning.inviteSlug!)}`)}
+              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black transition cursor-pointer"
+            >
+              {t("brd_go_payment_gate", "Ödeme & Kayıt Kapısına Git")}
+            </button>
+            <Link
+              href="/classroom"
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition"
+            >
+              {t("brd_back_classes", "← Sınıflarım")}
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <LiveKitBoardProvider
+          classId={roomKey}
+          userId={effectiveUserId || undefined}
+          userName={user?.fullName || userProfile.full_name || userProfile.username || undefined}
+          role={isTeacher ? "teacher" : "student"}
+        >
+          <SmartBoardConsoleInner
+            classId={roomKey}
+            sessionId={sessionId}
+            activeClassName={activeClassName}
+            isTeacher={isTeacher}
+          />
+        </LiveKitBoardProvider>
+      )}
+    </>
   );
 }
 
@@ -3430,8 +3529,15 @@ export default function SmartBoardConsolePage() {
   return (
     <Suspense
       fallback={
-        <div className="h-screen w-screen bg-slate-950 text-white flex items-center justify-center">
-          <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+        <div className="h-screen w-screen bg-slate-950 text-white flex flex-col overflow-hidden">
+          <div className="h-14 sm:h-16 border-b border-slate-800 bg-slate-900 px-4 flex items-center justify-between">
+            <div className="h-8 w-44 rounded-xl bg-slate-800 animate-pulse" />
+            <div className="h-8 w-28 rounded-xl bg-slate-800 animate-pulse" />
+          </div>
+          <div className="flex-1 flex p-3 gap-3">
+            <div className="flex-1 rounded-3xl border border-slate-800 bg-slate-900/50 animate-pulse" />
+            <div className="hidden lg:block w-80 rounded-3xl border border-slate-800 bg-slate-900/50 animate-pulse" />
+          </div>
         </div>
       }
     >

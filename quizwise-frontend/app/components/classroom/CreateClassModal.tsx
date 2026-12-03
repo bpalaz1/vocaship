@@ -775,8 +775,8 @@ export default function CreateClassModal({
                 >
                   <span className="text-lg">🟢</span>
                   <div>
-                    <div className="text-xs font-bold text-inherit">Ücretsiz Ders</div>
-                    <div className="text-[10px] text-inherit opacity-80">0 TL • Serbest Katılım</div>
+                    <div className="text-xs font-bold text-inherit">{t("cls_cm_free_class", "Ücretsiz Ders")}</div>
+                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_free_sub", "0 TL • Serbest Katılım")}</div>
                   </div>
                 </button>
 
@@ -797,7 +797,7 @@ export default function CreateClassModal({
                   <span className="text-lg">💰</span>
                   <div>
                     <div className="text-xs font-bold text-inherit">{t("cls_cm_paid_class", "Ücretli Ders")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">Ders Başı / Aylık Gelir</div>
+                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_paid_sub", "Ders Başı / Aylık Gelir")}</div>
                   </div>
                 </button>
               </div>
@@ -834,12 +834,12 @@ export default function CreateClassModal({
                   {/* Öğrenci Ödeme Seçeneği (Tekli Seçim) */}
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200 block">
-                      Öğrenci Ödeme Seçeneği
+                      {t("cls_cm_student_pay_opt", "Öğrenci Ödeme Seçeneği")}
                     </label>
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
                       {[
-                        { id: "per_session" as const, label: "Ders Başına Ödeme" },
-                        { id: "monthly" as const, label: "Aylık Tek Ödeme" },
+                        { id: "per_session" as const, label: t("cls_cm_per_session_opt", "Ders Başına Ödeme") },
+                        { id: "monthly" as const, label: t("cls_cm_monthly_opt", "Aylık Tek Ödeme") },
                       ].map((opt) => (
                         <button
                           key={opt.id}

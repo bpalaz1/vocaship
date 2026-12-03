@@ -605,9 +605,9 @@ export default function GameCard({ game, onClick }: GameCardProps) {
           : "bg-[#f8fafc] border-slate-300 hover:border-indigo-400 shadow-sm hover:shadow-md"
       }`}
     >
-      {/* Vektörel & Özel Tematik SVG Üst Sahne (Kompakt h-24 xl:h-28) */}
+      {/* Vektörel & Özel Tematik SVG Üst Sahne (Kompakt 15.6" uyumu) */}
       <div
-        className={`h-24 xl:h-28 relative overflow-hidden bg-gradient-to-br ${bgGrad} flex items-center justify-center shrink-0`}
+        className={`h-20 xl:h-24 relative overflow-hidden bg-gradient-to-br ${bgGrad} flex items-center justify-center shrink-0`}
       >
         {/* Özel Tematik SVG Sahnesi */}
         {renderIllustration(game.mode, game.id)}

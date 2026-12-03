@@ -60,8 +60,18 @@ export default function ClassroomPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#0B0F19] text-white flex items-center justify-center">
-          <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+        <div className="min-h-[calc(100vh-4rem)] bg-[#0B0F19] text-white flex flex-col">
+          <div className="border-b border-slate-800/80 px-4 sm:px-6 lg:px-8 py-4">
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+              <div className="h-9 w-56 rounded-2xl bg-slate-800 animate-pulse" />
+              <div className="h-9 w-36 rounded-xl bg-slate-800 animate-pulse" />
+            </div>
+          </div>
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-56 rounded-3xl border border-slate-800 bg-slate-900/70 animate-pulse" />
+            ))}
+          </div>
         </div>
       }
     >
@@ -196,7 +206,130 @@ function ClassroomContent() {
     };
   }, []);
 
-  // 1. Eski tarayıcı sınıf önbelleklerini temizle ve yalnızca giriş yapmış kullanıcının DB sınıflarını yükle
+  // 1. Stale-While-Revalidate Önbellek + Paralel (Promise.allSettled) Sınıf & Takvim Çekimi
+  const mapRemoteClasses = (remoteList: any[], userId: string): ClassroomItem[] => {
+    const out: ClassroomItem[] = [];
+    const seenIds = new Set<string>();
+    for (const rc of remoteList) {
+      if (rc && rc.id && !seenIds.has(rc.id)) {
+        const canonicalSlug = rc.invite_slug || rc.pin || rc.code || "";
+        out.push({
+          id: rc.id,
+          name: rc.name,
+          code: canonicalSlug,
+          invite_slug: canonicalSlug || null,
+          student_count: rc.student_count ?? 0,
+          teacher_id: rc.teacher_id ?? null,
+          created_at: rc.created_at,
+          price: Number(rc.price ?? 0),
+          monthly_price: Number(rc.monthly_price ?? 0),
+          currency: rc.currency || "TRY",
+          billing_model: rc.billing_model || "free",
+          schedule_type: rc.schedule_type || "one_time",
+          duration_minutes: Number(rc.duration_minutes ?? 60),
+          total_sessions: Number(rc.total_sessions ?? 0),
+          completed_sessions: Number(rc.completed_sessions ?? 0),
+          active_sessions: Number(rc.active_sessions ?? 0),
+          next_session_at: rc.next_session_at ?? null,
+          is_fully_completed: Boolean(rc.is_fully_completed),
+          user_role:
+            rc.user_role ||
+            (rc.teacher_id === userId ? "teacher" : "student"),
+        });
+        seenIds.add(rc.id);
+      }
+    }
+    return out;
+  };
+
+  const syncAllClassroomData = async () => {
+    if (authLoading) return;
+    const userId = (user?.id || userProfile?.id || "").trim();
+    if (!user || isGuest || !userId) {
+      setClassrooms([]);
+      setTeachingSessions([]);
+      setAttendingSessions([]);
+      setIsLoaded(true);
+      setTimelineLoading(false);
+      return;
+    }
+
+    const classesCacheKey = `vocaship_cache_${userId}_classes`;
+    const timelineCacheKey = `vocaship_cache_${userId}_timeline`;
+    let hasCachedClasses = false;
+
+    if (typeof window !== "undefined") {
+      try {
+        const rawCls = localStorage.getItem(classesCacheKey);
+        if (rawCls) {
+          const parsedCls = JSON.parse(rawCls);
+          if (Array.isArray(parsedCls) && parsedCls.length > 0) {
+            setClassrooms(parsedCls);
+            setIsLoaded(true);
+            hasCachedClasses = true;
+          }
+        }
+        const rawTl = localStorage.getItem(timelineCacheKey);
+        if (rawTl) {
+          const parsedTl = JSON.parse(rawTl);
+          if (parsedTl && (Array.isArray(parsedTl.teaching_sessions) || Array.isArray(parsedTl.attending_sessions))) {
+            setTeachingSessions(parsedTl.teaching_sessions || []);
+            setAttendingSessions(parsedTl.attending_sessions || []);
+          }
+        }
+      } catch {}
+    }
+
+    if (!hasCachedClasses) {
+      setTimelineLoading(true);
+    }
+
+    const [classesResult, timelineResult] = await Promise.allSettled([
+      fetchWithRetry(
+        `${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(userId)}`,
+        2,
+        2000
+      ),
+      fetchWithRetry(
+        `${apiUrl}/api/v1/classroom/timeline?user_id=${encodeURIComponent(userId)}`,
+        2,
+        2000
+      ),
+    ]);
+
+    if (classesResult.status === "fulfilled" && classesResult.value && classesResult.value.ok) {
+      try {
+        const remoteList = await classesResult.value.json();
+        if (Array.isArray(remoteList)) {
+          const mapped = mapRemoteClasses(remoteList, userId);
+          setClassrooms(mapped);
+          try {
+            localStorage.setItem(classesCacheKey, JSON.stringify(mapped));
+          } catch {}
+        }
+      } catch {}
+    }
+
+    if (timelineResult.status === "fulfilled" && timelineResult.value && timelineResult.value.ok) {
+      try {
+        const tlData = await timelineResult.value.json();
+        const tSessions = tlData.teaching_sessions || [];
+        const aSessions = tlData.attending_sessions || [];
+        setTeachingSessions(tSessions);
+        setAttendingSessions(aSessions);
+        try {
+          localStorage.setItem(
+            timelineCacheKey,
+            JSON.stringify({ teaching_sessions: tSessions, attending_sessions: aSessions })
+          );
+        } catch {}
+      } catch {}
+    }
+
+    setIsLoaded(true);
+    setTimelineLoading(false);
+  };
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
@@ -206,99 +339,21 @@ function ClassroomContent() {
       } catch {}
     }
 
-    let cancelled = false;
-
-    const loadClasses = async () => {
-      if (authLoading) return;
-
-      const userId = (user?.id || userProfile?.id || "").trim();
-      if (!user || isGuest || !userId) {
-        if (!cancelled) {
-          setClassrooms([]);
-          setIsLoaded(true);
-        }
-        return;
-      }
-
-      if (!cancelled && classrooms.length === 0) {
-        setIsLoaded(false);
-      }
-
-      let remoteClasses: ClassroomItem[] = [];
-      let fetchedOk = false;
-      try {
-        const res = await fetchWithRetry(
-          `${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(userId)}`,
-          2,
-          2000
-        );
-        if (res && res.ok) {
-          fetchedOk = true;
-          const remoteList = await res.json();
-          if (Array.isArray(remoteList)) {
-            const seenIds = new Set<string>();
-            for (const rc of remoteList) {
-              if (rc && rc.id && !seenIds.has(rc.id)) {
-                const canonicalSlug = rc.invite_slug || rc.pin || rc.code || "";
-                remoteClasses.push({
-                  id: rc.id,
-                  name: rc.name,
-                  code: canonicalSlug,
-                  invite_slug: canonicalSlug || null,
-                  student_count: rc.student_count ?? 0,
-                  teacher_id: rc.teacher_id ?? null,
-                  created_at: rc.created_at,
-                  price: Number(rc.price ?? 0),
-                  monthly_price: Number(rc.monthly_price ?? 0),
-                  currency: rc.currency || "TRY",
-                  billing_model: rc.billing_model || "free",
-                  schedule_type: rc.schedule_type || "one_time",
-                  duration_minutes: Number(rc.duration_minutes ?? 60),
-                  total_sessions: Number(rc.total_sessions ?? 0),
-                  completed_sessions: Number(rc.completed_sessions ?? 0),
-                  active_sessions: Number(rc.active_sessions ?? 0),
-                  next_session_at: rc.next_session_at ?? null,
-                  is_fully_completed: Boolean(rc.is_fully_completed),
-                  user_role:
-                    rc.user_role ||
-                    (rc.teacher_id === userId ? "teacher" : "student"),
-                });
-                seenIds.add(rc.id);
-              }
-            }
-          }
-        }
-      } catch {}
-
-      if (!cancelled) {
-        if (fetchedOk || classrooms.length === 0) {
-          setClassrooms(remoteClasses);
-        }
-        setIsLoaded(true);
-      }
-    };
-
-    loadClasses();
+    syncAllClassroomData();
     const handleRefreshClasses = () => {
-      loadClasses();
+      syncAllClassroomData();
     };
     window.addEventListener("vocaship_active_class_change", handleRefreshClasses);
     return () => {
-      cancelled = true;
       window.removeEventListener("vocaship_active_class_change", handleRefreshClasses);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiUrl, currentUserId, user, isGuest, authLoading]);
 
-  // Timeline Verisini Çek (Soğuk başlangıçta 2 sn arayla 2 kez yeniden dene)
   const fetchTimeline = async () => {
     if (authLoading) return;
     const userId = (user?.id || userProfile?.id || "").trim();
-    if (!user || isGuest || !userId) {
-      setTeachingSessions([]);
-      setAttendingSessions([]);
-      setTimelineLoading(false);
-      return;
-    }
+    if (!user || isGuest || !userId) return;
     setTimelineLoading(true);
     try {
       const res = await fetchWithRetry(
@@ -308,8 +363,16 @@ function ClassroomContent() {
       );
       if (res && res.ok) {
         const data = await res.json();
-        setTeachingSessions(data.teaching_sessions || []);
-        setAttendingSessions(data.attending_sessions || []);
+        const tSessions = data.teaching_sessions || [];
+        const aSessions = data.attending_sessions || [];
+        setTeachingSessions(tSessions);
+        setAttendingSessions(aSessions);
+        try {
+          localStorage.setItem(
+            `vocaship_cache_${userId}_timeline`,
+            JSON.stringify({ teaching_sessions: tSessions, attending_sessions: aSessions })
+          );
+        } catch {}
       }
     } catch (e) {
       console.warn("Timeline fetch error:", e);
@@ -317,10 +380,6 @@ function ClassroomContent() {
       setTimelineLoading(false);
     }
   };
-
-  useEffect(() => {
-    fetchTimeline();
-  }, [currentUserId, user, isGuest, authLoading]);
 
   // 2. Sınıf Silme
   const handleDeleteClass = (id: string) => {
@@ -403,14 +462,6 @@ function ClassroomContent() {
 
   const upcomingSessions = filteredCombined.filter((s) => s.status !== "completed");
   const completedSessions = filteredCombined.filter((s) => s.status === "completed");
-
-  if (!isLoaded) {
-    return (
-      <div className={`min-h-[calc(100vh-4rem)] flex items-center justify-center ${isDark ? "bg-[#0B0F19] text-white" : "bg-[#dce3ec] text-slate-900"}`}>
-        <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
 
   return (
     <div className="flex-1 w-full min-h-[calc(100vh-4rem)] flex flex-col selection:bg-indigo-500 selection:text-white bg-[#0B0F19] text-slate-100">
@@ -502,7 +553,24 @@ function ClassroomContent() {
         {/* ======================================================================= */}
         {activeTab === "classes" && (
           <>
-            {classrooms.length === 0 ? (
+            {!isLoaded && classrooms.length === 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 py-2">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-56 rounded-3xl border border-slate-800/80 bg-slate-900/70 animate-pulse p-5 space-y-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="h-5 w-24 rounded-full bg-slate-800" />
+                      <div className="h-5 w-16 rounded-full bg-slate-800" />
+                    </div>
+                    <div className="h-6 w-3/4 rounded-xl bg-slate-800" />
+                    <div className="h-3 w-1/2 rounded-lg bg-slate-800/80" />
+                    <div className="h-10 w-full rounded-2xl bg-slate-800 mt-auto" />
+                  </div>
+                ))}
+              </div>
+            ) : classrooms.length === 0 ? (
               <div className="flex-1 flex items-center justify-center py-2 animate-in fade-in zoom-in-95 duration-300">
                 <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* SOL KART: Öğrenci Olarak Katıl */}
@@ -577,9 +645,9 @@ function ClassroomContent() {
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div>
                       <h2 className={`text-base sm:text-lg font-bold flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
-                        <span>🏫 Aktif Sınıflarım</span>
+                        <span>{t("cls_active_classes_hdr", "🏫 Aktif Sınıflarım")}</span>
                         <span className={`text-xs font-normal ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                          ({activeClasses.length} Aktif Sınıf)
+                          ({activeClasses.length} {t("cls_active_count_unit", "Aktif Sınıf")})
                         </span>
                       </h2>
                       <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
@@ -632,13 +700,13 @@ function ClassroomContent() {
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <div>
                         <h2 className="text-base sm:text-lg font-bold text-slate-300 flex items-center gap-2">
-                          <span>🗂️ Tamamlanan Sınıflar (Pasif)</span>
+                          <span>{t("cls_completed_classes_hdr", "🗂️ Tamamlanan Sınıflar (Pasif)")}</span>
                           <span className="text-xs font-normal text-slate-500">
                             ({completedClasses.length})
                           </span>
                         </h2>
                         <p className="text-xs text-slate-500">
-                          Tüm ders oturumları tamamlanmış sınıflar salt okunur arşiv olarak burada saklanır.
+                          {t("cls_completed_classes_sub", "Tüm ders oturumları tamamlanmış sınıflar salt okunur arşiv olarak burada saklanır.")}
                         </p>
                       </div>
                     </div>
@@ -659,10 +727,10 @@ function ClassroomContent() {
                             <div className="space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300">
-                                  {isTeacher ? "🔵 Verdiğim Sınıf" : "🟢 Aldığım Sınıf"}
+                                  {isTeacher ? t("cls_role_teaching", "🔵 Verdiğim Sınıf") : t("cls_role_attending", "🟢 Aldığım Sınıf")}
                                 </span>
                                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800 text-slate-200">
-                                  ✅ Tüm Dersler Tamamlandı ({done}/{total})
+                                  ✅ ({done}/{total})
                                 </span>
                               </div>
 
@@ -679,7 +747,7 @@ function ClassroomContent() {
                             <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
                               <span className="inline-flex items-center gap-1">
                                 <Archive className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Salt Okunur Arşiv</span>
+                                <span>{t("cls_readonly_archive", "Salt Okunur Arşiv")}</span>
                               </span>
                               {(cls.invite_slug || cls.code) && (
                                 <span className="font-mono text-[10px] text-slate-500">
@@ -822,6 +890,11 @@ function ClassroomContent() {
           };
           const updated = [newCls, ...classrooms];
           setClassrooms(updated);
+          if (currentUserId) {
+            try {
+              localStorage.setItem(`vocaship_cache_${currentUserId}_classes`, JSON.stringify(updated));
+            } catch {}
+          }
           fetchTimeline();
           setTimelineRefreshKey((k) => k + 1);
         }}

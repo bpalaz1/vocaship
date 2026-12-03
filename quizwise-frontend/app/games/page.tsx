@@ -535,19 +535,19 @@ export default function GamesPage() {
 
   return (
     <div
-      className={`flex-1 w-full min-h-[calc(100vh-76px)] lg:h-[calc(100vh-76px)] lg:overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white overflow-x-hidden transition-colors duration-200 ${
+      className={`flex-1 w-full min-h-[calc(100vh-64px)] lg:h-[calc(100vh-64px)] lg:overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white overflow-x-hidden transition-colors duration-200 ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
       {/* ========================================================================= */}
-      {/* TEK EKRANA SIĞAN SPLIT-CONSOLE DÜZENİ (DİKEY SCROLL YOK)                  */}
+      {/* TEK EKRANA SIĞAN SPLIT-CONSOLE DÜZENİ (15.6" DİZÜSTÜ EKRANDA TAŞMA YOK)    */}
       {/* ========================================================================= */}
-      <main className="max-w-7xl mx-auto px-4 py-3 flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-4 items-stretch">
+      <main className="max-w-7xl mx-auto px-4 py-3 lg:py-4 flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4 items-stretch">
         {/* ======================================================================= */}
         {/* SOL SÜTUN - ARENA BAŞLIĞI, DESTE SEÇİCİ, SAYAÇLAR & SANDIK MAĞAZASI    */}
         {/* ======================================================================= */}
         <aside
-          className={`w-full lg:w-[310px] h-full min-h-0 flex-shrink-0 border rounded-3xl p-4 flex flex-col justify-between gap-3 backdrop-blur-md transition-colors ${
+          className={`w-full lg:w-[300px] h-full min-h-0 flex-shrink-0 border rounded-3xl p-3.5 flex flex-col justify-between gap-2.5 backdrop-blur-md transition-colors ${
             isDark
               ? "bg-slate-900/90 border-slate-800 text-slate-100 shadow-xl"
               : "bg-[#f8fafc] border-slate-300 text-slate-900 shadow-sm"
@@ -761,7 +761,7 @@ export default function GamesPage() {
           )}
 
           {/* 6 Çekirdek Oyun Modu (Tam Ekran 3x2 Izgara) */}
-          <div className="h-full min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 gap-3.5">
+          <div className="h-full min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 gap-3 lg:gap-4">
             {coreGames.map((game) => (
               <GameCard
                 key={game.id}

@@ -9,7 +9,6 @@ import { useLanguage } from "../context/LanguageContext";
 import { useProfile } from "../context/ProfileContext";
 import { useAppTheme } from "../context/ThemeContext";
 import SettingsModal from "../components/settings/SettingsModal";
-import { Loader2 } from "lucide-react";
 import { ALL_STORIES } from "../data/stories";
 import {
   fetchDecksList,
@@ -169,12 +168,11 @@ export const LOCAL_FALLBACK_STORIES = [
 
 export default function ReadingPage() {
   const { t } = useLanguage();
-  const { isSettingsModalOpen, setIsSettingsModalOpen } = useProfile();
+  const { userProfile, isSettingsModalOpen, setIsSettingsModalOpen } = useProfile();
   const { isDark } = useAppTheme();
   const [decks, setDecks] = useState<{ id: string; title: string }[]>([]);
   const [activeDeckId, setActiveDeckIdState] = useState<string>("");
   const [stories, setStories] = useState<any[]>(LOCAL_FALLBACK_STORIES);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [shareModalConfig, setShareModalConfig] = useState<{
     isOpen: boolean;
     title: string;
@@ -185,16 +183,44 @@ export default function ReadingPage() {
 
   useEffect(() => {
     let isMounted = true;
+    const cacheScope = userProfile?.id || "guest";
+    const storiesCacheKey = `vocaship_cache_${cacheScope}_reading_stories`;
+    const decksCacheKey = `vocaship_cache_${cacheScope}_decks`;
+
+    // Anında 0ms SWR Önbellek Yüklemesi
+    if (typeof window !== "undefined") {
+      try {
+        const cachedStories = localStorage.getItem(storiesCacheKey);
+        if (cachedStories) {
+          const parsedStories = JSON.parse(cachedStories);
+          if (Array.isArray(parsedStories) && parsedStories.length > 0) {
+            setStories([...parsedStories, ...LOCAL_FALLBACK_STORIES]);
+          }
+        }
+        const cachedDecks = localStorage.getItem(decksCacheKey);
+        if (cachedDecks) {
+          const parsedDecks = JSON.parse(cachedDecks);
+          if (Array.isArray(parsedDecks) && parsedDecks.length > 0) {
+            setDecks(parsedDecks);
+            const storedId = getActiveDeckId();
+            const currentId =
+              storedId && parsedDecks.some((d: any) => d.id === storedId)
+                ? storedId
+                : parsedDecks[0]?.id || "";
+            setActiveDeckIdState(currentId);
+          }
+        }
+      } catch {}
+    }
 
     async function loadReadingRoomData() {
-      setIsLoading(true);
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
 
       try {
-        // 1. Hikayeleri backend'den çekmeyi dene (3 saniye AbortController timeout ile)
         const storiesPromise = fetch(`${API_BASE}/api/v1/reading/stories`, {
           signal: controller.signal,
+          cache: "no-store",
         })
           .then(async (res) => {
             if (!res.ok) return null;
@@ -203,42 +229,40 @@ export default function ReadingPage() {
           })
           .catch(() => null);
 
-        // 2. Desteleri 3 saniye timeout korumalı çek (yalnızca kullanıcının gerçek desteleri)
         const decksPromise = fetchDecksList().catch(() => []);
 
-        const [remoteStories, deckList] = await Promise.all([storiesPromise, decksPromise]);
-
+        const [storiesRes, decksRes] = await Promise.allSettled([storiesPromise, decksPromise]);
         if (!isMounted) return;
 
+        const remoteStories = storiesRes.status === "fulfilled" ? storiesRes.value : null;
         if (remoteStories && remoteStories.length > 0) {
           setStories([...remoteStories, ...LOCAL_FALLBACK_STORIES]);
-        } else {
-          setStories(LOCAL_FALLBACK_STORIES);
+          try {
+            localStorage.setItem(storiesCacheKey, JSON.stringify(remoteStories));
+          } catch {}
         }
 
+        const deckList = decksRes.status === "fulfilled" ? decksRes.value : [];
         const finalDecks = Array.isArray(deckList) ? deckList : [];
-        setDecks(finalDecks);
+        if (finalDecks.length > 0 || !localStorage.getItem(decksCacheKey)) {
+          setDecks(finalDecks);
+          try {
+            localStorage.setItem(decksCacheKey, JSON.stringify(finalDecks));
+          } catch {}
+        }
 
         const storedId = getActiveDeckId();
         const currentId =
           storedId && finalDecks.some((d) => d.id === storedId)
             ? storedId
             : finalDecks[0]?.id || "";
-        setActiveDeckIdState(currentId);
-        if (currentId && !storedId) {
-          setActiveDeckId(currentId);
+        if (currentId) {
+          setActiveDeckIdState(currentId);
+          if (!storedId) setActiveDeckId(currentId);
         }
-      } catch (err) {
-        console.warn("Okuma Odası backend bağlantısı zaman aşımına uğradı, yerel hikayeler yüklendi:", err);
-        if (isMounted) {
-          setStories(LOCAL_FALLBACK_STORIES);
-          setDecks([]);
-        }
+      } catch {
       } finally {
         clearTimeout(timeoutId);
-        if (isMounted) {
-          setIsLoading(false);
-        }
       }
     }
 
@@ -251,7 +275,7 @@ export default function ReadingPage() {
       isMounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [userProfile?.id]);
 
   return (
     <div
@@ -260,28 +284,21 @@ export default function ReadingPage() {
       }`}
     >
       <main className="flex-1 w-full max-w-7xl xl:max-w-[1440px] 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 overflow-x-hidden">
-        {isLoading ? (
-          <div className={`flex flex-col items-center justify-center py-24 space-y-3 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-            <Loader2 className={`w-8 h-8 animate-spin ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
-            <p className="text-sm font-medium">{t("nav_reading", "Okuma Odası")}...</p>
-          </div>
-        ) : (
-          <ReadingRoom
-            decks={decks}
-            selectedDeckId={activeDeckId || decks[0]?.id || ""}
-            stories={stories}
-            initialStory={null}
-            onShareStory={(storyItem) => {
-              setShareModalConfig({
-                isOpen: true,
-                title: storyItem.title,
-                itemType: "story",
-                itemId: storyItem.id || `story_${storyItem.title}`,
-                story: storyItem,
-              });
-            }}
-          />
-        )}
+        <ReadingRoom
+          decks={decks}
+          selectedDeckId={activeDeckId || decks[0]?.id || ""}
+          stories={stories}
+          initialStory={null}
+          onShareStory={(storyItem) => {
+            setShareModalConfig({
+              isOpen: true,
+              title: storyItem.title,
+              itemType: "story",
+              itemId: storyItem.id || `story_${storyItem.title}`,
+              story: storyItem,
+            });
+          }}
+        />
 
         {shareModalConfig && (
           <ShareModal

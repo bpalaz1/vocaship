@@ -103,26 +103,32 @@ async def create_class(
                     detail="Ders açıklaması topluluk kurallarına uygun bulunmadı. Lütfen düzenleyip tekrar deneyin.",
                 )
 
-        result = classroom_service.create_faz2_class(
-            teacher_id=payload.teacher_id,
-            name=payload.name,
-            price=payload.price,
-            monthly_price=payload.monthly_price,
-            currency=payload.currency,
-            billing_type=payload.billing_type,
-            billing_model=payload.billing_model,
-            schedule_mode=payload.schedule_mode,
-            schedule_type=payload.schedule_type,
-            scheduled_dates_utc=payload.scheduled_dates_utc,
-            duration_minutes=payload.duration_minutes,
-            monthly_credits=payload.monthly_credits,
-            visibility=payload.visibility,
-            category=payload.category,
-            teaching_lang=payload.teaching_lang,
-            description=payload.description,
-            target_audience=payload.target_audience,
-            db=db
-        )
+        try:
+            result = classroom_service.create_faz2_class(
+                teacher_id=payload.teacher_id,
+                name=payload.name,
+                price=payload.price,
+                monthly_price=payload.monthly_price,
+                currency=payload.currency,
+                billing_type=payload.billing_type,
+                billing_model=payload.billing_model,
+                schedule_mode=payload.schedule_mode,
+                schedule_type=payload.schedule_type,
+                scheduled_dates_utc=payload.scheduled_dates_utc,
+                duration_minutes=payload.duration_minutes,
+                monthly_credits=payload.monthly_credits,
+                visibility=payload.visibility,
+                category=payload.category,
+                teaching_lang=payload.teaching_lang,
+                description=payload.description,
+                target_audience=payload.target_audience,
+                db=db
+            )
+        except RuntimeError as db_err:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Sınıf veritabanına kalıcı olarak kaydedilemedi: {db_err}",
+            )
         if "error" in result and result["error"] == "IBAN_REQUIRED":
             return JSONResponse(
                 status_code=400,
