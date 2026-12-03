@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   X,
   Calendar,
   Clock,
+  ChevronDown,
   Sparkles,
   Copy,
   Check,
@@ -94,13 +95,20 @@ export default function CreateClassModal({
 }: CreateClassModalProps) {
   const { user } = useAuth();
   const { userProfile } = useProfile();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+
+  const toLocalIsoDate = (dt: Date) => {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const day = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
 
   // Varsayılan tarih: Yarın saat 18:00
   const getTomorrowDate = () => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
-    return d.toISOString().split("T")[0];
+    return toLocalIsoDate(d);
   };
 
   // Form Değerleri
@@ -162,6 +170,53 @@ export default function CreateClassModal({
     }
     return null;
   })();
+
+  const dateOptions = useMemo(() => {
+    const locale = language === "en" ? "en-US" : "tr-TR";
+    const formatDateLabel = (dt: Date) => {
+      const dd = String(dt.getDate()).padStart(2, "0");
+      const mm = String(dt.getMonth() + 1).padStart(2, "0");
+      const yyyy = dt.getFullYear();
+      const dayName = dt.toLocaleDateString(locale, { weekday: "long" });
+      return `${dd}.${mm}.${yyyy} • ${dayName}`;
+    };
+
+    const opts: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    const base = new Date();
+    base.setHours(12, 0, 0, 0);
+
+    for (let i = 0; i < 60; i++) {
+      const dt = new Date(base.getTime());
+      dt.setDate(base.getDate() + i);
+      const iso = toLocalIsoDate(dt);
+      seen.add(iso);
+      opts.push({ value: iso, label: formatDateLabel(dt) });
+    }
+
+    if (startDate && !seen.has(startDate)) {
+      const customDt = new Date(`${startDate}T12:00:00`);
+      if (!isNaN(customDt.getTime())) {
+        opts.unshift({ value: startDate, label: formatDateLabel(customDt) });
+      }
+    }
+
+    return opts;
+  }, [language, startDate]);
+
+  const timeOptions = useMemo(() => {
+    const opts: string[] = [];
+    for (let hour = 7; hour <= 23; hour++) {
+      for (const minute of [0, 15, 30, 45]) {
+        opts.push(`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
+      }
+    }
+    if (startTime && !opts.includes(startTime)) {
+      opts.push(startTime);
+      opts.sort();
+    }
+    return opts;
+  }, [startTime]);
 
   // Modal sıfırlama (veya takvimdeki boş hücreden gelen tarih/saatle ön doldurma)
   useEffect(() => {
@@ -571,43 +626,65 @@ export default function CreateClassModal({
               </div>
 
               <div className="space-y-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-[1.45fr_1fr_1fr] gap-2">
                   <div className="space-y-1 col-span-1">
                     <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
                       {scheduleType === "recurring" ? "Başlangıç" : t("cls_cm_date_lbl", "Tarih")}
                     </label>
-                    <input
-                      type="date"
-                      required
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                    />
+                    <div className="relative">
+                      <select
+                        required
+                        aria-label={t("cls_cm_date_lbl", "Tarih")}
+                        value={startDate}
+                        onChange={(e) => setStartDate(e.target.value)}
+                        className="w-full h-9 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
+                      >
+                        {dateOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                    </div>
                   </div>
 
                   <div className="space-y-1 col-span-1">
                     <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_time_lbl", "Saat")}</label>
-                    <input
-                      type="time"
-                      required
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                    />
+                    <div className="relative">
+                      <select
+                        required
+                        aria-label={t("cls_cm_time_lbl", "Saat")}
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        className="w-full h-9 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
+                      >
+                        {timeOptions.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                    </div>
                   </div>
 
                   <div className="space-y-1 col-span-1">
                     <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_duration", "Süre")}</label>
-                    <select
-                      value={durationMinutes}
-                      onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2 py-1.5 text-xs focus:outline-none"
-                    >
-                      <option value={30}>30 {t("cls_min_short", "dk")}</option>
-                      <option value={45}>45 {t("cls_min_short", "dk")}</option>
-                      <option value={60}>60 {t("cls_min_short", "dk")}</option>
-                      <option value={90}>90 {t("cls_min_short", "dk")}</option>
-                    </select>
+                    <div className="relative">
+                      <select
+                        aria-label={t("cls_cm_duration", "Süre")}
+                        value={durationMinutes}
+                        onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                        className="w-full h-9 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value={30}>30 {t("cls_min_short", "dk")}</option>
+                        <option value={45}>45 {t("cls_min_short", "dk")}</option>
+                        <option value={60}>60 {t("cls_min_short", "dk")}</option>
+                        <option value={90}>90 {t("cls_min_short", "dk")}</option>
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                    </div>
                   </div>
                 </div>
 
