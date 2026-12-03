@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Tv, ArrowRight } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Tv, ArrowRight, LogOut } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
 import { getApiBase } from "../../config";
 
@@ -13,12 +12,13 @@ export interface ActiveClassSession {
   className: string;
   role?: "teacher" | "student" | "attendee";
   userId?: string;
-  startedAt?: string;
+  startedAt?: string | number;
 }
 
 export default function ActiveClassBanner() {
   const { t } = useLanguage();
   const pathname = usePathname();
+  const router = useRouter();
   const [activeSession, setActiveSession] = useState<ActiveClassSession | null>(null);
 
   const checkActiveSession = () => {
@@ -27,13 +27,20 @@ export default function ActiveClassBanner() {
       const stored = localStorage.getItem("vocaship_active_class");
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed?.classId) {
-          setActiveSession(parsed);
+        const cid = String(parsed?.classId || "").trim();
+        if (!cid || cid === "undefined" || cid === "null") {
+          localStorage.removeItem("vocaship_active_class");
+          setActiveSession(null);
           return;
         }
+        setActiveSession({ ...parsed, classId: cid });
+        return;
       }
       setActiveSession(null);
     } catch {
+      try {
+        localStorage.removeItem("vocaship_active_class");
+      } catch {}
       setActiveSession(null);
     }
   };
@@ -140,11 +147,34 @@ export default function ActiveClassBanner() {
 
   const boardUrl = `/classroom/board?classId=${encodeURIComponent(
     activeSession.classId
-  )}${
+  )}&live=1${
     activeSession.sessionId
       ? `&sessionId=${encodeURIComponent(activeSession.sessionId)}`
       : ""
-  }&className=${encodeURIComponent(activeSession.className)}`;
+  }${
+    activeSession.role
+      ? `&role=${encodeURIComponent(activeSession.role)}`
+      : ""
+  }${
+    activeSession.className
+      ? `&className=${encodeURIComponent(activeSession.className)}`
+      : ""
+  }`;
+
+  const isStudent = activeSession.role === "student" || activeSession.role === "attendee";
+
+  const handleReturnToClass = () => {
+    router.push(boardUrl);
+  };
+
+  const handleStudentLeaveClass = () => {
+    try {
+      localStorage.removeItem("vocaship_active_class");
+      localStorage.removeItem("vocaship_live_session");
+      window.dispatchEvent(new Event("vocaship_active_class_change"));
+    } catch {}
+    setActiveSession(null);
+  };
 
   return (
     <aside
@@ -161,14 +191,29 @@ export default function ActiveClassBanner() {
         </span>
       </div>
 
-      <Link
-        href={boardUrl}
-        className="shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/30 active:scale-95 cursor-pointer group"
-      >
-        <Tv className="w-4 h-4 text-slate-950 group-hover:scale-110 transition-transform" />
-        <span>{t("cls_banner_return", "🖥️ Sınıfa Geri Dön")}</span>
-        <ArrowRight className="w-3.5 h-3.5 text-slate-950 group-hover:translate-x-0.5 transition-transform" />
-      </Link>
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={handleReturnToClass}
+          className="shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition-all shadow-md shadow-emerald-500/30 active:scale-95 cursor-pointer group"
+        >
+          <Tv className="w-4 h-4 text-slate-950 group-hover:scale-110 transition-transform" />
+          <span>{t("cls_banner_return", "🖥️ Sınıfa Geri Dön")}</span>
+          <ArrowRight className="w-3.5 h-3.5 text-slate-950 group-hover:translate-x-0.5 transition-transform" />
+        </button>
+
+        {isStudent && (
+          <button
+            type="button"
+            onClick={handleStudentLeaveClass}
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-100 font-bold text-xs sm:text-sm transition-all active:scale-95 cursor-pointer"
+            title={t("cls_banner_leave_tip", "Eğitmenin dersini etkilemeden aktif ders şeridinden ayrıl")}
+          >
+            <LogOut className="w-3.5 h-3.5 text-rose-300" />
+            <span>{t("cls_banner_leave", "🚪 Dersten Ayrıl")}</span>
+          </button>
+        )}
+      </div>
     </aside>
   );
 }

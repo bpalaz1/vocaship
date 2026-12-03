@@ -698,23 +698,24 @@ function SmartBoardConsoleInner({
 
   // Aktif Oturumu localStorage'a kaydet (Ders bitirilene kadar kalıcı oturum)
   useEffect(() => {
-    if (typeof window === "undefined" || !classId) return;
+    const cleanClassId = String(classId || "").trim();
+    if (typeof window === "undefined" || !cleanClassId || cleanClassId === "undefined" || cleanClassId === "null") {
+      return;
+    }
     let cancelled = false;
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-    const roleParam = searchParams.get("role");
-    const boardRole: "teacher" | "student" =
-      roleParam === "student" || roleParam === "attendee" ? "student" : "teacher";
+    const boardRole: "teacher" | "student" = isTeacher ? "teacher" : "student";
 
     const syncLocalActiveClass = (resolvedSessionId: string) => {
       try {
         const activeSession = {
-          classId,
+          classId: cleanClassId,
           sessionId: resolvedSessionId,
           className: activeClassName || t("brd_default_room", "Ders / Tahta Odası"),
           role: boardRole,
           userId: userProfile?.id || undefined,
-          startedAt: new Date().toISOString(),
+          startedAt: Date.now(),
         };
         localStorage.setItem("vocaship_active_class", JSON.stringify(activeSession));
         window.dispatchEvent(new Event("vocaship_active_class_change"));
@@ -731,7 +732,7 @@ function SmartBoardConsoleInner({
       };
     }
 
-    fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(classId)}/start-live`, {
+    fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanClassId)}/start-live`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -755,7 +756,7 @@ function SmartBoardConsoleInner({
     return () => {
       cancelled = true;
     };
-  }, [classId, activeClassName]);
+  }, [classId, activeClassName, isTeacher]);
 
   // Dersi Bitir ve Arşive Kaydet
   const handleCompleteLesson = async () => {

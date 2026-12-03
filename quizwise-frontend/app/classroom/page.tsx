@@ -178,7 +178,7 @@ function ClassroomContent() {
         const stored = localStorage.getItem("vocaship_active_class");
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (parsed?.classId) {
+          if (parsed?.classId && parsed.classId !== "undefined" && parsed.classId !== "null") {
             setActiveSession(parsed);
             return;
           }
