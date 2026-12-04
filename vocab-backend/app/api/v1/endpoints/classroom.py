@@ -83,6 +83,7 @@ def _ensure_teacher_user_exists(
 
 
 @router.post("/classes", status_code=status.HTTP_201_CREATED)
+@router.post("/classes/", status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_class(
     raw_payload: Dict[str, Any] = Body(...),
     request: Request = None,

@@ -24,7 +24,7 @@ import confetti from "canvas-confetti";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
-import { API_BASE } from "../../config";
+import { API_BASE, getApiBase } from "../../config";
 import { maskIban } from "./PayoutSetupModal";
 
 export interface CreateClassModalProps {
@@ -383,6 +383,8 @@ export default function CreateClassModal({
     }
 
     const authToken = getAuthToken();
+    const apiBaseUrl = getApiBase() || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+    const targetUrl = `${apiBaseUrl.replace(/\/+$/, "")}/api/v1/classroom/classes`;
     const scheduledDatesUtc = buildScheduledDatesUtc();
     const resolvedBillingModel = !isPaid ? "free" : billingModel;
     const resolvedPrice =
@@ -391,7 +393,7 @@ export default function CreateClassModal({
       !isPaid || resolvedBillingModel === "per_session" ? 0.0 : Number(monthlyPrice);
 
     try {
-      const res = await fetch(`${API_BASE}/api/v1/classroom/classes`, {
+      const res = await fetch(targetUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -422,13 +424,11 @@ export default function CreateClassModal({
         setCreatedClassData(data);
         onClassCreated?.(data);
       } else {
-        const errData = await res.json().catch(() => ({}));
-        console.error("[CreateClassModal] Class creation failed:", {
-          status: res.status,
-          detail: errData?.detail,
-          message: errData?.message,
-          errData,
-        });
+        const rawText = await res.text();
+        let errData: any = {};
+        try {
+          errData = JSON.parse(rawText);
+        } catch {}
 
         if (errData?.detail === "IBAN_REQUIRED") {
           setHasIban(false);
@@ -436,21 +436,23 @@ export default function CreateClassModal({
             errData?.message ||
               t("cls_cm_err_iban", "Ücretli ders açabilmek için önce IBAN bilgilerinizi tanımlamalısınız.")
           );
-        } else if (Array.isArray(errData?.detail) && errData.detail[0]?.msg) {
-          setErrorMessage(String(errData.detail[0].msg));
-        } else if (typeof errData?.detail === "string" && errData.detail.trim()) {
-          setErrorMessage(errData.detail);
-        } else if (errData?.detail && typeof errData.detail === "object") {
-          setErrorMessage(JSON.stringify(errData.detail));
-        } else if (typeof errData?.message === "string" && errData.message.trim()) {
-          setErrorMessage(errData.message);
         } else {
-          setErrorMessage(t("cls_cm_err_create", "Sınıf oluşturulurken bir hata oluştu."));
+          const detailStr = Array.isArray(errData?.detail)
+            ? String(errData.detail[0]?.msg || JSON.stringify(errData.detail))
+            : typeof errData?.detail === "object" && errData?.detail !== null
+            ? JSON.stringify(errData.detail)
+            : errData?.detail || errData?.message || rawText.slice(0, 200) || "Boş yanıt";
+          const errorSummary = `HTTP ${res.status} (${res.statusText || "Error"}) [${targetUrl}] - ${detailStr}`;
+          console.warn("[CreateClassModal] Class creation failed:", errorSummary);
+          setErrorMessage(`Sınıf kaydedilemedi: ${errorSummary}`);
         }
       }
     } catch (err) {
-      console.error("[CreateClassModal] Network error while creating class:", err);
-      setErrorMessage(t("cls_cm_err_conn", "Sunucu bağlantısı sağlanamadı. Lütfen tekrar deneyin."));
+      const errDetail = err instanceof Error ? err.message : String(err || "Bağlantı hatası");
+      console.warn("[CreateClassModal] Network error while creating class:", targetUrl, errDetail);
+      setErrorMessage(
+        `${t("cls_cm_err_conn", "Sunucu bağlantısı sağlanamadı. Lütfen tekrar deneyin.")} (${targetUrl}: ${errDetail})`
+      );
     } finally {
       setIsSubmitting(false);
     }
