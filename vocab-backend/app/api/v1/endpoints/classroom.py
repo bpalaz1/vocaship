@@ -71,6 +71,51 @@ def _ensure_teacher_user_exists(
         print(f"[POST /classes] public.users otomatik kayıt çakışması/notu (devam ediliyor): {ins_err}")
 
 
+@router.delete("/classes/{class_id}", status_code=status.HTTP_200_OK)
+@router.delete("/classes/{class_id}/", status_code=status.HTTP_200_OK, include_in_schema=False)
+@router.post("/classes/{class_id}/delete", status_code=status.HTTP_200_OK)
+@router.post("/classes/{class_id}/delete/", status_code=status.HTTP_200_OK, include_in_schema=False)
+@router.delete("/{class_id}", status_code=status.HTTP_200_OK, include_in_schema=False)
+@router.delete("/{class_id}/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def delete_classroom(
+    class_id: str,
+    user_id: Optional[str] = None,
+    db: Client = Depends(get_db),
+):
+    """
+    Sınıfı ve ona bağlı tüm alt tablo kayıtlarını (FK 23503 korumalı) Supabase'den kalıcı olarak siler.
+    Hem DELETE /classes/{class_id}, hem DELETE /{class_id}, hem de yedek POST /classes/{class_id}/delete desteklenir.
+    """
+    clean_id = (class_id or "").strip()
+    if not clean_id:
+        raise HTTPException(status_code=400, detail="Geçersiz sınıf kimliği.")
+
+    write_db = (
+        db
+        if (db is not None and not isinstance(db, (Client, FallbackDB)))
+        else get_write_db()
+    )
+    try:
+        result = classroom_service.delete_class_permanently(class_id=clean_id, db=write_db)
+    except Exception as db_err:
+        err_detail = classroom_service._format_supabase_error(db_err)
+        print(f"[DELETE /classes/{clean_id} DB Error]: {err_detail}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"DB_CLASS_DELETE_FAILED: {err_detail}",
+        )
+
+    if result.get("not_found"):
+        raise HTTPException(status_code=404, detail="Sınıf bulunamadı veya zaten silinmiş.")
+
+    return {
+        "status": "deleted",
+        "deleted": True,
+        "id": clean_id,
+        "message": result.get("message", "Sınıf kalıcı olarak silindi."),
+    }
+
+
 @router.post("/classes", status_code=status.HTTP_201_CREATED)
 @router.post("/classes/", status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_class(
@@ -241,37 +286,6 @@ def get_class_detail(class_id: str, db: Client = Depends(get_db)):
     if not class_info:
         raise HTTPException(status_code=404, detail="Sınıf bulunamadı.")
     return class_info
-
-
-@router.delete("/classes/{class_id}", status_code=status.HTTP_200_OK)
-@router.delete("/classes/{class_id}/", status_code=status.HTTP_200_OK, include_in_schema=False)
-def delete_class_endpoint(class_id: str, db: Client = Depends(get_db)):
-    """
-    Sınıfı ve ona bağlı tüm oturum/katılımcı/abonelik/arşiv kayıtlarını Supabase'den kalıcı olarak siler.
-    """
-    clean_id = (class_id or "").strip()
-    if not clean_id:
-        raise HTTPException(status_code=400, detail="Geçersiz sınıf kimliği.")
-
-    write_db = (
-        db
-        if (db is not None and not isinstance(db, (Client, FallbackDB)))
-        else get_write_db()
-    )
-    try:
-        result = classroom_service.delete_class_permanently(class_id=clean_id, db=write_db)
-    except Exception as db_err:
-        err_detail = classroom_service._format_supabase_error(db_err)
-        print(f"[DELETE /classes/{clean_id} DB Error]: {err_detail}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"DB_CLASS_DELETE_FAILED: {err_detail}",
-        )
-
-    if result.get("not_found"):
-        raise HTTPException(status_code=404, detail="Silinecek sınıf bulunamadı.")
-
-    return result
 
 
 @router.get("/classes/{class_id}/verify-access", status_code=status.HTTP_200_OK)

@@ -390,13 +390,22 @@ function ClassroomContent() {
 
     try {
       const token = getAuthToken();
-      const targetUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}`;
-      const res = await fetch(targetUrl, {
+      const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const qs = currentUserId ? `?user_id=${encodeURIComponent(currentUserId)}` : "";
+      const deleteUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}${qs}`;
+      let res = await fetch(deleteUrl, {
         method: "DELETE",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: authHeaders,
       });
+
+      // Proxy/ara sunucu DELETE metodunu engellerse yedek POST /delete rotasına düş
+      if (res.status === 405) {
+        const postDeleteUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}/delete${qs}`;
+        res = await fetch(postDeleteUrl, {
+          method: "POST",
+          headers: authHeaders,
+        });
+      }
 
       if (!res.ok) {
         const rawText = await res.text().catch(() => "");
