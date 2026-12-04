@@ -3377,16 +3377,16 @@ function SmartBoardConsoleInner({
       {/* ========================================================================= */}
       {/* 4. C) ALT MİNİ DOKÜMAN KONTROL HAPI (bottom-3 — PDF'İ KAPATMAZ)           */}
       {/* ========================================================================= */}
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700/70 shadow-xl rounded-full backdrop-blur-md pointer-events-auto max-w-[96vw]">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700/80 shadow-xl rounded-full backdrop-blur-md pointer-events-auto max-w-[96vw]">
         {/* Mobil ekranlarda (< lg) sağ sütun gizliyken öğrenci/eğitmen ses & kamera erişimi */}
-        <div className="flex lg:hidden items-center gap-1 pr-1.5 border-r border-slate-300 dark:border-slate-700/70 opacity-100 pointer-events-auto">
+        <div className="flex lg:hidden items-center gap-1 pr-1.5 border-r border-slate-300 dark:border-slate-700/70 pointer-events-auto">
           <button
             type="button"
             onClick={toggleMicrophone}
-            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] font-bold whitespace-nowrap opacity-100 pointer-events-auto touch-manipulation active:scale-95 ${
+            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap pointer-events-auto touch-manipulation active:scale-95 ${
               isMicActive
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
-                : "text-slate-900 dark:text-slate-100 hover:bg-slate-200/80 dark:hover:bg-slate-800"
+                ? "bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
+                : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
             }`}
             title={
               !isLiveKitConnected
@@ -3402,10 +3402,10 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={toggleCamera}
-            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] font-bold whitespace-nowrap opacity-100 pointer-events-auto touch-manipulation active:scale-95 ${
+            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap pointer-events-auto touch-manipulation active:scale-95 ${
               isCameraActive
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
-                : "text-slate-900 dark:text-slate-100 hover:bg-slate-200/80 dark:hover:bg-slate-800"
+                ? "bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
+                : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
             }`}
             title={
               !isLiveKitConnected
@@ -3422,10 +3422,10 @@ function SmartBoardConsoleInner({
             <button
               type="button"
               onClick={handleToggleRaiseHand}
-              className={`p-1.5 rounded-full transition cursor-pointer opacity-100 pointer-events-auto touch-manipulation active:scale-95 ${
+              className={`p-1.5 rounded-full transition cursor-pointer pointer-events-auto touch-manipulation active:scale-95 ${
                 isHandRaised
-                  ? "bg-amber-500 text-slate-950 ring-1 ring-amber-400/60"
-                  : "text-slate-900 dark:text-slate-100 hover:bg-slate-200/80 dark:hover:bg-slate-800"
+                  ? "bg-amber-500 text-slate-950 font-bold ring-1 ring-amber-400/60"
+                  : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
               }`}
               title={isHandRaised ? t("brd_hand_lower", "Eli İndir") : t("brd_hand_raise", "El Kaldır")}
             >
@@ -3436,12 +3436,12 @@ function SmartBoardConsoleInner({
 
         {/* PDF Sayfa Kontrolü (Yalnızca Eğitmen) */}
         {isTeacher && pdfPageImages.length > 1 && (
-          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700/70 text-[11px] font-mono text-slate-900 dark:text-slate-200">
+          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700/70 text-[11px] font-mono font-semibold text-slate-800 dark:text-slate-100">
             <button
               type="button"
               onClick={() => handleGoToPdfPage(currentPdfPage - 1)}
               disabled={currentPdfPage <= 1}
-              className="px-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
+              className="px-1 rounded text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:text-slate-400 cursor-pointer"
             >
               ‹
             </button>
@@ -3452,7 +3452,7 @@ function SmartBoardConsoleInner({
               type="button"
               onClick={() => handleGoToPdfPage(currentPdfPage + 1)}
               disabled={currentPdfPage >= pdfPageImages.length}
-              className="px-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
+              className="px-1 rounded text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:text-slate-400 cursor-pointer"
             >
               ›
             </button>
@@ -3466,7 +3466,7 @@ function SmartBoardConsoleInner({
               type="button"
               onClick={handleZoomOut}
               disabled={scale <= 0.8}
-              className="p-1.5 rounded-full text-slate-900 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30 transition cursor-pointer"
+              className="p-1.5 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200 dark:hover:bg-slate-800 disabled:text-slate-400 transition cursor-pointer"
               title={t("brd_zoom_out", "Uzaklaş")}
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -3483,7 +3483,7 @@ function SmartBoardConsoleInner({
               type="button"
               onClick={handleZoomIn}
               disabled={scale >= 2.5}
-              className="p-1.5 rounded-full text-slate-900 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30 transition cursor-pointer"
+              className="p-1.5 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200 dark:hover:bg-slate-800 disabled:text-slate-400 transition cursor-pointer"
               title={t("brd_zoom_in", "Yakınlaş")}
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -3497,10 +3497,10 @@ function SmartBoardConsoleInner({
         <button
           type="button"
           onClick={handleSnapshot}
-          className="px-2.5 py-1 rounded-full text-slate-900 dark:text-slate-100 hover:bg-slate-200/80 dark:hover:bg-slate-800 opacity-100 pointer-events-auto touch-manipulation transition cursor-pointer flex items-center gap-1.5 text-[11px] font-bold"
+          className="px-2.5 py-1 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800 pointer-events-auto touch-manipulation transition cursor-pointer flex items-center gap-1.5 text-[11px]"
           title={t("brd_snapshot_tip", "📸 Tahta Görüntüsünü PNG Olarak İndir")}
         >
-          <Camera className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
           <span>Snapshot</span>
         </button>
       </div>

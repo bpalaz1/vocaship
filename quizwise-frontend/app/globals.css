@@ -76,8 +76,8 @@ html[data-theme="light"] :is(div, section, article, aside):not([data-theme-prese
   color: #0f172a !important;
 }
 
-/* Açık Mod: Açık kartların ve açık dönüştürülmüş panellerin/modalların içindeki beyaz/açık metinleri koyu laciverte çevir (koyu header, nav, preserve, koyu rozetler ve renkli/koyu butonlar hariç) */
-html[data-theme="light"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not(button):not(button *):not(a[class*="bg-"]):not(a[class*="bg-"] *):not([class*="bg-slate-8"]):not([class*="bg-slate-8"] *):not([class*="bg-black"]):not([class*="bg-black"] *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-purple-6"]):not([class*="bg-violet-6"]):not([class*="from-"]):not([class*="from-"] *):is(
+/* Açık Mod: Açık kartların ve açık dönüştürülmüş panellerin/modalların içindeki beyaz/açık metinleri koyu lacivert/antrasite (#0f172a / #1e293b) çevir (koyu header, nav, preserve, koyu rozetler ve renkli/koyu butonlar hariç) */
+html[data-theme="light"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not(button[class*="bg-indigo-6"]):not(button[class*="bg-indigo-6"] *):not(button[class*="bg-emerald-6"]):not(button[class*="bg-emerald-6"] *):not(button[class*="bg-rose-6"]):not(button[class*="bg-rose-6"] *):not(button[class*="bg-purple-6"]):not(button[class*="bg-purple-6"] *):not(button[class*="bg-violet-6"]):not(button[class*="bg-violet-6"] *):not(button[class*="bg-slate-900"]):not(button[class*="bg-slate-900"] *):not(button[class*="bg-slate-8"]):not(button[class*="bg-slate-8"] *):not(button[class*="from-"]):not(button[class*="from-"] *):not(a[class*="bg-"]):not(a[class*="bg-"] *):not([class*="bg-slate-8"]):not([class*="bg-slate-8"] *):not([class*="bg-black"]):not([class*="bg-black"] *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-purple-6"]):not([class*="bg-violet-6"]):not([class*="from-"]):not([class*="from-"] *):is(
   .text-white,
   .text-slate-100,
   .text-slate-200
@@ -85,7 +85,7 @@ html[data-theme="light"] body :not([data-theme-preserve="dark"]):not([data-theme
   color: #0f172a !important;
 }
 
-html[data-theme="light"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not(button):not(button *):not(a[class*="bg-"]):not(a[class*="bg-"] *):not([class*="bg-slate-8"]):not([class*="bg-slate-8"] *):not([class*="bg-black"]):not([class*="bg-black"] *):not([class*="from-"]):not([class*="from-"] *):is(
+html[data-theme="light"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not(button[class*="bg-indigo-6"]):not(button[class*="bg-indigo-6"] *):not(button[class*="bg-emerald-6"]):not(button[class*="bg-emerald-6"] *):not(button[class*="bg-rose-6"]):not(button[class*="bg-rose-6"] *):not(button[class*="bg-purple-6"]):not(button[class*="bg-purple-6"] *):not(button[class*="bg-violet-6"]):not(button[class*="bg-violet-6"] *):not(button[class*="bg-slate-900"]):not(button[class*="bg-slate-900"] *):not(button[class*="bg-slate-8"]):not(button[class*="bg-slate-8"] *):not(button[class*="from-"]):not(button[class*="from-"] *):not(a[class*="bg-"]):not(a[class*="bg-"] *):not([class*="bg-slate-8"]):not([class*="bg-slate-8"] *):not([class*="bg-black"]):not([class*="bg-black"] *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="from-"]):not([class*="from-"] *):is(
   .text-slate-300,
   .text-slate-400
 ) {
@@ -100,18 +100,34 @@ html[data-theme="light"] body :not([data-theme-preserve="dark"]):not([data-theme
   color: #b45309 !important;
 }
 
-/* Açık Mod: Açık arka planlı (bg-white / bg-slate-50 / bg-slate-100 / bg-indigo-50 / bg-rose-50) buton/etiketlerde sabit beyaz metin kalmasını önle */
+/* Açık Mod: Açık zeminli kart, panel ve butonlarda (bg-white, bg-slate-50, bg-slate-100 vb.) soluk/mat yazıyı koyu lacivert & slate-700 tonuna sabitle */
 html[data-theme="light"] :is(
   .bg-white,
+  [class*="bg-white/"],
   .bg-slate-50,
+  [class*="bg-slate-50/"],
   .bg-slate-100,
+  [class*="bg-slate-100/"],
   .bg-indigo-50,
   .bg-rose-50
-):not([class*="dark:text-white"]):not([data-theme-preserve="dark"]) :is(.text-white, .text-slate-100, .text-slate-200) {
+):not([data-theme-preserve="dark"]) :is(.text-white, .text-slate-100, .text-slate-200):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-slate-900"]):not([class*="bg-slate-8"]) {
   color: #0f172a !important;
 }
 
-/* Açık Mod: Yalnızca gerçekten koyu/renkli arka planlı butonlarda beyaz yazı kontrastını koru */
+html[data-theme="light"] :is(
+  .bg-white,
+  [class*="bg-white/"],
+  .bg-slate-50,
+  [class*="bg-slate-50/"],
+  .bg-slate-100,
+  [class*="bg-slate-100/"],
+  .bg-indigo-50,
+  .bg-rose-50
+):not([data-theme-preserve="dark"]) :is(.text-slate-300, .text-slate-400):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-slate-900"]):not([class*="bg-slate-8"]) {
+  color: #334155 !important;
+}
+
+/* Açık Mod: Yalnızca gerçekten koyu/renkli arka planlı butonlarda ve koyu üst barlarda beyaz yazı kontrastını koru */
 html[data-theme="light"] :is(button, a):is(
   [class*="bg-slate-900"]:not([class*="dark:bg-"]),
   [class*="bg-indigo-600"],
