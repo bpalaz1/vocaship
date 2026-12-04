@@ -31,6 +31,50 @@ def _get_anon_key() -> str:
     return _clean_env(os.getenv("SUPABASE_KEY") or getattr(settings, "SUPABASE_KEY", ""))
 
 
+def _is_valid_jwt_key(key: str) -> bool:
+    """Supabase PostgREST JWT anahtarının geçerli formatta (eyJ... ve 2 nokta) olduğunu doğrular."""
+    return bool(key and key.startswith("eyJ") and key.count(".") == 2)
+
+
+def _resolve_active_supabase_key() -> tuple[str, str]:
+    """
+    Güvenli anahtar seçimi:
+    - SUPABASE_SERVICE_ROLE_KEY yalnızca geçerli JWT formatındaysa (eyJ ile başlayıp 2 nokta içeriyorsa) kullanılır.
+    - Aksi halde (ör. sb_secret_ veya hatalı format) otomatik olarak SUPABASE_KEY değerine düşer.
+    """
+    service_key = _get_service_role_key()
+    if _is_valid_jwt_key(service_key):
+        return "service_role", service_key
+
+    anon_key = _get_anon_key()
+    if anon_key:
+        return "anon", anon_key
+
+    return "none", ""
+
+
+def get_supabase_key_diagnostics() -> dict:
+    """Gizli anahtarı sızdırmadan /health teşhisi için kaynak ve 10 karakterlik önek döner."""
+    source, active_key = _resolve_active_supabase_key()
+    return {
+        "supabase_key_source": source,
+        "supabase_key_prefix": active_key[:10] if active_key else "",
+    }
+
+
+def create_clean_supabase_client() -> Optional[Client]:
+    """Her çağrıda başlıkları tamamen temiz, yeni bir supabase.Client örneği oluşturur."""
+    supabase_url = _get_supabase_url()
+    _, active_key = _resolve_active_supabase_key()
+    if not supabase_url or not active_key:
+        return None
+    try:
+        return create_client(supabase_url=supabase_url, supabase_key=active_key)
+    except Exception as e:
+        logger.error(f"[DB] Clean supabase create_client basarisiz: {type(e).__name__}: {e}")
+        return None
+
+
 class FallbackQueryBuilder:
     def __init__(
         self,
@@ -153,9 +197,7 @@ def get_db():
         return _active_client
 
     supabase_url = _get_supabase_url()
-    service_key = _get_service_role_key()
-    anon_key = _get_anon_key()
-    supabase_key = service_key if service_key.startswith("eyJ") else anon_key
+    _, supabase_key = _resolve_active_supabase_key()
 
     if supabase_url and supabase_key:
         try:
@@ -184,11 +226,11 @@ def get_db():
 
 
 def get_admin_supabase_client() -> Optional[Client]:
-    """SUPABASE_SERVICE_ROLE_KEY tanımlıysa ve eyJ ile başlıyorsa temiz admin Supabase istemcisini döndürür."""
+    """SUPABASE_SERVICE_ROLE_KEY geçerli JWT formatındaysa (eyJ + 2 nokta) temiz admin istemcisini döndürür."""
     global _service_client
     supabase_url = _get_supabase_url()
     service_key = _get_service_role_key()
-    if not supabase_url or not service_key or not service_key.startswith("eyJ"):
+    if not supabase_url or not _is_valid_jwt_key(service_key):
         return None
     if isinstance(_service_client, Client):
         return _service_client
@@ -202,14 +244,13 @@ def get_admin_supabase_client() -> Optional[Client]:
 
 def get_write_db():
     """
-    Sunucu taraflı yazma işlemleri için temiz Supabase istemcisini döndürür:
-    1. SUPABASE_SERVICE_ROLE_KEY tanımlıysa ve eyJ ile başlıyorsa onunla oluşturulan istemciyi kullanır.
-    2. Aksi halde standart SUPABASE_KEY ile oluşturulan temiz get_db() istemcisine döner.
-    (FastAPI'nin kendi JWT'si asla Supabase postgrest auth başlığına aktarılmaz.)
+    Her sunucu taraflı yazma isteğinde başlıkları temiz, taze bir supabase.Client döndürür:
+    1. SUPABASE_SERVICE_ROLE_KEY geçerli JWT (eyJ... ve 2 nokta) ise onu, yoksa SUPABASE_KEY değerini kullanır.
+    2. Ortam değişkenleri eksikse yerel FallbackDB (get_db) döner.
     """
-    admin_client = get_admin_supabase_client()
-    if admin_client is not None:
-        return admin_client
+    clean_client = create_clean_supabase_client()
+    if clean_client is not None:
+        return clean_client
     return get_db()
 
 

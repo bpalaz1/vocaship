@@ -33,4 +33,6 @@ class HealthCheck(BaseModel):
     project_name: str
     api_version: str
     database_connected: Optional[bool] = None
+    supabase_key_source: Optional[str] = None
+    supabase_key_prefix: Optional[str] = None
 

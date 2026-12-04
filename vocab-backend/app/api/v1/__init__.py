@@ -3,7 +3,7 @@ API v1 Router endpoints.
 """
 from fastapi import APIRouter
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import get_db, get_supabase_key_diagnostics
 from app.schemas import HealthCheck
 from app.api.v1.endpoints.ai import router as ai_router
 from app.api.v1.endpoints.importer import router as importer_router
@@ -56,9 +56,12 @@ def health_check():
     except Exception:
         db_connected = False
 
+    diag = get_supabase_key_diagnostics()
     return HealthCheck(
         status="healthy",
         project_name=settings.PROJECT_NAME,
         api_version="v1",
         database_connected=db_connected,
+        supabase_key_source=diag["supabase_key_source"],
+        supabase_key_prefix=diag["supabase_key_prefix"],
     )

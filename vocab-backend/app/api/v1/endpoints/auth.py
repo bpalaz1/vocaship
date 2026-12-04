@@ -571,9 +571,11 @@ def login_user(payload: LoginRequest) -> AuthResponse:
     password_ok = bool(stored_hash and verify_password(payload.password, str(stored_hash)))
 
     if not password_ok and target_email:
-        # Eski Supabase Auth hesapları için opsiyonel yedek kontrol
+        # Eski Supabase Auth hesapları için izole temiz istemciyle yedek kontrol (singleton başlığını bozmamak için)
         try:
-            sign_in_res = supabase_client.auth.sign_in_with_password({
+            from app.core.database import create_clean_supabase_client
+            auth_check_client = create_clean_supabase_client() or supabase_client
+            sign_in_res = auth_check_client.auth.sign_in_with_password({
                 "email": target_email,
                 "password": payload.password,
             })

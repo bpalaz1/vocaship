@@ -209,10 +209,13 @@ async def root():
 @app.get("/health")
 async def root_health_check():
     db = db_module.get_db()
+    diag = db_module.get_supabase_key_diagnostics()
     return {
         "status": "ok",
         "db_type": type(db).__name__,
         "db_error": db_module.DB_INIT_ERROR,
+        "supabase_key_source": diag["supabase_key_source"],
+        "supabase_key_prefix": diag["supabase_key_prefix"],
     }
 
 
