@@ -60,6 +60,8 @@ export interface LiveKitBoardContextValue {
   participantsCount: number;
   hasRemoteTeacher: boolean;
   mediaError: string | null;
+  connectionError: string | null;
+  reconnectLiveKit: () => void;
   toggleMicrophone: () => Promise<void>;
   enableMicrophone: () => Promise<void>;
   toggleCamera: () => Promise<void>;
@@ -81,6 +83,8 @@ const LiveKitBoardContext = createContext<LiveKitBoardContextValue>({
   participantsCount: 1,
   hasRemoteTeacher: false,
   mediaError: null,
+  connectionError: null,
+  reconnectLiveKit: () => {},
   toggleMicrophone: async () => {},
   enableMicrophone: async () => {},
   toggleCamera: async () => {},
@@ -123,6 +127,11 @@ function LiveKitBoardBridge({
   fallbackIdentity,
   fallbackName,
   tokenError,
+  roomError,
+  hasTokenAndServer,
+  onClearRoomError,
+  onSetRoomError,
+  onReconnect,
   children,
 }: {
   role: "teacher" | "student";
@@ -130,6 +139,11 @@ function LiveKitBoardBridge({
   fallbackIdentity: string;
   fallbackName: string;
   tokenError?: string | null;
+  roomError?: string | null;
+  hasTokenAndServer?: boolean;
+  onClearRoomError?: () => void;
+  onSetRoomError?: (msg: string) => void;
+  onReconnect?: () => void;
   children: React.ReactNode;
 }) {
   const room = useRoomContext();
@@ -161,6 +175,7 @@ function LiveKitBoardBridge({
     const handleConnected = () => {
       syncConnState(ConnectionState.Connected);
       setMediaError(null);
+      onClearRoomError?.();
     };
     const handleDisconnected = () => {
       syncConnState(ConnectionState.Disconnected);
@@ -223,6 +238,19 @@ function LiveKitBoardBridge({
       room.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
     };
   }, [room]);
+
+  // Token alındıktan sonra WebSocket 8 saniyede bağlanmazsa gerçek timeout uyarısını göster
+  useEffect(() => {
+    if (!hasTokenAndServer || isConnected) return;
+    const wsTimer = setTimeout(() => {
+      if (room?.state !== ConnectionState.Connected) {
+        onSetRoomError?.("LiveKit WebSocket bağlantısı zaman aşımına uğradı (8s).");
+      }
+    }, 8000);
+    return () => clearTimeout(wsTimer);
+  }, [hasTokenAndServer, isConnected, room, onSetRoomError]);
+
+  const activeConnectionError = !isConnected ? tokenError || roomError || null : null;
 
   const toggleMicrophone = useCallback(async () => {
     if (isTogglingMicRef.current) return;
@@ -391,7 +419,9 @@ function LiveKitBoardBridge({
       isScreenShareEnabled,
       participantsCount: Math.max(1, participants.length),
       hasRemoteTeacher,
-      mediaError: mediaError || tokenError || null,
+      mediaError: mediaError || (!isConnected ? tokenError || roomError || null : null),
+      connectionError: activeConnectionError,
+      reconnectLiveKit: () => onReconnect?.(),
       toggleMicrophone,
       enableMicrophone,
       toggleCamera,
@@ -413,6 +443,9 @@ function LiveKitBoardBridge({
       hasRemoteTeacher,
       mediaError,
       tokenError,
+      roomError,
+      activeConnectionError,
+      onReconnect,
       toggleMicrophone,
       enableMicrophone,
       toggleCamera,
@@ -875,7 +908,14 @@ export function MobileLiveVideoStrip({
   role,
   raisedHands = {},
 }: MobileLiveVideoStripProps) {
-  const { localIdentity, localName, mediaError } = useLiveKitBoard();
+  const {
+    isConnected,
+    localIdentity,
+    localName,
+    mediaError,
+    connectionError,
+    reconnectLiveKit,
+  } = useLiveKitBoard();
   const participants = useParticipants();
   const cameraTracks = useTracks(
     [{ source: Track.Source.Camera, withPlaceholder: true }],
@@ -987,11 +1027,22 @@ export function MobileLiveVideoStrip({
           })
         )}
       </div>
-      {mediaError && (
+      {(!isConnected && connectionError) ? (
+        <div className="px-3 py-1.5 bg-amber-950/95 border-b border-amber-500/50 text-[11px] font-semibold text-amber-100 flex items-center justify-between gap-2">
+          <span className="truncate">⚠️ {connectionError}</span>
+          <button
+            type="button"
+            onClick={reconnectLiveKit}
+            className="shrink-0 px-2.5 py-0.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[10px] cursor-pointer active:scale-95"
+          >
+            Yeniden Bağlan
+          </button>
+        </div>
+      ) : mediaError ? (
         <div className="px-3 py-1 bg-rose-950/90 border-b border-rose-500/40 text-[10px] font-semibold text-rose-200 truncate">
           📷 {mediaError}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1013,12 +1064,21 @@ export function LiveKitBoardProvider({
 }: LiveKitBoardProviderProps) {
   const [token, setToken] = useState<string | undefined>(undefined);
   const [tokenError, setTokenError] = useState<string | null>(null);
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [connectAttempt, setConnectAttempt] = useState<number>(0);
   const [serverUrl, setServerUrl] = useState<string>(
     process.env.NEXT_PUBLIC_LIVEKIT_URL || ""
   );
   const [roomName, setRoomName] = useState<string>(
     classId ? `vocaship-room-${classId.trim().toLowerCase()}` : ""
   );
+
+  const reconnectLiveKit = useCallback(() => {
+    setToken(undefined);
+    setTokenError(null);
+    setRoomError(null);
+    setConnectAttempt((k) => k + 1);
+  }, []);
 
   const stableIdentity = useMemo(
     () => (userId ? `${role}-${userId}` : `${role}-${classId}-${Math.random().toString(36).slice(2, 6)}`),
@@ -1032,6 +1092,7 @@ export function LiveKitBoardProvider({
 
     const fetchToken = async () => {
       const MAX_ATTEMPTS = 10;
+      let lastReason = "Token isteği zaman aşımına uğradı";
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         if (!active) return;
         const controller = new AbortController();
@@ -1059,20 +1120,40 @@ export function LiveKitBoardProvider({
             const data = await res.json();
             if (active && data?.token) {
               const resolvedRoom = data.room_name || `vocaship-room-${cleanClassId}`;
+              const resolvedUrl = data.server_url || serverUrl;
               console.info(`[LiveKit] Bağlanılan oda: ${resolvedRoom}`);
               setTokenError(null);
+              setRoomError(null);
               setRoomName(resolvedRoom);
-              setToken(data.token);
               if (data.server_url) setServerUrl(data.server_url);
+              if (!resolvedUrl) {
+                setTokenError("LiveKit sunucu adresi (LIVEKIT_URL) yapılandırılmamış.");
+                return;
+              }
+              setToken(data.token);
               return;
             }
-          } else if (res.status < 500) {
+            lastReason = "Oda token yanıtı eksik döndü";
+          } else {
             const raw = await res.text().catch(() => "");
-            if (active) setTokenError(`LiveKit oturumu başlatılamadı (HTTP ${res.status}). ${raw.slice(0, 80)}`);
-            return;
+            let detail = raw.slice(0, 100);
+            try {
+              const j = JSON.parse(raw);
+              if (j?.detail) detail = String(j.detail);
+            } catch {}
+            lastReason = `Oda token hatası: HTTP ${res.status}${detail ? ` (${detail})` : ""}`;
+            if (active) setTokenError(lastReason);
+            if (res.status < 500) {
+              return;
+            }
           }
-        } catch {
+        } catch (err: any) {
           clearTimeout(reqTimeout);
+          lastReason =
+            err?.name === "AbortError"
+              ? "Oda token isteği zaman aşımı (8s)"
+              : `Oda token ağ hatası: ${err?.message || "Bağlantı kurulamadı"}`;
+          if (active) setTokenError(lastReason);
         }
 
         if (attempt < MAX_ATTEMPTS - 1 && active) {
@@ -1080,7 +1161,7 @@ export function LiveKitBoardProvider({
         }
       }
       if (active) {
-        setTokenError("LiveKit odasına bağlanılamadı. Lütfen sayfayı yenileyin.");
+        setTokenError(lastReason);
       }
     };
 
@@ -1088,18 +1169,23 @@ export function LiveKitBoardProvider({
     return () => {
       active = false;
     };
-  }, [classId, stableIdentity, userName, role]);
+  }, [classId, stableIdentity, userName, role, connectAttempt]);
 
   const canConnect = Boolean(token && serverUrl);
 
   return (
     <LiveKitRoom
+      key={connectAttempt}
       token={token}
       serverUrl={serverUrl}
       connect={canConnect}
       audio={false}
       video={false}
       options={LIVEKIT_ROOM_OPTIONS}
+      onError={(err) => {
+        console.warn("[LiveKit] Oda bağlantı hatası:", err);
+        setRoomError(err?.message ? `WebSocket hatası: ${err.message}` : "LiveKit WebSocket bağlantı hatası");
+      }}
       data-lk-theme="default"
       className="h-full w-full"
     >
@@ -1109,6 +1195,14 @@ export function LiveKitBoardProvider({
         fallbackIdentity={stableIdentity}
         fallbackName={userName || (role === "teacher" ? "Eğitmen" : "Öğrenci")}
         tokenError={tokenError}
+        roomError={roomError}
+        hasTokenAndServer={canConnect}
+        onClearRoomError={() => {
+          setTokenError(null);
+          setRoomError(null);
+        }}
+        onSetRoomError={(msg) => setRoomError(msg)}
+        onReconnect={reconnectLiveKit}
       >
         {children}
       </LiveKitBoardBridge>

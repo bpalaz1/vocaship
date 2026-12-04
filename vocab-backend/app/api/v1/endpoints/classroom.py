@@ -925,13 +925,15 @@ class LiveKitTokenRequest(BaseModel):
 
 
 @router.post("/classes/{class_id}/livekit-token", status_code=status.HTTP_200_OK)
+@router.post("/classes/{class_id}/livekit-token/", status_code=status.HTTP_200_OK, include_in_schema=False)
 async def create_livekit_token(
     class_id: str,
     request: Request,
     payload: Optional[LiveKitTokenRequest] = Body(default=None),
 ):
     """
-    Sınıf odası (vocaship-class-{class_id}) için LiveKit SFU JWT token üretir.
+    Sınıf odası (vocaship-room-{class_id}) için LiveKit SFU JWT token üretir.
+    SUPABASE_SERVICE_ROLE_KEY admin istemcisiyle çalışır; eğitmen ve öğrenci için tam yayın izni verir.
     """
     livekit_url = (os.getenv("LIVEKIT_URL") or "").strip()
     api_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
@@ -945,6 +947,7 @@ async def create_livekit_token(
 
     from livekit import api as livekit_api
 
+    admin_db = get_write_db()
     token_data = _extract_token_payload(request)
     req_identity = (payload.identity if payload else None) or (
         str(token_data.get("sub")) if token_data and token_data.get("sub") else None
@@ -954,6 +957,14 @@ async def create_livekit_token(
     req_name = (payload.name if payload else None) or (
         str(token_data.get("username")) if token_data and token_data.get("username") else None
     )
+    if not req_name and token_data and token_data.get("sub") and admin_db:
+        try:
+            u_res = admin_db.table("users").select("full_name, username").eq("id", str(token_data["sub"])).limit(1).execute()
+            u_rows = getattr(u_res, "data", None) or []
+            if u_rows:
+                req_name = u_rows[0].get("full_name") or u_rows[0].get("username")
+        except Exception:
+            pass
     display_name = (req_name or "VocaShip Katılımcı").strip()
 
     clean_class_id = (class_id or "").strip().lower()
@@ -1142,6 +1153,40 @@ async def get_board_pdf(class_id: str):
     )
 
 
+def _check_class_has_active_session(class_id: str, db=None) -> tuple[bool, Optional[str]]:
+    """Sınıfın DB veya bellek içinde canlı oturumu olup olmadığını döner."""
+    clean_id = (class_id or "").strip()
+    norm_cid = _norm_board_key(clean_id)
+    if not clean_id:
+        return False, None
+
+    if db:
+        try:
+            res = (
+                db.table("class_sessions")
+                .select("id, status")
+                .eq("class_id", clean_id)
+                .eq("status", "live")
+                .limit(1)
+                .execute()
+            )
+            rows = getattr(res, "data", None) or []
+            if rows:
+                return True, (str(rows[0].get("id") or "") or None)
+        except Exception:
+            pass
+
+    mem_sid = _ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid)
+    if mem_sid:
+        return True, str(mem_sid)
+
+    for sess in ACTIVE_LIVE_SESSIONS.values():
+        if _norm_board_key(str(sess.get("classId") or "")) == norm_cid and sess.get("isLive"):
+            return True, (str(sess.get("id") or "") or None)
+
+    return False, None
+
+
 @router.get("/classes/{class_id}/active-session", status_code=status.HTTP_200_OK)
 @router.get("/classes/{class_id}/active-session/", status_code=status.HTTP_200_OK, include_in_schema=False)
 def get_active_session_status(class_id: str, db: Client = Depends(get_db)):
@@ -1161,41 +1206,9 @@ def get_active_session_status(class_id: str, db: Client = Depends(get_db)):
             "session_id": None,
         }
 
-    active_session_id: Optional[str] = None
-    has_active_session = False
+    has_active_session, active_session_id = _check_class_has_active_session(clean_id, db=db)
 
-    # 1. Supabase / kalıcı class_sessions tablosunda status == 'live' kontrolü
-    if db:
-        try:
-            res = (
-                db.table("class_sessions")
-                .select("id, status")
-                .eq("class_id", clean_id)
-                .eq("status", "live")
-                .limit(1)
-                .execute()
-            )
-            rows = getattr(res, "data", None) or []
-            if rows:
-                has_active_session = True
-                active_session_id = str(rows[0].get("id") or "") or None
-        except Exception:
-            pass
-
-    # 2. Bellek içi aktif oturum & start-live haritası kontrolü
-    if not has_active_session:
-        mem_sid = _ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid)
-        if mem_sid:
-            has_active_session = True
-            active_session_id = str(mem_sid)
-        else:
-            for sess in ACTIVE_LIVE_SESSIONS.values():
-                if _norm_board_key(str(sess.get("classId") or "")) == norm_cid and sess.get("isLive"):
-                    has_active_session = True
-                    active_session_id = str(sess.get("id") or "") or None
-                    break
-
-    # 3. Bellekteki aktif tahta durumu (BOARD_STATES) kontrolü
+    # Bellekteki aktif tahta durumu (BOARD_STATES) kontrolü
     board_state = _BOARD_STATE_STORE.get(norm_cid) or {}
     has_active_board = bool(board_state.get("has_pdf") and board_state.get("pdf_url"))
     if not active_session_id and board_state.get("session_id"):
@@ -1213,25 +1226,43 @@ def get_active_session_status(class_id: str, db: Client = Depends(get_db)):
 
 
 @router.get("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)
-async def get_board_state(class_id: str, session_id: Optional[str] = None):
-    """Sınıfın aktif PDF ve sayfa durumunu döner; eski oturuma veya temizlenmiş tahtaya ait PDF'i asla döndürmez."""
+@router.get("/classes/{class_id}/board-state/", status_code=status.HTTP_200_OK, include_in_schema=False)
+async def get_board_state(class_id: str, session_id: Optional[str] = None, db: Client = Depends(get_db)):
+    """Sınıfın aktif PDF, oturum ve sayfa durumunu döner; eski oturuma ait PDF'i gizler."""
     norm_cid = _norm_board_key(class_id)
     state = _BOARD_STATE_STORE.get(norm_cid)
     pdf_path = _board_pdf_path(norm_cid)
+    has_active_session, active_sid_from_store = _check_class_has_active_session(class_id, db=db)
 
     if not state or not state.get("has_pdf") or not os.path.exists(pdf_path):
-        return _empty_board_state()
+        return {
+            **_empty_board_state(),
+            "has_active_session": has_active_session,
+            "session_id": active_sid_from_store,
+        }
 
     req_sid = (session_id or "").strip()
     state_sid = str(state.get("session_id") or "").strip()
-    active_sid = str(_ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid) or "").strip()
+    active_sid = str(_ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid) or active_sid_from_store or "").strip()
 
     if req_sid and state_sid and req_sid != state_sid:
-        return _empty_board_state()
+        return {
+            **_empty_board_state(),
+            "has_active_session": has_active_session,
+            "session_id": active_sid or req_sid,
+        }
     if active_sid and state_sid and active_sid != state_sid:
-        return _empty_board_state()
+        return {
+            **_empty_board_state(),
+            "has_active_session": has_active_session,
+            "session_id": active_sid,
+        }
 
-    return state
+    return {
+        **state,
+        "has_active_session": has_active_session or bool(state.get("has_pdf")),
+        "session_id": state_sid or active_sid or None,
+    }
 
 
 @router.delete("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)

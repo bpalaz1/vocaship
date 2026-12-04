@@ -1462,26 +1462,32 @@ function SmartBoardConsoleInner({
     [renderPdfFromArrayBuffer]
   );
 
-  // Öğrenci hem sayfaya ilk girdiğinde hem de LiveKit odasına bağlandığında (RoomEvent.Connected)
-  // GET /board-state çağırıp yalnızca aktif sessionId ile eşleşen güncel PDF varsa render eder
+  // Öğrenci hem ilk girişte hem de her 3 saniyede bir GET /board-state ile HTTP yedek senkronu yapar:
+  // pdf_url veya has_active_session === true döndüğünde Waiting ekranını kaldırıp tahtayı açar
   useEffect(() => {
     if (isTeacher || !classId) return;
     let active = true;
-    const syncInitialBoardState = async () => {
+    const syncBoardStateViaHttp = async () => {
       try {
         const roomKeyLower = classId.trim().toLowerCase();
         const activeSid = String(liveSessionId || sessionId || "").trim();
         const qs = activeSid ? `?session_id=${encodeURIComponent(activeSid)}` : "";
         const res = await fetch(
-          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-state${qs}`
+          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-state${qs}`,
+          { cache: "no-store" }
         );
         if (!res.ok || !active) return;
         const data = await res.json();
         const remoteSid = String(data?.session_id || "").trim();
         const isStaleSession = Boolean(activeSid && remoteSid && remoteSid !== activeSid);
 
+        if (data?.has_active_session === true || (!isStaleSession && data?.has_pdf && data?.pdf_url)) {
+          setIsInstructorPresent(true);
+        }
+
         if (!data?.has_pdf || !data?.pdf_url || isStaleSession) {
-          if (active) {
+          if (active && lastLoadedPdfVersionRef.current !== 0) {
+            lastLoadedPdfVersionRef.current = 0;
             setPdfFile(null);
             setPdfUrl(null);
             setPdfFileName(null);
@@ -1502,9 +1508,12 @@ function SmartBoardConsoleInner({
         }
       } catch {}
     };
-    syncInitialBoardState();
+
+    syncBoardStateViaHttp();
+    const httpPollTimer = setInterval(syncBoardStateViaHttp, 3000);
     return () => {
       active = false;
+      clearInterval(httpPollTimer);
     };
   }, [isTeacher, classId, liveSessionId, sessionId, isLiveKitConnected, fetchAndRenderServerPdf]);
 
@@ -2692,37 +2701,45 @@ function SmartBoardConsoleInner({
       {/* ========================================================================= */}
       {/* 1. ÜST KONSOL ŞERİDİ (SADELEŞTİRİLMİŞ TEK SATIR)                            */}
       {/* ========================================================================= */}
-      <header className="h-14 sm:h-16 shrink-0 bg-slate-900 border-b border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-3 z-20">
-        {/* Sol: Geri Dönüş [ ← Sınıflarım ] & Aktif Sınıf Başlığı */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+      <header className="h-14 sm:h-16 shrink-0 bg-slate-900 border-b border-slate-800 px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 z-20">
+        {/* Sol: Geri Dönüş, Aktif Sınıf Başlığı & Mobil/Masaüstü Oda Sayacı */}
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
           <Link
             href="/classroom"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700/80 text-xs font-bold text-slate-200 transition cursor-pointer active:scale-95 shadow-sm"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700/80 text-xs font-bold text-slate-200 transition cursor-pointer active:scale-95 shadow-sm shrink-0"
             title={t("brd_back_tip", "Sınıflarıma Dön (Ders arka planda devam eder)")}
           >
             <ArrowLeft className="w-4 h-4 text-indigo-400" />
-            <span>{t("brd_back_btn", "← Sınıflarım")}</span>
+            <span className="hidden sm:inline">{t("brd_back_btn", "← Sınıflarım")}</span>
           </Link>
 
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-indigo-950/70 border border-indigo-500/40 text-indigo-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400 shrink-0" />
-            <span className="text-xs font-black tracking-wider uppercase font-mono truncate max-w-[160px] sm:max-w-xs md:max-w-md">
-              🟢 {t("brd_smart_board_lbl", "AKILLI TAHTA")} • {activeClassName}
+          <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-2xl bg-indigo-950/70 border border-indigo-500/40 text-indigo-300 min-w-0">
+            <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400 shrink-0" />
+            <span className="text-[11px] sm:text-xs font-black tracking-wider uppercase font-mono truncate max-w-[115px] sm:max-w-xs md:max-w-md">
+              {activeClassName}
             </span>
           </div>
 
           {!isTeacher && (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black tracking-wide shrink-0">
+            <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black tracking-wide shrink-0">
               <span>{t("brd_watching_live", "🟢 Canlı Ders İzleniyor")}</span>
               {isRealtimeConnected && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />}
             </div>
           )}
 
           <div
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-slate-800/90 border border-slate-700/80 text-slate-200 text-xs font-bold shrink-0"
+            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-2xl bg-slate-800/90 border border-slate-700/80 text-slate-200 text-[11px] sm:text-xs font-bold shrink-0"
             title={`${liveKitRoomName || `vocaship-room-${classId.toLowerCase()}`}`}
           >
-            <span>{t("brd_people_in_room", "👥 {count} Kişi Odada • #{room}", { count: liveParticipantsCount, room: roomSuffix })}</span>
+            <span className="sm:hidden font-mono">
+              👥 {liveParticipantsCount} • #{classId.trim().slice(-6)}
+            </span>
+            <span className="hidden sm:inline">
+              {t("brd_people_in_room", "👥 {count} Kişi Odada • #{room}", {
+                count: liveParticipantsCount,
+                room: roomSuffix,
+              })}
+            </span>
           </div>
         </div>
 
