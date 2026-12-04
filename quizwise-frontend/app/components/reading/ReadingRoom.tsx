@@ -766,7 +766,7 @@ export default function ReadingRoom({
       setIsAnalyzingPaste(true);
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 14000);
+        const timer = setTimeout(() => controller.abort(), 30000);
         const res = await fetch(`${API_BASE}/api/v1/reading/analyze`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1673,6 +1673,10 @@ export default function ReadingRoom({
           saveUserStory(newStory);
           consumeDailyAiQuota();
           setStory(newStory);
+        }}
+        onBrowsePresetStories={() => {
+          setIsGeneratorModalOpen(false);
+          setStory(null);
         }}
         decks={decks}
       />

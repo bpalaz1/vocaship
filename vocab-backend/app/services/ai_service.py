@@ -61,8 +61,23 @@ def clean_json_response(raw_text: str) -> dict:
             return json.loads(match.group(1))
         raise
 
+def _classify_gemini_error(err: Exception) -> tuple[str, bool]:
+    """Gemini API hatalarını açık şekilde sınıflandırır; geçersiz anahtarda erken çıkış sinyali döner."""
+    err_str = str(err)
+    lower = err_str.lower()
+    if isinstance(err, asyncio.TimeoutError) or "timeout" in lower or "timed out" in lower:
+        return "timeout", False
+    if "429" in err_str or "resource_exhausted" in lower or "quota" in lower or "rate limit" in lower:
+        return "429_quota_exceeded", False
+    if "400" in err_str or "403" in err_str or "api_key_invalid" in lower or "api key not valid" in lower or "permission_denied" in lower or "unauthenticated" in lower:
+        return "400_403_invalid_api_key", True
+    if "404" in err_str or "not_found" in lower or "not found" in lower:
+        return "404_model_not_found", False
+    return f"other_{type(err).__name__}", False
+
+
 async def async_call_gemini_with_fallback(
-    prompt: str, temperature: float = 0.2, timeout_per_model: float = 7.5
+    prompt: str, temperature: float = 0.2, timeout_per_model: float = 15.0
 ) -> dict:
     """
     Modelleri asenkron olarak sırayla dener.
@@ -93,13 +108,19 @@ async def async_call_gemini_with_fallback(
         except Exception as e:
             last_error = e
             err_str = str(e)
-            print(f"[Async Model Fallback] {model_name} başarısız: {err_str[:120]}... Sıradaki deneniyor.")
+            err_category, is_fatal_auth = _classify_gemini_error(e)
+            print(
+                f"[Gemini API Error] category={err_category} model={model_name} "
+                f"type={type(e).__name__} detail={err_str[:400]}"
+            )
             runtime_guard.record_ai_result(
                 success=False,
                 actor="ai_service",
-                detail=err_str,
+                detail=f"[{err_category}] {err_str}",
                 model_used=model_name,
             )
+            if is_fatal_auth:
+                break
             if "429" in err_str or "503" in err_str:
                 await asyncio.sleep(0.25)
             continue

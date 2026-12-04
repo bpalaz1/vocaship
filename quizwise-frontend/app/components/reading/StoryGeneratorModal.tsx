@@ -47,6 +47,7 @@ interface StoryGeneratorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onStoryGenerated: (story: any) => void;
+  onBrowsePresetStories?: () => void;
   decks?: DeckItem[];
 }
 
@@ -65,6 +66,7 @@ export default function StoryGeneratorModal({
   isOpen,
   onClose,
   onStoryGenerated,
+  onBrowsePresetStories,
   decks = [],
 }: StoryGeneratorModalProps) {
   const { t } = useLanguage();
@@ -370,11 +372,19 @@ export default function StoryGeneratorModal({
 
       let storyData: any = null;
 
-      const res = await fetch(`${API_BASE}/api/v1/reading/generate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      let res: Response;
+      try {
+        res = await fetch(`${API_BASE}/api/v1/reading/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -405,6 +415,7 @@ export default function StoryGeneratorModal({
         level,
         cefr: level === "Elementary" ? "A2" : level === "Intermediate" ? "B1-B2" : "C1",
         topic: finalTopic,
+        source: storyData.source || "ai",
         content: storyData.content,
         coverImage,
         desc: storyData.content.slice(0, 130) + "...",
@@ -456,7 +467,19 @@ export default function StoryGeneratorModal({
       onClose();
     } catch (err: any) {
       console.error("Story generation error:", err);
-      setErrorMessage(err?.message || t("read_gen_err_generic", "Hikaye üretilirken beklenmeyen bir hata oluştu."));
+      const isTimeout = err?.name === "AbortError";
+      setErrorMessage(
+        isTimeout
+          ? t(
+              "read_gen_err_timeout",
+              "Hikaye servisi 30 saniyede yanıt veremedi (sunucu uyanıyor veya yoğun olabilir). Tekrar deneyebilir ya da aşağıdaki butonla hazır hikayelere geçebilirsiniz."
+            )
+          : err?.message ||
+              t(
+                "read_gen_err_generic",
+                "Hikaye servisine şu anda ulaşılamıyor. Tekrar deneyebilir veya hazır hikayelere geçebilirsiniz."
+              )
+      );
     } finally {
       setIsGenerating(false);
       setLoadingStepText("");
@@ -958,9 +981,20 @@ export default function StoryGeneratorModal({
 
         {/* Hata Mesajı */}
         {errorMessage && (
-          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{errorMessage}</span>
+          <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+              <span className="leading-relaxed">{errorMessage}</span>
+            </div>
+            {onBrowsePresetStories && (
+              <button
+                type="button"
+                onClick={onBrowsePresetStories}
+                className="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {t("read_gen_switch_presets", "Hazır Hikayelere Geç")}
+              </button>
+            )}
           </div>
         )}
 

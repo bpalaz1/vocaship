@@ -11,10 +11,9 @@ from typing import Any, Deque, Dict, Optional, Set, Tuple
 logger = logging.getLogger("vocaship.runtime_guard")
 
 MODEL_CHAIN = [
-    "gemini-flash-latest",
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
     "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-latest",
 ]
 
 AI_PROTECTED_KEYWORDS = (

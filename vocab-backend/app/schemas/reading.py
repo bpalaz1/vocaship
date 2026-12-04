@@ -30,3 +30,4 @@ class StoryResponse(BaseModel):
     content: str
     target_vocabulary: List[VocabularyItem] = []
     comprehension_questions: List[ComprehensionQuestion] = []
+    source: Optional[str] = "ai"
