@@ -722,10 +722,10 @@ def start_live_session_endpoint(
         db=db,
     )
     norm_cid = _norm_board_key(class_id)
-    if result.get("session_id"):
-        _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = str(result["session_id"]).strip()
     if not result.get("already_live"):
         _reset_board_state_for_class(class_id)
+    if result.get("session_id"):
+        _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = str(result["session_id"]).strip()
     join_code = result.get("join_code") or ""
     clean_code = join_code.replace("-", "").upper()
     if clean_code:
@@ -800,7 +800,7 @@ def complete_session_endpoint(
                 ended_class_id = sess.get("classId")
 
     if ended_class_id:
-        _reset_board_state_for_class(str(ended_class_id))
+        _reset_board_state_for_class(str(ended_class_id), clear_active_session=True)
     else:
         _reset_board_state_for_session(session_id)
 
@@ -859,7 +859,7 @@ async def end_session_via_beacon_endpoint(
                 ended_class_id = sess.get("classId")
 
     if ended_class_id:
-        _reset_board_state_for_class(str(ended_class_id))
+        _reset_board_state_for_class(str(ended_class_id), clear_active_session=True)
     else:
         _reset_board_state_for_session(session_id)
 
@@ -1036,10 +1036,12 @@ def _remove_board_pdf_files(class_id: str) -> None:
             pass
 
 
-def _reset_board_state_for_class(class_id: str) -> Dict[str, Any]:
+def _reset_board_state_for_class(class_id: str, clear_active_session: bool = False) -> Dict[str, Any]:
     """Sınıfın aktif PDF, sayfa, çizim ve disk önbelleğini kalıcı olarak sıfırlar."""
     norm_cid = _norm_board_key(class_id)
     _BOARD_STATE_STORE.pop(norm_cid, None)
+    if clear_active_session:
+        _ACTIVE_BOARD_SESSION_BY_CLASS.pop(norm_cid, None)
     _remove_board_pdf_files(norm_cid)
     return _empty_board_state()
 
@@ -1138,6 +1140,76 @@ async def get_board_pdf(class_id: str):
             "Cache-Control": "no-store, max-age=0",
         },
     )
+
+
+@router.get("/classes/{class_id}/active-session", status_code=status.HTTP_200_OK)
+@router.get("/classes/{class_id}/active-session/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def get_active_session_status(class_id: str, db: Client = Depends(get_db)):
+    """
+    Bekleme lobisindeki öğrencilerin 3 sn polling ile canlı dersin başlayıp başlamadığını algılaması için
+    hem class_sessions (status == 'live') hem de bellek içi aktif oturum / tahta durumunu döner.
+    """
+    clean_id = (class_id or "").strip()
+    norm_cid = _norm_board_key(clean_id)
+    if not clean_id:
+        return {
+            "active": False,
+            "has_active_session": False,
+            "has_active_board": False,
+            "status": "scheduled",
+            "class_id": clean_id,
+            "session_id": None,
+        }
+
+    active_session_id: Optional[str] = None
+    has_active_session = False
+
+    # 1. Supabase / kalıcı class_sessions tablosunda status == 'live' kontrolü
+    if db:
+        try:
+            res = (
+                db.table("class_sessions")
+                .select("id, status")
+                .eq("class_id", clean_id)
+                .eq("status", "live")
+                .limit(1)
+                .execute()
+            )
+            rows = getattr(res, "data", None) or []
+            if rows:
+                has_active_session = True
+                active_session_id = str(rows[0].get("id") or "") or None
+        except Exception:
+            pass
+
+    # 2. Bellek içi aktif oturum & start-live haritası kontrolü
+    if not has_active_session:
+        mem_sid = _ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid)
+        if mem_sid:
+            has_active_session = True
+            active_session_id = str(mem_sid)
+        else:
+            for sess in ACTIVE_LIVE_SESSIONS.values():
+                if _norm_board_key(str(sess.get("classId") or "")) == norm_cid and sess.get("isLive"):
+                    has_active_session = True
+                    active_session_id = str(sess.get("id") or "") or None
+                    break
+
+    # 3. Bellekteki aktif tahta durumu (BOARD_STATES) kontrolü
+    board_state = _BOARD_STATE_STORE.get(norm_cid) or {}
+    has_active_board = bool(board_state.get("has_pdf") and board_state.get("pdf_url"))
+    if not active_session_id and board_state.get("session_id"):
+        active_session_id = str(board_state.get("session_id"))
+
+    is_active = bool(has_active_session or has_active_board)
+    return {
+        "active": is_active,
+        "has_active_session": has_active_session,
+        "has_active_board": has_active_board,
+        "status": "live" if is_active else "scheduled",
+        "class_id": clean_id,
+        "session_id": active_session_id,
+    }
 
 
 @router.get("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)

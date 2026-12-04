@@ -859,7 +859,7 @@ function SmartBoardConsoleInner({
     }
 
     const startLiveWithRetry = async () => {
-      const MAX_ATTEMPTS = 10;
+      const MAX_ATTEMPTS = 20;
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         if (cancelled) return;
         const controller = new AbortController();

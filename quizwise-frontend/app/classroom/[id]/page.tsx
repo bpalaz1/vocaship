@@ -234,6 +234,49 @@ export default function ClassroomRoomPage() {
     loadRoomData();
   }, [loadRoomData]);
 
+  // Öğrenci bekleme lobisindeyken her 3 saniyede bir aktif ders/tahta kontrolü yap ve başlar başlamaz tahtaya yönlendir
+  useEffect(() => {
+    if (!classId || authLoading || isLoading || isOwner) return;
+    let cancelled = false;
+    let redirected = false;
+
+    const checkLiveStatus = async () => {
+      if (cancelled || redirected) return;
+      try {
+        const res = await fetch(
+          `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(classId)}/active-session`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled || redirected) return;
+        const data = await res.json();
+        const isLiveNow =
+          data?.active === true ||
+          data?.has_active_session === true ||
+          data?.status === "live" ||
+          data?.has_active_board === true;
+        if (isLiveNow) {
+          redirected = true;
+          const sidQuery = data?.session_id
+            ? `&sessionId=${encodeURIComponent(String(data.session_id))}`
+            : "";
+          const nameQuery = classInfo?.name
+            ? `&className=${encodeURIComponent(classInfo.name)}`
+            : "";
+          router.replace(
+            `/classroom/board?classId=${encodeURIComponent(classId)}${sidQuery}&live=1&role=student${nameQuery}`
+          );
+        }
+      } catch {}
+    };
+
+    checkLiveStatus();
+    const pollTimer = setInterval(checkLiveStatus, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(pollTimer);
+    };
+  }, [classId, authLoading, isLoading, isOwner, apiUrl, router, classInfo?.name]);
+
   const activeLiveSession = sessions.find((s) => s.status === "live") || null;
   const upcomingSessions = sessions.filter((s) => s.status !== "completed" && s.status !== "live");
   const pastSessions = sessions.filter((s) => s.status === "completed");
@@ -517,16 +560,28 @@ export default function ClassroomRoomPage() {
                 </p>
               </div>
 
-              {activeLiveSession && (
-                <button
-                  type="button"
-                  onClick={handleJoinLiveLesson}
-                  className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-rose-600/30 transition active:scale-95 cursor-pointer shrink-0"
-                >
-                  <Radio className="w-4 h-4" />
-                  <span>{t("cls_room_join_live", "🔴 Canlı Derse Katıl")}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const sidQuery = activeLiveSession?.session_id
+                    ? `&sessionId=${encodeURIComponent(activeLiveSession.session_id)}`
+                    : "";
+                  const nameQuery = classInfo?.name
+                    ? `&className=${encodeURIComponent(classInfo.name)}`
+                    : "";
+                  router.push(
+                    `/classroom/board?classId=${encodeURIComponent(classId)}${sidQuery}&live=1&role=student${nameQuery}`
+                  );
+                }}
+                className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-rose-600/30 transition active:scale-95 cursor-pointer shrink-0"
+              >
+                <Radio className="w-4 h-4" />
+                <span>
+                  {activeLiveSession
+                    ? t("cls_room_join_live", "🔴 Canlı Derse Katıl")
+                    : t("cls_room_enter_board", "🔴 Canlı Tahtaya Gir")}
+                </span>
+              </button>
             </div>
           </div>
         )}
