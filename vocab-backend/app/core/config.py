@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     SUPABASE_URL: str = ""
     SUPABASE_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
     GEMINI_API_KEY: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 43200  # 30 gün kalıcı oturum
 

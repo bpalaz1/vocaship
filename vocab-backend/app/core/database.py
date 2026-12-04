@@ -8,11 +8,27 @@ from app.core.local_db import LocalDatabaseClient
 logger = logging.getLogger("vocaship.database")
 
 _active_client: Optional[Any] = None
+_service_client: Optional[Client] = None
 DB_INIT_ERROR: Optional[str] = None
 
 
 def _clean_env(value: Optional[str]) -> str:
     return str(value or "").strip().strip('"').strip("'").strip()
+
+
+def _get_supabase_url() -> str:
+    return _clean_env(os.getenv("SUPABASE_URL") or getattr(settings, "SUPABASE_URL", ""))
+
+
+def _get_service_role_key() -> str:
+    return _clean_env(
+        os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or getattr(settings, "SUPABASE_SERVICE_ROLE_KEY", "")
+    )
+
+
+def _get_anon_key() -> str:
+    return _clean_env(os.getenv("SUPABASE_KEY") or getattr(settings, "SUPABASE_KEY", ""))
 
 
 class FallbackQueryBuilder:
@@ -169,8 +185,53 @@ def get_db():
     return _active_client
 
 
+def get_admin_supabase_client() -> Optional[Client]:
+    """SUPABASE_SERVICE_ROLE_KEY tanımlıysa RLS'yi aşan sunucu taraflı admin Supabase istemcisini döndürür."""
+    global _service_client
+    supabase_url = _get_supabase_url()
+    service_key = _get_service_role_key()
+    if not supabase_url or not service_key:
+        return None
+    if isinstance(_service_client, Client):
+        return _service_client
+    try:
+        _service_client = create_client(supabase_url=supabase_url, supabase_key=service_key)
+        return _service_client
+    except Exception as e:
+        logger.error(f"[DB] Supabase service_role create_client basarisiz: {type(e).__name__}: {e}")
+        return None
+
+
+def get_write_db(bearer_token: Optional[str] = None):
+    """
+    Sunucu taraflı yazma işlemleri için uygun Supabase istemcisini döndürür:
+    1. SUPABASE_SERVICE_ROLE_KEY tanımlıysa doğrudan service-role istemcisini kullanır.
+    2. Tanımlı değilse ve istekten Bearer token geldiyse izole bir istemciye postgrest.auth(token) uygular.
+    3. Aksi halde standart get_db() istemcisine döner.
+    """
+    admin_client = get_admin_supabase_client()
+    if admin_client is not None:
+        return admin_client
+
+    clean_token = str(bearer_token or "").strip()
+    supabase_url = _get_supabase_url()
+    anon_key = _get_anon_key()
+    if clean_token and supabase_url and anon_key:
+        try:
+            scoped_client = create_client(supabase_url=supabase_url, supabase_key=anon_key)
+            scoped_client.postgrest.auth(clean_token)
+            return scoped_client
+        except Exception as e:
+            logger.error(f"[DB] Scoped postgrest.auth client olusturulamadi: {type(e).__name__}: {e}")
+
+    return get_db()
+
+
 def get_supabase_client() -> Optional[Client]:
     """Gerçek Supabase Client nesnesini döndürür; oluşturulamadıysa None döndürür."""
+    admin_client = get_admin_supabase_client()
+    if admin_client is not None:
+        return admin_client
     db = get_db()
     if isinstance(db, Client):
         return db

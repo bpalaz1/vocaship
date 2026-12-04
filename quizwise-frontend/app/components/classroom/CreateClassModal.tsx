@@ -21,7 +21,7 @@ import {
   Link as LinkIcon,
 } from "lucide-react";
 import confetti from "canvas-confetti";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
@@ -370,7 +370,19 @@ export default function CreateClassModal({
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const userId = user?.id || userProfile?.username || "00000000-0000-0000-0000-000000000001";
+    const userId = String(user?.id || userProfile?.username || "").trim();
+    if (!userId) {
+      setErrorMessage(
+        t(
+          "cls_cm_err_auth",
+          "Sınıf kaydedilirken veritabanı yetki hatası oluştu. Lütfen oturumunuzu yenileyip tekrar deneyin."
+        )
+      );
+      setIsSubmitting(false);
+      return;
+    }
+
+    const authToken = getAuthToken();
     const scheduledDatesUtc = buildScheduledDatesUtc();
     const resolvedBillingModel = !isPaid ? "free" : billingModel;
     const resolvedPrice =
@@ -381,7 +393,10 @@ export default function CreateClassModal({
     try {
       const res = await fetch(`${API_BASE}/api/v1/classroom/classes`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
         body: JSON.stringify({
           teacher_id: userId,
           name: className.trim(),
@@ -408,16 +423,51 @@ export default function CreateClassModal({
         onClassCreated?.(data);
       } else {
         const err = await res.json().catch(() => ({}));
+        console.error("[CreateClassModal] Class creation failed:", {
+          status: res.status,
+          detail: err?.detail,
+          message: err?.message,
+          raw: err,
+        });
+
+        const rawDetail =
+          typeof err?.detail === "string"
+            ? err.detail
+            : typeof err?.message === "string"
+            ? err.message
+            : JSON.stringify(err?.detail || err?.message || "");
+        const looksLikeDbOrRlsError =
+          res.status === 401 ||
+          res.status === 403 ||
+          /42501|row-level security|DB_CLASS_INSERT_FAILED|new row violates|\{'message':|\{"message":|\{'code':/i.test(
+            rawDetail
+          );
+
         if (err.detail === "IBAN_REQUIRED") {
           setHasIban(false);
-          setErrorMessage(err.message || t("cls_cm_err_iban", "Ücretli ders açabilmek için önce IBAN bilgilerinizi tanımlamalısınız."));
+          setErrorMessage(
+            err.message ||
+              t("cls_cm_err_iban", "Ücretli ders açabilmek için önce IBAN bilgilerinizi tanımlamalısınız.")
+          );
+        } else if (looksLikeDbOrRlsError) {
+          setErrorMessage(
+            t(
+              "cls_cm_err_rls",
+              "Sınıf kaydedilirken veritabanı yetki hatası oluştu. Lütfen oturumunuzu yenileyip tekrar deneyin."
+            )
+          );
         } else if (Array.isArray(err.detail) && err.detail[0]?.msg) {
           setErrorMessage(String(err.detail[0].msg));
+        } else if (typeof err?.detail === "string" && !err.detail.trim().startsWith("{")) {
+          setErrorMessage(err.detail);
+        } else if (typeof err?.message === "string" && !err.message.trim().startsWith("{")) {
+          setErrorMessage(err.message);
         } else {
-          setErrorMessage(err.detail || err.message || t("cls_cm_err_create", "Sınıf oluşturulurken bir hata oluştu."));
+          setErrorMessage(t("cls_cm_err_create", "Sınıf oluşturulurken bir hata oluştu."));
         }
       }
-    } catch {
+    } catch (err) {
+      console.error("[CreateClassModal] Network error while creating class:", err);
       setErrorMessage(t("cls_cm_err_conn", "Sunucu bağlantısı sağlanamadı. Lütfen tekrar deneyin."));
     } finally {
       setIsSubmitting(false);

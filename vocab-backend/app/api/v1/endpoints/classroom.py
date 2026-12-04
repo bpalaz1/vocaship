@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 from fastapi import APIRouter, HTTPException, Depends, Request, Body, UploadFile, File, Form, status
 from fastapi.responses import JSONResponse, FileResponse
 from supabase import Client
-from app.core.database import get_db
+from app.core.database import get_db, get_write_db, FallbackDB
 from app.services.quota_service import require_pro_for_classroom, check_and_consume_quota, _extract_token_payload
 from app.schemas.classroom import (
     ClassroomCreateRequest,
@@ -45,6 +45,17 @@ router = APIRouter()
 # 1. SINIF YÖNETİMİ ENDPOINT'LERİ (FAZ 2 & FAZ 6)
 # =========================================================================
 
+def _extract_bearer_token(request: Optional[Request]) -> Optional[str]:
+    """İstek başlığındaki Authorization: Bearer <token> değerini çıkarır."""
+    if not request:
+        return None
+    auth_header = (request.headers.get("Authorization") or request.headers.get("authorization") or "").strip()
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+        return token or None
+    return None
+
+
 @router.post("/classes", status_code=status.HTTP_201_CREATED)
 async def create_class(
     raw_payload: Dict[str, Any] = Body(...),
@@ -56,6 +67,14 @@ async def create_class(
     1. Faz 2: Tekil kullanıcı sınıfı, ücretli/ücretsiz biletleme, UTC takvim oturumları, AML fiyat limitleri ve IBAN kontrolü.
     2. Geriye dönük uyumluluk: Klasik VRG-XXXX sınıf oluşturma.
     """
+    bearer_token = _extract_bearer_token(request)
+    # Testlerde özel mock db geçilmişse koru; gerçek Client / FallbackDB akışında service-role veya Bearer token'lı istemciyi seç
+    write_db = (
+        db
+        if (db is not None and not isinstance(db, (Client, FallbackDB)))
+        else get_write_db(bearer_token=bearer_token)
+    )
+
     is_faz2_payload = any(
         k in raw_payload
         for k in (
@@ -77,6 +96,13 @@ async def create_class(
             if isinstance(first_msg, str) and first_msg.startswith("Value error, "):
                 first_msg = first_msg[len("Value error, "):]
             raise HTTPException(status_code=422, detail=first_msg)
+
+        teacher_id_clean = str(payload.teacher_id or "").strip()
+        if not teacher_id_clean or teacher_id_clean.lower() in ("none", "null", "undefined"):
+            raise HTTPException(
+                status_code=400,
+                detail="Sınıf oluşturmak için geçerli bir eğitmen kimliği (teacher_id) zorunludur.",
+            )
 
         if not payload.name.strip():
             raise HTTPException(status_code=400, detail="Sınıf adı zorunludur.")
@@ -105,7 +131,7 @@ async def create_class(
 
         try:
             result = classroom_service.create_faz2_class(
-                teacher_id=payload.teacher_id,
+                teacher_id=teacher_id_clean,
                 name=payload.name,
                 price=payload.price,
                 monthly_price=payload.monthly_price,
@@ -122,12 +148,21 @@ async def create_class(
                 teaching_lang=payload.teaching_lang,
                 description=payload.description,
                 target_audience=payload.target_audience,
-                db=db
+                db=write_db
             )
+        except ValueError as val_err:
+            raise HTTPException(status_code=400, detail=str(val_err))
         except RuntimeError as db_err:
+            err_text = str(db_err)
+            print(f"[POST /classes DB Error]: {err_text}")
+            if "42501" in err_text or "row-level security" in err_text.lower():
+                raise HTTPException(
+                    status_code=403,
+                    detail="Sınıf kaydedilirken veritabanı yetki hatası oluştu. Lütfen oturumunuzu yenileyip tekrar deneyin.",
+                )
             raise HTTPException(
                 status_code=500,
-                detail=f"Sınıf veritabanına kalıcı olarak kaydedilemedi: {db_err}",
+                detail="Sınıf veritabanına kaydedilemedi. Lütfen tekrar deneyin.",
             )
         if "error" in result and result["error"] == "IBAN_REQUIRED":
             return JSONResponse(
@@ -151,7 +186,7 @@ async def create_class(
     new_class = classroom_service.create_classroom(
         name=legacy_payload.name,
         grade_level=legacy_payload.grade_level or "Intermediate",
-        db=db
+        db=write_db
     )
     return new_class
 

@@ -1623,6 +1623,14 @@ def create_faz2_class(
     Oturumları class_sessions tablosuna status='scheduled' olarak toplu ekler.
     """
     from app.api.v1.endpoints.payments import has_payout_profile
+    from app.core.database import get_write_db
+
+    teacher_id_clean = str(teacher_id or "").strip()
+    if not teacher_id_clean or teacher_id_clean.lower() in ("none", "null", "undefined"):
+        raise ValueError("TEACHER_ID_REQUIRED: Sınıf oluşturmak için geçerli bir teacher_id zorunludur.")
+
+    if db is None:
+        db = get_write_db()
 
     resolved_price = max(0.0, float(price or 0.0))
     resolved_monthly_price = max(0.0, float(monthly_price or 0.0))
@@ -1644,7 +1652,7 @@ def create_faz2_class(
 
     # Ücretli ders ise IBAN / hakediş profili kontrolü
     if resolved_price > 0 or resolved_monthly_price > 0:
-        if not has_payout_profile(teacher_id, db=db):
+        if not has_payout_profile(teacher_id_clean, db=db):
             return {
                 "error": "IBAN_REQUIRED",
                 "message": "Ücretli ders açabilmek için önce IBAN ve hakediş bilgilerinizi tanımlamalısınız."
@@ -1660,7 +1668,7 @@ def create_faz2_class(
 
     class_record = {
         "id": class_id,
-        "teacher_id": teacher_id,
+        "teacher_id": teacher_id_clean,
         "name": name.strip(),
         "price": resolved_price,
         "monthly_price": resolved_monthly_price,
@@ -1691,7 +1699,7 @@ def create_faz2_class(
             print(f"[DB classes Insert Fallback]: {e}")
             minimal_record = {
                 "id": class_id,
-                "teacher_id": teacher_id,
+                "teacher_id": teacher_id_clean,
                 "name": name.strip(),
                 "price": resolved_price,
                 "currency": currency.upper(),
@@ -1709,7 +1717,7 @@ def create_faz2_class(
                 raise RuntimeError(f"DB_CLASS_INSERT_FAILED: {e2}")
 
     persisted_id = str((persisted_row or {}).get("id") or class_id)
-    persisted_teacher_id = str((persisted_row or {}).get("teacher_id") or teacher_id)
+    persisted_teacher_id = str((persisted_row or {}).get("teacher_id") or teacher_id_clean)
     persisted_slug = str((persisted_row or {}).get("invite_slug") or invite_slug).strip().upper()
 
     # İlk aktif oturumu daima public.class_sessions (status='scheduled') tablosuna kalıcı yaz
