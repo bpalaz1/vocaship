@@ -35,7 +35,7 @@ import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
 import SendMaterialModal from "../components/classroom/SendMaterialModal";
 import ProUpgradeModal from "../components/classroom/ProUpgradeModal";
 import { useProfile } from "../context/ProfileContext";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
 import { useLanguage } from "../context/LanguageContext";
 import { formatLocalSessionTime, downloadSessionIcs } from "../utils/calendarUtils";
@@ -151,6 +151,7 @@ function ClassroomContent() {
   // Sınıf Listesi
   const [classrooms, setClassrooms] = useState<ClassroomItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Zaman Tüneli & Oturumlar
   const [timelineLoading, setTimelineLoading] = useState(false);
@@ -381,10 +382,66 @@ function ClassroomContent() {
     }
   };
 
-  // 2. Sınıf Silme
-  const handleDeleteClass = (id: string) => {
-    const updated = classrooms.filter((c) => c.id !== id);
-    setClassrooms(updated);
+  // 2. Sınıf Kalıcı Silme (Backend DELETE onayı + tüm vocaship_cache_* temizliği)
+  const handleDeleteClass = async (id: string) => {
+    const cleanId = String(id || "").trim();
+    if (!cleanId) return;
+    setDeleteError(null);
+
+    try {
+      const token = getAuthToken();
+      const targetUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}`;
+      const res = await fetch(targetUrl, {
+        method: "DELETE",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+
+      if (!res.ok) {
+        const rawText = await res.text().catch(() => "");
+        let errData: any = {};
+        try {
+          errData = JSON.parse(rawText);
+        } catch {}
+        const detailStr =
+          errData?.detail ||
+          errData?.message ||
+          rawText.slice(0, 200) ||
+          `HTTP ${res.status}`;
+        console.warn("[Classroom] Class delete failed:", res.status, detailStr);
+        setDeleteError(
+          `${t("cls_delete_err", "Sınıf silinemedi")}: ${detailStr}`
+        );
+        return;
+      }
+
+      setClassrooms((prev) => prev.filter((c) => c.id !== cleanId));
+      setTeachingSessions((prev) => prev.filter((s) => s.class_id !== cleanId));
+      setAttendingSessions((prev) => prev.filter((s) => s.class_id !== cleanId));
+
+      if (typeof window !== "undefined") {
+        try {
+          const keysToRemove: string[] = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith("vocaship_cache_")) {
+              keysToRemove.push(k);
+            }
+          }
+          keysToRemove.forEach((k) => localStorage.removeItem(k));
+        } catch {}
+      }
+
+      setTimelineRefreshKey((k) => k + 1);
+      fetchTimeline();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || "Bağlantı hatası");
+      console.warn("[Classroom] Class delete network error:", msg);
+      setDeleteError(
+        `${t("cls_delete_err", "Sınıf silinemedi")}: ${msg}`
+      );
+    }
   };
 
   // 3. Öğrenci PIN ile Katılım -> Backend join-by-pin doğrulaması sonrası yetkiliyse tahtaya, ödemesiz/kayıtsızsa /join/[slug] ödeme kapısına yönlendir
@@ -548,6 +605,19 @@ function ClassroomContent() {
       {/* 2. ANA İÇERİK ALANI                                                       */}
       {/* ========================================================================= */}
       <main className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1 w-full flex flex-col justify-between ${activeTab === "classes" && classrooms.length === 0 ? "lg:max-h-[calc(100vh-8.5rem)]" : ""}`}>
+        {deleteError && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
+            <span className="break-words">{deleteError}</span>
+            <button
+              type="button"
+              onClick={() => setDeleteError(null)}
+              className="p-1 rounded-lg hover:bg-rose-500/20 text-rose-300 shrink-0 cursor-pointer"
+              aria-label="Close error"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         {/* ======================================================================= */}
         {/* TAB 1: SINIFLARIM / ODALAR                                              */}
         {/* ======================================================================= */}

@@ -261,6 +261,55 @@ def _query_by_student_or_user(db, table_name: str, user_id: str, columns: str = 
     return list(rows_by_id.values())
 
 
+def delete_class_permanently(class_id: str, db=None) -> Dict[str, Any]:
+    """
+    Sınıfı ve ona bağlı tüm alt tablo kayıtlarını (FK 23503 engelini aşarak) kalıcı olarak siler.
+    Silinen satır yoksa not_found=True döner.
+    """
+    from app.core.database import get_write_db
+
+    clean_id = str(class_id or "").strip()
+    if not clean_id:
+        return {"deleted": False, "not_found": True}
+
+    write_db = db if db is not None else get_write_db()
+    if not write_db:
+        raise RuntimeError("Veritabanı istemcisi başlatılamadı.")
+
+    # 1. Yabancı anahtar (23503) hatasını önlemek için bağlı alt tabloları temizle
+    dependent_tables = (
+        "session_attendees",
+        "class_subscriptions",
+        "class_members",
+        "lesson_archives",
+        "class_sessions",
+        "class_materials",
+        "class_assignments",
+        "board_states",
+    )
+    for tbl in dependent_tables:
+        try:
+            write_db.table(tbl).delete().eq("class_id", clean_id).execute()
+        except Exception as dep_err:
+            print(f"[DB delete_class cascade skip {tbl}]: {dep_err}")
+
+    # 2. Ana public.classes kaydını kalıcı sil
+    del_res = write_db.table("classes").delete().eq("id", clean_id).execute()
+    deleted_rows = getattr(del_res, "data", None) or []
+
+    # Bellek içi eski kopya varsa temizle
+    IN_MEMORY_CLASSES[:] = [c for c in IN_MEMORY_CLASSES if str(c.get("id") or "") != clean_id]
+
+    if not deleted_rows:
+        return {"deleted": False, "not_found": True}
+
+    return {
+        "deleted": True,
+        "id": clean_id,
+        "message": "Sınıf kalıcı olarak silindi.",
+    }
+
+
 def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Kullanıcının hem eğitmen (teacher_id == user_id) hem öğrenci (session_attendees / class_subscriptions)
@@ -319,6 +368,8 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
         is_teacher = r_teacher.lower() == clean_uid.lower()
         is_joined = rid in joined_class_ids
 
+        if str(c.get("status") or "").strip().lower() == "deleted" or c.get("is_active") is False:
+            continue
         if rname in _DEMO_CLASS_NAMES or rname.lower() in _STALE_TEST_CLASS_NAMES_LOWER:
             continue
         if not (is_teacher or is_joined):

@@ -243,6 +243,37 @@ def get_class_detail(class_id: str, db: Client = Depends(get_db)):
     return class_info
 
 
+@router.delete("/classes/{class_id}", status_code=status.HTTP_200_OK)
+@router.delete("/classes/{class_id}/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def delete_class_endpoint(class_id: str, db: Client = Depends(get_db)):
+    """
+    Sınıfı ve ona bağlı tüm oturum/katılımcı/abonelik/arşiv kayıtlarını Supabase'den kalıcı olarak siler.
+    """
+    clean_id = (class_id or "").strip()
+    if not clean_id:
+        raise HTTPException(status_code=400, detail="Geçersiz sınıf kimliği.")
+
+    write_db = (
+        db
+        if (db is not None and not isinstance(db, (Client, FallbackDB)))
+        else get_write_db()
+    )
+    try:
+        result = classroom_service.delete_class_permanently(class_id=clean_id, db=write_db)
+    except Exception as db_err:
+        err_detail = classroom_service._format_supabase_error(db_err)
+        print(f"[DELETE /classes/{clean_id} DB Error]: {err_detail}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"DB_CLASS_DELETE_FAILED: {err_detail}",
+        )
+
+    if result.get("not_found"):
+        raise HTTPException(status_code=404, detail="Silinecek sınıf bulunamadı.")
+
+    return result
+
+
 @router.get("/classes/{class_id}/verify-access", status_code=status.HTTP_200_OK)
 def verify_class_access_endpoint(
     class_id: str,
