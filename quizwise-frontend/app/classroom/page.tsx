@@ -399,9 +399,10 @@ function ClassroomContent() {
       const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       const qs = currentUserId ? `?user_id=${encodeURIComponent(currentUserId)}` : "";
       const postDeleteUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}/delete${qs}`;
+      const sameOriginDeleteUrl = `/api/v1/classroom/classes/${encodeURIComponent(cleanId)}/delete${qs}`;
 
-      const executeDeleteRequest = () =>
-        fetch(postDeleteUrl, {
+      const executeDeleteRequest = (targetUrl: string) =>
+        fetch(targetUrl, {
           method: "POST",
           headers: authHeaders,
           cache: "no-store",
@@ -409,12 +410,16 @@ function ClassroomContent() {
 
       let res: Response;
       try {
-        res = await executeDeleteRequest();
-      } catch (firstNetErr) {
+        res = await executeDeleteRequest(postDeleteUrl);
+      } catch {
         // Render sunucusu uyanırken Failed to fetch alınırsa 2.5 saniye bekleyip 1 kez daha dene
         await new Promise((resolve) => setTimeout(resolve, 2500));
-        res = await executeDeleteRequest();
-        void firstNetErr;
+        try {
+          res = await executeDeleteRequest(postDeleteUrl);
+        } catch {
+          // Cross-origin CORS/ağ engeli sürerse Next.js same-origin /api rewrite üzerinden düş
+          res = await executeDeleteRequest(sameOriginDeleteUrl);
+        }
       }
 
       if (!res.ok) {

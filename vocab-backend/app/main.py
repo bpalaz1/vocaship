@@ -23,15 +23,6 @@ _ADMIN_EMAIL = "bpalaz1@gmail.com"
 
 app = FastAPI(title="VocaShip API", version="1.0.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["*"],
-)
-
 
 def _extract_client_ip(request: Request) -> str:
     xff = request.headers.get("x-forwarded-for") or ""
@@ -60,66 +51,128 @@ def _extract_jwt_claims(request: Request) -> dict:
         return {}
 
 
-@app.middleware("http")
-async def runtime_guard_middleware(request: Request, call_next):
-    if request.method == "OPTIONS":
-        return await call_next(request)
+class RuntimeGuardMiddleware:
+    """Saf ASGI ara katmanı (BaseHTTPMiddleware/anyio akış ve CORS çakışmalarını engeller)."""
 
-    path = request.url.path or "/"
-    low_path = path.lower()
+    def __init__(self, asgi_app):
+        self.app = asgi_app
 
-    # Sağlık ve admin kontrol uçlarını hiçbir zaman kilitleme
-    if low_path in ("/", "/health", "/api/v1/health") or low_path.startswith("/admin") or low_path.startswith("/api/v1/admin"):
-        return await call_next(request)
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
 
-    # Supabase'deki askıya alınmış kullanıcıları ilk istekte bir kez belleğe yükle
-    try:
-        runtime_guard.hydrate_suspended_users(db_module.get_db())
-    except Exception:
-        pass
+        method = (scope.get("method") or "GET").upper()
+        if method == "OPTIONS":
+            await self.app(scope, receive, send)
+            return
 
-    claims = _extract_jwt_claims(request)
-    req_email = str(claims.get("email") or "").strip().lower()
-    req_role = str(claims.get("role") or "").strip().lower()
-    req_uid = str(claims.get("sub") or "").strip()
-    is_admin_req = (req_email == _ADMIN_EMAIL) or (req_role == "admin")
+        path = scope.get("path") or "/"
+        low_path = path.lower()
 
-    # 1. Askıya alınmış kullanıcı kontrolü (403)
-    if not is_admin_req and req_uid and runtime_guard.is_user_suspended(req_uid):
-        return JSONResponse(
-            status_code=403,
-            content={"detail": "Hesabınızın erişimi sistem yöneticisi tarafından geçici olarak durduruldu."},
-            headers=_cors_error_headers(request),
-        )
+        # Sağlık ve admin kontrol uçlarını hiçbir zaman kilitleme
+        if (
+            low_path in ("/", "/health", "/api/v1/health")
+            or low_path.startswith("/admin")
+            or low_path.startswith("/api/v1/admin")
+        ):
+            response_started = False
 
-    # 2. Katmanlı Hız Sınırlandırma (CRUD: 240/dk, AI: 10/dk, Auth: 10/15dk)
-    if not is_admin_req:
-        client_ip = _extract_client_ip(request)
-        is_blocked, block_msg = runtime_guard.check_and_track_ip(
-            client_ip,
-            path,
-            method=request.method,
-            user_id=req_uid or None,
-        )
-        if is_blocked:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": block_msg or "Çok fazla istek algılandı. Lütfen daha sonra tekrar deneyin."},
+            async def _health_send(message):
+                nonlocal response_started
+                if message.get("type") == "http.response.start":
+                    response_started = True
+                await send(message)
+
+            try:
+                await self.app(scope, receive, _health_send)
+            except Exception as exc:
+                if not response_started:
+                    resp = await global_exception_handler(Request(scope), exc)
+                    await resp(scope, receive, send)
+            return
+
+        request = Request(scope)
+
+        # Supabase'deki askıya alınmış kullanıcıları ilk istekte bir kez belleğe yükle
+        try:
+            runtime_guard.hydrate_suspended_users(db_module.get_db())
+        except Exception:
+            pass
+
+        claims = _extract_jwt_claims(request)
+        req_email = str(claims.get("email") or "").strip().lower()
+        req_role = str(claims.get("role") or "").strip().lower()
+        req_uid = str(claims.get("sub") or "").strip()
+        is_admin_req = (req_email == _ADMIN_EMAIL) or (req_role == "admin")
+
+        # 1. Askıya alınmış kullanıcı kontrolü (403)
+        if not is_admin_req and req_uid and runtime_guard.is_user_suspended(req_uid):
+            resp = JSONResponse(
+                status_code=403,
+                content={"detail": "Hesabınızın erişimi sistem yöneticisi tarafından geçici olarak durduruldu."},
                 headers=_cors_error_headers(request),
             )
+            await resp(scope, receive, send)
+            return
 
-    # 3. AI Güvenli Mod / Circuit Breaker (yalnızca AI üretim endpoint'lerinde 503)
-    if runtime_guard.is_ai_circuit_active() and runtime_guard.is_ai_protected_path(path):
-        return JSONResponse(
-            status_code=503,
-            content={"detail": AI_MAINTENANCE_MESSAGE},
-            headers=_cors_error_headers(request),
-        )
+        # 2. Katmanlı Hız Sınırlandırma (CRUD: 240/dk, AI: 10/dk, Auth: 10/15dk)
+        if not is_admin_req:
+            try:
+                client_ip = _extract_client_ip(request)
+                is_blocked, block_msg = runtime_guard.check_and_track_ip(
+                    client_ip,
+                    path,
+                    method=method,
+                    user_id=req_uid or None,
+                )
+                if is_blocked:
+                    resp = JSONResponse(
+                        status_code=429,
+                        content={"detail": block_msg or "Çok fazla istek algılandı. Lütfen daha sonra tekrar deneyin."},
+                        headers=_cors_error_headers(request),
+                    )
+                    await resp(scope, receive, send)
+                    return
+            except Exception:
+                pass
 
-    try:
-        return await call_next(request)
-    except Exception as exc:
-        return await global_exception_handler(request, exc)
+        # 3. AI Güvenli Mod / Circuit Breaker (yalnızca AI üretim endpoint'lerinde 503)
+        if runtime_guard.is_ai_circuit_active() and runtime_guard.is_ai_protected_path(path):
+            resp = JSONResponse(
+                status_code=503,
+                content={"detail": AI_MAINTENANCE_MESSAGE},
+                headers=_cors_error_headers(request),
+            )
+            await resp(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def _send_wrapper(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, _send_wrapper)
+        except Exception as exc:
+            if not response_started:
+                resp = await global_exception_handler(request, exc)
+                await resp(scope, receive, send)
+
+
+# RuntimeGuard içte, CORSMiddleware en dışta (SON eklenen = en dış katman)
+app.add_middleware(RuntimeGuardMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
+)
 
 
 def _cors_error_headers(request: Request) -> dict:
@@ -221,15 +274,18 @@ async def root_health_check():
     }
 
 
-app.openapi()
-for _route_obj in list(app.routes):
-    if not hasattr(_route_obj, "path"):
-        _ctx = getattr(_route_obj, "include_context", None)
-        _prefix = getattr(_ctx, "prefix", "") if _ctx else ""
-        try:
-            setattr(_route_obj, "path", _prefix or "")
-        except Exception:
-            pass
-        for _cand in getattr(_route_obj, "_effective_candidates", []) or []:
-            if hasattr(_cand, "path") and _cand not in app.routes:
-                app.routes.append(_cand)
+try:
+    app.openapi()
+    for _route_obj in list(app.routes):
+        if not hasattr(_route_obj, "path"):
+            _ctx = getattr(_route_obj, "include_context", None)
+            _prefix = getattr(_ctx, "prefix", "") if _ctx else ""
+            try:
+                setattr(_route_obj, "path", _prefix or "")
+            except Exception:
+                pass
+            for _cand in getattr(_route_obj, "_effective_candidates", []) or []:
+                if hasattr(_cand, "path") and _cand not in app.routes:
+                    app.routes.append(_cand)
+except Exception as _openapi_err:
+    print(f"[App Init] OpenAPI route normalization warning: {_openapi_err}")

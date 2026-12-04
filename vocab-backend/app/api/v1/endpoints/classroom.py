@@ -71,10 +71,10 @@ def _ensure_teacher_user_exists(
         print(f"[POST /classes] public.users otomatik kayıt çakışması/notu (devam ediliyor): {ins_err}")
 
 
-@router.delete("/classes/{class_id}", status_code=status.HTTP_200_OK)
-@router.delete("/classes/{class_id}/", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.post("/classes/{class_id}/delete", status_code=status.HTTP_200_OK)
 @router.post("/classes/{class_id}/delete/", status_code=status.HTTP_200_OK, include_in_schema=False)
+@router.delete("/classes/{class_id}", status_code=status.HTTP_200_OK)
+@router.delete("/classes/{class_id}/", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.delete("/{class_id}", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.delete("/{class_id}/", status_code=status.HTTP_200_OK, include_in_schema=False)
 def delete_classroom(
@@ -84,36 +84,79 @@ def delete_classroom(
 ):
     """
     Sınıfı ve ona bağlı tüm alt tablo kayıtlarını (FK 23503 korumalı) Supabase'den kalıcı olarak siler.
-    Hem DELETE /classes/{class_id}, hem DELETE /{class_id}, hem de yedek POST /classes/{class_id}/delete desteklenir.
+    Hem POST /classes/{class_id}/delete hem de DELETE /classes/{class_id} desteklenir.
     """
-    clean_id = (class_id or "").strip()
-    if not clean_id:
-        raise HTTPException(status_code=400, detail="Geçersiz sınıf kimliği.")
-
-    write_db = (
-        db
-        if (db is not None and not isinstance(db, (Client, FallbackDB)))
-        else (get_write_db() or get_db())
-    )
-    try:
-        result = classroom_service.delete_class_permanently(class_id=clean_id, db=write_db)
-    except Exception as db_err:
-        err_detail = classroom_service._format_supabase_error(db_err)
-        print(f"[DELETE /classes/{clean_id} DB Error]: {err_detail}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"DB_CLASS_DELETE_FAILED: {err_detail}",
-        )
-
-    if result.get("not_found"):
-        raise HTTPException(status_code=404, detail="Sınıf bulunamadı veya zaten silinmiş.")
-
-    return {
-        "status": "deleted",
-        "deleted": True,
-        "id": clean_id,
-        "message": result.get("message", "Sınıf kalıcı olarak silindi."),
+    cors_headers = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "*",
+        "Access-Control-Allow-Headers": "*",
     }
+    try:
+        clean_id = (class_id or "").strip()
+        if not clean_id:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={"detail": "Geçersiz sınıf kimliği."},
+                headers=cors_headers,
+            )
+
+        active_db = db if db is not None else get_db()
+
+        for child in (
+            "session_attendees",
+            "class_subscriptions",
+            "class_members",
+            "lesson_archives",
+            "class_sessions",
+            "class_materials",
+            "class_assignments",
+            "assignments",
+            "board_states",
+        ):
+            try:
+                active_db.table(child).delete().eq("class_id", clean_id).execute()
+            except Exception:
+                pass
+
+        for col_name in ("class_id", "classroom_id"):
+            try:
+                active_db.table("classroom_assignments").delete().eq(col_name, clean_id).execute()
+            except Exception:
+                pass
+
+        active_db.table("classes").delete().eq("id", clean_id).execute()
+
+        try:
+            classroom_service.IN_MEMORY_CLASSES[:] = [
+                c for c in classroom_service.IN_MEMORY_CLASSES
+                if str(c.get("id") or "") != clean_id
+            ]
+        except Exception:
+            pass
+
+        try:
+            _reset_board_state_for_class(clean_id, clear_active_session=True)
+        except Exception:
+            pass
+
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+                "status": "deleted",
+                "deleted": True,
+                "id": clean_id,
+                "message": "Sınıf kalıcı olarak silindi.",
+            },
+            headers=cors_headers,
+        )
+    except Exception as e:
+        err_detail = str(e)
+        print(f"[DELETE /classes/{class_id} DB Error]: {err_detail}")
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": f"DB_DELETE_ERROR: {err_detail}"},
+            headers=cors_headers,
+        )
 
 
 @router.post("/classes", status_code=status.HTTP_201_CREATED)
