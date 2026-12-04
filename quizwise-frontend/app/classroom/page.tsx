@@ -207,6 +207,12 @@ function ClassroomContent() {
     };
   }, []);
 
+  // Ön Isıtma (Pre-Warm): Kullanıcı /classroom sayfasına girdiği anda sunucuyu sessizce uyandır
+  useEffect(() => {
+    const cleanBase = API_BASE.replace(/\/+$/, "");
+    fetch(`${cleanBase}/health`, { method: "GET", cache: "no-store" }).catch(() => {});
+  }, []);
+
   // 1. Stale-While-Revalidate Önbellek + Paralel (Promise.allSettled) Sınıf & Takvim Çekimi
   const mapRemoteClasses = (remoteList: any[], userId: string): ClassroomItem[] => {
     const out: ClassroomItem[] = [];

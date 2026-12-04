@@ -129,96 +129,104 @@ function SmartBoardConsoleContent() {
     inviteSlug?: string | null;
     requiresPayment?: boolean;
   } | null>(null);
+  const [showConnectingBadge, setShowConnectingBadge] = useState(false);
   const [verifyRetryKey, setVerifyRetryKey] = useState(0);
 
-  // Arka planda erişim doğrulaması (arayüzü kilitlemez, geçici ağ hatasında kullanıcıyı geri atmaz)
+  // Arka planda sessiz erişim doğrulaması (10 sn'den uzun sürerse ince rozet gösterir, kullanıcıyı bölmez)
   useEffect(() => {
     if (!roomKey || authLoading) return;
     let cancelled = false;
+    setShowConnectingBadge(false);
+
+    const badgeTimer = setTimeout(() => {
+      if (!cancelled) {
+        setShowConnectingBadge(true);
+      }
+    }, 10000);
 
     const checkAccessWithRetry = async () => {
-      for (let attempt = 0; attempt <= 2; attempt++) {
-        if (cancelled) return;
-        try {
-          const res = await fetch(
-            `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
-              roomKey
-            )}/verify-access?user_id=${encodeURIComponent(effectiveUserId)}`,
-            { cache: "no-store" }
-          );
-          if (res.ok) {
-            const data = await res.json();
-            if (cancelled) return;
+      const MAX_ATTEMPTS = 10;
+      try {
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+          if (cancelled) return;
+          const controller = new AbortController();
+          const reqTimeout = setTimeout(() => controller.abort(), 8000);
+          try {
+            const res = await fetch(
+              `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
+                roomKey
+              )}/verify-access?user_id=${encodeURIComponent(effectiveUserId)}`,
+              { cache: "no-store", signal: controller.signal }
+            );
+            clearTimeout(reqTimeout);
 
-            if (data?.allowed === true) {
-              if (data?.role === "teacher" || data?.role === "student") {
-                setVerifiedRole(data.role);
+            if (res.ok) {
+              const data = await res.json();
+              if (cancelled) return;
+
+              if (data?.allowed === true) {
+                clearTimeout(badgeTimer);
+                if (data?.role === "teacher" || data?.role === "student") {
+                  setVerifiedRole(data.role);
+                }
+                setShowConnectingBadge(false);
+                setAccessWarning(null);
+                return;
               }
-              setAccessWarning(null);
-              return;
-            }
 
-            if (data?.requires_payment === true) {
-              setVerifiedRole("student");
-              setAccessWarning({
-                message: t(
-                  "brd_payment_gate_warn",
-                  "Bu ücretli derse devam edebilmek için kayıt/ödeme işlemini tamamlamanız gerekir."
-                ),
-                inviteSlug: data?.invite_slug || null,
-                requiresPayment: true,
-              });
-              return;
-            }
-
-            if (data?.reason === "NOT_FOUND") {
-              if (attempt < 2) {
-                await new Promise((r) => setTimeout(r, 1500));
-                continue;
+              if (data?.requires_payment === true) {
+                clearTimeout(badgeTimer);
+                setShowConnectingBadge(false);
+                setVerifiedRole("student");
+                setAccessWarning({
+                  message: t(
+                    "brd_payment_gate_warn",
+                    "Bu ücretli derse devam edebilmek için kayıt/ödeme işlemini tamamlamanız gerekir."
+                  ),
+                  inviteSlug: data?.invite_slug || null,
+                  requiresPayment: true,
+                });
+                return;
               }
-              setAccessWarning({
-                message: t(
-                  "brd_class_sync_warn",
-                  "Sınıf kaydı sunucu ile henüz eşleştirilemedi. Bağlantınızı kontrol edip tekrar deneyebilirsiniz."
-                ),
-                inviteSlug: null,
-                requiresPayment: false,
-              });
+
+              if (data?.reason !== "NOT_FOUND") {
+                clearTimeout(badgeTimer);
+                setShowConnectingBadge(false);
+                setAccessWarning({
+                  message: t(
+                    "brd_access_gate_warn",
+                    "Bu sınıf için kayıt doğrulanamadı. Davet sayfasından katılımınızı onaylayabilirsiniz."
+                  ),
+                  inviteSlug: data?.invite_slug || null,
+                  requiresPayment: false,
+                });
+                return;
+              }
+            } else if (res.status < 500) {
+              clearTimeout(badgeTimer);
+              setShowConnectingBadge(false);
               return;
             }
-
-            setAccessWarning({
-              message: t(
-                "brd_access_gate_warn",
-                "Bu sınıf için kayıt doğrulanamadı. Davet sayfasından katılımınızı onaylayabilirsiniz."
-              ),
-              inviteSlug: data?.invite_slug || null,
-              requiresPayment: false,
-            });
-            return;
+          } catch {
+            clearTimeout(reqTimeout);
           }
-        } catch {}
 
-        if (attempt < 2) {
-          await new Promise((r) => setTimeout(r, 2000));
+          if (attempt < MAX_ATTEMPTS - 1 && !cancelled) {
+            await new Promise((r) => setTimeout(r, 3000));
+          }
         }
-      }
-
-      if (!cancelled) {
-        setAccessWarning({
-          message: t(
-            "brd_verify_timeout_warn",
-            "Sunucu uyanırken erişim doğrulaması gecikti; tahta açık tutuldu."
-          ),
-          inviteSlug: null,
-          requiresPayment: false,
-        });
+      } finally {
+        clearTimeout(badgeTimer);
+        if (!cancelled) {
+          setShowConnectingBadge(false);
+        }
       }
     };
 
     checkAccessWithRetry();
     return () => {
       cancelled = true;
+      clearTimeout(badgeTimer);
     };
   }, [roomKey, authLoading, effectiveUserId, verifyRetryKey, t]);
 
@@ -257,6 +265,17 @@ function SmartBoardConsoleContent() {
 
   return (
     <>
+      {showConnectingBadge && !accessWarning && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+          <div
+            data-theme-preserve="dark"
+            className="px-3 py-1 rounded-full bg-slate-900/90 border border-slate-700/70 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur-md"
+          >
+            ⏳ {t("brd_server_connecting", "Sunucu bağlanıyor...")}
+          </div>
+        </div>
+      )}
+
       {accessWarning && (
         <div className="fixed top-16 inset-x-0 z-50 px-3 sm:px-6 pt-2 pointer-events-none flex justify-center">
           <div className="pointer-events-auto max-w-2xl w-full rounded-2xl bg-amber-950/95 border border-amber-500/60 px-4 py-2.5 shadow-2xl backdrop-blur-md flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
