@@ -1597,6 +1597,28 @@ async def moderate_public_class_content(
     return True
 
 
+def _format_supabase_error(err: Exception) -> str:
+    """Supabase/PostgREST istisnalarından code, message, details ve hint alanlarını eksiksiz biçimde okur."""
+    parts: List[str] = []
+    for attr in ("code", "message", "details", "hint"):
+        val = getattr(err, attr, None)
+        if val:
+            parts.append(f"{attr}={val}")
+    if hasattr(err, "json") and callable(getattr(err, "json", None)):
+        try:
+            j = err.json()
+            if isinstance(j, dict):
+                for attr in ("code", "message", "details", "hint"):
+                    val = j.get(attr)
+                    if val and f"{attr}=" not in " | ".join(parts):
+                        parts.append(f"{attr}={val}")
+        except Exception:
+            pass
+    if parts:
+        return f"{' | '.join(parts)} | raw={err}"
+    return str(err)
+
+
 def create_faz2_class(
     teacher_id: str,
     name: str,
@@ -1713,8 +1735,9 @@ def create_faz2_class(
                 ins_res2 = db.table("classes").insert(minimal_record).execute()
                 persisted_row = ins_res2.data[0] if getattr(ins_res2, "data", None) else minimal_record
             except Exception as e2:
-                print(f"[DB classes Core Insert Error]: {e2}")
-                raise RuntimeError(f"DB_CLASS_INSERT_FAILED: {e2}")
+                err_detail = _format_supabase_error(e2)
+                print(f"[DB classes Core Insert Error]: {err_detail}")
+                raise RuntimeError(f"DB_CLASS_INSERT_FAILED: {err_detail}")
 
     persisted_id = str((persisted_row or {}).get("id") or class_id)
     persisted_teacher_id = str((persisted_row or {}).get("teacher_id") or teacher_id_clean)
@@ -1746,7 +1769,7 @@ def create_faz2_class(
         try:
             db.table("class_sessions").insert(db_sessions_payload).execute()
         except Exception as e:
-            print(f"[DB class_sessions Bulk Insert Fallback]: {e}")
+            print(f"[DB class_sessions Bulk Insert Fallback]: {_format_supabase_error(e)}")
             for s_row in db_sessions_payload:
                 try:
                     db.table("class_sessions").insert(s_row).execute()
@@ -1762,7 +1785,9 @@ def create_faz2_class(
                         }
                         db.table("class_sessions").insert(legacy_row).execute()
                     except Exception as e2:
-                        print(f"[DB class_sessions Insert Error]: {e2}")
+                        sess_err_detail = _format_supabase_error(e2)
+                        print(f"[DB class_sessions Insert Error]: {sess_err_detail}")
+                        raise RuntimeError(f"DB_CLASS_INSERT_FAILED: class_sessions insert failed: {sess_err_detail}")
 
     return {
         "id": persisted_id,

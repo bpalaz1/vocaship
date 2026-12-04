@@ -56,6 +56,32 @@ def _extract_bearer_token(request: Optional[Request]) -> Optional[str]:
     return None
 
 
+def _ensure_teacher_user_exists(
+    db: Any,
+    teacher_id: str,
+    teacher_name: Optional[str] = None,
+) -> None:
+    """Foreign Key (classes_teacher_id_fkey / 23503) hatasını önlemek için public.users kaydını doğrular veya oluşturur."""
+    if not db or not teacher_id:
+        return
+    clean_tid = str(teacher_id).strip()
+    try:
+        existing_user = db.table("users").select("id").eq("id", clean_tid).execute()
+        if getattr(existing_user, "data", None):
+            return
+    except Exception as check_err:
+        print(f"[POST /classes] public.users kontrol hatası (devam ediliyor): {check_err}")
+
+    try:
+        db.table("users").insert({
+            "id": clean_tid,
+            "email": f"user_{clean_tid[:8]}@vocaship.app",
+            "full_name": (teacher_name or "").strip() or "VocaShip Educator",
+        }).execute()
+    except Exception as ins_err:
+        print(f"[POST /classes] public.users otomatik kayıt çakışması/notu (devam ediliyor): {ins_err}")
+
+
 @router.post("/classes", status_code=status.HTTP_201_CREATED)
 async def create_class(
     raw_payload: Dict[str, Any] = Body(...),
@@ -129,6 +155,13 @@ async def create_class(
                     detail="Ders açıklaması topluluk kurallarına uygun bulunmadı. Lütfen düzenleyip tekrar deneyin.",
                 )
 
+        teacher_name_val = getattr(payload, "teacher_name", None) or raw_payload.get("teacher_name")
+        _ensure_teacher_user_exists(
+            write_db,
+            teacher_id=teacher_id_clean,
+            teacher_name=str(teacher_name_val) if teacher_name_val else None,
+        )
+
         try:
             result = classroom_service.create_faz2_class(
                 teacher_id=teacher_id_clean,
@@ -152,17 +185,17 @@ async def create_class(
             )
         except ValueError as val_err:
             raise HTTPException(status_code=400, detail=str(val_err))
-        except RuntimeError as db_err:
-            err_text = str(db_err)
-            print(f"[POST /classes DB Error]: {err_text}")
-            if "42501" in err_text or "row-level security" in err_text.lower():
-                raise HTTPException(
-                    status_code=403,
-                    detail="Sınıf kaydedilirken veritabanı yetki hatası oluştu. Lütfen oturumunuzu yenileyip tekrar deneyin.",
-                )
+        except Exception as db_err:
+            err_detail = classroom_service._format_supabase_error(db_err)
+            print(f"[POST /classes DB Error]: {err_detail}")
+            detail_msg = (
+                err_detail
+                if err_detail.startswith("DB_CLASS_INSERT_FAILED:")
+                else f"DB_CLASS_INSERT_FAILED: {err_detail}"
+            )
             raise HTTPException(
-                status_code=500,
-                detail="Sınıf veritabanına kaydedilemedi. Lütfen tekrar deneyin.",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=detail_msg,
             )
         if "error" in result and result["error"] == "IBAN_REQUIRED":
             return JSONResponse(

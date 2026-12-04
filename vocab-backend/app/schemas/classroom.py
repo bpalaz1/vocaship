@@ -242,6 +242,7 @@ def validate_aml_pricing_limits(
 
 class ClassCreateRequest(BaseModel):
     teacher_id: str = Field(..., description="Dersi açan öğretmenin ID'si")
+    teacher_name: Optional[str] = Field(default=None, description="Opsiyonel eğitmen adı")
     name: str = Field(..., description="Ders / Sınıf Başlığı")
     price: float = Field(default=0.0, description="0 = Ücretsiz, > 0 = Ücretli (Ders başı fiyat)")
     monthly_price: float = Field(default=0.0, description="Aylık tek ödeme fiyatı")

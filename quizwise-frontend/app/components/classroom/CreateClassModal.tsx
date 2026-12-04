@@ -422,46 +422,28 @@ export default function CreateClassModal({
         setCreatedClassData(data);
         onClassCreated?.(data);
       } else {
-        const err = await res.json().catch(() => ({}));
+        const errData = await res.json().catch(() => ({}));
         console.error("[CreateClassModal] Class creation failed:", {
           status: res.status,
-          detail: err?.detail,
-          message: err?.message,
-          raw: err,
+          detail: errData?.detail,
+          message: errData?.message,
+          errData,
         });
 
-        const rawDetail =
-          typeof err?.detail === "string"
-            ? err.detail
-            : typeof err?.message === "string"
-            ? err.message
-            : JSON.stringify(err?.detail || err?.message || "");
-        const looksLikeDbOrRlsError =
-          res.status === 401 ||
-          res.status === 403 ||
-          /42501|row-level security|DB_CLASS_INSERT_FAILED|new row violates|\{'message':|\{"message":|\{'code':/i.test(
-            rawDetail
-          );
-
-        if (err.detail === "IBAN_REQUIRED") {
+        if (errData?.detail === "IBAN_REQUIRED") {
           setHasIban(false);
           setErrorMessage(
-            err.message ||
+            errData?.message ||
               t("cls_cm_err_iban", "Ücretli ders açabilmek için önce IBAN bilgilerinizi tanımlamalısınız.")
           );
-        } else if (looksLikeDbOrRlsError) {
-          setErrorMessage(
-            t(
-              "cls_cm_err_rls",
-              "Sınıf kaydedilirken veritabanı yetki hatası oluştu. Lütfen oturumunuzu yenileyip tekrar deneyin."
-            )
-          );
-        } else if (Array.isArray(err.detail) && err.detail[0]?.msg) {
-          setErrorMessage(String(err.detail[0].msg));
-        } else if (typeof err?.detail === "string" && !err.detail.trim().startsWith("{")) {
-          setErrorMessage(err.detail);
-        } else if (typeof err?.message === "string" && !err.message.trim().startsWith("{")) {
-          setErrorMessage(err.message);
+        } else if (Array.isArray(errData?.detail) && errData.detail[0]?.msg) {
+          setErrorMessage(String(errData.detail[0].msg));
+        } else if (typeof errData?.detail === "string" && errData.detail.trim()) {
+          setErrorMessage(errData.detail);
+        } else if (errData?.detail && typeof errData.detail === "object") {
+          setErrorMessage(JSON.stringify(errData.detail));
+        } else if (typeof errData?.message === "string" && errData.message.trim()) {
+          setErrorMessage(errData.message);
         } else {
           setErrorMessage(t("cls_cm_err_create", "Sınıf oluşturulurken bir hata oluştu."));
         }
@@ -1050,7 +1032,7 @@ export default function CreateClassModal({
 
             {/* Hata Mesajı */}
             {errorMessage && (
-              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs font-semibold animate-in fade-in">
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs font-semibold break-words animate-in fade-in">
                 {errorMessage}
               </div>
             )}
