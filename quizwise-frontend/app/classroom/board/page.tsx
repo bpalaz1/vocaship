@@ -393,6 +393,8 @@ function SmartBoardConsoleInner({
   const [pdfPageImages, setPdfPageImages] = useState<string[]>([]);
   const [isPdfLoading, setIsPdfLoading] = useState(false);
   const pdfWrapperRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const redrawAllStrokesRef = useRef<() => void>(() => {});
   const [localMediaError, setLocalMediaError] = useState<string | null>(null);
   const mediaError = lkMediaError || localMediaError;
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -926,40 +928,40 @@ function SmartBoardConsoleInner({
     };
   }, []);
 
-  // Canvas boyutunu içerik alanıyla senkronize et
+  // Canvas boyutunu doğrudan render edilen PDF / sahne (stageRef) piksel boyutuna kilitle
   const syncCanvasSize = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const parent = canvas.parentElement;
-    if (!parent) return;
+    const stage = stageRef.current || canvas.parentElement;
+    if (!stage) return;
 
-    const w = parent.clientWidth || 1200;
-    const h = Math.max(parent.scrollHeight, parent.clientHeight, 900);
+    const w = Math.round(stage.clientWidth);
+    const h = Math.round(stage.clientHeight);
+    if (w <= 0 || h <= 0) return;
 
     if (canvas.width !== w || canvas.height !== h) {
-      const temp = document.createElement("canvas");
-      temp.width = canvas.width;
-      temp.height = canvas.height;
-      const tCtx = temp.getContext("2d");
-      if (tCtx && canvas.width > 0 && canvas.height > 0) {
-        tCtx.drawImage(canvas, 0, 0);
-      }
-
       canvas.width = w;
       canvas.height = h;
-
-      const ctx = canvas.getContext("2d");
-      if (ctx && temp.width > 0 && temp.height > 0) {
-        ctx.drawImage(temp, 0, 0);
-      }
     }
+    redrawAllStrokesRef.current();
   }, []);
 
   useEffect(() => {
     syncCanvasSize();
+    const stageEl = stageRef.current || canvasRef.current?.parentElement || null;
+    let observer: ResizeObserver | null = null;
+    if (stageEl && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        syncCanvasSize();
+      });
+      observer.observe(stageEl);
+    }
     window.addEventListener("resize", syncCanvasSize);
-    return () => window.removeEventListener("resize", syncCanvasSize);
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing]);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", syncCanvasSize);
+    };
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -1241,6 +1243,7 @@ function SmartBoardConsoleInner({
       }
     }
   }, [renderNormalizedAction]);
+  redrawAllStrokesRef.current = redrawAllStrokes;
 
   // Eğitmen görünüm (scroll / pan / zoom / sayfa) oranlarını 50ms throttle ile yayınlar
   const emitViewportThrottled = useCallback(
@@ -1565,49 +1568,54 @@ function SmartBoardConsoleInner({
     teacherPublish({ type: "CLEAR_PAGE", pageNum: currentPdfPage });
   };
 
-  // Canvas Koordinat Dönüşümü
+  // Canvas Koordinat Dönüşümü (kesinlikle PDF sahne kutusu stageRef üzerinden 0..1 normalize uyumlu)
   const getCanvasCoords = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
-    if (!canvas) return { x: 0, y: 0 };
-    const rect = canvas.getBoundingClientRect();
-    const x = (clientX - rect.left) * (canvas.width / rect.width);
-    const y = (clientY - rect.top) * (canvas.height / rect.height);
+    const stage = stageRef.current || canvas;
+    if (!canvas || !stage) return { x: 0, y: 0 };
+    const stageRect = stage.getBoundingClientRect();
+    if (stageRect.width <= 0 || stageRect.height <= 0) return { x: 0, y: 0 };
+    const offsetX = Math.max(0, Math.min(stageRect.width, clientX - stageRect.left));
+    const offsetY = Math.max(0, Math.min(stageRect.height, clientY - stageRect.top));
+    const x = (offsetX / stageRect.width) * (canvas.width || 1);
+    const y = (offsetY / stageRect.height) * (canvas.height || 1);
     return { x, y };
   };
 
-  // Çizim Konfigürasyonu (Fosforlu Kalem: Multiply + 0.25 Alpha + mix-blend-multiply)
+  // Çizim Konfigürasyonu (Kalınlık sahne genişliğine göre orantılı)
   const setupContextForTool = (ctx: CanvasRenderingContext2D, tool: BoardDrawingTool) => {
+    const cw = canvasRef.current?.width || 896;
     if (tool === "highlighter") {
       ctx.globalCompositeOperation = "multiply";
-      ctx.globalAlpha = 0.25; // Yüksek şeffaflık; canlı çizim sırasında bile alttaki harfler net görünür
-      ctx.lineWidth = 22;
-      ctx.strokeStyle = "#facc15"; // Canlı fosforlu sarı
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = Math.max(10, (22 / 896) * cw);
+      ctx.strokeStyle = "#facc15";
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
     } else if (tool === "pen_red") {
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1.0;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = penColor || "#ef4444"; // Tekil kalem (seçili renk)
+      ctx.lineWidth = Math.max(1.5, (4 / 896) * cw);
+      ctx.strokeStyle = penColor || "#ef4444";
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
     } else if (tool === "pen_blue") {
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1.0;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "#3b82f6"; // Mavi not kalemi
+      ctx.lineWidth = Math.max(1.5, (4 / 896) * cw);
+      ctx.strokeStyle = "#3b82f6";
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
     } else if (tool === "eraser") {
       ctx.globalCompositeOperation = "destination-out";
       ctx.globalAlpha = 1.0;
-      ctx.lineWidth = 32;
+      ctx.lineWidth = Math.max(16, (32 / 896) * cw);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
     } else if (tool === "line" || tool === "circle" || tool === "rect" || tool === "arrow") {
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 0.9;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = Math.max(2, (3 / 896) * cw);
       ctx.strokeStyle = shapeColor;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -1710,9 +1718,9 @@ function SmartBoardConsoleInner({
       ctx.restore();
     },
     onRemoteLaser: ({ nx, ny }) => {
-      const ws = workspaceRef.current;
-      if (!ws) return;
-      const rect = ws.getBoundingClientRect();
+      const targetEl = stageRef.current || workspaceRef.current;
+      if (!targetEl) return;
+      const rect = targetEl.getBoundingClientRect();
       setLaserTrail((prev) => [
         ...prev.slice(-18),
         { x: nx * rect.width, y: ny * rect.height, ts: Date.now() },
@@ -1752,7 +1760,7 @@ function SmartBoardConsoleInner({
       setPdfPageImages(nextPages);
       setPdfUrl(nextPages.length > 0 ? "remote-synced" : null);
       setCurrentPdfPage(nextPages.length === 1 ? 1 : targetPage);
-      if (typeof payload.zoom === "number" && payload.zoom >= 0.5 && payload.zoom <= 3) {
+      if (isTeacher && typeof payload.zoom === "number" && payload.zoom >= 0.5 && payload.zoom <= 3) {
         setScale(payload.zoom);
       }
       setTimeout(() => {
@@ -1932,7 +1940,7 @@ function SmartBoardConsoleInner({
         if (msg.strokesByPage && typeof msg.strokesByPage === "object") {
           strokesByPageRef.current = msg.strokesByPage;
         }
-        if (typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
+        if (isTeacher && typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
           setScale(msg.zoom);
         }
         if (typeof msg.pageNum === "number" && msg.pageNum >= 1) {
@@ -1957,7 +1965,7 @@ function SmartBoardConsoleInner({
         if (typeof msg.pageNum === "number" && msg.pageNum >= 1) {
           setCurrentPdfPage(msg.pageNum);
         }
-        if (typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
+        if (isTeacher && typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
           setScale(msg.zoom);
         }
         applyStudentViewportScroll(msg.scrollRatioX, msg.scrollRatioY);
@@ -2028,9 +2036,9 @@ function SmartBoardConsoleInner({
         }
         redrawAllStrokes();
       } else if (msg.type === "LASER_MOVE" && msg.visible !== false) {
-        const ws = workspaceRef.current;
-        if (!ws) return;
-        const rect = ws.getBoundingClientRect();
+        const targetEl = stageRef.current || workspaceRef.current;
+        if (!targetEl) return;
+        const rect = targetEl.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0 && typeof msg.x === "number" && typeof msg.y === "number") {
           setLaserTrail((prev) => [
             ...prev.slice(-18),
@@ -2083,22 +2091,23 @@ function SmartBoardConsoleInner({
     if (text && canvasRef.current) {
       const ctx = canvasRef.current.getContext("2d");
       if (ctx) {
+        const w = canvasRef.current.width || 1;
+        const h = canvasRef.current.height || 1;
+        const fontPx = Math.max(14, Math.round(0.022 * w));
         ctx.save();
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1.0;
-        ctx.font = "bold 24px Inter, system-ui, sans-serif";
+        ctx.font = `bold ${fontPx}px Inter, system-ui, sans-serif`;
         ctx.fillStyle = shapeColor || "#f8fafc";
         ctx.fillText(text, textInputBox.canvasX, textInputBox.canvasY);
         ctx.restore();
         if (isTeacher) {
-          const w = canvasRef.current.width || 1;
-          const h = canvasRef.current.height || 1;
           const textAction: DrawAction = {
             strokeId: `txt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             kind: "text",
             tool: "text",
             color: shapeColor || "#f8fafc",
-            lineWidthRatio: 24 / w,
+            lineWidthRatio: 0.022,
             pageNum: currentPdfPage,
             text,
             x: textInputBox.canvasX / w,
@@ -2132,9 +2141,10 @@ function SmartBoardConsoleInner({
       // 2. Katman (Arka Plan İçeriği: Canlı Video veya PDF Canvas/Sayfaları)
       if (isScreenSharing && screenVideoRef.current && screenVideoRef.current.readyState >= 2) {
         ctx.drawImage(screenVideoRef.current, 0, 0, w, h);
-      } else if (pdfUrl && pdfWrapperRef.current) {
-        const wrapperRect = pdfWrapperRef.current.getBoundingClientRect();
-        const mediaNodes = pdfWrapperRef.current.querySelectorAll("img, canvas");
+      } else if (pdfUrl && (stageRef.current || pdfWrapperRef.current)) {
+        const stageContainer = stageRef.current || pdfWrapperRef.current!;
+        const wrapperRect = stageContainer.getBoundingClientRect();
+        const mediaNodes = stageContainer.querySelectorAll("img, canvas");
         mediaNodes.forEach((node) => {
           const el = node as HTMLImageElement | HTMLCanvasElement;
           const r = el.getBoundingClientRect();
@@ -2170,11 +2180,11 @@ function SmartBoardConsoleInner({
   };
 
   const pushLaserPoint = (clientX: number, clientY: number) => {
-    const ws = workspaceRef.current;
-    if (!ws) return;
-    const rect = ws.getBoundingClientRect();
-    const rx = clientX - rect.left;
-    const ry = clientY - rect.top;
+    const targetEl = stageRef.current || workspaceRef.current;
+    if (!targetEl) return;
+    const rect = targetEl.getBoundingClientRect();
+    const rx = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const ry = Math.max(0, Math.min(rect.height, clientY - rect.top));
     setLaserTrail((prev) => [
       ...prev.slice(-18),
       { x: rx, y: ry, ts: Date.now() },
@@ -2446,6 +2456,65 @@ function SmartBoardConsoleInner({
     lastShapeEndRef.current = null;
     shapeSnapshotRef.current = null;
   };
+
+  // 🔴 Lazer İşaretçi Katmanı (Sahne kutusuna kilitli)
+  const renderLaserSvg = () =>
+    laserTrail.length > 0 ? (
+      <svg className="pointer-events-none absolute inset-0 w-full h-full z-30">
+        {laserTrail.map((pt, i) => {
+          const age = (Date.now() - pt.ts) / 1200;
+          const opacity = Math.max(0, 1 - age);
+          const isHead = i === laserTrail.length - 1;
+          return (
+            <circle
+              key={`${pt.ts}-${i}`}
+              cx={pt.x}
+              cy={pt.y}
+              r={isHead ? 7 : Math.max(2, 5 * opacity)}
+              fill={`rgba(244, 63, 94, ${opacity})`}
+              style={isHead ? { filter: "drop-shadow(0 0 10px rgba(244,63,94,0.95))" } : undefined}
+            />
+          );
+        })}
+      </svg>
+    ) : null;
+
+  // 🎨 Şeffaf Çizim Tuvali - Yalnızca DocumentStageWrapper (stageRef) içine mutlak bağlı
+  const renderDrawingCanvas = () => (
+    <canvas
+      ref={canvasRef}
+      onMouseDown={(e) => {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan") {
+          startDrawing(e.clientX, e.clientY);
+        }
+      }}
+      onMouseMove={(e) => {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan") {
+          drawMove(e.clientX, e.clientY);
+        }
+      }}
+      onMouseUp={isTeacher ? stopDrawing : undefined}
+      onMouseLeave={isTeacher ? stopDrawing : undefined}
+      onTouchStart={(e) => {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
+          e.preventDefault();
+          startDrawing(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }}
+      onTouchMove={(e) => {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
+          e.preventDefault();
+          drawMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }}
+      onTouchEnd={isTeacher ? stopDrawing : undefined}
+      className={`absolute inset-0 w-full h-full z-10 mix-blend-normal ${
+        !isTeacher || activeTool === "none" || activeTool === "pan"
+          ? "pointer-events-none"
+          : "pointer-events-auto cursor-crosshair"
+      }`}
+    />
+  );
 
   return (
     <div
@@ -3014,26 +3083,8 @@ function SmartBoardConsoleInner({
               </div>
             )}
 
-            {/* 🔴 Lazer İşaretçi Katmanı */}
-            {laserTrail.length > 0 && (
-              <svg className="pointer-events-none absolute inset-0 w-full h-full z-30">
-                {laserTrail.map((pt, i) => {
-                  const age = (Date.now() - pt.ts) / 1200;
-                  const opacity = Math.max(0, 1 - age);
-                  const isHead = i === laserTrail.length - 1;
-                  return (
-                    <circle
-                      key={`${pt.ts}-${i}`}
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isHead ? 7 : Math.max(2, 5 * opacity)}
-                      fill={`rgba(244, 63, 94, ${opacity})`}
-                      style={isHead ? { filter: "drop-shadow(0 0 10px rgba(244,63,94,0.95))" } : undefined}
-                    />
-                  );
-                })}
-              </svg>
-            )}
+            {/* 🔴 Boş Tahta Lazer İşaretçi Katmanı (PDF/Ekran yokken fallback) */}
+            {!isScreenSharing && !pdfUrl && renderLaserSvg()}
 
             {/* 🔤 Tahta Metin Kutusu */}
             {textInputBox && (
@@ -3096,56 +3147,31 @@ function SmartBoardConsoleInner({
             >
               <div
                 style={{
-                  transform: `scale(${scale})`,
+                  transform: isTeacher ? `scale(${scale})` : "none",
                   transformOrigin: "top center",
-                  width: scale > 1 ? `${scale * 100}%` : "100%",
+                  width: isTeacher && scale > 1 ? `${scale * 100}%` : "100%",
                   minHeight: "100%",
                   position: "relative",
                   transition: isPanning ? "none" : "transform 0.15s ease-out",
                 }}
-                className="relative flex justify-center items-center min-h-[900px] w-full"
+                className="relative flex justify-center items-center w-full p-1 sm:p-3"
               >
-                <video
-                  ref={screenVideoRef}
-                  autoPlay
-                  playsInline
-                  className="w-full h-full min-h-[900px] object-contain bg-black"
-                />
-
-                {/* Şeffaf Çizim Katmanı */}
-                <canvas
-                  ref={canvasRef}
-                  onMouseDown={(e) => {
-                    if (activeTool !== "none" && activeTool !== "pan") {
-                      startDrawing(e.clientX, e.clientY);
-                    }
-                  }}
-                  onMouseMove={(e) => {
-                    if (activeTool !== "none" && activeTool !== "pan") {
-                      drawMove(e.clientX, e.clientY);
-                    }
-                  }}
-                  onMouseUp={stopDrawing}
-                  onMouseLeave={stopDrawing}
-                  onTouchStart={(e) => {
-                    if (activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
-                      e.preventDefault();
-                      startDrawing(e.touches[0].clientX, e.touches[0].clientY);
-                    }
-                  }}
-                  onTouchMove={(e) => {
-                    if (activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
-                      e.preventDefault();
-                      drawMove(e.touches[0].clientX, e.touches[0].clientY);
-                    }
-                  }}
-                  onTouchEnd={stopDrawing}
-                  className={`absolute inset-0 w-full h-full z-10 mix-blend-normal ${
-                    activeTool === "none" || activeTool === "pan"
-                      ? "pointer-events-none"
-                      : "pointer-events-auto cursor-crosshair"
-                  }`}
-                />
+                {/* DocumentStageWrapper: Ekran paylaşımı video sınırlarına kilitli sahne */}
+                <div
+                  ref={stageRef}
+                  data-document-stage="true"
+                  className="relative inline-block mx-auto my-auto w-full max-w-5xl aspect-video bg-black overflow-hidden rounded-lg select-none"
+                >
+                  <video
+                    ref={screenVideoRef}
+                    autoPlay
+                    playsInline
+                    onLoadedMetadata={syncCanvasSize}
+                    className="w-full h-full object-contain block bg-black"
+                  />
+                  {renderDrawingCanvas()}
+                  {renderLaserSvg()}
+                </div>
               </div>
             </div>
           ) : pdfUrl ? (
@@ -3163,7 +3189,7 @@ function SmartBoardConsoleInner({
               onTouchEnd={isTeacher ? handlePanTouchEnd : undefined}
               className={`w-full flex-1 min-h-0 relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 select-none ${
                 !isTeacher
-                  ? "overflow-hidden pointer-events-none"
+                  ? "overflow-y-auto overflow-x-hidden pointer-events-none"
                   : activeTool === "pan"
                   ? isPanning
                     ? "overflow-auto cursor-grabbing"
@@ -3177,78 +3203,56 @@ function SmartBoardConsoleInner({
                   <span className="text-xs text-indigo-300 font-mono">{t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}</span>
                 </div>
               )}
-              {/* Zoom & Scroll Kapsayıcısı - PDF ile Canvas'ı 1:1 bağlar */}
+              {/* Dış Zoom & Scroll Kapsayıcısı */}
               <div
                 ref={pdfWrapperRef}
                 style={{
-                  transform: `scale(${scale})`,
+                  transform: isTeacher ? `scale(${scale})` : "none",
                   transformOrigin: "top center",
-                  width: scale > 1 ? `${scale * 100}%` : "100%",
-                  minHeight: "100%",
+                  width: isTeacher && scale > 1 ? `${scale * 100}%` : "100%",
                   position: "relative",
                   transition: isPanning ? "none" : "transform 0.15s ease-out",
                 }}
-                className="relative flex flex-col items-center gap-4 py-4 min-h-[900px] w-full"
+                className={`relative flex flex-col items-center w-full ${
+                  isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"
+                }`}
               >
-                {pdfPageImages.length > 0 ? (
-                  pdfPageImages.map((pageSrc, idx) => (
-                    <div
-                      key={idx}
-                      ref={(el) => {
-                        pdfPageRefs.current[idx] = el;
-                      }}
-                      className="relative shadow-2xl rounded-xl overflow-hidden bg-white max-w-4xl w-full select-none"
-                    >
-                      <img
-                        src={pageSrc}
-                        alt={`Ders Sayfası ${idx + 1}`}
-                        className="w-full h-auto block select-none pointer-events-none"
-                        onLoad={syncCanvasSize}
-                      />
+                {/* DocumentStageWrapper: Çizim <canvas> katmanını yalnızca render edilen PDF piksel sınırlarına kilitler */}
+                <div
+                  ref={stageRef}
+                  data-document-stage="true"
+                  className="relative inline-block mx-auto my-auto w-full max-w-4xl bg-white shadow-2xl rounded-xl overflow-hidden select-none"
+                >
+                  {pdfPageImages.length > 0 ? (
+                    <div className="flex flex-col w-full">
+                      {pdfPageImages.map((pageSrc, idx) => (
+                        <div
+                          key={idx}
+                          ref={(el) => {
+                            pdfPageRefs.current[idx] = el;
+                          }}
+                          className="relative w-full bg-white border-b border-slate-200/70 last:border-b-0 select-none"
+                        >
+                          <img
+                            src={pageSrc}
+                            alt={`Ders Sayfası ${idx + 1}`}
+                            className="w-full h-auto block object-contain select-none pointer-events-none"
+                            onLoad={syncCanvasSize}
+                          />
+                        </div>
+                      ))}
                     </div>
-                  ))
-                ) : (
-                  <iframe
-                    src={`${pdfUrl}#toolbar=0&navpanes=0`}
-                    className="w-full h-full min-h-[900px] border-none pointer-events-none"
-                    title="Ders PDF Sunumu"
-                  />
-                )}
+                  ) : (
+                    <iframe
+                      src={`${pdfUrl}#toolbar=0&navpanes=0`}
+                      className="w-full aspect-[1/1.414] block border-none pointer-events-none"
+                      title="Ders PDF Sunumu"
+                    />
+                  )}
 
-                {/* Şeffaf Çizim Katmanı (HTML5 Canvas Overlay) - Konteynerin içine çocuk (child) eleman olarak mutlak bağlı */}
-                <canvas
-                  ref={canvasRef}
-                  onMouseDown={(e) => {
-                    if (isTeacher && activeTool !== "none" && activeTool !== "pan") {
-                      startDrawing(e.clientX, e.clientY);
-                    }
-                  }}
-                  onMouseMove={(e) => {
-                    if (isTeacher && activeTool !== "none" && activeTool !== "pan") {
-                      drawMove(e.clientX, e.clientY);
-                    }
-                  }}
-                  onMouseUp={isTeacher ? stopDrawing : undefined}
-                  onMouseLeave={isTeacher ? stopDrawing : undefined}
-                  onTouchStart={(e) => {
-                    if (isTeacher && activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
-                      e.preventDefault();
-                      startDrawing(e.touches[0].clientX, e.touches[0].clientY);
-                    }
-                  }}
-                  onTouchMove={(e) => {
-                    if (isTeacher && activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
-                      e.preventDefault();
-                      drawMove(e.touches[0].clientX, e.touches[0].clientY);
-                    }
-                  }}
-                  onTouchEnd={isTeacher ? stopDrawing : undefined}
-                  className={`absolute inset-0 w-full h-full z-10 mix-blend-normal ${
-                    !isTeacher || activeTool === "none" || activeTool === "pan"
-                      ? "pointer-events-none"
-                      : "pointer-events-auto cursor-crosshair"
-                  }`}
-                />
+                  {renderDrawingCanvas()}
+                  {renderLaserSvg()}
+                </div>
               </div>
             </div>
           ) : (
