@@ -3379,28 +3379,41 @@ function SmartBoardConsoleInner({
       {/* ========================================================================= */}
       <div className="fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900/80 border border-slate-700/70 shadow-xl rounded-full backdrop-blur-md pointer-events-auto max-w-[96vw]">
         {/* Mobil ekranlarda (< lg) sağ sütun gizliyken öğrenci/eğitmen ses & kamera erişimi */}
-        <div className="flex lg:hidden items-center gap-1 pr-1.5 border-r border-slate-700/70">
+        <div className="flex lg:hidden items-center gap-1 pr-1.5 border-r border-slate-700/70 opacity-100 pointer-events-auto">
           <button
             type="button"
             onClick={toggleMicrophone}
-            className={`p-1.5 rounded-full transition cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] font-bold whitespace-nowrap opacity-100 pointer-events-auto touch-manipulation active:scale-95 ${
               isMicActive
-                ? "bg-emerald-500/25 text-emerald-300"
-                : "text-slate-300 hover:bg-slate-800"
+                ? "bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50"
+                : "text-slate-200 hover:bg-slate-800"
             }`}
-            title={isMicActive ? t("brd_mic_off", "Mikrofonu Kapat") : t("brd_mic_on", "Mikrofonu Aç")}
+            title={
+              !isLiveKitConnected
+                ? "Odaya bağlanılıyor..."
+                : isMicActive
+                ? t("brd_mic_off", "Mikrofonu Kapat")
+                : t("brd_mic_on", "Mikrofonu Aç")
+            }
           >
-            {isMicActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+            {isMicActive ? <Mic className="w-3.5 h-3.5 shrink-0" /> : <MicOff className="w-3.5 h-3.5 shrink-0" />}
+            <span>Mikrofon</span>
           </button>
           <button
             type="button"
             onClick={toggleCamera}
-            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] font-bold whitespace-nowrap ${
+            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] font-bold whitespace-nowrap opacity-100 pointer-events-auto touch-manipulation active:scale-95 ${
               isCameraActive
                 ? "bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50"
                 : "text-slate-200 hover:bg-slate-800"
             }`}
-            title={isCameraActive ? t("brd_cam_off", "Kamerayı Kapat") : t("brd_cam_on", "Kamerayı Aç")}
+            title={
+              !isLiveKitConnected
+                ? "Odaya bağlanılıyor..."
+                : isCameraActive
+                ? t("brd_cam_off", "Kamerayı Kapat")
+                : t("brd_cam_on", "Kamerayı Aç")
+            }
           >
             {isCameraActive ? <Video className="w-3.5 h-3.5 shrink-0" /> : <VideoOff className="w-3.5 h-3.5 shrink-0" />}
             <span>Kamera</span>
@@ -3409,7 +3422,7 @@ function SmartBoardConsoleInner({
             <button
               type="button"
               onClick={handleToggleRaiseHand}
-              className={`p-1.5 rounded-full transition cursor-pointer ${
+              className={`p-1.5 rounded-full transition cursor-pointer opacity-100 pointer-events-auto touch-manipulation active:scale-95 ${
                 isHandRaised
                   ? "bg-amber-500/25 text-amber-300 ring-1 ring-amber-400/60"
                   : "text-slate-300 hover:bg-slate-800"

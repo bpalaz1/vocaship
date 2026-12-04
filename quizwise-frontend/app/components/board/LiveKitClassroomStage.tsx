@@ -19,7 +19,7 @@ import {
   useRoomContext,
   isTrackReference,
 } from "@livekit/components-react";
-import { RoomEvent, Track, type RoomOptions } from "livekit-client";
+import { ConnectionState, RoomEvent, Track, type RoomOptions } from "livekit-client";
 import {
   ChevronDown,
   ChevronUp,
@@ -50,6 +50,7 @@ export interface RaisedHandEntry {
 
 export interface LiveKitBoardContextValue {
   isConnected: boolean;
+  connectionState: ConnectionState;
   roomName: string;
   localIdentity: string;
   localName: string;
@@ -69,6 +70,7 @@ export interface LiveKitBoardContextValue {
 
 const LiveKitBoardContext = createContext<LiveKitBoardContextValue>({
   isConnected: false,
+  connectionState: ConnectionState.Disconnected,
   roomName: "",
   localIdentity: "",
   localName: "",
@@ -118,12 +120,14 @@ function LiveKitBoardBridge({
   roomName,
   fallbackIdentity,
   fallbackName,
+  tokenError,
   children,
 }: {
   role: "teacher" | "student";
   roomName: string;
   fallbackIdentity: string;
   fallbackName: string;
+  tokenError?: string | null;
   children: React.ReactNode;
 }) {
   const room = useRoomContext();
@@ -133,8 +137,13 @@ function LiveKitBoardBridge({
   const [isCameraEnabled, setIsCameraEnabled] = useState(false);
   const [isScreenShareEnabled, setIsScreenShareEnabled] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [connectionState, setConnectionState] = useState<ConnectionState>(
+    ConnectionState.Disconnected
+  );
   const [isConnected, setIsConnected] = useState(false);
   const [screenExpanded, setScreenExpanded] = useState(true);
+  const isTogglingMicRef = useRef(false);
+  const isTogglingCamRef = useRef(false);
 
   const dataListenersRef = useRef<Set<(payload: any) => void>>(new Set());
   const disconnectListenersRef = useRef<Set<(identity: string) => void>>(new Set());
@@ -143,12 +152,22 @@ function LiveKitBoardBridge({
   useEffect(() => {
     if (!room) return;
 
-    const handleConnected = () => setIsConnected(true);
+    const syncConnState = (state: ConnectionState) => {
+      setConnectionState(state);
+      setIsConnected(state === ConnectionState.Connected);
+    };
+    const handleConnected = () => {
+      syncConnState(ConnectionState.Connected);
+      setMediaError(null);
+    };
     const handleDisconnected = () => {
-      setIsConnected(false);
+      syncConnState(ConnectionState.Disconnected);
       setIsMicEnabled(false);
       setIsCameraEnabled(false);
       setIsScreenShareEnabled(false);
+    };
+    const handleConnectionStateChanged = (nextState: ConnectionState) => {
+      syncConnState(nextState);
     };
     const handleTrackChange = () => {
       if (!room.localParticipant) return;
@@ -177,11 +196,12 @@ function LiveKitBoardBridge({
       });
     };
 
-    setIsConnected(room.state === "connected");
+    syncConnState(room.state);
     handleTrackChange();
 
     room.on(RoomEvent.Connected, handleConnected);
     room.on(RoomEvent.Disconnected, handleDisconnected);
+    room.on(RoomEvent.ConnectionStateChanged, handleConnectionStateChanged);
     room.on(RoomEvent.LocalTrackPublished, handleTrackChange);
     room.on(RoomEvent.LocalTrackUnpublished, handleTrackChange);
     room.on(RoomEvent.TrackMuted, handleTrackChange);
@@ -192,6 +212,7 @@ function LiveKitBoardBridge({
     return () => {
       room.off(RoomEvent.Connected, handleConnected);
       room.off(RoomEvent.Disconnected, handleDisconnected);
+      room.off(RoomEvent.ConnectionStateChanged, handleConnectionStateChanged);
       room.off(RoomEvent.LocalTrackPublished, handleTrackChange);
       room.off(RoomEvent.LocalTrackUnpublished, handleTrackChange);
       room.off(RoomEvent.TrackMuted, handleTrackChange);
@@ -202,22 +223,53 @@ function LiveKitBoardBridge({
   }, [room]);
 
   const toggleMicrophone = useCallback(async () => {
-    if (!localParticipant) return;
+    if (isTogglingMicRef.current) return;
     setMediaError(null);
+    if (!room || room.state !== ConnectionState.Connected || !localParticipant) {
+      setMediaError(tokenError || "Canlı ses odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun.");
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setMediaError("Mikrofon erişimi için güvenli HTTPS bağlantısı gereklidir.");
+      return;
+    }
+
+    isTogglingMicRef.current = true;
     const next = !localParticipant.isMicrophoneEnabled;
     try {
-      await localParticipant.setMicrophoneEnabled(next);
+      await room.startAudio().catch(() => {});
+      if (next) {
+        try {
+          await localParticipant.setMicrophoneEnabled(true, {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          });
+        } catch {
+          await localParticipant.setMicrophoneEnabled(true);
+        }
+      } else {
+        await localParticipant.setMicrophoneEnabled(false);
+      }
       setIsMicEnabled(Boolean(localParticipant.isMicrophoneEnabled));
     } catch (err: any) {
       console.warn("[LiveKit] Mikrofon hatası:", err);
-      setMediaError(err?.message || "Mikrofon izni alınamadı.");
+      const errName = String(err?.name || "");
+      setMediaError(
+        errName === "NotAllowedError" || errName === "PermissionDeniedError"
+          ? "Mikrofon izni reddedildi. Tarayıcı ayarlarından mikrofon izni verin."
+          : err?.message || "Mikrofon izni alınamadı."
+      );
+    } finally {
+      isTogglingMicRef.current = false;
     }
-  }, [localParticipant]);
+  }, [room, localParticipant, tokenError]);
 
   const enableMicrophone = useCallback(async () => {
-    if (!localParticipant) return;
+    if (!room || room.state !== ConnectionState.Connected || !localParticipant) return;
     setMediaError(null);
     try {
+      await room.startAudio().catch(() => {});
       if (!localParticipant.isMicrophoneEnabled) {
         await localParticipant.setMicrophoneEnabled(true);
       }
@@ -226,23 +278,47 @@ function LiveKitBoardBridge({
       console.warn("[LiveKit] Mikrofon açma hatası:", err);
       setMediaError(err?.message || "Mikrofon izni alınamadı.");
     }
-  }, [localParticipant]);
+  }, [room, localParticipant]);
 
   const toggleCamera = useCallback(async () => {
-    if (!localParticipant) return;
+    if (isTogglingCamRef.current) return;
     setMediaError(null);
+    if (!room || room.state !== ConnectionState.Connected || !localParticipant) {
+      setMediaError(tokenError || "Canlı video odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun.");
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setMediaError("Kamera erişimi için güvenli HTTPS bağlantısı gereklidir.");
+      return;
+    }
+
+    isTogglingCamRef.current = true;
     const next = !localParticipant.isCameraEnabled;
     try {
-      await localParticipant.setCameraEnabled(
-        next,
-        next ? { facingMode: "user" } : undefined
-      );
+      await room.startAudio().catch(() => {});
+      if (next) {
+        try {
+          await localParticipant.setCameraEnabled(true, { facingMode: "user" });
+        } catch (constraintErr: any) {
+          console.warn("[LiveKit] Ön kamera kısıtı esnetiliyor:", constraintErr?.name || constraintErr);
+          await localParticipant.setCameraEnabled(true);
+        }
+      } else {
+        await localParticipant.setCameraEnabled(false);
+      }
       setIsCameraEnabled(Boolean(localParticipant.isCameraEnabled));
     } catch (err: any) {
       console.warn("[LiveKit] Kamera hatası:", err);
-      setMediaError(err?.message || "Kamera izni alınamadı.");
+      const errName = String(err?.name || "");
+      setMediaError(
+        errName === "NotAllowedError" || errName === "PermissionDeniedError"
+          ? "Kamera izni reddedildi. Tarayıcı/iOS ayarlarından kamera izni verin."
+          : err?.message || "Kamera izni alınamadı."
+      );
+    } finally {
+      isTogglingCamRef.current = false;
     }
-  }, [localParticipant]);
+  }, [room, localParticipant, tokenError]);
 
   const toggleScreenShare = useCallback(async () => {
     if (role !== "teacher" || !localParticipant) return;
@@ -309,6 +385,7 @@ function LiveKitBoardBridge({
   const ctxValue = useMemo<LiveKitBoardContextValue>(
     () => ({
       isConnected,
+      connectionState,
       roomName,
       localIdentity,
       localName,
@@ -316,7 +393,7 @@ function LiveKitBoardBridge({
       isCameraEnabled,
       isScreenShareEnabled,
       participantsCount: Math.max(1, participants.length),
-      mediaError,
+      mediaError: mediaError || tokenError || null,
       toggleMicrophone,
       enableMicrophone,
       toggleCamera,
@@ -327,6 +404,7 @@ function LiveKitBoardBridge({
     }),
     [
       isConnected,
+      connectionState,
       roomName,
       localIdentity,
       localName,
@@ -335,6 +413,7 @@ function LiveKitBoardBridge({
       isScreenShareEnabled,
       participants.length,
       mediaError,
+      tokenError,
       toggleMicrophone,
       enableMicrophone,
       toggleCamera,
@@ -849,7 +928,7 @@ export function MobileLiveVideoStrip({
             const isTeacher = isTeacherIdentity(p, role);
             const isSelf = Boolean(p.isLocal || (localIdentity && p.identity === localIdentity));
             const isSpeaking = Boolean(p.isSpeaking);
-            const hasVideo = isTrackReference(trackRef) && !trackRef.publication.isMuted;
+            const hasVideo = isTrackReference(trackRef) && Boolean(trackRef.publication?.track) && !trackRef.publication.isMuted;
             const displayName = p.name || p.identity || (isSelf ? localName : "Katılımcı") || "Katılımcı";
             const isMutedAudio = !p.isMicrophoneEnabled;
             const isRaised = !isTeacher && Boolean(raisedHands[p.identity]);
@@ -934,6 +1013,7 @@ export function LiveKitBoardProvider({
   children,
 }: LiveKitBoardProviderProps) {
   const [token, setToken] = useState<string | undefined>(undefined);
+  const [tokenError, setTokenError] = useState<string | null>(null);
   const [serverUrl, setServerUrl] = useState<string>(
     process.env.NEXT_PUBLIC_LIVEKIT_URL || ""
   );
@@ -953,6 +1033,7 @@ export function LiveKitBoardProvider({
 
     const fetchToken = async () => {
       try {
+        setTokenError(null);
         const authToken = getAuthToken();
         const res = await fetch(
           `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(cleanClassId)}/livekit-token`,
@@ -969,7 +1050,11 @@ export function LiveKitBoardProvider({
             }),
           }
         );
-        if (!res.ok) return;
+        if (!res.ok) {
+          const raw = await res.text().catch(() => "");
+          if (active) setTokenError(`LiveKit oturumu başlatılamadı (HTTP ${res.status}). ${raw.slice(0, 80)}`);
+          return;
+        }
         const data = await res.json();
         if (active && data?.token) {
           const resolvedRoom = data.room_name || `vocaship-room-${cleanClassId}`;
@@ -978,7 +1063,9 @@ export function LiveKitBoardProvider({
           setToken(data.token);
           if (data.server_url) setServerUrl(data.server_url);
         }
-      } catch {}
+      } catch (err: any) {
+        if (active) setTokenError(err?.message || "LiveKit bağlantı token'ı alınamadı.");
+      }
     };
 
     fetchToken();
@@ -1005,6 +1092,7 @@ export function LiveKitBoardProvider({
         roomName={roomName}
         fallbackIdentity={stableIdentity}
         fallbackName={userName || (role === "teacher" ? "Eğitmen" : "Öğrenci")}
+        tokenError={tokenError}
       >
         {children}
       </LiveKitBoardBridge>
