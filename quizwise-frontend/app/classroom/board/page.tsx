@@ -859,7 +859,7 @@ function SmartBoardConsoleInner({
     };
   }, [classId, activeClassName, isTeacher]);
 
-  // Dersi Bitir ve Arşive Kaydet
+  // Dersi Bitir ve Arşive Kaydet (Tahta & PDF önbellek temizliği dahil)
   const handleCompleteLesson = async () => {
     setIsEndingLesson(true);
     try {
@@ -883,11 +883,31 @@ function SmartBoardConsoleInner({
             }
           }
           localStorage.removeItem("vocaship_active_class");
+          sessionStorage.removeItem("vocaship_last_board_snapshot");
+          const boardKeysToClear: string[] = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k.startsWith("vocaship_board_") || k.startsWith("vocaship_pdf_"))) {
+              boardKeysToClear.push(k);
+            }
+          }
+          boardKeysToClear.forEach((k) => localStorage.removeItem(k));
           window.dispatchEvent(new Event("vocaship_active_class_change"));
         } catch {}
       }
 
+      broadcastPdfClear();
+      await teacherPublish({ type: "PDF_CLEARED" }, { reliable: true });
+
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const roomKeyLower = String(classId || "").trim().toLowerCase();
+      if (roomKeyLower) {
+        await fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-state`, {
+          method: "DELETE",
+          keepalive: true,
+        }).catch(() => {});
+      }
+
       const effectiveSessionId = liveSessionId || sessionId;
       if (effectiveSessionId) {
         await fetch(`${apiUrl}/api/v1/classroom/sessions/${encodeURIComponent(effectiveSessionId)}/complete`, {
@@ -1394,18 +1414,36 @@ function SmartBoardConsoleInner({
   );
 
   // Öğrenci hem sayfaya ilk girdiğinde hem de LiveKit odasına bağlandığında (RoomEvent.Connected)
-  // GET /board-state çağırıp aktif PDF varsa hemen render eder
+  // GET /board-state çağırıp yalnızca aktif sessionId ile eşleşen güncel PDF varsa render eder
   useEffect(() => {
     if (isTeacher || !classId) return;
     let active = true;
     const syncInitialBoardState = async () => {
       try {
+        const roomKeyLower = classId.trim().toLowerCase();
+        const activeSid = String(liveSessionId || sessionId || "").trim();
+        const qs = activeSid ? `?session_id=${encodeURIComponent(activeSid)}` : "";
         const res = await fetch(
-          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(classId.trim().toLowerCase())}/board-state`
+          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-state${qs}`
         );
         if (!res.ok || !active) return;
         const data = await res.json();
-        if (active && data?.has_pdf && data?.pdf_url) {
+        const remoteSid = String(data?.session_id || "").trim();
+        const isStaleSession = Boolean(activeSid && remoteSid && remoteSid !== activeSid);
+
+        if (!data?.has_pdf || !data?.pdf_url || isStaleSession) {
+          if (active) {
+            setPdfFile(null);
+            setPdfUrl(null);
+            setPdfFileName(null);
+            setPdfPageImages([]);
+            setCurrentPdfPage(1);
+            serverPdfMetaRef.current = null;
+          }
+          return;
+        }
+
+        if (active) {
           await fetchAndRenderServerPdf(
             data.pdf_url,
             data.active_pdf_filename || "Ders Dokümanı.pdf",
@@ -1419,7 +1457,7 @@ function SmartBoardConsoleInner({
     return () => {
       active = false;
     };
-  }, [isTeacher, classId, isLiveKitConnected, fetchAndRenderServerPdf]);
+  }, [isTeacher, classId, liveSessionId, sessionId, isLiveKitConnected, fetchAndRenderServerPdf]);
 
   // PDF Dosyası Yükleme: Yerel render + Backend /board-pdf upload + LiveKit DataChannel broadcast
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1438,10 +1476,14 @@ function SmartBoardConsoleInner({
       }
 
       // Sunucuya PDF'i yükle ve LiveKit DataChannel ile tüm öğrencilere bildir
+      const activeSid = String(liveSessionId || sessionId || "").trim();
       const formData = new FormData();
       formData.append("file", file);
+      if (activeSid) {
+        formData.append("session_id", activeSid);
+      }
       const uploadRes = await fetch(
-        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(classId)}/board-pdf`,
+        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(classId.trim().toLowerCase())}/board-pdf`,
         {
           method: "POST",
           body: formData,
@@ -1462,6 +1504,7 @@ function SmartBoardConsoleInner({
           fileName: data.active_pdf_filename || file.name,
           pageNum: 1,
           version: ver,
+          sessionId: data.session_id || activeSid || undefined,
         });
       }
     } catch (err) {
@@ -1489,17 +1532,17 @@ function SmartBoardConsoleInner({
     setPan({ x: 0, y: 0 });
     strokesByPageRef.current = {};
     serverPdfMetaRef.current = null;
+    lastLoadedPdfVersionRef.current = 0;
     handleClearCanvas();
     broadcastPdfClear();
+    const roomKeyLower = String(classId || "").trim().toLowerCase();
     fetch(
-      `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(classId)}/board-state`,
+      `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-state`,
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clear_pdf: true }),
+        method: "DELETE",
       }
     ).catch(() => {});
-    teacherPublish({ type: "PDF_CLEARED" });
+    teacherPublish({ type: "PDF_CLEARED" }, { reliable: true });
   };
 
   const handleGoToPdfPage = (pageNum: number) => {
@@ -1987,10 +2030,9 @@ function SmartBoardConsoleInner({
         setPdfPageImages([]);
         setCurrentPdfPage(1);
         strokesByPageRef.current = {};
-        const canvas = canvasRef.current;
-        if (canvas) {
-          canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
-        }
+        serverPdfMetaRef.current = null;
+        lastLoadedPdfVersionRef.current = 0;
+        redrawAllStrokes();
       } else if (msg.type === "MATERIAL_SHARED") {
         setIncomingMaterial({
           materialId: String(msg.materialId || Date.now()),

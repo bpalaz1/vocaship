@@ -3322,6 +3322,7 @@ def complete_session(
     return {
         "success": True,
         "session_id": session_id,
+        "class_id": session_record.get("class_id"),
         "status": "completed",
         "ended_at": now_iso,
         "duration_minutes": computed_duration or session_record.get("duration_minutes", 60),

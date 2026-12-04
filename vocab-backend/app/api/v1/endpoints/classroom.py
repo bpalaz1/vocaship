@@ -721,6 +721,11 @@ def start_live_session_endpoint(
         class_name=payload.class_name if payload else None,
         db=db,
     )
+    norm_cid = _norm_board_key(class_id)
+    if result.get("session_id"):
+        _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = str(result["session_id"]).strip()
+    if not result.get("already_live"):
+        _reset_board_state_for_class(class_id)
     join_code = result.get("join_code") or ""
     clean_code = join_code.replace("-", "").upper()
     if clean_code:
@@ -786,10 +791,18 @@ def complete_session_endpoint(
     if not result:
         raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
 
+    ended_class_id = result.get("class_id")
     for sess in ACTIVE_LIVE_SESSIONS.values():
         if sess.get("id") == session_id:
             sess["isLive"] = False
             sess["is_live"] = False
+            if not ended_class_id:
+                ended_class_id = sess.get("classId")
+
+    if ended_class_id:
+        _reset_board_state_for_class(str(ended_class_id))
+    else:
+        _reset_board_state_for_session(session_id)
 
     return result
 
@@ -837,10 +850,18 @@ async def end_session_via_beacon_endpoint(
         db=db,
     )
 
+    ended_class_id = (result.get("class_id") if result else None) or data.get("class_id")
     for sess in ACTIVE_LIVE_SESSIONS.values():
         if sess.get("id") == session_id:
             sess["isLive"] = False
             sess["is_live"] = False
+            if not ended_class_id:
+                ended_class_id = sess.get("classId")
+
+    if ended_class_id:
+        _reset_board_state_for_class(str(ended_class_id))
+    else:
+        _reset_board_state_for_session(session_id)
 
     if not result:
         return {
@@ -975,6 +996,7 @@ _BOARD_PDF_DIR = os.path.join(
 os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
 
 _BOARD_STATE_STORE: Dict[str, Dict[str, Any]] = {}
+_ACTIVE_BOARD_SESSION_BY_CLASS: Dict[str, str] = {}
 
 
 def _safe_board_class_id(class_id: str) -> str:
@@ -989,15 +1011,67 @@ def _board_pdf_path(class_id: str) -> str:
     return os.path.join(_BOARD_PDF_DIR, f"{_safe_board_class_id(class_id)}.pdf")
 
 
+def _empty_board_state() -> Dict[str, Any]:
+    return {
+        "has_pdf": False,
+        "active_pdf_filename": None,
+        "page_num": 1,
+        "version": 0,
+        "pdf_url": None,
+        "strokes": {},
+        "session_id": None,
+    }
+
+
+def _remove_board_pdf_files(class_id: str) -> None:
+    safe_cid = _safe_board_class_id(class_id)
+    for candidate in (
+        _board_pdf_path(class_id),
+        os.path.join(_BOARD_PDF_DIR, f"board_pdf_{safe_cid}.pdf"),
+    ):
+        try:
+            if os.path.exists(candidate):
+                os.remove(candidate)
+        except Exception:
+            pass
+
+
+def _reset_board_state_for_class(class_id: str) -> Dict[str, Any]:
+    """Sınıfın aktif PDF, sayfa, çizim ve disk önbelleğini kalıcı olarak sıfırlar."""
+    norm_cid = _norm_board_key(class_id)
+    _BOARD_STATE_STORE.pop(norm_cid, None)
+    _remove_board_pdf_files(norm_cid)
+    return _empty_board_state()
+
+
+def _reset_board_state_for_session(session_id: str) -> None:
+    clean_sid = str(session_id or "").strip()
+    if not clean_sid:
+        return
+    matching_classes = {
+        cid
+        for cid, st in list(_BOARD_STATE_STORE.items())
+        if str(st.get("session_id") or "").strip() == clean_sid
+    }
+    for cid, sid in list(_ACTIVE_BOARD_SESSION_BY_CLASS.items()):
+        if str(sid or "").strip() == clean_sid:
+            matching_classes.add(cid)
+            _ACTIVE_BOARD_SESSION_BY_CLASS.pop(cid, None)
+    for cid in matching_classes:
+        _reset_board_state_for_class(cid)
+
+
 class BoardStateUpdatePayload(BaseModel):
     page_num: Optional[int] = None
     clear_pdf: Optional[bool] = False
+    session_id: Optional[str] = None
 
 
 @router.post("/classes/{class_id}/board-pdf", status_code=status.HTTP_200_OK)
 async def upload_board_pdf(
     class_id: str,
     file: UploadFile = File(...),
+    session_id: Optional[str] = Form(default=None),
     db: Client = Depends(get_db),
 ):
     """Öğretmenin yüklediği PDF dosyasını diske (ve varsa Supabase Storage'a) kaydeder."""
@@ -1027,6 +1101,10 @@ async def upload_board_pdf(
         storage_url = None
 
     norm_cid = _norm_board_key(class_id)
+    resolved_session_id = (session_id or "").strip() or _ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid)
+    if resolved_session_id:
+        _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = resolved_session_id
+
     state = {
         "has_pdf": True,
         "active_pdf_filename": filename,
@@ -1034,6 +1112,8 @@ async def upload_board_pdf(
         "version": version,
         "pdf_url": f"/api/v1/classroom/classes/{norm_cid}/board-pdf?v={version}",
         "storage_url": storage_url,
+        "strokes": {},
+        "session_id": resolved_session_id,
     }
     _BOARD_STATE_STORE[norm_cid] = state
     return state
@@ -1044,10 +1124,10 @@ async def get_board_pdf(class_id: str):
     """Kayıtlı PDF dosyasını CORS başlıklarıyla öğrencilere sunar."""
     norm_cid = _norm_board_key(class_id)
     pdf_path = _board_pdf_path(norm_cid)
-    if not os.path.exists(pdf_path):
+    state = _BOARD_STATE_STORE.get(norm_cid) or {}
+    if not state.get("has_pdf") or not os.path.exists(pdf_path):
         raise HTTPException(status_code=404, detail="Aktif PDF bulunamadı.")
 
-    state = _BOARD_STATE_STORE.get(norm_cid) or {}
     filename = state.get("active_pdf_filename") or f"{_safe_board_class_id(norm_cid)}.pdf"
     return FileResponse(
         path=pdf_path,
@@ -1061,66 +1141,53 @@ async def get_board_pdf(class_id: str):
 
 
 @router.get("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)
-async def get_board_state(class_id: str):
-    """Sınıfın aktif PDF ve sayfa durumunu döner."""
+async def get_board_state(class_id: str, session_id: Optional[str] = None):
+    """Sınıfın aktif PDF ve sayfa durumunu döner; eski oturuma veya temizlenmiş tahtaya ait PDF'i asla döndürmez."""
     norm_cid = _norm_board_key(class_id)
     state = _BOARD_STATE_STORE.get(norm_cid)
     pdf_path = _board_pdf_path(norm_cid)
-    if state and state.get("has_pdf") and os.path.exists(pdf_path):
-        return state
-    if os.path.exists(pdf_path):
-        version = int(os.path.getmtime(pdf_path) * 1000)
-        restored = {
-            "has_pdf": True,
-            "active_pdf_filename": f"{_safe_board_class_id(norm_cid)}.pdf",
-            "page_num": 1,
-            "version": version,
-            "pdf_url": f"/api/v1/classroom/classes/{norm_cid}/board-pdf?v={version}",
-        }
-        _BOARD_STATE_STORE[norm_cid] = restored
-        return restored
-    return {
-        "has_pdf": False,
-        "active_pdf_filename": None,
-        "page_num": 1,
-        "version": 0,
-        "pdf_url": None,
-    }
+
+    if not state or not state.get("has_pdf") or not os.path.exists(pdf_path):
+        return _empty_board_state()
+
+    req_sid = (session_id or "").strip()
+    state_sid = str(state.get("session_id") or "").strip()
+    active_sid = str(_ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid) or "").strip()
+
+    if req_sid and state_sid and req_sid != state_sid:
+        return _empty_board_state()
+    if active_sid and state_sid and active_sid != state_sid:
+        return _empty_board_state()
+
+    return state
+
+
+@router.delete("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)
+@router.delete("/classes/{class_id}/board-state/", status_code=status.HTTP_200_OK, include_in_schema=False)
+@router.post("/classes/{class_id}/board-reset", status_code=status.HTTP_200_OK)
+@router.post("/classes/{class_id}/board-reset/", status_code=status.HTTP_200_OK, include_in_schema=False)
+async def reset_board_state(class_id: str):
+    """Aktif PDF'i, sayfa numarasını, çizimleri ve diskteki geçici PDF dosyasını tamamen sıfırlar."""
+    cleared = _reset_board_state_for_class(class_id)
+    return {"status": "reset", **cleared}
 
 
 @router.post("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)
 async def update_board_state(class_id: str, payload: BoardStateUpdatePayload):
     """Öğretmen sayfa değiştirdiğinde veya PDF'i temizlediğinde sunucu durumunu günceller."""
     norm_cid = _norm_board_key(class_id)
-    pdf_path = _board_pdf_path(norm_cid)
     if payload.clear_pdf:
-        _BOARD_STATE_STORE.pop(norm_cid, None)
-        try:
-            if os.path.exists(pdf_path):
-                os.remove(pdf_path)
-        except Exception:
-            pass
-        return {
-            "has_pdf": False,
-            "active_pdf_filename": None,
-            "page_num": 1,
-            "version": 0,
-            "pdf_url": None,
-        }
+        return _reset_board_state_for_class(norm_cid)
 
     state = _BOARD_STATE_STORE.get(norm_cid)
-    if not state:
-        has_file = os.path.exists(pdf_path)
-        version = int(os.path.getmtime(pdf_path) * 1000) if has_file else 0
-        state = {
-            "has_pdf": has_file,
-            "active_pdf_filename": f"{_safe_board_class_id(norm_cid)}.pdf" if has_file else None,
-            "page_num": 1,
-            "version": version,
-            "pdf_url": f"/api/v1/classroom/classes/{norm_cid}/board-pdf?v={version}" if has_file else None,
-        }
+    pdf_path = _board_pdf_path(norm_cid)
+    if not state or not state.get("has_pdf") or not os.path.exists(pdf_path):
+        return _empty_board_state()
+
     if payload.page_num is not None and payload.page_num >= 1:
         state["page_num"] = int(payload.page_num)
+    if payload.session_id and payload.session_id.strip():
+        state["session_id"] = payload.session_id.strip()
     _BOARD_STATE_STORE[norm_cid] = state
     return state
 
