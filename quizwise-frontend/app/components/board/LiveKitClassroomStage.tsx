@@ -58,6 +58,7 @@ export interface LiveKitBoardContextValue {
   isCameraEnabled: boolean;
   isScreenShareEnabled: boolean;
   participantsCount: number;
+  hasRemoteTeacher: boolean;
   mediaError: string | null;
   toggleMicrophone: () => Promise<void>;
   enableMicrophone: () => Promise<void>;
@@ -78,6 +79,7 @@ const LiveKitBoardContext = createContext<LiveKitBoardContextValue>({
   isCameraEnabled: false,
   isScreenShareEnabled: false,
   participantsCount: 1,
+  hasRemoteTeacher: false,
   mediaError: null,
   toggleMicrophone: async () => {},
   enableMicrophone: async () => {},
@@ -372,6 +374,10 @@ function LiveKitBoardBridge({
 
   const localIdentity = localParticipant?.identity || fallbackIdentity;
   const localName = localParticipant?.name || fallbackName;
+  const hasRemoteTeacher = useMemo(
+    () => participants.some((p) => !p.isLocal && isTeacherIdentity(p, role)),
+    [participants, role]
+  );
 
   const ctxValue = useMemo<LiveKitBoardContextValue>(
     () => ({
@@ -384,6 +390,7 @@ function LiveKitBoardBridge({
       isCameraEnabled,
       isScreenShareEnabled,
       participantsCount: Math.max(1, participants.length),
+      hasRemoteTeacher,
       mediaError: mediaError || tokenError || null,
       toggleMicrophone,
       enableMicrophone,
@@ -403,6 +410,7 @@ function LiveKitBoardBridge({
       isCameraEnabled,
       isScreenShareEnabled,
       participants.length,
+      hasRemoteTeacher,
       mediaError,
       tokenError,
       toggleMicrophone,
@@ -1023,39 +1031,56 @@ export function LiveKitBoardProvider({
     let active = true;
 
     const fetchToken = async () => {
-      try {
-        setTokenError(null);
-        const authToken = getAuthToken();
-        const res = await fetch(
-          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(cleanClassId)}/livekit-token`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-            },
-            body: JSON.stringify({
-              identity: stableIdentity,
-              name: userName || (role === "teacher" ? "Eğitmen" : "Öğrenci"),
-              role,
-            }),
+      const MAX_ATTEMPTS = 10;
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        if (!active) return;
+        const controller = new AbortController();
+        const reqTimeout = setTimeout(() => controller.abort(), 8000);
+        try {
+          const authToken = getAuthToken();
+          const res = await fetch(
+            `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(cleanClassId)}/livekit-token`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+              },
+              body: JSON.stringify({
+                identity: stableIdentity,
+                name: userName || (role === "teacher" ? "Eğitmen" : "Öğrenci"),
+                role,
+              }),
+              signal: controller.signal,
+            }
+          );
+          clearTimeout(reqTimeout);
+          if (res.ok) {
+            const data = await res.json();
+            if (active && data?.token) {
+              const resolvedRoom = data.room_name || `vocaship-room-${cleanClassId}`;
+              console.info(`[LiveKit] Bağlanılan oda: ${resolvedRoom}`);
+              setTokenError(null);
+              setRoomName(resolvedRoom);
+              setToken(data.token);
+              if (data.server_url) setServerUrl(data.server_url);
+              return;
+            }
+          } else if (res.status < 500) {
+            const raw = await res.text().catch(() => "");
+            if (active) setTokenError(`LiveKit oturumu başlatılamadı (HTTP ${res.status}). ${raw.slice(0, 80)}`);
+            return;
           }
-        );
-        if (!res.ok) {
-          const raw = await res.text().catch(() => "");
-          if (active) setTokenError(`LiveKit oturumu başlatılamadı (HTTP ${res.status}). ${raw.slice(0, 80)}`);
-          return;
+        } catch {
+          clearTimeout(reqTimeout);
         }
-        const data = await res.json();
-        if (active && data?.token) {
-          const resolvedRoom = data.room_name || `vocaship-room-${cleanClassId}`;
-          console.info(`[LiveKit] Bağlanılan oda: ${resolvedRoom}`);
-          setRoomName(resolvedRoom);
-          setToken(data.token);
-          if (data.server_url) setServerUrl(data.server_url);
+
+        if (attempt < MAX_ATTEMPTS - 1 && active) {
+          await new Promise((r) => setTimeout(r, 3000));
         }
-      } catch (err: any) {
-        if (active) setTokenError(err?.message || "LiveKit bağlantı token'ı alınamadı.");
+      }
+      if (active) {
+        setTokenError("LiveKit odasına bağlanılamadı. Lütfen sayfayı yenileyin.");
       }
     };
 

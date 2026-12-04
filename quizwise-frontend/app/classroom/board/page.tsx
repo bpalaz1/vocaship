@@ -257,11 +257,13 @@ function SmartBoardConsoleContent() {
   const isOwnerMismatch = Boolean(
     teacherIdParam && effectiveUserId && String(teacherIdParam) !== String(effectiveUserId)
   );
+  const isRoleParamTeacher = roleParam === "teacher" && !isOwnerMismatch;
   const isStudentViewer =
     verifiedRole === "student" ||
     (verifiedRole !== "teacher" &&
+      !isRoleParamTeacher &&
       (roleParam === "student" || roleParam === "attendee" || isOwnerMismatch));
-  const isTeacher = verifiedRole === "teacher" || !isStudentViewer;
+  const isTeacher = verifiedRole === "teacher" || isRoleParamTeacher || !isStudentViewer;
 
   return (
     <>
@@ -383,6 +385,7 @@ function SmartBoardConsoleInner({
     isCameraEnabled: isCameraActive,
     isScreenShareEnabled: isScreenSharing,
     participantsCount: liveParticipantsCount,
+    hasRemoteTeacher,
     mediaError: lkMediaError,
     toggleMicrophone,
     enableMicrophone,
@@ -392,6 +395,9 @@ function SmartBoardConsoleInner({
     subscribeBoardData,
     subscribeParticipantDisconnected,
   } = useLiveKitBoard();
+
+  const [isInstructorPresent, setIsInstructorPresent] = useState(false);
+  const instructorLive = isTeacher || isInstructorPresent || hasRemoteTeacher;
 
   const roomSuffix = (liveKitRoomName || `vocaship-room-${classId.toLowerCase()}`).slice(-6);
 
@@ -852,26 +858,50 @@ function SmartBoardConsoleInner({
       };
     }
 
-    fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanClassId)}/start-live`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        teacher_id: userProfile?.id || undefined,
-        class_name: activeClassName || undefined,
-      }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        if (data.session_id) {
-          setLiveSessionId(data.session_id);
-          syncLocalActiveClass(data.session_id);
+    const startLiveWithRetry = async () => {
+      const MAX_ATTEMPTS = 10;
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        if (cancelled) return;
+        const controller = new AbortController();
+        const reqTimeout = setTimeout(() => controller.abort(), 8000);
+        try {
+          const res = await fetch(
+            `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanClassId)}/start-live`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                teacher_id: userProfile?.id || undefined,
+                class_name: activeClassName || undefined,
+              }),
+              signal: controller.signal,
+            }
+          );
+          clearTimeout(reqTimeout);
+          if (res.ok) {
+            const data = await res.json();
+            if (cancelled || !data) return;
+            if (data.session_id) {
+              setLiveSessionId(data.session_id);
+              syncLocalActiveClass(data.session_id);
+            }
+            if (data.invite_slug || data.join_code) {
+              setLiveJoinCode(data.invite_slug || data.join_code);
+            }
+            return;
+          }
+          if (res.status < 500) return;
+        } catch {
+          clearTimeout(reqTimeout);
         }
-        if (data.invite_slug || data.join_code) {
-          setLiveJoinCode(data.invite_slug || data.join_code);
+
+        if (attempt < MAX_ATTEMPTS - 1 && !cancelled) {
+          await new Promise((r) => setTimeout(r, 3000));
         }
-      })
-      .catch((e) => console.warn("Arka plan canlı oturum başlatma hatası:", e));
+      }
+    };
+
+    startLiveWithRetry();
 
     return () => {
       cancelled = true;
@@ -1000,7 +1030,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -1858,14 +1888,55 @@ function SmartBoardConsoleInner({
     }),
   });
 
-  // Odaya bağlandığında: öğrenci tam tahta + el senkronu ister, eğitmen de yenileme sonrası aktif elleri senkronlar
+  // Odaya bağlandığında: öğrenci tam tahta + el senkronu ister; eğitmen ise INSTRUCTOR_HEARTBEAT yayınlar (4 sn aralıkla)
   useEffect(() => {
     if (!isLiveKitConnected) return;
     publishBoardData({ type: "SYNC_HANDS_REQUEST" }, { reliable: true });
     if (!isTeacher) {
       publishBoardData({ type: "REQUEST_FULL_SYNC" }, { reliable: true });
+      return;
     }
-  }, [isTeacher, isLiveKitConnected, publishBoardData]);
+
+    const emitHeartbeat = () => {
+      publishBoardData(
+        {
+          type: "INSTRUCTOR_HEARTBEAT",
+          teacherIdentity: localIdentity,
+          hasPdf: Boolean(serverPdfMetaRef.current?.pdfUrl || pdfUrl),
+          pdfUrl: serverPdfMetaRef.current?.pdfUrl || null,
+          fileName: serverPdfMetaRef.current?.fileName || pdfFileName,
+          version: serverPdfMetaRef.current?.version || 0,
+          pageNum: latestPageRef.current,
+          zoom: latestScaleRef.current,
+          sessionId: liveSessionId || sessionId || undefined,
+          strokesByPage: strokesByPageRef.current,
+        },
+        { reliable: true }
+      );
+    };
+
+    emitHeartbeat();
+    const hbInterval = setInterval(emitHeartbeat, 4000);
+    return () => clearInterval(hbInterval);
+  }, [
+    isTeacher,
+    isLiveKitConnected,
+    localIdentity,
+    pdfUrl,
+    pdfFileName,
+    liveSessionId,
+    sessionId,
+    publishBoardData,
+  ]);
+
+  // LiveKit katılımcı listesinde eğitmen göründüğünde bekleme ekranını anında kaldır ve senkron iste
+  useEffect(() => {
+    if (isTeacher || !hasRemoteTeacher) return;
+    setIsInstructorPresent(true);
+    if (isLiveKitConnected) {
+      publishBoardData({ type: "REQUEST_FULL_SYNC" }, { reliable: true });
+    }
+  }, [isTeacher, hasRemoteTeacher, isLiveKitConnected, publishBoardData]);
 
   // Katılımcı odadan ayrıldığında (ParticipantDisconnected) varsa el kaldırma kaydını otomatik temizle
   useEffect(() => {
@@ -1998,7 +2069,33 @@ function SmartBoardConsoleInner({
       }
 
       // 2. ÖĞRENCİ: Eğitmenden gelen tüm canlı komutları uygula
+      if (msg.type === "INSTRUCTOR_HEARTBEAT") {
+        setIsInstructorPresent(true);
+        if (msg.strokesByPage && typeof msg.strokesByPage === "object") {
+          const incomingKeys = Object.keys(msg.strokesByPage);
+          if (incomingKeys.length > 0 && Object.keys(strokesByPageRef.current).length === 0) {
+            strokesByPageRef.current = msg.strokesByPage;
+            redrawAllStrokes();
+          }
+        }
+        if (
+          msg.hasPdf &&
+          msg.pdfUrl &&
+          msg.version &&
+          lastLoadedPdfVersionRef.current !== msg.version
+        ) {
+          fetchAndRenderServerPdf(
+            msg.pdfUrl,
+            msg.fileName || "Ders Dokümanı.pdf",
+            msg.pageNum || 1,
+            msg.version || 0
+          ).then(() => setTimeout(redrawAllStrokes, 120));
+        }
+        return;
+      }
+
       if (msg.type === "FULL_SYNC_STATE") {
+        setIsInstructorPresent(true);
         if (msg.strokesByPage && typeof msg.strokesByPage === "object") {
           strokesByPageRef.current = msg.strokesByPage;
         }
@@ -3314,6 +3411,21 @@ function SmartBoardConsoleInner({
                   {renderDrawingCanvas()}
                   {renderLaserSvg()}
                 </div>
+              </div>
+            </div>
+          ) : !isTeacher && instructorLive ? (
+            /* Eğitmen bağlı ancak henüz PDF açılmadıysa öğrenciye ortak boş beyaz tahta sahnesini aç */
+            <div className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center p-2 sm:p-4 select-none">
+              <div
+                ref={stageRef}
+                data-document-stage="true"
+                className="relative inline-block mx-auto my-auto w-full max-w-4xl aspect-video bg-white dark:bg-slate-950 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none"
+              >
+                <div className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold shadow pointer-events-none">
+                  🟢 {t("brd_live_board_ready", "Eğitmen Tahtası Açık")}
+                </div>
+                {renderDrawingCanvas()}
+                {renderLaserSvg()}
               </div>
             </div>
           ) : (
