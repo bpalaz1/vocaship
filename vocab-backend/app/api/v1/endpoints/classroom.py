@@ -941,6 +941,7 @@ async def create_livekit_token(
 
     room_name = f"vocaship-room-{clean_class_id}"
 
+    # Hem eğitmen hem öğrenci (is_teacher=False) canlı kamera/mikrofon ve DataChannel açabilsin
     grant = livekit_api.VideoGrants(
         room_join=True,
         room=room_name,

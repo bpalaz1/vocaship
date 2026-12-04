@@ -225,7 +225,8 @@ function LiveKitBoardBridge({
   const toggleMicrophone = useCallback(async () => {
     if (isTogglingMicRef.current) return;
     setMediaError(null);
-    if (!room || room.state !== ConnectionState.Connected || !localParticipant) {
+    const lp = localParticipant || room?.localParticipant;
+    if (!room || room.state !== ConnectionState.Connected || !lp) {
       setMediaError(tokenError || "Canlı ses odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun.");
       return;
     }
@@ -235,23 +236,11 @@ function LiveKitBoardBridge({
     }
 
     isTogglingMicRef.current = true;
-    const next = !localParticipant.isMicrophoneEnabled;
+    const next = !lp.isMicrophoneEnabled;
     try {
       await room.startAudio().catch(() => {});
-      if (next) {
-        try {
-          await localParticipant.setMicrophoneEnabled(true, {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          });
-        } catch {
-          await localParticipant.setMicrophoneEnabled(true);
-        }
-      } else {
-        await localParticipant.setMicrophoneEnabled(false);
-      }
-      setIsMicEnabled(Boolean(localParticipant.isMicrophoneEnabled));
+      await lp.setMicrophoneEnabled(next);
+      setIsMicEnabled(Boolean(lp.isMicrophoneEnabled));
     } catch (err: any) {
       console.warn("[LiveKit] Mikrofon hatası:", err);
       const errName = String(err?.name || "");
@@ -266,14 +255,15 @@ function LiveKitBoardBridge({
   }, [room, localParticipant, tokenError]);
 
   const enableMicrophone = useCallback(async () => {
-    if (!room || room.state !== ConnectionState.Connected || !localParticipant) return;
+    const lp = localParticipant || room?.localParticipant;
+    if (!room || room.state !== ConnectionState.Connected || !lp) return;
     setMediaError(null);
     try {
       await room.startAudio().catch(() => {});
-      if (!localParticipant.isMicrophoneEnabled) {
-        await localParticipant.setMicrophoneEnabled(true);
+      if (!lp.isMicrophoneEnabled) {
+        await lp.setMicrophoneEnabled(true);
       }
-      setIsMicEnabled(Boolean(localParticipant.isMicrophoneEnabled));
+      setIsMicEnabled(Boolean(lp.isMicrophoneEnabled));
     } catch (err: any) {
       console.warn("[LiveKit] Mikrofon açma hatası:", err);
       setMediaError(err?.message || "Mikrofon izni alınamadı.");
@@ -283,7 +273,8 @@ function LiveKitBoardBridge({
   const toggleCamera = useCallback(async () => {
     if (isTogglingCamRef.current) return;
     setMediaError(null);
-    if (!room || room.state !== ConnectionState.Connected || !localParticipant) {
+    const lp = localParticipant || room?.localParticipant;
+    if (!room || room.state !== ConnectionState.Connected || !lp) {
       setMediaError(tokenError || "Canlı video odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun.");
       return;
     }
@@ -293,20 +284,20 @@ function LiveKitBoardBridge({
     }
 
     isTogglingCamRef.current = true;
-    const next = !localParticipant.isCameraEnabled;
+    const next = !lp.isCameraEnabled;
     try {
       await room.startAudio().catch(() => {});
       if (next) {
         try {
-          await localParticipant.setCameraEnabled(true, { facingMode: "user" });
+          await lp.setCameraEnabled(true, { facingMode: "user" });
         } catch (constraintErr: any) {
           console.warn("[LiveKit] Ön kamera kısıtı esnetiliyor:", constraintErr?.name || constraintErr);
-          await localParticipant.setCameraEnabled(true);
+          await lp.setCameraEnabled(true);
         }
       } else {
-        await localParticipant.setCameraEnabled(false);
+        await lp.setCameraEnabled(false);
       }
-      setIsCameraEnabled(Boolean(localParticipant.isCameraEnabled));
+      setIsCameraEnabled(Boolean(lp.isCameraEnabled));
     } catch (err: any) {
       console.warn("[LiveKit] Kamera hatası:", err);
       const errName = String(err?.name || "");
