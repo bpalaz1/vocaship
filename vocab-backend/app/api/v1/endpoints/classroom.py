@@ -215,6 +215,7 @@ async def create_class(
                 teaching_lang=payload.teaching_lang,
                 description=payload.description,
                 target_audience=payload.target_audience,
+                session_title=getattr(payload, "title", None),
                 db=write_db
             )
         except ValueError as val_err:

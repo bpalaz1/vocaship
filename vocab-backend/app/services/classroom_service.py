@@ -1688,6 +1688,7 @@ def create_faz2_class(
     teaching_lang: str = "TR",
     description: Optional[str] = None,
     target_audience: Optional[str] = None,
+    session_title: Optional[str] = None,
     db=None
 ) -> Dict[str, Any]:
     """
@@ -1794,19 +1795,28 @@ def create_faz2_class(
     persisted_teacher_id = str((persisted_row or {}).get("teacher_id") or teacher_id_clean)
     persisted_slug = str((persisted_row or {}).get("invite_slug") or invite_slug).strip().upper()
 
-    # İlk aktif oturumu daima public.class_sessions (status='scheduled') tablosuna kalıcı yaz
+    # İlk aktif oturumu daima public.class_sessions (status='scheduled') tablosuna gerçek sütunlarla kalıcı yaz
     created_sessions: List[Dict[str, Any]] = []
     db_sessions_payload: List[Dict[str, Any]] = []
     dates = scheduled_dates_utc if scheduled_dates_utc else [now_iso]
-    for date_str in dates:
+    base_session_title = (
+        str(session_title or (persisted_row or {}).get("title") or (persisted_row or {}).get("name") or class_record["name"] or "").strip()
+        or "1. Ders Oturumu"
+    )
+    session_desc = str(class_record.get("description") or "").strip()
+    resolved_duration = int(duration_minutes or 60)
+
+    for idx, date_str in enumerate(dates, start=1):
         session_id = str(uuid.uuid4())
+        session_title = base_session_title if len(dates) == 1 else f"{base_session_title} - {idx}. Ders Oturumu"
         db_session_row = {
             "id": session_id,
             "class_id": persisted_id,
+            "title": session_title,
+            "description": session_desc,
             "scheduled_at": date_str,
-            "duration_minutes": int(duration_minutes),
+            "duration_minutes": resolved_duration,
             "status": "scheduled",
-            "ended_at": None,
             "created_at": now_iso,
         }
         db_sessions_payload.append(db_session_row)
@@ -1814,6 +1824,7 @@ def create_faz2_class(
             **db_session_row,
             "session_date_utc": date_str,
             "started_at": None,
+            "ended_at": None,
         })
 
     if db and db_sessions_payload:
@@ -1826,15 +1837,14 @@ def create_faz2_class(
                     db.table("class_sessions").insert(s_row).execute()
                 except Exception:
                     try:
-                        legacy_row = {
-                            "id": s_row["id"],
+                        minimal_session_row = {
                             "class_id": s_row["class_id"],
-                            "session_date_utc": s_row["scheduled_at"],
+                            "title": s_row["title"] or "1. Ders Oturumu",
+                            "scheduled_at": s_row["scheduled_at"],
                             "duration_minutes": s_row["duration_minutes"],
                             "status": "scheduled",
-                            "created_at": now_iso,
                         }
-                        db.table("class_sessions").insert(legacy_row).execute()
+                        db.table("class_sessions").insert(minimal_session_row).execute()
                     except Exception as e2:
                         sess_err_detail = _format_supabase_error(e2)
                         print(f"[DB class_sessions Insert Error]: {sess_err_detail}")
@@ -3131,16 +3141,18 @@ def start_live_session(
             "already_live": True,
         }
 
-    # 2. Yeni canlı oturum oluştur (sınıfın tek canonical invite_slug kodu ile)
+    # 2. Yeni canlı oturum oluştur (sınıfın tek canonical invite_slug kodu ve zorunlu title sütunu ile)
     session_id = str(uuid.uuid4())
     join_code = _resolve_class_invite_slug(class_id, db=db) or generate_invite_slug(db=db)
+    live_title = str(resolved_name or "").strip() or "Canlı Ders Oturumu"
     db_session = {
         "id": session_id,
         "class_id": class_id,
+        "title": live_title,
+        "description": "",
         "scheduled_at": now_iso,
         "duration_minutes": 60,
         "status": "live",
-        "ended_at": None,
         "created_at": now_iso,
     }
     IN_MEMORY_CLASS_SESSIONS.insert(0, {**db_session, "session_date_utc": now_iso, "join_code": join_code, "started_at": now_iso})
@@ -3149,20 +3161,17 @@ def start_live_session(
         try:
             db.table("class_sessions").insert(db_session).execute()
         except Exception as e:
-            print(f"[DB Start Live Insert Fallback]: {e}")
+            print(f"[DB Start Live Insert Fallback]: {_format_supabase_error(e)}")
             try:
                 db.table("class_sessions").insert({
-                    "id": session_id,
                     "class_id": class_id,
-                    "session_date_utc": now_iso,
+                    "title": live_title,
+                    "scheduled_at": now_iso,
                     "duration_minutes": 60,
                     "status": "live",
-                    "join_code": join_code,
-                    "started_at": now_iso,
-                    "created_at": now_iso,
                 }).execute()
             except Exception as e2:
-                print(f"[DB Start Live Insert Error]: {e2}")
+                print(f"[DB Start Live Insert Error]: {_format_supabase_error(e2)}")
 
     return {
         "success": True,

@@ -244,6 +244,7 @@ class ClassCreateRequest(BaseModel):
     teacher_id: str = Field(..., description="Dersi açan öğretmenin ID'si")
     teacher_name: Optional[str] = Field(default=None, description="Opsiyonel eğitmen adı")
     name: str = Field(..., description="Ders / Sınıf Başlığı")
+    title: Optional[str] = Field(default=None, description="Opsiyonel oturum başlığı")
     price: float = Field(default=0.0, description="0 = Ücretsiz, > 0 = Ücretli (Ders başı fiyat)")
     monthly_price: float = Field(default=0.0, description="Aylık tek ödeme fiyatı")
     currency: str = Field(default="TRY", description="'TRY' | 'USD' | 'EUR'")
