@@ -388,7 +388,7 @@ function ClassroomContent() {
     }
   };
 
-  // 2. Sınıf Kalıcı Silme (Backend DELETE onayı + tüm vocaship_cache_* temizliği)
+  // 2. Sınıf Kalıcı Silme (CORS/preflight dayanıklı POST .../delete + soğuk başlangıç 2.5s retry + vocaship_cache_* temizliği)
   const handleDeleteClass = async (id: string) => {
     const cleanId = String(id || "").trim();
     if (!cleanId) return;
@@ -398,19 +398,23 @@ function ClassroomContent() {
       const token = getAuthToken();
       const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       const qs = currentUserId ? `?user_id=${encodeURIComponent(currentUserId)}` : "";
-      const deleteUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}${qs}`;
-      let res = await fetch(deleteUrl, {
-        method: "DELETE",
-        headers: authHeaders,
-      });
+      const postDeleteUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}/delete${qs}`;
 
-      // Proxy/ara sunucu DELETE metodunu engellerse yedek POST /delete rotasına düş
-      if (res.status === 405) {
-        const postDeleteUrl = `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}/delete${qs}`;
-        res = await fetch(postDeleteUrl, {
+      const executeDeleteRequest = () =>
+        fetch(postDeleteUrl, {
           method: "POST",
           headers: authHeaders,
+          cache: "no-store",
         });
+
+      let res: Response;
+      try {
+        res = await executeDeleteRequest();
+      } catch (firstNetErr) {
+        // Render sunucusu uyanırken Failed to fetch alınırsa 2.5 saniye bekleyip 1 kez daha dene
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        res = await executeDeleteRequest();
+        void firstNetErr;
       }
 
       if (!res.ok) {

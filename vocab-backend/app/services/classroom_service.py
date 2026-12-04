@@ -293,15 +293,29 @@ def delete_class_permanently(class_id: str, db=None) -> Dict[str, Any]:
         except Exception as dep_err:
             print(f"[DB delete_class cascade skip {tbl}]: {dep_err}")
 
+    for col_name in ("class_id", "classroom_id"):
+        try:
+            write_db.table("classroom_assignments").delete().eq(col_name, clean_id).execute()
+        except Exception as dep_err:
+            print(f"[DB delete_class cascade skip classroom_assignments.{col_name}]: {dep_err}")
+
     # 2. Ana public.classes kaydını kalıcı sil
     del_res = write_db.table("classes").delete().eq("id", clean_id).execute()
     deleted_rows = getattr(del_res, "data", None) or []
 
     # Bellek içi eski kopya varsa temizle
+    was_in_memory = any(str(c.get("id") or "") == clean_id for c in IN_MEMORY_CLASSES)
     IN_MEMORY_CLASSES[:] = [c for c in IN_MEMORY_CLASSES if str(c.get("id") or "") != clean_id]
 
-    if not deleted_rows:
-        return {"deleted": False, "not_found": True}
+    if not deleted_rows and not was_in_memory:
+        try:
+            check_res = write_db.table("classes").select("id").eq("id", clean_id).limit(1).execute()
+            if getattr(check_res, "data", None):
+                raise RuntimeError("Sınıf kaydı Supabase yetki/RLS engeli nedeniyle silinemedi.")
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
 
     return {
         "deleted": True,

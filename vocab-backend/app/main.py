@@ -26,7 +26,7 @@ app = FastAPI(title="VocaShip API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"],
@@ -116,20 +116,19 @@ async def runtime_guard_middleware(request: Request, call_next):
             headers=_cors_error_headers(request),
         )
 
-    return await call_next(request)
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        return await global_exception_handler(request, exc)
 
 
 def _cors_error_headers(request: Request) -> dict:
-    origin = request.headers.get("origin") or "*"
-    headers = {
-        "Access-Control-Allow-Origin": origin,
+    return {
+        "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "*",
         "Access-Control-Allow-Headers": "*",
+        "Access-Control-Expose-Headers": "*",
     }
-    if origin != "*":
-        headers["Access-Control-Allow-Credentials"] = "true"
-        headers["Vary"] = "Origin"
-    return headers
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -175,13 +174,16 @@ async def global_exception_handler(request: Request, exc: Exception):
             content={"detail": exc.detail},
             headers=headers,
         )
-    record_telemetry(
-        event_type="SERVER_500",
-        severity="critical",
-        message=f"{type(exc).__name__}: {str(exc)}",
-        path=f"{request.method} {request.url.path}",
-        country_code=request.headers.get("x-vercel-ip-country"),
-    )
+    try:
+        record_telemetry(
+            event_type="SERVER_500",
+            severity="critical",
+            message=f"{type(exc).__name__}: {str(exc)}",
+            path=f"{request.method} {request.url.path}",
+            country_code=request.headers.get("x-vercel-ip-country"),
+        )
+    except Exception:
+        pass
     return JSONResponse(
         status_code=500,
         content={"detail": str(exc)},

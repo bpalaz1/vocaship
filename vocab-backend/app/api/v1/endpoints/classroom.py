@@ -93,7 +93,7 @@ def delete_classroom(
     write_db = (
         db
         if (db is not None and not isinstance(db, (Client, FallbackDB)))
-        else get_write_db()
+        else (get_write_db() or get_db())
     )
     try:
         result = classroom_service.delete_class_permanently(class_id=clean_id, db=write_db)
@@ -132,7 +132,7 @@ async def create_class(
     write_db = (
         db
         if (db is not None and not isinstance(db, (Client, FallbackDB)))
-        else get_write_db()
+        else (get_write_db() or get_db())
     )
 
     is_faz2_payload = any(
