@@ -45,17 +45,6 @@ router = APIRouter()
 # 1. SINIF YÖNETİMİ ENDPOINT'LERİ (FAZ 2 & FAZ 6)
 # =========================================================================
 
-def _extract_bearer_token(request: Optional[Request]) -> Optional[str]:
-    """İstek başlığındaki Authorization: Bearer <token> değerini çıkarır."""
-    if not request:
-        return None
-    auth_header = (request.headers.get("Authorization") or request.headers.get("authorization") or "").strip()
-    if auth_header.lower().startswith("bearer "):
-        token = auth_header[7:].strip()
-        return token or None
-    return None
-
-
 def _ensure_teacher_user_exists(
     db: Any,
     teacher_id: str,
@@ -94,12 +83,11 @@ async def create_class(
     1. Faz 2: Tekil kullanıcı sınıfı, ücretli/ücretsiz biletleme, UTC takvim oturumları, AML fiyat limitleri ve IBAN kontrolü.
     2. Geriye dönük uyumluluk: Klasik VRG-XXXX sınıf oluşturma.
     """
-    bearer_token = _extract_bearer_token(request)
-    # Testlerde özel mock db geçilmişse koru; gerçek Client / FallbackDB akışında service-role veya Bearer token'lı istemciyi seç
+    # Testlerde özel mock db geçilmişse koru; gerçek akışta temiz service-role veya standart Supabase istemcisini seç
     write_db = (
         db
         if (db is not None and not isinstance(db, (Client, FallbackDB)))
-        else get_write_db(bearer_token=bearer_token)
+        else get_write_db()
     )
 
     is_faz2_payload = any(

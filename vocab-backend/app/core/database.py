@@ -152,12 +152,10 @@ def get_db():
     if isinstance(_active_client, Client):
         return _active_client
 
-    supabase_url = _clean_env(os.getenv("SUPABASE_URL") or settings.SUPABASE_URL)
-    supabase_key = _clean_env(
-        os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-        or os.getenv("SUPABASE_KEY")
-        or settings.SUPABASE_KEY
-    )
+    supabase_url = _get_supabase_url()
+    service_key = _get_service_role_key()
+    anon_key = _get_anon_key()
+    supabase_key = service_key if service_key.startswith("eyJ") else anon_key
 
     if supabase_url and supabase_key:
         try:
@@ -186,11 +184,11 @@ def get_db():
 
 
 def get_admin_supabase_client() -> Optional[Client]:
-    """SUPABASE_SERVICE_ROLE_KEY tanımlıysa RLS'yi aşan sunucu taraflı admin Supabase istemcisini döndürür."""
+    """SUPABASE_SERVICE_ROLE_KEY tanımlıysa ve eyJ ile başlıyorsa temiz admin Supabase istemcisini döndürür."""
     global _service_client
     supabase_url = _get_supabase_url()
     service_key = _get_service_role_key()
-    if not supabase_url or not service_key:
+    if not supabase_url or not service_key or not service_key.startswith("eyJ"):
         return None
     if isinstance(_service_client, Client):
         return _service_client
@@ -202,28 +200,16 @@ def get_admin_supabase_client() -> Optional[Client]:
         return None
 
 
-def get_write_db(bearer_token: Optional[str] = None):
+def get_write_db():
     """
-    Sunucu taraflı yazma işlemleri için uygun Supabase istemcisini döndürür:
-    1. SUPABASE_SERVICE_ROLE_KEY tanımlıysa doğrudan service-role istemcisini kullanır.
-    2. Tanımlı değilse ve istekten Bearer token geldiyse izole bir istemciye postgrest.auth(token) uygular.
-    3. Aksi halde standart get_db() istemcisine döner.
+    Sunucu taraflı yazma işlemleri için temiz Supabase istemcisini döndürür:
+    1. SUPABASE_SERVICE_ROLE_KEY tanımlıysa ve eyJ ile başlıyorsa onunla oluşturulan istemciyi kullanır.
+    2. Aksi halde standart SUPABASE_KEY ile oluşturulan temiz get_db() istemcisine döner.
+    (FastAPI'nin kendi JWT'si asla Supabase postgrest auth başlığına aktarılmaz.)
     """
     admin_client = get_admin_supabase_client()
     if admin_client is not None:
         return admin_client
-
-    clean_token = str(bearer_token or "").strip()
-    supabase_url = _get_supabase_url()
-    anon_key = _get_anon_key()
-    if clean_token and supabase_url and anon_key:
-        try:
-            scoped_client = create_client(supabase_url=supabase_url, supabase_key=anon_key)
-            scoped_client.postgrest.auth(clean_token)
-            return scoped_client
-        except Exception as e:
-            logger.error(f"[DB] Scoped postgrest.auth client olusturulamadi: {type(e).__name__}: {e}")
-
     return get_db()
 
 
