@@ -38,6 +38,8 @@ import {
   Minimize2,
   Hand,
   X,
+  PenTool,
+  Lock,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { getAuthToken } from "../../context/AuthContext";
@@ -68,7 +70,7 @@ export interface LiveKitBoardContextValue {
   toggleCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
   publishBoardData: (payload: Record<string, any>, options?: { reliable?: boolean }) => Promise<void>;
-  subscribeBoardData: (listener: (payload: any) => void) => () => void;
+  subscribeBoardData: (listener: (payload: any, senderIdentity?: string) => void) => () => void;
   subscribeParticipantDisconnected: (listener: (identity: string) => void) => () => void;
 }
 
@@ -163,7 +165,7 @@ function LiveKitBoardBridge({
   const isTogglingMicRef = useRef(false);
   const isTogglingCamRef = useRef(false);
 
-  const dataListenersRef = useRef<Set<(payload: any) => void>>(new Set());
+  const dataListenersRef = useRef<Set<(payload: any, senderIdentity?: string) => void>>(new Set());
   const disconnectListenersRef = useRef<Set<(identity: string) => void>>(new Set());
 
   // LiveKit Room bağlantı ve DataChannel dinleyicisi
@@ -194,13 +196,14 @@ function LiveKitBoardBridge({
       setIsCameraEnabled(Boolean(room.localParticipant.isCameraEnabled));
       setIsScreenShareEnabled(Boolean(room.localParticipant.isScreenShareEnabled));
     };
-    const handleDataReceived = (payload: Uint8Array) => {
+    const handleDataReceived = (payload: Uint8Array, participant?: { identity?: string }) => {
       try {
         const text = new TextDecoder().decode(payload);
         const parsed = JSON.parse(text);
+        const senderId = participant?.identity;
         dataListenersRef.current.forEach((cb) => {
           try {
-            cb(parsed);
+            cb(parsed, senderId);
           } catch {}
         });
       } catch {}
@@ -372,7 +375,7 @@ function LiveKitBoardBridge({
     [room]
   );
 
-  const subscribeBoardData = useCallback((listener: (payload: any) => void) => {
+  const subscribeBoardData = useCallback((listener: (payload: any, senderIdentity?: string) => void) => {
     dataListenersRef.current.add(listener);
     return () => {
       dataListenersRef.current.delete(listener);
@@ -516,6 +519,9 @@ export interface TeamsParticipantGalleryProps {
   onToggleRaiseHand?: () => void;
   onGrantSpeak?: (identity: string) => void;
   onLowerHand?: (targetIdentity: string | "ALL") => void;
+  allowAllStudentsDraw?: boolean;
+  allowedStudentIdentities?: Record<string, boolean>;
+  onToggleStudentDraw?: (identity: string) => void;
 }
 
 export function TeamsParticipantGallery({
@@ -525,6 +531,9 @@ export function TeamsParticipantGallery({
   onToggleRaiseHand,
   onGrantSpeak,
   onLowerHand,
+  allowAllStudentsDraw = false,
+  allowedStudentIdentities = {},
+  onToggleStudentDraw,
 }: TeamsParticipantGalleryProps) {
   const [viewMode, setViewMode] = useState<"grid" | "speaker">("grid");
   const [collapsed, setCollapsed] = useState(false);
@@ -615,6 +624,9 @@ export function TeamsParticipantGallery({
     const isPinned = pinnedIdentity === p.identity;
     const handEntry = !isTeacher ? raisedHands[p.identity] : undefined;
     const isRaised = Boolean(handEntry);
+    const hasDrawAccess =
+      !isTeacher && Boolean(allowAllStudentsDraw || allowedStudentIdentities[p.identity]);
+    const hasIndividualDraw = !isTeacher && Boolean(allowedStudentIdentities[p.identity]);
 
     return (
       <div
@@ -652,40 +664,79 @@ export function TeamsParticipantGallery({
           </div>
         )}
 
-        {/* Üst Sol: Eğitmen Rozeti veya El Kaldırma Rozeti */}
+        {/* Üst Sol: Eğitmen Rozeti, El Kaldırma ve Kalem İzni Rozeti */}
         {isTeacher ? (
           <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-indigo-600/90 text-[9px] font-black text-white tracking-wide shadow">
             EĞİTMEN
           </div>
-        ) : isRaised ? (
-          role === "teacher" ? (
-            <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-black tracking-wide shadow-md flex items-center gap-1">
-              <span>✋</span>
-              <span>Söz İstiyor</span>
-            </div>
-          ) : (
-            <div
-              className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black shadow-md"
-              title="El Kaldırdı"
-            >
-              ✋
-            </div>
-          )
-        ) : null}
+        ) : (
+          <div className="absolute top-1.5 left-1.5 flex items-center gap-1 flex-wrap max-w-[70%]">
+            {isRaised &&
+              (role === "teacher" ? (
+                <div className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-black tracking-wide shadow-md flex items-center gap-1">
+                  <span>✋</span>
+                  <span>Söz İstiyor</span>
+                </div>
+              ) : (
+                <div
+                  className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black shadow-md"
+                  title="El Kaldırdı"
+                >
+                  ✋
+                </div>
+              ))}
+            {hasDrawAccess && (
+              <div
+                className="px-1.5 py-0.5 rounded-md bg-emerald-500/95 text-slate-950 text-[9px] font-black tracking-wide shadow-md flex items-center gap-0.5"
+                title="Tahtada çizme izni açık"
+              >
+                <span>✏️</span>
+                {!useTwoColGrid && <span>Kalem</span>}
+              </div>
+            )}
+          </div>
+        )}
 
-        {/* Hover: Sabitle / Büyüt Butonu */}
-        <button
-          type="button"
-          onClick={() =>
-            setPinnedIdentity((prev) => (prev === p.identity ? null : p.identity))
-          }
-          className={`absolute top-1.5 right-1.5 p-1 rounded-lg bg-slate-900/85 hover:bg-indigo-600 border border-slate-700 text-white transition cursor-pointer ${
-            isPinned ? "opacity-100 bg-indigo-600/90" : "opacity-0 group-hover:opacity-100"
-          }`}
-          title={isPinned ? "Sabitlemeyi Kaldır" : "Sabitle / Büyüt"}
-        >
-          {isPinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
-        </button>
+        {/* Üst Sağ: Tekil Öğrenci Kalem İzni (Eğitmen) & Sabitle / Büyüt Butonu */}
+        <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+          {role === "teacher" && !isTeacher && onToggleStudentDraw && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleStudentDraw(p.identity);
+              }}
+              className={`p-1 rounded-lg border transition cursor-pointer shadow ${
+                hasIndividualDraw
+                  ? "opacity-100 bg-emerald-500 hover:bg-rose-600 border-emerald-300 text-slate-950 hover:text-white"
+                  : allowAllStudentsDraw
+                  ? "opacity-90 group-hover:opacity-100 bg-emerald-600/80 hover:bg-indigo-600 border-emerald-400/70 text-white"
+                  : "opacity-0 group-hover:opacity-100 bg-slate-900/85 hover:bg-emerald-600 border-slate-700 text-white"
+              }`}
+              title={
+                hasIndividualDraw
+                  ? "Bu öğrencinin kalemini geri al"
+                  : allowAllStudentsDraw
+                  ? "Sadece bu öğrenciye kalem bırak"
+                  : "Bu öğrenciye özel kalem izni ver"
+              }
+            >
+              {hasIndividualDraw ? <Lock className="w-3 h-3" /> : <PenTool className="w-3 h-3" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              setPinnedIdentity((prev) => (prev === p.identity ? null : p.identity))
+            }
+            className={`p-1 rounded-lg bg-slate-900/85 hover:bg-indigo-600 border border-slate-700 text-white transition cursor-pointer ${
+              isPinned ? "opacity-100 bg-indigo-600/90" : "opacity-0 group-hover:opacity-100"
+            }`}
+            title={isPinned ? "Sabitlemeyi Kaldır" : "Sabitle / Büyüt"}
+          >
+            {isPinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
+          </button>
+        </div>
 
         {/* Eğitmen Hızlı Aksiyonları: Söz Ver & Eli İndir */}
         {role === "teacher" && isRaised && (

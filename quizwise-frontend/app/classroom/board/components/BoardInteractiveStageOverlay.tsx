@@ -50,6 +50,7 @@ export interface BoardInteractiveStageOverlayProps {
   stageRef: React.RefObject<HTMLDivElement | null>;
   drawingCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   isTeacher: boolean;
+  allowStudentStampDrag?: boolean;
   isClozeDrawMode: boolean;
   isMagnifierActive: boolean;
   spotlight: SpotlightState;
@@ -77,6 +78,7 @@ export default function BoardInteractiveStageOverlay({
   stageRef,
   drawingCanvasRef,
   isTeacher,
+  allowStudentStampDrag = false,
   isClozeDrawMode,
   isMagnifierActive,
   spotlight,
@@ -127,6 +129,17 @@ export default function BoardInteractiveStageOverlay({
     | { kind: "clock-hand"; hand: "hour" | "minute"; cx: number; cy: number }
     | null
   >(null);
+
+  const canDragStampsAndLabels = isTeacher || Boolean(allowStudentStampDrag);
+
+  // Öğrenci izni kapatıldığı anda aktif sürüklemeyi derhal iptal et
+  useEffect(() => {
+    if (!canDragStampsAndLabels && dragStateRef.current) {
+      if (dragStateRef.current.kind === "stamp" || dragStateRef.current.kind === "label") {
+        dragStateRef.current = null;
+      }
+    }
+  }, [canDragStampsAndLabels]);
 
   const canThrottleEmit = () => {
     const now = Date.now();
@@ -569,7 +582,7 @@ export default function BoardInteractiveStageOverlay({
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onPointerDown={
-            isTeacher
+            canDragStampsAndLabels
               ? (e) => {
                   e.stopPropagation();
                   dragStateRef.current = {
@@ -584,7 +597,7 @@ export default function BoardInteractiveStageOverlay({
               : undefined
           }
           className={`absolute group flex flex-col items-center ${
-            isTeacher ? "pointer-events-auto cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"
+            canDragStampsAndLabels ? "pointer-events-auto cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"
           } ${stamp.matched ? "drop-shadow-[0_0_12px_rgba(250,204,21,0.85)]" : "drop-shadow-md"}`}
         >
           <div className="p-1.5 rounded-2xl bg-white/85 border border-slate-200/90 shadow">
@@ -623,7 +636,7 @@ export default function BoardInteractiveStageOverlay({
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onPointerDown={
-            isTeacher
+            canDragStampsAndLabels
               ? (e) => {
                   e.stopPropagation();
                   dragStateRef.current = {
@@ -638,7 +651,7 @@ export default function BoardInteractiveStageOverlay({
               : undefined
           }
           className={`absolute group px-3 py-1 rounded-full border-2 font-extrabold text-xs sm:text-sm shadow-lg whitespace-nowrap transition-colors ${
-            isTeacher ? "pointer-events-auto cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"
+            canDragStampsAndLabels ? "pointer-events-auto cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"
           } ${
             lbl.matched
               ? "bg-emerald-500 border-emerald-200 text-white ring-2 ring-amber-300/80"

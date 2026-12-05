@@ -54,6 +54,10 @@ import {
   Clock,
   Bookmark,
   StickyNote,
+  Lock,
+  Undo2,
+  Move,
+  Sticker,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import BoardTimer from "./components/BoardTimer";
@@ -154,6 +158,9 @@ interface DrawAction {
   color: string;
   lineWidthRatio: number;
   pageNum: number;
+  authorRole?: "teacher" | "student";
+  authorIdentity?: string;
+  authorName?: string;
   points?: Array<{ x: number; y: number }>;
   start?: { x: number; y: number };
   end?: { x: number; y: number };
@@ -506,6 +513,27 @@ function SmartBoardConsoleInner({
   const [capturedTerms, setCapturedTerms] = useState<CapturedTermItem[]>([]);
   const [incomingSharedTerms, setIncomingSharedTerms] = useState<CapturedTermItem[] | null>(null);
 
+  // 5a-2. Ortak Çalışma Modu (Eğitmen Kontrollü Öğrenci Kalem İzni — Varsayılan: false / salt-okunur)
+  const [allowStudentDraw, setAllowStudentDraw] = useState<boolean>(false);
+  const [allowedStudentIdentities, setAllowedStudentIdentities] = useState<Record<string, boolean>>({});
+  const [roomAllowAllDraw, setRoomAllowAllDraw] = useState<boolean>(false);
+  const [studentDrawNotice, setStudentDrawNotice] = useState<boolean>(false);
+  const [studentStampPickerOpen, setStudentStampPickerOpen] = useState<boolean>(false);
+  const [strokeVersion, setStrokeVersion] = useState<number>(0);
+
+  const allowStudentDrawRef = useRef<boolean>(false);
+  allowStudentDrawRef.current = allowStudentDraw;
+  const allowedStudentIdentitiesRef = useRef<Record<string, boolean>>({});
+  allowedStudentIdentitiesRef.current = allowedStudentIdentities;
+  const roomAllowAllDrawRef = useRef<boolean>(false);
+  roomAllowAllDrawRef.current = roomAllowAllDraw;
+
+  const individualDrawCount = Object.keys(allowedStudentIdentities).length;
+  const hasAnyStudentDrawAccess = isTeacher
+    ? allowStudentDraw || individualDrawCount > 0
+    : allowStudentDraw;
+  const canDrawNow = isTeacher || allowStudentDraw;
+
   const pageStateMapRef = useRef<PageStateMap>({});
   pageStateMapRef.current = pageStateMap;
   const spotlightRef = useRef<SpotlightState>(DEFAULT_SPOTLIGHT_STATE);
@@ -525,6 +553,7 @@ function SmartBoardConsoleInner({
     setIsFocusPopoverOpen(false);
     setIsToolsPopoverOpen(false);
     setIsTemplatePopoverOpen(false);
+    setStudentStampPickerOpen(false);
   }, []);
   const [incomingMaterial, setIncomingMaterial] = useState<SharedMaterialPayload | null>(null);
   const [incomingDeck, setIncomingDeck] = useState<SharedDeckPayload | null>(null);
@@ -1165,7 +1194,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -1324,7 +1353,7 @@ function SmartBoardConsoleInner({
   latestScaleRef.current = scale;
   latestPageRef.current = currentPdfPage;
 
-  // Güvenli yayın sarmalayıcı: öğrenci asla çizim/viewport/PDF paketi yayınlayamaz
+  // Güvenli yayın sarmalayıcı: PDF/viewport/şablon/izin paketlerini yalnızca eğitmen yayınlayabilir
   const teacherPublish = useCallback(
     (payload: Record<string, any>, options?: { reliable?: boolean }) => {
       if (!isTeacher) return;
@@ -1332,6 +1361,43 @@ function SmartBoardConsoleInner({
     },
     [isTeacher, publishBoardData]
   );
+
+  // Ortak çalışma yayın sarmalayıcı: eğitmen her zaman, öğrenci yalnızca aktif izin varken çizim/damga gönderir
+  const boardDrawPublish = useCallback(
+    (payload: Record<string, any>, options?: { reliable?: boolean }) => {
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      const authorRole: "teacher" | "student" = isTeacher ? "teacher" : "student";
+      const authorName =
+        localName || userProfile.full_name || userProfile.username || (isTeacher ? "Eğitmen" : "Öğrenci");
+      publishBoardData(
+        {
+          ...payload,
+          authorRole,
+          authorIdentity: localIdentity,
+          authorName,
+        },
+        options
+      );
+    },
+    [isTeacher, localIdentity, localName, userProfile.full_name, userProfile.username, publishBoardData]
+  );
+
+  // Öğrenci kalem izni kapatıldığı anda aktif çizimi ve metin kutusunu sıfırla
+  const revokeLocalStudentDraw = useCallback(() => {
+    allowStudentDrawRef.current = false;
+    setAllowStudentDraw(false);
+    setStudentDrawNotice(false);
+    setStudentStampPickerOpen(false);
+    setTextInputBox(null);
+    setActiveTool("pan");
+    isDrawingRef.current = false;
+    activeStrokeRef.current = null;
+    lastCoordRef.current = null;
+    startCoordRef.current = null;
+    lastShapeEndRef.current = null;
+    shapeSnapshotRef.current = null;
+    redrawAllStrokesRef.current();
+  }, []);
 
   // Normalize edilmiş (0..1) tek bir DrawAction'ı canvas'a çizer
   const renderNormalizedAction = useCallback(
@@ -1803,7 +1869,39 @@ function SmartBoardConsoleInner({
     emitViewportThrottled({ zoom: 1.0 });
   };
 
-  // Çizimleri ve aktif sayfa katmanını (not/maske/damga/etiket) temizle
+  // Eğitmen: Son çizimi geri al (öğrencinin yaptığı çizimler dahil)
+  const handleUndoCanvas = useCallback(() => {
+    if (!isTeacher) return;
+    const pNum = latestPageRef.current || 1;
+    const existing = strokesByPageRef.current[pNum] || [];
+    if (existing.length === 0) return;
+    const removed = existing[existing.length - 1];
+    strokesByPageRef.current[pNum] = existing.slice(0, -1);
+    redrawAllStrokes();
+    setStrokeVersion((v) => v + 1);
+    teacherPublish(
+      { type: "DRAW_UNDO", pageNum: pNum, strokeId: removed.strokeId },
+      { reliable: true }
+    );
+  }, [isTeacher, redrawAllStrokes, teacherPublish]);
+
+  // Eğitmen için Ctrl+Z / Cmd+Z geri alma kısayolu
+  useEffect(() => {
+    if (!isTeacher) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || (e.target as HTMLElement | null)?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      handleUndoCanvas();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isTeacher, handleUndoCanvas]);
+
+  // Çizimleri ve aktif sayfa katmanını (not/maske/damga/etiket — öğrenci çizimleri dahil) temizle
   const handleClearCanvas = () => {
     if (!isTeacher) return;
     strokesByPageRef.current[currentPdfPage] = [];
@@ -1814,6 +1912,7 @@ function SmartBoardConsoleInner({
       return next;
     });
     redrawAllStrokes();
+    setStrokeVersion((v) => v + 1);
     broadcastClear();
     teacherPublish({ type: "CLEAR_PAGE", pageNum: currentPdfPage }, { reliable: true });
   };
@@ -1910,6 +2009,78 @@ function SmartBoardConsoleInner({
       }
     },
     [ensureInteractiveStage, isTeacher, teacherPublish]
+  );
+
+  // Eğitmen: Tüm sınıfa kalem ver / tüm izinleri tek tıkla geri al
+  const handleToggleAllStudentDraw = useCallback(() => {
+    if (!isTeacher) return;
+    const currentlyActive =
+      allowStudentDrawRef.current || Object.keys(allowedStudentIdentitiesRef.current).length > 0;
+    if (currentlyActive) {
+      allowStudentDrawRef.current = false;
+      allowedStudentIdentitiesRef.current = {};
+      setAllowStudentDraw(false);
+      setAllowedStudentIdentities({});
+      teacherPublish({ type: "STUDENT_DRAW_PERMISSION", allowed: false }, { reliable: true });
+    } else {
+      // PDF açık değilse eğitmenin 16:9 boş tahtasını aç ki öğrenci çizimleri anında görünsün
+      if (!pdfUrl && !isScreenSharing) {
+        setIsWhiteboardOpen(true);
+        if (boardBackgroundRef.current === "none") {
+          handleSelectBackground("blank_light");
+        }
+      }
+      allowStudentDrawRef.current = true;
+      allowedStudentIdentitiesRef.current = {};
+      setAllowStudentDraw(true);
+      setAllowedStudentIdentities({});
+      teacherPublish(
+        { type: "STUDENT_DRAW_PERMISSION", allowed: true, targetIdentity: "ALL" },
+        { reliable: true }
+      );
+    }
+  }, [isTeacher, pdfUrl, isScreenSharing, handleSelectBackground, teacherPublish]);
+
+  // Eğitmen: Katılımcı listesinden tek bir öğrenciye özel kalem yetkisi ver / geri al
+  const handleToggleSingleStudentDraw = useCallback(
+    (targetIdentity: string) => {
+      if (!isTeacher || !targetIdentity) return;
+      if (allowStudentDrawRef.current) {
+        // Tüm sınıf açıksa yalnızca seçili öğrenciye odakla
+        allowStudentDrawRef.current = false;
+        const nextMap = { [targetIdentity]: true };
+        allowedStudentIdentitiesRef.current = nextMap;
+        setAllowStudentDraw(false);
+        setAllowedStudentIdentities(nextMap);
+        teacherPublish({ type: "STUDENT_DRAW_PERMISSION", allowed: false }, { reliable: true });
+        teacherPublish(
+          { type: "STUDENT_DRAW_PERMISSION", allowed: true, targetIdentity },
+          { reliable: true }
+        );
+        return;
+      }
+
+      const alreadyAllowed = Boolean(allowedStudentIdentitiesRef.current[targetIdentity]);
+      const nextMap = { ...allowedStudentIdentitiesRef.current };
+      if (alreadyAllowed) {
+        delete nextMap[targetIdentity];
+      } else {
+        if (!pdfUrl && !isScreenSharing) {
+          setIsWhiteboardOpen(true);
+          if (boardBackgroundRef.current === "none") {
+            handleSelectBackground("blank_light");
+          }
+        }
+        nextMap[targetIdentity] = true;
+      }
+      allowedStudentIdentitiesRef.current = nextMap;
+      setAllowedStudentIdentities(nextMap);
+      teacherPublish(
+        { type: "STUDENT_DRAW_PERMISSION", allowed: !alreadyAllowed, targetIdentity },
+        { reliable: true }
+      );
+    },
+    [isTeacher, pdfUrl, isScreenSharing, handleSelectBackground, teacherPublish]
   );
 
   const handleAddStickyNote = useCallback(
@@ -2011,8 +2182,10 @@ function SmartBoardConsoleInner({
 
   const handleAddStamp = useCallback(
     (stampId: SvgStampId, wordEn: string, withLabel: boolean) => {
-      ensureInteractiveStage();
-      const existingCount = getPageLayer(pageStateMapRef.current, latestPageRef.current || 1).stamps.length;
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      if (isTeacher) ensureInteractiveStage();
+      const pNum = latestPageRef.current || 1;
+      const existingCount = getPageLayer(pageStateMapRef.current, pNum).stamps.length;
       const col = existingCount % 4;
       const row = Math.floor(existingCount / 4) % 3;
       const sx = +(0.22 + col * 0.18).toFixed(4);
@@ -2041,37 +2214,54 @@ function SmartBoardConsoleInner({
           stamps: [...cur.stamps, newStamp],
           wordLabels: newLabel ? [...cur.wordLabels, newLabel] : cur.wordLabels,
         }),
-        true
+        isTeacher ? true : undefined
       );
+      if (!isTeacher) {
+        boardDrawPublish(
+          { type: "STUDENT_STAMP_ADD", pageNum: pNum, stamp: newStamp, wordLabel: newLabel },
+          { reliable: true }
+        );
+      }
     },
-    [ensureInteractiveStage, mutateActivePageLayer]
+    [isTeacher, ensureInteractiveStage, mutateActivePageLayer, boardDrawPublish]
   );
 
   const handleMoveStamp = useCallback(
     (stamp: StampItem, reliable?: boolean) => {
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      const pNum = latestPageRef.current || 1;
       mutateActivePageLayer(
         (cur) => ({
           ...cur,
           stamps: cur.stamps.map((s) => (s.id === stamp.id ? stamp : s)),
         }),
-        reliable
+        isTeacher ? reliable : undefined
       );
+      if (!isTeacher && reliable !== undefined) {
+        boardDrawPublish(
+          { type: "STUDENT_STAMP_MOVE", pageNum: pNum, stamp },
+          { reliable }
+        );
+      }
     },
-    [mutateActivePageLayer]
+    [isTeacher, mutateActivePageLayer, boardDrawPublish]
   );
 
   const handleDeleteStamp = useCallback(
     (id: string) => {
+      if (!isTeacher) return;
       mutateActivePageLayer(
         (cur) => ({ ...cur, stamps: cur.stamps.filter((s) => s.id !== id) }),
         true
       );
     },
-    [mutateActivePageLayer]
+    [isTeacher, mutateActivePageLayer]
   );
 
   const handleMoveWordLabel = useCallback(
     (label: WordLabelItem, matchedStampId?: string, reliable?: boolean) => {
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      const pNum = latestPageRef.current || 1;
       mutateActivePageLayer(
         (cur) => ({
           ...cur,
@@ -2080,20 +2270,27 @@ function SmartBoardConsoleInner({
             ? cur.stamps.map((s) => (s.id === matchedStampId ? { ...s, matched: true } : s))
             : cur.stamps,
         }),
-        reliable
+        isTeacher ? reliable : undefined
       );
+      if (!isTeacher && reliable !== undefined) {
+        boardDrawPublish(
+          { type: "STUDENT_LABEL_MOVE", pageNum: pNum, label, matchedStampId },
+          { reliable }
+        );
+      }
     },
-    [mutateActivePageLayer]
+    [isTeacher, mutateActivePageLayer, boardDrawPublish]
   );
 
   const handleDeleteWordLabel = useCallback(
     (id: string) => {
+      if (!isTeacher) return;
       mutateActivePageLayer(
         (cur) => ({ ...cur, wordLabels: cur.wordLabels.filter((l) => l.id !== id) }),
         true
       );
     },
-    [mutateActivePageLayer]
+    [isTeacher, mutateActivePageLayer]
   );
 
   const handleAddCapturedTerm = useCallback((word: string, note?: string) => {
@@ -2378,6 +2575,8 @@ function SmartBoardConsoleInner({
           zoom: latestScaleRef.current,
           sessionId: liveSessionId || sessionId || undefined,
           strokesByPage: strokesByPageRef.current,
+          allowAllStudentsDraw: allowStudentDrawRef.current,
+          allowedStudentIdentities: allowedStudentIdentitiesRef.current,
         },
         { reliable: true }
       );
@@ -2412,7 +2611,7 @@ function SmartBoardConsoleInner({
     }
   }, [isTeacher, hasRemoteTeacher, isLiveKitConnected, publishBoardData]);
 
-  // Katılımcı odadan ayrıldığında (ParticipantDisconnected) varsa el kaldırma kaydını otomatik temizle
+  // Katılımcı odadan ayrıldığında (ParticipantDisconnected) varsa el kaldırma ve özel kalem iznini temizle
   useEffect(() => {
     return subscribeParticipantDisconnected((disconnectedIdentity: string) => {
       if (!disconnectedIdentity) return;
@@ -2422,12 +2621,60 @@ function SmartBoardConsoleInner({
         delete next[disconnectedIdentity];
         return next;
       });
+      setAllowedStudentIdentities((prev) => {
+        if (!prev[disconnectedIdentity]) return prev;
+        const next = { ...prev };
+        delete next[disconnectedIdentity];
+        allowedStudentIdentitiesRef.current = next;
+        return next;
+      });
     });
   }, [subscribeParticipantDisconnected]);
 
-  // LiveKit DataChannel Dinleyicisi (El Kaldırma + Söz Verme + Tahta Senkronizasyonu + Ders Bitişi)
+  // LiveKit DataChannel Dinleyicisi (El Kaldırma + Söz Verme + Ortak Çizim + Tahta Senkronizasyonu + Ders Bitişi)
   useEffect(() => {
-    return subscribeBoardData((msg: any) => {
+    const isAuthorizedDrawSender = (msg: any, senderIdentity?: string): boolean => {
+      const sid = String(
+        senderIdentity || msg?.authorIdentity || msg?.action?.authorIdentity || ""
+      ).trim();
+      const senderLower = sid.toLowerCase();
+      if (isTeacher) {
+        return (
+          allowStudentDrawRef.current ||
+          Boolean(sid && allowedStudentIdentitiesRef.current[sid])
+        );
+      }
+      // Öğrenci tarafı: eğitmenden gelen çizimler her zaman kabul edilir
+      if (msg?.authorRole !== "student" && (!sid || senderLower.startsWith("teacher"))) {
+        return true;
+      }
+      if (msg?.authorRole !== "student") {
+        return true;
+      }
+      return (
+        roomAllowAllDrawRef.current ||
+        Boolean(sid && allowedStudentIdentitiesRef.current[sid])
+      );
+    };
+
+    const syncLocalStudentPermission = (nextAllowed: boolean, showNoticeOnGrant: boolean) => {
+      const wasAllowed = allowStudentDrawRef.current;
+      if (nextAllowed && !wasAllowed) {
+        allowStudentDrawRef.current = true;
+        setAllowStudentDraw(true);
+        setActiveTool("pen_red");
+        if (showNoticeOnGrant) {
+          setStudentDrawNotice(true);
+        }
+      } else if (!nextAllowed && wasAllowed) {
+        revokeLocalStudentDraw();
+      } else if (nextAllowed !== wasAllowed) {
+        allowStudentDrawRef.current = nextAllowed;
+        setAllowStudentDraw(nextAllowed);
+      }
+    };
+
+    return subscribeBoardData((msg: any, senderIdentity?: string) => {
       if (!msg || typeof msg !== "object") return;
 
       // Eğitmen dersi bitirdiğinde (SESSION_ENDED) öğrenci oturumunu temizleyip sınıfa yönlendir
@@ -2532,6 +2779,119 @@ function SmartBoardConsoleInner({
         return;
       }
 
+      // 0b. ÇİFT YÖNLÜ ORTAK ÇALIŞMA ÇİZİM & DAMGA AKIŞI (Normalize 0..1 — Eğitmen + Tüm Öğrenciler)
+      if (msg.type === "DRAW_MOVE" && msg.from && msg.to) {
+        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
+        const targetPage = typeof msg.pageNum === "number" ? msg.pageNum : 1;
+        if (targetPage !== (latestPageRef.current || 1)) return;
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        renderNormalizedAction(ctx, canvas, {
+          strokeId: msg.strokeId || "live",
+          kind: "freehand",
+          tool: msg.tool || "pen_red",
+          color: msg.color || "#ef4444",
+          lineWidthRatio: msg.lineWidthRatio || 0.0045,
+          pageNum: targetPage,
+          authorRole: msg.authorRole === "student" ? "student" : "teacher",
+          points: [msg.from, msg.to],
+        });
+        return;
+      }
+
+      if (msg.type === "DRAW_COMMIT" && msg.action) {
+        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
+        const rawAct = msg.action as DrawAction;
+        const act: DrawAction = {
+          ...rawAct,
+          authorRole:
+            rawAct.authorRole || (msg.authorRole === "student" ? "student" : "teacher"),
+          authorIdentity: rawAct.authorIdentity || senderIdentity || msg.authorIdentity,
+          authorName: rawAct.authorName || msg.authorName,
+        };
+        const pNum = act.pageNum || 1;
+        const existing = strokesByPageRef.current[pNum] || [];
+        if (!existing.some((x) => x.strokeId === act.strokeId)) {
+          strokesByPageRef.current[pNum] = [...existing, act];
+          setStrokeVersion((v) => v + 1);
+        }
+        redrawAllStrokes();
+        return;
+      }
+
+      if (msg.type === "STUDENT_STAMP_ADD" && typeof msg.pageNum === "number" && msg.stamp) {
+        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
+        const pNum = msg.pageNum;
+        const incomingStamp = msg.stamp as StampItem;
+        const incomingLabel = (msg.wordLabel as WordLabelItem | null | undefined) || null;
+        setPageStateMap((prev) => {
+          const base = prev[pNum] || createEmptyPageLayer();
+          const hasStamp = base.stamps.some((s) => s.id === incomingStamp.id);
+          const hasLabel = incomingLabel
+            ? base.wordLabels.some((l) => l.id === incomingLabel.id)
+            : true;
+          const updated = {
+            ...base,
+            stamps: hasStamp ? base.stamps : [...base.stamps, incomingStamp],
+            wordLabels:
+              incomingLabel && !hasLabel ? [...base.wordLabels, incomingLabel] : base.wordLabels,
+          };
+          const nextMap = { ...prev, [pNum]: updated };
+          pageStateMapRef.current = nextMap;
+          return nextMap;
+        });
+        return;
+      }
+
+      if (msg.type === "STUDENT_STAMP_MOVE" && typeof msg.pageNum === "number" && msg.stamp) {
+        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
+        const pNum = msg.pageNum;
+        const moved = msg.stamp as StampItem;
+        setPageStateMap((prev) => {
+          const base = prev[pNum];
+          if (!base) return prev;
+          const updated = {
+            ...base,
+            stamps: base.stamps.map((s) =>
+              s.id === moved.id ? { ...s, x: moved.x, y: moved.y } : s
+            ),
+          };
+          const nextMap = { ...prev, [pNum]: updated };
+          pageStateMapRef.current = nextMap;
+          return nextMap;
+        });
+        return;
+      }
+
+      if (msg.type === "STUDENT_LABEL_MOVE" && typeof msg.pageNum === "number" && msg.label) {
+        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
+        const pNum = msg.pageNum;
+        const moved = msg.label as WordLabelItem;
+        const matchedStampId =
+          typeof msg.matchedStampId === "string" ? msg.matchedStampId : undefined;
+        setPageStateMap((prev) => {
+          const base = prev[pNum];
+          if (!base) return prev;
+          const updated = {
+            ...base,
+            wordLabels: base.wordLabels.map((l) =>
+              l.id === moved.id
+                ? { ...l, x: moved.x, y: moved.y, matched: Boolean(moved.matched) }
+                : l
+            ),
+            stamps: matchedStampId
+              ? base.stamps.map((s) => (s.id === matchedStampId ? { ...s, matched: true } : s))
+              : base.stamps,
+          };
+          const nextMap = { ...prev, [pNum]: updated };
+          pageStateMapRef.current = nextMap;
+          return nextMap;
+        });
+        return;
+      }
+
       // 1. EĞİTMEN: Geç katılan öğrencinin tam senkronizasyon isteğini yanıtla
       if (isTeacher) {
         if (msg.type === "REQUEST_FULL_SYNC") {
@@ -2555,6 +2915,8 @@ function SmartBoardConsoleInner({
               background: boardBackgroundRef.current,
               template: boardTemplateRef.current,
               audienceMode: audienceModeRef.current,
+              allowAllStudentsDraw: allowStudentDrawRef.current,
+              allowedStudentIdentities: allowedStudentIdentitiesRef.current,
             },
             { reliable: true }
           );
@@ -2563,12 +2925,54 @@ function SmartBoardConsoleInner({
       }
 
       // 2. ÖĞRENCİ: Eğitmenden gelen tüm canlı komutları uygula
+      if (msg.type === "STUDENT_DRAW_PERMISSION" && msg.authorRole !== "student") {
+        const allowed = Boolean(msg.allowed);
+        const target = msg.targetIdentity ? String(msg.targetIdentity) : "ALL";
+        if (target === "ALL") {
+          roomAllowAllDrawRef.current = allowed;
+          setRoomAllowAllDraw(allowed);
+          if (!allowed) {
+            allowedStudentIdentitiesRef.current = {};
+            setAllowedStudentIdentities({});
+          }
+          syncLocalStudentPermission(allowed, true);
+        } else {
+          const nextMap = { ...allowedStudentIdentitiesRef.current };
+          if (allowed) {
+            nextMap[target] = true;
+          } else {
+            delete nextMap[target];
+          }
+          allowedStudentIdentitiesRef.current = nextMap;
+          setAllowedStudentIdentities(nextMap);
+          if (localIdentity && target === localIdentity) {
+            const effective = roomAllowAllDrawRef.current || Boolean(nextMap[localIdentity]);
+            syncLocalStudentPermission(effective, true);
+          }
+        }
+        return;
+      }
+
       if (msg.type === "INSTRUCTOR_HEARTBEAT") {
         setIsInstructorPresent(true);
+        if (typeof msg.allowAllStudentsDraw === "boolean") {
+          const nextAll = msg.allowAllStudentsDraw;
+          const nextIds: Record<string, boolean> =
+            msg.allowedStudentIdentities && typeof msg.allowedStudentIdentities === "object"
+              ? msg.allowedStudentIdentities
+              : {};
+          roomAllowAllDrawRef.current = nextAll;
+          setRoomAllowAllDraw(nextAll);
+          allowedStudentIdentitiesRef.current = nextIds;
+          setAllowedStudentIdentities(nextIds);
+          const effective = nextAll || Boolean(localIdentity && nextIds[localIdentity]);
+          syncLocalStudentPermission(effective, true);
+        }
         if (msg.strokesByPage && typeof msg.strokesByPage === "object") {
           const incomingKeys = Object.keys(msg.strokesByPage);
           if (incomingKeys.length > 0 && Object.keys(strokesByPageRef.current).length === 0) {
             strokesByPageRef.current = msg.strokesByPage;
+            setStrokeVersion((v) => v + 1);
             redrawAllStrokes();
           }
         }
@@ -2611,6 +3015,20 @@ function SmartBoardConsoleInner({
         if (msg.audienceMode === "kids" || msg.audienceMode === "adult") {
           setAudienceMode(msg.audienceMode);
         }
+        if (typeof msg.allowAllStudentsDraw === "boolean") {
+          const nextAll = msg.allowAllStudentsDraw;
+          const nextIds: Record<string, boolean> =
+            msg.allowedStudentIdentities && typeof msg.allowedStudentIdentities === "object"
+              ? msg.allowedStudentIdentities
+              : {};
+          roomAllowAllDrawRef.current = nextAll;
+          setRoomAllowAllDraw(nextAll);
+          allowedStudentIdentitiesRef.current = nextIds;
+          setAllowedStudentIdentities(nextIds);
+          const effective = nextAll || Boolean(localIdentity && nextIds[localIdentity]);
+          syncLocalStudentPermission(effective, true);
+        }
+        setStrokeVersion((v) => v + 1);
         if (isTeacher && typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
           setScale(msg.zoom);
         }
@@ -2683,27 +3101,15 @@ function SmartBoardConsoleInner({
           note: String(msg.note || ""),
           sentAt: String(msg.sentAt || new Date().toISOString()),
         });
-      } else if (msg.type === "DRAW_MOVE" && msg.from && msg.to) {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        renderNormalizedAction(ctx, canvas, {
-          strokeId: msg.strokeId || "live",
-          kind: "freehand",
-          tool: msg.tool || "pen_red",
-          color: msg.color || "#ef4444",
-          lineWidthRatio: msg.lineWidthRatio || 0.004,
-          pageNum: msg.pageNum || 1,
-          points: [msg.from, msg.to],
-        });
-      } else if (msg.type === "DRAW_COMMIT" && msg.action) {
-        const act = msg.action as DrawAction;
-        const pNum = act.pageNum || 1;
+      } else if (msg.type === "DRAW_UNDO" && msg.authorRole !== "student") {
+        const pNum = typeof msg.pageNum === "number" ? msg.pageNum : latestPageRef.current || 1;
         const existing = strokesByPageRef.current[pNum] || [];
-        if (!existing.some((x) => x.strokeId === act.strokeId)) {
-          strokesByPageRef.current[pNum] = [...existing, act];
+        if (msg.strokeId) {
+          strokesByPageRef.current[pNum] = existing.filter((x) => x.strokeId !== msg.strokeId);
+        } else if (existing.length > 0) {
+          strokesByPageRef.current[pNum] = existing.slice(0, -1);
         }
+        setStrokeVersion((v) => v + 1);
         redrawAllStrokes();
       } else if (msg.type === "LASER_MOVE" && msg.visible !== false) {
         const targetEl = stageRef.current || workspaceRef.current;
@@ -2797,10 +3203,15 @@ function SmartBoardConsoleInner({
     applyStudentViewportScroll,
     showTeacherRaiseHandToast,
     showStudentSpeakGrantToast,
+    revokeLocalStudentDraw,
   ]);
 
   const commitTextToCanvas = () => {
     if (!textInputBox) return;
+    if (!isTeacher && !allowStudentDrawRef.current) {
+      setTextInputBox(null);
+      return;
+    }
     const text = textInputBox.value.trim();
     if (text && canvasRef.current) {
       const ctx = canvasRef.current.getContext("2d");
@@ -2808,32 +3219,37 @@ function SmartBoardConsoleInner({
         const w = canvasRef.current.width || 1;
         const h = canvasRef.current.height || 1;
         const fontPx = Math.max(14, Math.round(0.022 * w));
+        const textColor = isTeacher ? shapeColor || "#f8fafc" : penColor || "#ef4444";
         ctx.save();
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1.0;
         ctx.font = `bold ${fontPx}px Inter, system-ui, sans-serif`;
-        ctx.fillStyle = shapeColor || "#f8fafc";
+        ctx.fillStyle = textColor;
         ctx.fillText(text, textInputBox.canvasX, textInputBox.canvasY);
         ctx.restore();
-        if (isTeacher) {
-          const textAction: DrawAction = {
-            strokeId: `txt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            kind: "text",
-            tool: "text",
-            color: shapeColor || "#f8fafc",
-            lineWidthRatio: 0.022,
-            pageNum: currentPdfPage,
-            text,
-            x: textInputBox.canvasX / w,
-            y: textInputBox.canvasY / h,
-          };
-          const existing = strokesByPageRef.current[currentPdfPage] || [];
-          strokesByPageRef.current[currentPdfPage] = [...existing, textAction];
-          teacherPublish({ type: "DRAW_COMMIT", action: textAction }, { reliable: true });
-          // Yetişkin/Akademik terim yakalayıcı için kısa tahta metinlerini otomatik kaydet
-          if (text.length >= 2 && text.length <= 48) {
-            handleAddCapturedTerm(text);
-          }
+        const authorRole: "teacher" | "student" = isTeacher ? "teacher" : "student";
+        const textAction: DrawAction = {
+          strokeId: `txt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          kind: "text",
+          tool: "text",
+          color: textColor,
+          lineWidthRatio: 0.022,
+          pageNum: currentPdfPage,
+          authorRole,
+          authorIdentity: localIdentity,
+          authorName:
+            localName || userProfile.full_name || userProfile.username || (isTeacher ? "Eğitmen" : "Öğrenci"),
+          text,
+          x: textInputBox.canvasX / w,
+          y: textInputBox.canvasY / h,
+        };
+        const existing = strokesByPageRef.current[currentPdfPage] || [];
+        strokesByPageRef.current[currentPdfPage] = [...existing, textAction];
+        setStrokeVersion((v) => v + 1);
+        boardDrawPublish({ type: "DRAW_COMMIT", action: textAction }, { reliable: true });
+        // Yetişkin/Akademik terim yakalayıcı için eğitmenin kısa tahta metinlerini otomatik kaydet
+        if (isTeacher && text.length >= 2 && text.length <= 48) {
+          handleAddCapturedTerm(text);
         }
       }
     }
@@ -2924,12 +3340,21 @@ function SmartBoardConsoleInner({
     }
   };
 
-  // Mouse & Touch Çizim Olayları (Canlı Önizleme / Snapshot Buffer destekli)
+  // Mouse & Touch Çizim Olayları (Canlı Önizleme / Snapshot Buffer + Çift Yönlü Ortak Çalışma)
+  const isStudentAllowedTool = (tool: BoardDrawingTool) =>
+    tool === "highlighter" ||
+    tool === "pen_red" ||
+    tool === "pen_blue" ||
+    tool === "eraser" ||
+    tool === "text";
+
   const startDrawing = (clientX: number, clientY: number) => {
-    if (!isTeacher) return;
-    if (activeTool === "none" || activeTool === "pan") return;
+    if (!isTeacher && !allowStudentDrawRef.current) return;
+    if (activeTool === "none" || activeTool === "pan" || activeTool === "cloze") return;
+    if (!isTeacher && !isStudentAllowedTool(activeTool)) return;
 
     if (activeTool === "laser") {
+      if (!isTeacher) return;
       isLaserDownRef.current = true;
       pushLaserPoint(clientX, clientY);
       return;
@@ -2991,28 +3416,34 @@ function SmartBoardConsoleInner({
           : activeTool === "eraser"
           ? 32
           : 4;
+      const lineWidthRatio = baseWidth / 896;
       const normPt = { x: coords.x / w, y: coords.y / h };
+      const authorRole: "teacher" | "student" = isTeacher ? "teacher" : "student";
       activeStrokeRef.current = {
         strokeId: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         kind: "freehand",
         tool: activeTool,
         color: toolColor,
-        lineWidthRatio: baseWidth / w,
+        lineWidthRatio,
         pageNum: currentPdfPage,
+        authorRole,
+        authorIdentity: localIdentity,
+        authorName:
+          localName || userProfile.full_name || userProfile.username || (isTeacher ? "Eğitmen" : "Öğrenci"),
         points: [normPt],
       };
-      teacherPublish(
+      boardDrawPublish(
         {
           type: "DRAW_MOVE",
           strokeId: activeStrokeRef.current.strokeId,
           tool: activeTool,
           color: toolColor,
-          lineWidthRatio: baseWidth / w,
+          lineWidthRatio,
           pageNum: currentPdfPage,
           from: normPt,
           to: normPt,
         },
-        { reliable: true }
+        { reliable: false }
       );
     }
   };
@@ -3107,7 +3538,7 @@ function SmartBoardConsoleInner({
           ...(activeStrokeRef.current.points || []),
           toNorm,
         ];
-        teacherPublish(
+        boardDrawPublish(
           {
             type: "DRAW_MOVE",
             strokeId: activeStrokeRef.current.strokeId,
@@ -3118,7 +3549,7 @@ function SmartBoardConsoleInner({
             from: fromNorm,
             to: toNorm,
           },
-          { reliable: true }
+          { reliable: false }
         );
       }
 
@@ -3137,12 +3568,13 @@ function SmartBoardConsoleInner({
       const w = canvas.width || 1;
       const h = canvas.height || 1;
 
-      if (isTeacher && activeStrokeRef.current) {
+      if ((isTeacher || allowStudentDrawRef.current) && activeStrokeRef.current) {
         const committed = activeStrokeRef.current;
         const pNum = committed.pageNum || currentPdfPage;
         const existing = strokesByPageRef.current[pNum] || [];
         strokesByPageRef.current[pNum] = [...existing, committed];
-        teacherPublish({ type: "DRAW_COMMIT", action: committed }, { reliable: true });
+        setStrokeVersion((v) => v + 1);
+        boardDrawPublish({ type: "DRAW_COMMIT", action: committed }, { reliable: true });
         activeStrokeRef.current = null;
       } else if (
         isTeacher &&
@@ -3158,14 +3590,17 @@ function SmartBoardConsoleInner({
           kind: "shape",
           tool: activeTool,
           color: shapeColor,
-          lineWidthRatio: 3 / w,
+          lineWidthRatio: 3 / 896,
           pageNum: currentPdfPage,
+          authorRole: "teacher",
+          authorIdentity: localIdentity,
           start: { x: startCoordRef.current.x / w, y: startCoordRef.current.y / h },
           end: { x: lastShapeEndRef.current.x / w, y: lastShapeEndRef.current.y / h },
         };
         const existing = strokesByPageRef.current[currentPdfPage] || [];
         strokesByPageRef.current[currentPdfPage] = [...existing, shapeAction];
-        teacherPublish({ type: "DRAW_COMMIT", action: shapeAction }, { reliable: true });
+        setStrokeVersion((v) => v + 1);
+        boardDrawPublish({ type: "DRAW_COMMIT", action: shapeAction }, { reliable: true });
       }
     }
     isDrawingRef.current = false;
@@ -3198,6 +3633,9 @@ function SmartBoardConsoleInner({
     ) : null;
 
   const activePageLayer = getPageLayer(pageStateMap, currentPdfPage);
+  const activePageStrokeCount =
+    strokeVersion >= 0 ? (strokesByPageRef.current[currentPdfPage] || []).length : 0;
+  const isStudentStampDragMode = !isTeacher && allowStudentDraw && activeTool === "pan";
   const hasOverlayContent =
     activeTool === "cloze" ||
     isMagnifierActive ||
@@ -3232,6 +3670,7 @@ function SmartBoardConsoleInner({
         stageRef={stageRef}
         drawingCanvasRef={canvasRef}
         isTeacher={isTeacher}
+        allowStudentStampDrag={isStudentStampDragMode}
         isClozeDrawMode={isTeacher && activeTool === "cloze"}
         isMagnifierActive={isTeacher && isMagnifierActive}
         spotlight={spotlight}
@@ -3253,40 +3692,53 @@ function SmartBoardConsoleInner({
     ) : null;
 
   // 🎨 Şeffaf Çizim Tuvali - Yalnızca DocumentStageWrapper (stageRef) içine mutlak bağlı
+  const isCanvasInteractive =
+    canDrawNow &&
+    activeTool !== "none" &&
+    activeTool !== "pan" &&
+    activeTool !== "cloze" &&
+    !(isTeacher && isMagnifierActive) &&
+    (isTeacher || isStudentAllowedTool(activeTool));
+
   const renderDrawingCanvas = () => (
     <canvas
       ref={canvasRef}
       onMouseDown={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive) {
+        if (isCanvasInteractive) {
+          e.stopPropagation();
           closeAllToolPopovers();
           startDrawing(e.clientX, e.clientY);
         }
       }}
       onMouseMove={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive) {
+        if (isCanvasInteractive) {
           drawMove(e.clientX, e.clientY);
         }
       }}
-      onMouseUp={isTeacher ? stopDrawing : undefined}
-      onMouseLeave={isTeacher ? stopDrawing : undefined}
+      onMouseUp={canDrawNow ? stopDrawing : undefined}
+      onMouseLeave={canDrawNow ? stopDrawing : undefined}
       onTouchStart={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive && e.touches.length === 1) {
+        if (isCanvasInteractive && e.touches.length === 1) {
           e.preventDefault();
+          e.stopPropagation();
           closeAllToolPopovers();
           startDrawing(e.touches[0].clientX, e.touches[0].clientY);
         }
       }}
       onTouchMove={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive && e.touches.length === 1) {
+        if (isCanvasInteractive && e.touches.length === 1) {
           e.preventDefault();
           drawMove(e.touches[0].clientX, e.touches[0].clientY);
         }
       }}
-      onTouchEnd={isTeacher ? stopDrawing : undefined}
+      onTouchEnd={canDrawNow ? stopDrawing : undefined}
+      onTouchCancel={canDrawNow ? stopDrawing : undefined}
       className={`absolute inset-0 w-full h-full z-10 mix-blend-normal ${
-        !isTeacher || activeTool === "none" || activeTool === "pan" || activeTool === "cloze" || isMagnifierActive
+        !isCanvasInteractive
           ? "pointer-events-none"
-          : "pointer-events-auto cursor-crosshair"
+          : activeTool === "text"
+          ? "pointer-events-auto touch-none cursor-text"
+          : "pointer-events-auto touch-none cursor-crosshair"
       }`}
     />
   );
@@ -3329,8 +3781,18 @@ function SmartBoardConsoleInner({
           </div>
 
           {!isTeacher && (
-            <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black tracking-wide shrink-0">
-              <span>{t("brd_watching_live", "🟢 Canlı Ders İzleniyor")}</span>
+            <div
+              className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-black tracking-wide shrink-0 ${
+                allowStudentDraw
+                  ? "bg-emerald-500/25 border border-emerald-400/70 text-emerald-200 ring-1 ring-emerald-400/30"
+                  : "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
+              }`}
+            >
+              <span>
+                {allowStudentDraw
+                  ? "✏️ Ortak Çalışma Açık"
+                  : t("brd_watching_live", "🟢 Canlı Ders İzleniyor")}
+              </span>
               {isRealtimeConnected && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />}
             </div>
           )}
@@ -3355,6 +3817,44 @@ function SmartBoardConsoleInner({
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {isTeacher && (
             <>
+              {/* Ortak Çalışma Modu: Öğrenciye Kalem Ver / Kalemi Geri Al */}
+              <button
+                type="button"
+                onClick={handleToggleAllStudentDraw}
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${
+                  hasAnyStudentDrawAccess
+                    ? "bg-emerald-500/20 hover:bg-rose-600/25 text-emerald-200 hover:text-rose-200 border-emerald-400/70 hover:border-rose-400/70 ring-1 ring-emerald-400/40"
+                    : "bg-slate-800 hover:bg-indigo-600/25 text-slate-200 hover:text-white border-slate-700 hover:border-indigo-400/60"
+                }`}
+                title={
+                  hasAnyStudentDrawAccess
+                    ? "Tüm öğrencilerin tahtada yazma/çizme iznini anında kapat"
+                    : "Öğrencilere aktif PDF/tahta üzerinde yazma ve çizme izni ver (sayfa kontrolü sizde kalır)"
+                }
+              >
+                {hasAnyStudentDrawAccess ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden xl:inline">
+                      🔒 Kalemi Geri Al
+                      {!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}
+                    </span>
+                    <span className="xl:hidden">
+                      🔒 Geri Al
+                      {!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <PenTool className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="hidden xl:inline">✏️ Öğrenciye Kalem Ver</span>
+                    <span className="hidden sm:inline xl:hidden">✏️ Kalem Ver</span>
+                    <span className="sm:hidden">✏️</span>
+                  </>
+                )}
+              </button>
+
               {/* Kompakt 👶 Çocuk / 👔 Yetişkin Dinamik Şablon Mod Anahtarı */}
               <div
                 className="flex items-center p-0.5 rounded-xl bg-slate-950/90 border border-slate-700/80 text-[11px] font-bold shrink-0"
@@ -4108,7 +4608,7 @@ function SmartBoardConsoleInner({
 
                 <div className="h-px w-7 bg-slate-700/80" />
 
-                {/* Grup 4: Temizlik (Silgi + Sayfayı Temizle) */}
+                {/* Grup 4: Temizlik (Silgi + Geri Al + Sayfayı Temizle) */}
                 <button
                   type="button"
                   onClick={() => {
@@ -4127,11 +4627,38 @@ function SmartBoardConsoleInner({
                 </button>
                 <button
                   type="button"
+                  onClick={handleUndoCanvas}
+                  disabled={activePageStrokeCount === 0}
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-amber-500/15 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                  title="↩️ Geri Al (Ctrl+Z — Öğrenci çizimleri dahil)"
+                >
+                  <Undo2 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
                   onClick={handleClearCanvas}
                   className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer"
-                  title={t("brd_tool_clear", "🗑️ Sayfayı Temizle")}
+                  title={t("brd_tool_clear", "🗑️ Sayfayı Temizle (Öğrenci çizimleri dahil)")}
                 >
                   <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Öğrenci Ortak Çalışma İzni Bildirim Rozeti (STUDENT_DRAW_PERMISSION) */}
+            {!isTeacher && allowStudentDraw && studentDrawNotice && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[92%] px-3.5 py-2 rounded-full bg-emerald-950/95 border border-emerald-400/70 ring-2 ring-emerald-400/25 shadow-2xl backdrop-blur-md flex items-center gap-2 text-emerald-100 animate-in fade-in slide-in-from-top-2 duration-200">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="text-[11px] sm:text-xs font-extrabold leading-tight">
+                  ✏️ Eğitmen size tahtada yazma/çizme izni verdi
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStudentDrawNotice(false)}
+                  className="p-0.5 rounded-full text-emerald-300 hover:text-white hover:bg-emerald-800/70 transition cursor-pointer shrink-0"
+                  aria-label={t("close", "Kapat")}
+                >
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
@@ -4433,7 +4960,7 @@ function SmartBoardConsoleInner({
               onTouchEnd={isTeacher ? handlePanTouchEnd : undefined}
               className={`w-full flex-1 min-h-0 relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 select-none ${
                 !isTeacher
-                  ? "overflow-y-auto overflow-x-hidden pointer-events-none"
+                  ? "overflow-hidden pointer-events-none"
                   : activeTool === "pan"
                   ? isPanning
                     ? "overflow-auto cursor-grabbing"
@@ -4503,7 +5030,7 @@ function SmartBoardConsoleInner({
             </div>
           ) : !isTeacher && instructorLive ? (
             /* Eğitmen bağlı ancak henüz PDF açılmadıysa öğrenciye ortak boş beyaz tahta sahnesini aç */
-            <div className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center p-2 sm:p-4 select-none">
+            <div className="w-full flex-1 min-h-0 overflow-hidden pointer-events-none relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center p-2 sm:p-4 select-none">
               <div
                 ref={stageRef}
                 data-document-stage="true"
@@ -4740,6 +5267,9 @@ function SmartBoardConsoleInner({
             onToggleRaiseHand={handleToggleRaiseHand}
             onGrantSpeak={handleGrantSpeak}
             onLowerHand={handleLowerHand}
+            allowAllStudentsDraw={isTeacher ? allowStudentDraw : roomAllowAllDraw}
+            allowedStudentIdentities={allowedStudentIdentities}
+            onToggleStudentDraw={isTeacher ? handleToggleSingleStudentDraw : undefined}
           />
 
           {/* 3. ALT DURUM BİLGİSİ */}
@@ -4751,6 +5281,199 @@ function SmartBoardConsoleInner({
       </main>
 
 
+
+      {/* ========================================================================= */}
+      {/* 4. B) ÖĞRENCİ ORTAK ÇALIŞMA MİNİ ARAÇ ÇUBUĞU (Yalnızca izin açıkken)      */}
+      {/* ========================================================================= */}
+      {!isTeacher && allowStudentDraw && (
+        <div className="fixed bottom-[60px] left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 pointer-events-auto max-w-[96vw]">
+          {/* Kompakt Yukarı Açılan Damga Seçici */}
+          {studentStampPickerOpen && (
+            <div className="mb-2 mx-auto w-72 max-w-[92vw] p-2.5 rounded-2xl bg-slate-900/96 border border-emerald-400/50 shadow-2xl backdrop-blur-md space-y-2">
+              <div className="flex items-center justify-between pb-1 border-b border-slate-800">
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                  🎨 Damga Ekle (Aktif Sayfa)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStudentStampPickerOpen(false)}
+                  className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
+                  aria-label={t("close", "Kapat")}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {STAMP_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setStampCategory(cat.id)}
+                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold cursor-pointer ${
+                      stampCategory === cat.id
+                        ? "bg-emerald-400 text-slate-950"
+                        : "bg-slate-800 text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 max-h-40 overflow-y-auto">
+                {STAMP_CATALOG.filter((st) => st.category === stampCategory).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      handleAddStamp(st.id, st.en, false);
+                      setActiveTool("pan");
+                      setStudentStampPickerOpen(false);
+                    }}
+                    className="p-1.5 rounded-xl bg-white/95 hover:bg-emerald-50 border border-slate-300 flex flex-col items-center gap-0.5 transition active:scale-95 cursor-pointer"
+                    title={`${st.en} (${st.tr})`}
+                  >
+                    <InlineSvgStamp stampId={st.id} className="w-7 h-7" />
+                    <span className="text-[9px] font-extrabold text-slate-800 leading-tight truncate max-w-full">
+                      {st.en}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900/95 border border-emerald-400/70 ring-2 ring-emerald-500/20 shadow-2xl backdrop-blur-md overflow-x-auto">
+            {/* Kalem + 3 Renk (Kırmızı / Mavi / Yeşil) */}
+            <div className="flex items-center gap-1 pr-1.5 border-r border-slate-700/80 shrink-0">
+              <PenTool
+                className={`w-3.5 h-3.5 mr-0.5 ${
+                  activeTool === "pen_red" || activeTool === "pen_blue"
+                    ? "text-emerald-300"
+                    : "text-slate-400"
+                }`}
+              />
+              {(
+                [
+                  { color: "#ef4444", label: "Kırmızı Kalem" },
+                  { color: "#3b82f6", label: "Mavi Kalem" },
+                  { color: "#10b981", label: "Yeşil Kalem" },
+                ] as const
+              ).map((c) => {
+                const isSelected =
+                  (activeTool === "pen_red" || activeTool === "pen_blue") && penColor === c.color;
+                return (
+                  <button
+                    key={c.color}
+                    type="button"
+                    onClick={() => {
+                      setPenColor(c.color);
+                      setActiveTool("pen_red");
+                      setStudentStampPickerOpen(false);
+                    }}
+                    style={{ backgroundColor: c.color }}
+                    className={`w-5 h-5 rounded-full border-2 transition cursor-pointer touch-manipulation active:scale-90 ${
+                      isSelected
+                        ? "border-white scale-115 ring-2 ring-white/50 shadow"
+                        : "border-slate-600 opacity-85 hover:opacity-100"
+                    }`}
+                    title={c.label}
+                    aria-label={c.label}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Fosforlu Kalem */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTool("highlighter");
+                setStudentStampPickerOpen(false);
+              }}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
+                activeTool === "highlighter"
+                  ? "bg-amber-400 text-slate-950 shadow"
+                  : "text-slate-200 hover:bg-slate-800"
+              }`}
+              title="🟡 Fosforlu Kalem"
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Fosforlu</span>
+            </button>
+
+            {/* Metin */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTool("text");
+                setStudentStampPickerOpen(false);
+              }}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
+                activeTool === "text"
+                  ? "bg-indigo-500 text-white shadow"
+                  : "text-slate-200 hover:bg-slate-800"
+              }`}
+              title="🔤 Metin Ekle"
+            >
+              <Type className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Metin</span>
+            </button>
+
+            {/* Silgi */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTool("eraser");
+                setStudentStampPickerOpen(false);
+              }}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
+                activeTool === "eraser"
+                  ? "bg-slate-200 text-slate-950 shadow"
+                  : "text-slate-200 hover:bg-slate-800"
+              }`}
+              title="🧹 Silgi"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Silgi</span>
+            </button>
+
+            <div className="w-px h-4 bg-slate-700/80 shrink-0" />
+
+            {/* Damga / Etiket Sürükleme Modu */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTool("pan");
+                setStudentStampPickerOpen(false);
+              }}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
+                activeTool === "pan"
+                  ? "bg-emerald-500 text-slate-950 shadow"
+                  : "text-slate-200 hover:bg-slate-800"
+              }`}
+              title="Damga veya kelime etiketini sürükle"
+            >
+              <Move className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sürükle</span>
+            </button>
+
+            {/* Damga Ekle */}
+            <button
+              type="button"
+              onClick={() => setStudentStampPickerOpen((prev) => !prev)}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
+                studentStampPickerOpen
+                  ? "bg-amber-400 text-slate-950 shadow"
+                  : "text-slate-200 hover:bg-slate-800"
+              }`}
+              title="Aktif sayfaya SVG damga ekle"
+            >
+              <Sticker className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Damga</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 4. C) ALT MİNİ DOKÜMAN KONTROL HAPI (bottom-3 — PDF'İ KAPATMAZ)           */}
