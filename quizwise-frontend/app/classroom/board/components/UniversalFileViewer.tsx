@@ -22,7 +22,7 @@ export interface ParsedUniversalFileData {
 }
 
 export const BOARD_FILE_ACCEPT =
-  ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp";
+  ".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx";
 
 export function detectBoardFileType(fileName?: string | null, mimeType?: string | null): BoardFileType {
   const lower = String(fileName || "").toLowerCase().trim();

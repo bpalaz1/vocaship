@@ -2673,10 +2673,13 @@ def join_by_pin(pin: str, user_id: Optional[str] = None, db=None) -> Dict[str, A
             "access_granted": False,
             "requires_payment": True,
             "class_id": class_id,
+            "class_name": class_record.get("name"),
+            "teacher_name": class_info.get("teacher_name") or "Eğitmen",
             "invite_slug": invite_slug,
             "price": float(class_record.get("price") or 0.0),
             "monthly_price": float(class_record.get("monthly_price") or 0.0),
             "currency": class_record.get("currency", "TRY"),
+            "billing_model": class_record.get("billing_model", "per_session"),
         }
 
     # Ücretsiz sınıf: user_id varsa ücretsiz kaydı garanti et, yoksa /join/[slug] kayıt kapısına yönlendir
@@ -2734,11 +2737,27 @@ def verify_class_access(class_id: str, user_id: Optional[str] = None, db=None) -
                 "class_id": class_record["id"],
                 "invite_slug": invite_slug,
             }
+        pricing = _resolve_class_pricing(class_record)
+        teacher_name = str(class_record.get("teacher_name") or "").strip() or "Eğitmen"
+        teacher_id = class_record.get("teacher_id")
+        if teacher_name == "Eğitmen" and teacher_id and db:
+            try:
+                u_res = db.table("users").select("full_name, username").eq("id", teacher_id).execute()
+                if u_res.data and len(u_res.data) > 0:
+                    teacher_name = u_res.data[0].get("full_name") or u_res.data[0].get("username") or "Eğitmen"
+            except Exception:
+                pass
         return {
             "allowed": False,
             "requires_payment": True,
             "is_paid": True,
             "class_id": class_record["id"],
+            "class_name": class_record.get("name"),
+            "teacher_name": teacher_name,
+            "price": pricing["price"],
+            "monthly_price": pricing["monthly_price"],
+            "currency": pricing["currency"],
+            "billing_model": pricing["billing_model"],
             "invite_slug": invite_slug,
         }
 

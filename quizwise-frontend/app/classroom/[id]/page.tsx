@@ -148,8 +148,13 @@ function ClassroomRoomContent() {
         ) {
           ownerFlag = true;
         }
-        if (verifyData?.allowed === false && verifyData?.reason !== "NOT_FOUND" && verifyData?.invite_slug) {
-          router.replace(`/join/${encodeURIComponent(String(verifyData.invite_slug))}`);
+        if (verifyData?.allowed === false && verifyData?.reason !== "NOT_FOUND") {
+          const redirectSlug = verifyData?.invite_slug || classId;
+          router.replace(
+            `/join/${encodeURIComponent(String(redirectSlug))}${
+              verifyData?.requires_payment ? "?pay=1" : ""
+            }`
+          );
           return;
         }
       }

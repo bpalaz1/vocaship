@@ -609,7 +609,9 @@ function ClassroomContent() {
       if (data?.requires_payment === true || !data?.access_granted) {
         setShowJoinPinModal(false);
         setStudentPin("");
-        router.push(`/join/${encodeURIComponent(resolvedSlug)}`);
+        router.push(
+          `/join/${encodeURIComponent(resolvedSlug)}${data?.requires_payment ? "?pay=1" : ""}`
+        );
         return;
       }
 
@@ -899,7 +901,7 @@ function ClassroomContent() {
                           isActiveLesson={isCurrentActive}
                           onOpenPinModal={() => setPinModalClass(cls)}
                           onOpenAssignments={() => setAssignmentModalClass(cls)}
-                          onOpenBoard={() => {
+                          onOpenBoard={async () => {
                             const normUid = String(currentUserId || "").trim().toLowerCase();
                             const isClsTeacher =
                               String((cls as any)?.user_role || "").trim().toLowerCase() === "teacher" ||
@@ -909,6 +911,32 @@ function ClassroomContent() {
                               (Boolean((cls as any)?.owner_id) &&
                                 Boolean(normUid) &&
                                 String((cls as any).owner_id).trim().toLowerCase() === normUid);
+
+                            // Ücretli derste öğrenci kartına tıkladığında ödeme durumu (paid) doğrulanmadan sınıfa sokma
+                            const isPaidCls =
+                              Number(cls.price || 0) > 0 ||
+                              Number(cls.monthly_price || 0) > 0 ||
+                              (Boolean(cls.billing_model) &&
+                                String(cls.billing_model).toLowerCase() !== "free");
+                            if (!isClsTeacher && isPaidCls) {
+                              try {
+                                const verifyRes = await fetch(
+                                  `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
+                                    cls.id
+                                  )}/verify-access?user_id=${encodeURIComponent(currentUserId || "")}`,
+                                  { cache: "no-store" }
+                                );
+                                if (verifyRes.ok) {
+                                  const vData = await verifyRes.json();
+                                  if (vData?.allowed === false && vData?.requires_payment === true) {
+                                    const targetSlug = vData?.invite_slug || cls.invite_slug || cls.code || cls.id;
+                                    router.push(`/join/${encodeURIComponent(String(targetSlug))}?pay=1`);
+                                    return;
+                                  }
+                                }
+                              } catch {}
+                            }
+
                             router.push(
                               `/classroom/${encodeURIComponent(cls.id)}${isClsTeacher ? "?role=teacher" : ""}`
                             );

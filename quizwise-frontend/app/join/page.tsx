@@ -87,7 +87,11 @@ function JoinContent() {
           if (res.ok) {
             const data = await res.json();
             if (data?.requires_payment || !data?.access_granted) {
-              router.replace(`/join/${encodeURIComponent(data?.invite_slug || codeParam.trim().toUpperCase())}`);
+              router.replace(
+                `/join/${encodeURIComponent(data?.invite_slug || codeParam.trim().toUpperCase())}${
+                  data?.requires_payment ? "?pay=1" : ""
+                }`
+              );
               return;
             }
             router.replace(`/classroom/board?classId=${encodeURIComponent(data.class_id)}&live=1${sessionParam ? `&sessionId=${encodeURIComponent(sessionParam)}` : ""}&role=student`);

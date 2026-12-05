@@ -55,6 +55,7 @@ import {
   Lock,
   Undo2,
   FolderOpen,
+  CreditCard,
 } from "lucide-react";
 import BoardTimer from "./components/BoardTimer";
 import {
@@ -98,6 +99,7 @@ import SendMaterialModal, {
   type SharedDeckPayload,
 } from "../../components/classroom/SendMaterialModal";
 import ClassLiveQRModal from "../../components/classroom/ClassLiveQRModal";
+import ClassCheckoutModal from "../../components/classroom/ClassCheckoutModal";
 import {
   LiveKitBoardProvider,
   MobileLiveVideoStrip,
@@ -164,7 +166,7 @@ function SmartBoardConsoleContent() {
   const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, openAuthModal } = useAuth();
   const { userProfile } = useProfile();
 
   // Yalnızca URL'deki classId kullanılır (asla sessionId veya sahte oda kullanılmaz)
@@ -172,19 +174,28 @@ function SmartBoardConsoleContent() {
   const effectiveUserId = user?.id || userProfile?.id || "";
 
   const [verifiedRole, setVerifiedRole] = useState<"teacher" | "student" | null>(null);
+  const [initialAccessResolved, setInitialAccessResolved] = useState<boolean>(false);
+  const [showBoardPaymentModal, setShowBoardPaymentModal] = useState<boolean>(false);
   const [accessWarning, setAccessWarning] = useState<{
     message: string;
     inviteSlug?: string | null;
     requiresPayment?: boolean;
+    className?: string | null;
+    teacherName?: string | null;
+    price?: number;
+    monthlyPrice?: number;
+    currency?: string;
+    billingModel?: string;
   } | null>(null);
   const [showConnectingBadge, setShowConnectingBadge] = useState(false);
   const [verifyRetryKey, setVerifyRetryKey] = useState(0);
 
-  // Arka planda sessiz erişim doğrulaması (10 sn'den uzun sürerse ince rozet gösterir, kullanıcıyı bölmez)
+  // Öğrenci / ödeme kapısı erişim doğrulaması
   useEffect(() => {
     if (!roomKey || authLoading) return;
     let cancelled = false;
     setShowConnectingBadge(false);
+    setInitialAccessResolved(false);
 
     const badgeTimer = setTimeout(() => {
       if (!cancelled) {
@@ -219,6 +230,7 @@ function SmartBoardConsoleContent() {
                 }
                 setShowConnectingBadge(false);
                 setAccessWarning(null);
+                setInitialAccessResolved(true);
                 return;
               }
 
@@ -229,11 +241,18 @@ function SmartBoardConsoleContent() {
                 setAccessWarning({
                   message: t(
                     "brd_payment_gate_warn",
-                    "Bu ücretli derse devam edebilmek için kayıt/ödeme işlemini tamamlamanız gerekir."
+                    "Bu ücretli derse katılabilmek için ödeme işlemini tamamlamanız gerekmektedir."
                   ),
                   inviteSlug: data?.invite_slug || null,
                   requiresPayment: true,
+                  className: data?.class_name || null,
+                  teacherName: data?.teacher_name || null,
+                  price: Number(data?.price || 0),
+                  monthlyPrice: Number(data?.monthly_price || 0),
+                  currency: String(data?.currency || "TRY"),
+                  billingModel: String(data?.billing_model || "per_session"),
                 });
+                setInitialAccessResolved(true);
                 return;
               }
 
@@ -248,15 +267,22 @@ function SmartBoardConsoleContent() {
                   inviteSlug: data?.invite_slug || null,
                   requiresPayment: false,
                 });
+                setInitialAccessResolved(true);
                 return;
               }
+              setInitialAccessResolved(true);
             } else if (res.status < 500) {
               clearTimeout(badgeTimer);
               setShowConnectingBadge(false);
+              setInitialAccessResolved(true);
               return;
             }
           } catch {
             clearTimeout(reqTimeout);
+          }
+
+          if (attempt === 0 && !cancelled) {
+            setInitialAccessResolved(true);
           }
 
           if (attempt < MAX_ATTEMPTS - 1 && !cancelled) {
@@ -267,6 +293,7 @@ function SmartBoardConsoleContent() {
         clearTimeout(badgeTimer);
         if (!cancelled) {
           setShowConnectingBadge(false);
+          setInitialAccessResolved(true);
         }
       }
     };
@@ -326,7 +353,7 @@ function SmartBoardConsoleContent() {
         </div>
       )}
 
-      {accessWarning && (
+      {accessWarning && !accessWarning.requiresPayment && (
         <div className="fixed top-16 inset-x-0 z-50 px-3 sm:px-6 pt-2 pointer-events-none flex justify-center">
           <div className="pointer-events-auto max-w-2xl w-full rounded-2xl bg-amber-950/95 border border-amber-500/60 px-4 py-2.5 shadow-2xl backdrop-blur-md flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
             <div className="flex items-center gap-2 min-w-0">
@@ -367,29 +394,123 @@ function SmartBoardConsoleContent() {
         </div>
       )}
 
-      {accessWarning?.requiresPayment && accessWarning.inviteSlug ? (
-        <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4 p-6 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-            <AlertCircle className="w-7 h-7" />
-          </div>
-          <h2 className="text-lg font-black">{t("brd_payment_required_hdr", "Bu Ders İçin Bilet veya Abonelik Gerekli")}</h2>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-md">{accessWarning.message}</p>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => router.push(`/join/${encodeURIComponent(accessWarning.inviteSlug!)}`)}
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black transition cursor-pointer"
-            >
-              {t("brd_go_payment_gate", "Ödeme & Kayıt Kapısına Git")}
-            </button>
-            <Link
-              href="/classroom"
-              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition"
-            >
-              {t("brd_back_classes", "← Sınıflarım")}
-            </Link>
-          </div>
+      {!isRoleParamTeacher && !initialAccessResolved ? (
+        <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
+          <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
+          <p className="text-xs sm:text-sm text-slate-300 font-semibold">
+            Ders erişimi ve ödeme durumu doğrulanıyor...
+          </p>
         </div>
+      ) : accessWarning?.requiresPayment ? (
+        (() => {
+          const payIsMonthly =
+            accessWarning.billingModel === "monthly" ||
+            (Number(accessWarning.price || 0) <= 0 && Number(accessWarning.monthlyPrice || 0) > 0);
+          const netPrice = payIsMonthly
+            ? Number(accessWarning.monthlyPrice || 0)
+            : Number(accessWarning.price || 0);
+          const payCurrency = accessWarning.currency || "TRY";
+          const displayClassName = accessWarning.className || activeClassName;
+          const displayTeacherName = accessWarning.teacherName || "Eğitmen";
+
+          return (
+            <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4 sm:p-6">
+              <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-amber-500/40 shadow-2xl p-6 sm:p-7 space-y-5 text-center">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                  <Lock className="w-7 h-7" />
+                </div>
+
+                <div className="space-y-1">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px] font-black uppercase tracking-wider">
+                    💳 Ücretli Canlı Ders • Ödeme Gerekli
+                  </span>
+                  <h2 className="text-xl font-black text-white pt-1">{displayClassName}</h2>
+                  <p className="text-xs text-slate-400">
+                    👨‍🏫 Eğitmen: <strong className="text-slate-200">{displayTeacherName}</strong>
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
+                    {payIsMonthly ? "Aylık Paket Net Ücreti" : "Net Ders Ücreti"}
+                  </span>
+                  <div className="text-3xl font-black font-mono text-emerald-400">
+                    {netPrice > 0 ? `${netPrice} ${payCurrency}` : "Ücretli Ders"}
+                  </div>
+                  <p className="text-[11px] text-slate-400 pt-1">
+                    {accessWarning.message}
+                  </p>
+                </div>
+
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!effectiveUserId) {
+                        if (accessWarning.inviteSlug) {
+                          router.push(`/join/${encodeURIComponent(accessWarning.inviteSlug)}?pay=1`);
+                        } else {
+                          openAuthModal("login");
+                        }
+                        return;
+                      }
+                      setShowBoardPaymentModal(true);
+                    }}
+                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-black shadow-xl shadow-emerald-600/25 transition cursor-pointer flex items-center justify-center gap-2 active:scale-95"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>
+                      {netPrice > 0
+                        ? `Ödemeyi Tamamla (${netPrice} ${payCurrency}) & Derse Gir`
+                        : "Ödemeyi Tamamla & Derse Gir"}
+                    </span>
+                  </button>
+
+                  {accessWarning.inviteSlug && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        router.push(`/join/${encodeURIComponent(accessWarning.inviteSlug!)}?pay=1`)
+                      }
+                      className="w-full py-2.5 px-4 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 text-xs font-bold transition cursor-pointer"
+                    >
+                      Ders Detayları &amp; Ödeme Sayfasına Git
+                    </button>
+                  )}
+
+                  <Link
+                    href="/classroom"
+                    className="block w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition"
+                  >
+                    {t("brd_back_classes", "← Sınıflarım")}
+                  </Link>
+                </div>
+              </div>
+
+              <ClassCheckoutModal
+                isOpen={showBoardPaymentModal}
+                onClose={() => setShowBoardPaymentModal(false)}
+                userId={effectiveUserId}
+                classInfo={{
+                  classId: roomKey,
+                  className: displayClassName,
+                  inviteSlug: accessWarning.inviteSlug || roomKey,
+                  teacherName: displayTeacherName,
+                  price: netPrice,
+                  currency: payCurrency,
+                  paymentChoice: payIsMonthly ? "monthly" : "per_session",
+                  sessionId: sessionId || null,
+                }}
+                onPaymentSuccess={() => {
+                  setShowBoardPaymentModal(false);
+                  setAccessWarning(null);
+                  setInitialAccessResolved(false);
+                  setVerifyRetryKey((k) => k + 1);
+                }}
+              />
+            </div>
+          );
+        })()
       ) : (
         <LiveKitBoardProvider
           classId={roomKey}
@@ -492,6 +613,8 @@ function SmartBoardConsoleInner({
   const [activeTool, setActiveTool] = useState<BoardDrawingTool>("pan");
   const [penColor, setPenColor] = useState<string>("#ef4444");
   const [isPenPopoverOpen, setIsPenPopoverOpen] = useState(false);
+  const [isLaserPopoverOpen, setIsLaserPopoverOpen] = useState(false);
+  const [laserColor, setLaserColor] = useState<string>("#EF4444");
   const [isShapePopoverOpen, setIsShapePopoverOpen] = useState(false);
   const [isFocusPopoverOpen, setIsFocusPopoverOpen] = useState(false);
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState(false);
@@ -541,6 +664,7 @@ function SmartBoardConsoleInner({
 
   const closeAllToolPopovers = useCallback(() => {
     setIsPenPopoverOpen(false);
+    setIsLaserPopoverOpen(false);
     setIsShapePopoverOpen(false);
     setIsFocusPopoverOpen(false);
     setIsToolsPopoverOpen(false);
@@ -754,7 +878,9 @@ function SmartBoardConsoleInner({
   }, []);
 
   // Lazer İşaretçi (1.2 saniye sonra kaybolan iz)
-  const [laserTrail, setLaserTrail] = useState<Array<{ x: number; y: number; ts: number }>>([]);
+  const [laserTrail, setLaserTrail] = useState<
+    Array<{ x: number; y: number; ts: number; color: string }>
+  >([]);
   const isLaserDownRef = useRef(false);
 
   // Tahta Metin Kutusu
@@ -1334,7 +1460,13 @@ function SmartBoardConsoleInner({
   };
 
   const lastLoadedPdfVersionRef = useRef<number>(0);
-  const serverPdfMetaRef = useRef<{ pdfUrl: string; fileName: string; fileType: BoardFileType; version: number } | null>(null);
+  const serverPdfMetaRef = useRef<{
+    pdfUrl: string;
+    fileName: string;
+    fileType: BoardFileType;
+    fileExt?: string;
+    version: number;
+  } | null>(null);
   const strokesByPageRef = useRef<Record<number, DrawAction[]>>({});
   const activeStrokeRef = useRef<DrawAction | null>(null);
   const lastViewportEmitTsRef = useRef<number>(0);
@@ -1837,11 +1969,15 @@ function SmartBoardConsoleInner({
         const ver = data.version || Date.now();
         const servedUrl = data.file_url || data.pdf_url;
         const servedType: BoardFileType = data.file_type || detectedType;
+        const servedExt =
+          data.file_ext ||
+          (file.name.includes(".") ? `.${file.name.split(".").pop()?.toLowerCase()}` : undefined);
         lastLoadedPdfVersionRef.current = ver;
         serverPdfMetaRef.current = {
           pdfUrl: servedUrl,
           fileName: data.active_pdf_filename || file.name,
           fileType: servedType,
+          fileExt: servedExt,
           version: ver,
         };
         await publishBoardData(
@@ -1851,6 +1987,7 @@ function SmartBoardConsoleInner({
             fileUrl: servedUrl,
             fileName: data.active_pdf_filename || file.name,
             fileType: servedType,
+            fileExt: servedExt,
             pageNum: 1,
             activeSheet: activeExcelSheetRef.current || undefined,
             version: ver,
@@ -1929,6 +2066,7 @@ function SmartBoardConsoleInner({
         fileUrl: serverPdfMetaRef.current.pdfUrl,
         fileName: serverPdfMetaRef.current.fileName,
         fileType: serverPdfMetaRef.current.fileType,
+        fileExt: serverPdfMetaRef.current.fileExt,
         pageNum: clamped,
         version: serverPdfMetaRef.current.version,
       });
@@ -2448,13 +2586,18 @@ function SmartBoardConsoleInner({
       ctx.fillText(payload.text, payload.x * sx, payload.y * sy);
       ctx.restore();
     },
-    onRemoteLaser: ({ nx, ny }) => {
+    onRemoteLaser: ({ nx, ny, color }) => {
       const targetEl = stageRef.current || workspaceRef.current;
       if (!targetEl) return;
       const rect = targetEl.getBoundingClientRect();
       setLaserTrail((prev) => [
         ...prev.slice(-18),
-        { x: nx * rect.width, y: ny * rect.height, ts: Date.now() },
+        {
+          x: nx * rect.width,
+          y: ny * rect.height,
+          ts: Date.now(),
+          color: typeof color === "string" && color ? color : "#EF4444",
+        },
       ]);
     },
     onRemoteClear: () => {
@@ -3032,9 +3175,11 @@ function SmartBoardConsoleInner({
         if (!targetEl) return;
         const rect = targetEl.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0 && typeof msg.x === "number" && typeof msg.y === "number") {
+          const remoteColor =
+            typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#EF4444";
           setLaserTrail((prev) => [
             ...prev.slice(-18),
-            { x: msg.x * rect.width, y: msg.y * rect.height, ts: Date.now() },
+            { x: msg.x * rect.width, y: msg.y * rect.height, ts: Date.now(), color: remoteColor },
           ]);
         }
       } else if (msg.type === "CLEAR_PAGE") {
@@ -3253,19 +3398,21 @@ function SmartBoardConsoleInner({
     const rect = targetEl.getBoundingClientRect();
     const rx = Math.max(0, Math.min(rect.width, clientX - rect.left));
     const ry = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    const activeLaserColor = laserColor || "#EF4444";
     setLaserTrail((prev) => [
       ...prev.slice(-18),
-      { x: rx, y: ry, ts: Date.now() },
+      { x: rx, y: ry, ts: Date.now(), color: activeLaserColor },
     ]);
     if (isTeacher && rect.width > 0 && rect.height > 0) {
       const nx = rx / rect.width;
       const ny = ry / rect.height;
-      broadcastLaser(nx, ny);
+      broadcastLaser(nx, ny, activeLaserColor);
       teacherPublish(
         {
           type: "LASER_MOVE",
           x: nx,
           y: ny,
+          color: activeLaserColor,
           pageNum: currentPdfPage,
           visible: true,
         },
@@ -3544,27 +3691,60 @@ function SmartBoardConsoleInner({
     shapeSnapshotRef.current = null;
   };
 
-  // 🔴 Lazer İşaretçi Katmanı (Sahne kutusuna kilitli)
-  const renderLaserSvg = () =>
-    laserTrail.length > 0 ? (
+  // 🔴 İnce & Çok Renkli Lazer İşaretçi Katmanı (Sahne kutusuna kilitli)
+  const renderLaserSvg = () => {
+    if (laserTrail.length === 0) return null;
+    const now = Date.now();
+    const head = laserTrail[laserTrail.length - 1];
+    const headColor = head?.color || "#EF4444";
+    const headOpacity = Math.max(0, 1 - (now - head.ts) / 1100);
+
+    return (
       <svg className="pointer-events-none absolute inset-0 w-full h-full z-30">
         {laserTrail.map((pt, i) => {
-          const age = (Date.now() - pt.ts) / 1200;
-          const opacity = Math.max(0, 1 - age);
-          const isHead = i === laserTrail.length - 1;
+          if (i === 0) return null;
+          const prev = laserTrail[i - 1];
+          // Uzak sıçramalarda çizgi bağlama (yeni dokunuş başlangıcı)
+          if (pt.ts - prev.ts > 260) return null;
+          const age = (now - pt.ts) / 1000;
+          const opacity = Math.max(0, (1 - age) * 0.85);
+          if (opacity <= 0.02) return null;
+          const segColor = pt.color || "#EF4444";
           return (
-            <circle
-              key={`${pt.ts}-${i}`}
-              cx={pt.x}
-              cy={pt.y}
-              r={isHead ? 7 : Math.max(2, 5 * opacity)}
-              fill={`rgba(244, 63, 94, ${opacity})`}
-              style={isHead ? { filter: "drop-shadow(0 0 10px rgba(244,63,94,0.95))" } : undefined}
+            <line
+              key={`seg-${pt.ts}-${i}`}
+              x1={prev.x}
+              y1={prev.y}
+              x2={pt.x}
+              y2={pt.y}
+              stroke={segColor}
+              strokeOpacity={opacity}
+              strokeWidth={2.2}
+              strokeLinecap="round"
             />
           );
         })}
+        {head && headOpacity > 0.02 && (
+          <g style={{ filter: `drop-shadow(0 0 6px ${headColor})` }}>
+            <circle
+              cx={head.x}
+              cy={head.y}
+              r={4.2}
+              fill={headColor}
+              fillOpacity={headOpacity}
+            />
+            <circle
+              cx={head.x}
+              cy={head.y}
+              r={1.6}
+              fill="#ffffff"
+              fillOpacity={Math.min(1, headOpacity + 0.15)}
+            />
+          </g>
+        )}
       </svg>
-    ) : null;
+    );
+  };
 
   const activePageLayer = getPageLayer(pageStateMap, currentPdfPage);
   const activePageStrokeCount =
@@ -3813,10 +3993,10 @@ function SmartBoardConsoleInner({
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700 text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer shadow-sm active:scale-95"
-                      title={t("brd_upload_file_tip", "PDF, Word, Excel, PowerPoint veya Görsel Aç")}
+                      title={t("brd_upload_file_tip", "PDF, PowerPoint, Word veya Excel dosyası aç")}
                     >
                       <FolderOpen className="w-3.5 h-3.5 text-indigo-400" />
-                      <span className="hidden sm:inline">{t("brd_open_file", "📂 Dosya Aç")}</span>
+                      <span className="hidden sm:inline">📂 Dosya (File)</span>
                       <span className="sm:hidden">📂 Dosya</span>
                     </button>
                   )}
@@ -3889,22 +4069,59 @@ function SmartBoardConsoleInner({
                 >
                   <Hand className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTool("laser");
-                    setIsMagnifierActive(false);
-                    closeAllToolPopovers();
-                  }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                    activeTool === "laser"
-                      ? "bg-rose-600/30 text-rose-300 border border-rose-500/50 shadow-md"
-                      : "text-slate-400 hover:text-rose-400 hover:bg-slate-800"
-                  }`}
-                  title={t("brd_tool_laser", "🔴 Lazer İşaretçi")}
-                >
-                  <Crosshair className="w-4 h-4" />
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = activeTool === "laser" ? !isLaserPopoverOpen : true;
+                      closeAllToolPopovers();
+                      setActiveTool("laser");
+                      setIsMagnifierActive(false);
+                      setIsLaserPopoverOpen(next);
+                    }}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
+                      activeTool === "laser"
+                        ? "bg-slate-800 text-white border border-rose-400/60 shadow-md"
+                        : "text-slate-400 hover:text-rose-400 hover:bg-slate-800"
+                    }`}
+                    title={t("brd_tool_laser", "🔴 Lazer İşaretçi (Renk Seç)")}
+                  >
+                    <Crosshair className="w-4 h-4" />
+                    <span
+                      style={{ backgroundColor: laserColor }}
+                      className="w-2.5 h-2.5 rounded-full border border-white/80 absolute bottom-1.5 right-1.5 shadow-sm"
+                    />
+                  </button>
+
+                  {isLaserPopoverOpen && (
+                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
+                      {[
+                        { color: "#EF4444", label: "Kırmızı Lazer" },
+                        { color: "#10B981", label: "Yeşil Lazer" },
+                        { color: "#3B82F6", label: "Mavi Lazer" },
+                        { color: "#F59E0B", label: "Sarı / Amber Lazer" },
+                      ].map((c) => (
+                        <button
+                          key={c.color}
+                          type="button"
+                          onClick={() => {
+                            setLaserColor(c.color);
+                            setActiveTool("laser");
+                            setIsLaserPopoverOpen(false);
+                          }}
+                          style={{ backgroundColor: c.color }}
+                          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
+                            laserColor === c.color
+                              ? "border-white scale-115 shadow"
+                              : "border-slate-500 hover:scale-110"
+                          }`}
+                          title={c.label}
+                          aria-label={c.label}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 {/* Grup 1 Akıllı Çekmece: Odak Perdesi & Akıllı Büyüteç */}
                 <div className="relative">
@@ -4847,12 +5064,12 @@ function SmartBoardConsoleInner({
 
               <h2 className="text-xl sm:text-2xl font-black text-white">
                 {isTeacher
-                  ? t("brd_empty_title", "Dosya Aç veya Pencere Yansıt")
+                  ? t("brd_empty_title", "Dosya (File) Aç veya Pencere Yansıt")
                   : t("brd_wait_teacher_title", "Eğitmen Tahta Paylaşımı Bekleniyor")}
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md mt-2">
                 {isTeacher
-                  ? t("brd_empty_desc", "PDF, Word, Excel, PowerPoint veya görsel dosyanızı doğrudan açın ya da canlı pencere yansıtıp üzerine çizim yapın.")
+                  ? t("brd_empty_desc", "PDF, PowerPoint, Word veya Excel dosyanızı doğrudan açın ya da canlı pencere yansıtıp üzerine çizim yapın.")
                   : t("brd_wait_teacher_desc", "Eğitmeniniz bir dosya yüklediğinde, çizim yaptığında veya ekranını yansıttığında bu alanda canlı olarak görünecektir.")}
               </p>
 
@@ -4864,7 +5081,7 @@ function SmartBoardConsoleInner({
                     className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition flex items-center gap-2 cursor-pointer active:scale-95"
                   >
                     <FolderOpen className="w-4 h-4" />
-                    <span>{t("brd_open_file", "📂 Dosya Aç")}</span>
+                    <span>📂 Dosya (File)</span>
                   </button>
                   <button
                     type="button"

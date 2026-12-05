@@ -56,7 +56,7 @@ export interface UseBoardRealtimeSyncOptions {
   onRemoteStroke?: (payload: BoardStrokeEvent) => void;
   onRemoteShape?: (payload: BoardShapeEvent) => void;
   onRemoteText?: (payload: BoardTextEvent) => void;
-  onRemoteLaser?: (payload: { nx: number; ny: number }) => void;
+  onRemoteLaser?: (payload: { nx: number; ny: number; color?: string }) => void;
   onRemoteClear?: () => void;
   onRemoteCanvasSnapshot?: (dataUrl: string) => void;
   onRemotePdfState?: (payload: BoardPdfStateEvent) => void;
@@ -440,9 +440,9 @@ export function useBoardRealtimeSync({
   );
 
   const broadcastLaser = useCallback(
-    (nx: number, ny: number) => {
+    (nx: number, ny: number, color?: string) => {
       if (!isTeacher) return;
-      emitEvent("board-laser", { nx, ny });
+      emitEvent("board-laser", { nx, ny, color });
     },
     [isTeacher, emitEvent]
   );

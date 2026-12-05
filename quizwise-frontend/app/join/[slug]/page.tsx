@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import React, { useState, useEffect, Suspense } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Calendar,
@@ -27,10 +27,12 @@ import { API_BASE } from "../../config";
 import ClassCheckoutModal from "../../components/classroom/ClassCheckoutModal";
 import { VocaShipLogo } from "../../components/brand/VocaShipLogo";
 
-export default function InviteJoinPage() {
+function InviteJoinPageContent() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const slug = (params?.slug as string) || "";
+  const autoOpenPay = searchParams.get("pay") === "1";
   const { user, openAuthModal } = useAuth();
   const { t, currentLang } = useLanguage();
 
@@ -50,6 +52,9 @@ export default function InviteJoinPage() {
   const [showPaymentCard, setShowPaymentCard] = useState<boolean>(false);
   const [paymentSuccess, setPaymentSuccess] = useState<boolean>(false);
   const [pendingAutoJoin, setPendingAutoJoin] = useState<boolean>(false);
+  const [alreadyHasAccess, setAlreadyHasAccess] = useState<boolean>(false);
+  const [verifiedRoleOnPage, setVerifiedRoleOnPage] = useState<"teacher" | "student" | null>(null);
+  const [hasAutoOpenedPay, setHasAutoOpenedPay] = useState<boolean>(false);
   const [reportStatus, setReportStatus] = useState<"idle" | "sending" | "sent">("idle");
 
   // Kullanıcının Yerel Saat Dilimi
@@ -146,12 +151,82 @@ export default function InviteJoinPage() {
         : "free")
   ).toLowerCase();
   const isFreeClass = resolvedBillingModel === "free" || (perSessionPrice <= 0 && monthlyPackagePrice <= 0);
+  const activeNetPrice =
+    selectedPaymentChoice === "monthly" && monthlyPackagePrice > 0
+      ? monthlyPackagePrice
+      : perSessionPrice > 0
+      ? perSessionPrice
+      : monthlyPackagePrice;
+
+  // Öğrencinin bu derste zaten onaylı ödemesi ('paid' / 'subscription_active') veya eğitmen yetkisi var mı kontrol et
+  useEffect(() => {
+    if (!classData?.id || !user?.id) {
+      setAlreadyHasAccess(false);
+      setVerifiedRoleOnPage(null);
+      return;
+    }
+    let cancelled = false;
+    const verifyExistingAccess = async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
+            classData.id
+          )}/verify-access?user_id=${encodeURIComponent(user.id)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        if (data?.allowed === true) {
+          setAlreadyHasAccess(true);
+          setVerifiedRoleOnPage(data?.role === "teacher" ? "teacher" : "student");
+        } else {
+          setAlreadyHasAccess(false);
+          setVerifiedRoleOnPage(null);
+          if (autoOpenPay && !isFreeClass && !hasAutoOpenedPay) {
+            setHasAutoOpenedPay(true);
+            setShowPaymentCard(true);
+          }
+        }
+      } catch {}
+    };
+    void verifyExistingAccess();
+    return () => {
+      cancelled = true;
+    };
+  }, [classData?.id, user?.id, autoOpenPay, isFreeClass, hasAutoOpenedPay]);
+
+  const enterClassOrBoard = () => {
+    if (!classData?.id) return;
+    const liveSess = upcomingSessions.find(
+      (s) => String(s?.status || "").toLowerCase() === "live"
+    );
+    if (liveSess) {
+      const roleVal = verifiedRoleOnPage === "teacher" ? "teacher" : "student";
+      router.push(
+        `/classroom/board?classId=${encodeURIComponent(classData.id)}&sessionId=${encodeURIComponent(
+          liveSess.id || ""
+        )}&live=1&role=${roleVal}&className=${encodeURIComponent(classData.name || "")}`
+      );
+      return;
+    }
+    router.push(
+      `/classroom/${encodeURIComponent(classData.id)}${
+        verifiedRoleOnPage === "teacher" ? "?role=teacher" : ""
+      }`
+    );
+  };
 
   // Ücretsiz Kayıt veya Ücretli Ödeme Kapısı Açılışı
   const handleJoinOrRegister = async () => {
     if (!user) {
       setPendingAutoJoin(true);
       openAuthModal("register");
+      return;
+    }
+
+    if (alreadyHasAccess) {
+      enterClassOrBoard();
       return;
     }
 
@@ -223,11 +298,27 @@ export default function InviteJoinPage() {
   const handleClassPaymentSuccess = (confirmData: any) => {
     setJoinResult(confirmData);
     setShowPaymentCard(false);
+    setAlreadyHasAccess(true);
     setPaymentSuccess(true);
     confetti({ particleCount: 90, spread: 90, origin: { y: 0.6 } });
     setTimeout(() => {
+      if (classData?.id) {
+        const liveSess = upcomingSessions.find(
+          (s) => String(s?.status || "").toLowerCase() === "live"
+        );
+        if (liveSess) {
+          router.push(
+            `/classroom/board?classId=${encodeURIComponent(classData.id)}&sessionId=${encodeURIComponent(
+              liveSess.id || ""
+            )}&live=1&role=student&className=${encodeURIComponent(classData.name || "")}`
+          );
+          return;
+        }
+        router.push(`/classroom/${encodeURIComponent(classData.id)}`);
+        return;
+      }
       router.push(`/classroom?tab=calendar`);
-    }, 1600);
+    }, 1500);
   };
 
   return (
@@ -287,11 +378,20 @@ export default function InviteJoinPage() {
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto text-3xl shadow-lg shadow-emerald-500/20">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h2 className="text-xl font-black text-white">Ders aktif takviminize eklendi! 🎉</h2>
+            <h2 className="text-xl font-black text-white">
+              {!isFreeClass ? "Ödemeniz Onaylandı! 🎉" : "Ders aktif takviminize eklendi! 🎉"}
+            </h2>
             <p className="text-xs text-slate-300">
-              {t("join_slug_enrolled_d", "Sınıf paneline yönlendiriliyorsunuz. Canlı tahtaya veya aktif ders takviminize hemen erişebilirsiniz.")}
+              {t("join_slug_enrolled_d", "Canlı sınıfa ve akıllı tahtaya yönlendiriliyorsunuz.")}
             </p>
-            <div className="w-6 h-6 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto mt-2" />
+            <button
+              type="button"
+              onClick={enterClassOrBoard}
+              className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <span>🚀 Derse / Tahtaya Hemen Gir</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         ) : (
           /* ========================================================================= */
@@ -370,8 +470,36 @@ export default function InviteJoinPage() {
               </div>
             </div>
 
-            {/* SAĞ KOLON: SABİT BİLET & ÇİFT SEÇENEKLİ KAYIT KARTI */}
+            {/* SAĞ KOLON: DOĞRUDAN ÖDEME SAYFASI & KATILIM KARTI */}
             <div className="p-6 rounded-3xl bg-slate-900/95 border border-indigo-500/30 shadow-2xl space-y-5 lg:sticky lg:top-6">
+              {!isFreeClass && !alreadyHasAccess && (
+                <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/40 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Ücretli Ders Ödeme Sayfası</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black font-mono">
+                      {activeNetPrice} {classData.currency || "TRY"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-100/90 leading-snug">
+                    <strong>{classData.name}</strong> ({teacher?.name || "Eğitmen"}) dersine katılabilmek için aşağıdaki net ücreti onaylayıp ödemeyi tamamlayın.
+                  </p>
+                </div>
+              )}
+
+              {alreadyHasAccess && (
+                <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>
+                    {verifiedRoleOnPage === "teacher"
+                      ? "Bu sınıfın eğitmenisiniz — doğrudan tahtaya geçebilirsiniz."
+                      : "Bu ders için ödemeniz/kaydınız onaylandı — hemen derse girebilirsiniz."}
+                  </span>
+                </div>
+              )}
+
               <div className="flex items-center justify-between pb-4 border-b border-slate-800">
                 <div>
                   <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 block">
@@ -547,13 +675,19 @@ export default function InviteJoinPage() {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>{t("game_join_checking", "Kontrol Ediliyor...")}</span>
                   </>
+                ) : alreadyHasAccess ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>🚀 Canlı Sınıfa / Tahtaya Gir</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
                 ) : !isFreeClass ? (
                   <>
                     <CreditCard className="w-4 h-4" />
                     <span>
                       {selectedPaymentChoice === "monthly"
-                        ? `💳 Aylık Paketle Katıl (${monthlyPackagePrice} ${classData.currency || "TRY"})`
-                        : `💳 Tek Ders Bileti Al (${perSessionPrice} ${classData.currency || "TRY"})`}
+                        ? `💳 Ödemeyi Tamamla & Katıl (${monthlyPackagePrice} ${classData.currency || "TRY"})`
+                        : `💳 Ödemeyi Tamamla & Katıl (${perSessionPrice} ${classData.currency || "TRY"})`}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </>
@@ -619,6 +753,20 @@ export default function InviteJoinPage() {
         <span>{t("join_slug_footer", "VocaShip Akıllı Tahta & Biletli Canlı Sınıf Altyapısı")}</span>
       </footer>
     </div>
+  );
+}
+
+export default function InviteJoinPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+          <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
+        </div>
+      }
+    >
+      <InviteJoinPageContent />
+    </Suspense>
   );
 }
 

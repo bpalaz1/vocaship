@@ -10,6 +10,7 @@ import {
   Copy,
   Check,
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   School,
   Globe,
@@ -19,6 +20,8 @@ import {
   Lock,
   Layers,
   Link as LinkIcon,
+  Pencil,
+  ShieldCheck,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
@@ -135,17 +138,41 @@ export default function CreateClassModal({
   const [description, setDescription] = useState("");
   const [targetAudience, setTargetAudience] = useState("");
 
-  // İhtiyaç Anında IBAN Kontrolü (Lazy Onboarding)
+  // Adım Adım Sihirbaz Durumu (1: Sınıf & Ücret, 2: Eğitmen IBAN Bilgileri Sayfası — yalnızca ücretli derste)
+  const [wizardStep, setWizardStep] = useState<1 | 2>(1);
+
+  // Eğitmen IBAN Profili & Adım 2 Form Durumları (Otomatik popup/geçiş yok)
   const [hasIban, setHasIban] = useState<boolean | null>(null);
   const [maskedIban, setMaskedIban] = useState<string | null>(null);
+  const [savedIbanProfile, setSavedIbanProfile] = useState<{
+    country: "TR" | "GLOBAL";
+    fullName: string;
+    rawIban: string;
+    maskedIban: string;
+  } | null>(null);
   const [isCheckingIban, setIsCheckingIban] = useState<boolean>(false);
-  const [hasAutoPromptedPayout, setHasAutoPromptedPayout] = useState<boolean>(false);
+  const [isEditingIban, setIsEditingIban] = useState<boolean>(false);
+  const [ibanCountry, setIbanCountry] = useState<"TR" | "GLOBAL">("TR");
+  const [ibanFullName, setIbanFullName] = useState<string>("");
+  const [ibanInput, setIbanInput] = useState<string>("");
+  const [isSavingIban, setIsSavingIban] = useState<boolean>(false);
 
   // İşlem Durumları
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [createdClassData, setCreatedClassData] = useState<any | null>(null);
   const [isCopied, setIsCopied] = useState<boolean>(false);
+
+  const formatIbanInput = (val: string) => {
+    let clean = val.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!clean.startsWith("TR") && clean.length > 0) {
+      clean = "TR" + clean.replace(/^TR/g, "");
+    }
+    if (clean.length > 26) {
+      clean = clean.slice(0, 26);
+    }
+    return clean.match(/.{1,4}/g)?.join(" ") || clean;
+  };
 
   // Yerel Saat Dilimi Etiketi
   const userTimezone =
@@ -258,69 +285,82 @@ export default function CreateClassModal({
       setCurrency("TRY");
       setDescription("");
       setTargetAudience("");
+      setWizardStep(1);
       setHasIban(null);
       setMaskedIban(null);
-      setHasAutoPromptedPayout(false);
+      setSavedIbanProfile(null);
+      setIsEditingIban(false);
+      setIbanCountry("TR");
+      setIbanFullName(user?.fullName || userProfile?.full_name || "");
+      setIbanInput("");
+      setIsSavingIban(false);
       setErrorMessage(null);
       setCreatedClassData(null);
       setIsCopied(false);
     }
   }, [isOpen, initialDateTime]);
 
-  // Bağımsız Korumalı Hakediş Penceresini Aç (yalnızca ücretli sınıf akışında)
-  const handleOpenIbanModal = () => {
-    if (!isPaid) return;
-    if (onOpenPayoutModal) {
-      onOpenPayoutModal();
-    }
-  };
-
-  // Ücretli seçildiğinde IBAN profilini arka planda sorgula
-  const checkTeacherIban = async (autoPromptIfMissing: boolean = false) => {
+  // Adım 2'ye geçildiğinde eğitmenin kayıtlı IBAN profilini sorgula (asla otomatik popup açmaz)
+  const checkTeacherIban = async () => {
     const userId = user?.id || userProfile?.username || "00000000-0000-0000-0000-000000000001";
     setIsCheckingIban(true);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/payments/payout-profile?user_id=${encodeURIComponent(userId)}`);
+      const res = await fetch(
+        `${API_BASE}/api/v1/payments/payout-profile?user_id=${encodeURIComponent(userId)}`,
+        { cache: "no-store" }
+      );
       if (res.ok) {
         const data = await res.json();
-        const valid = Boolean(data.has_profile && data.profile?.iban);
+        const prof = data?.profile;
+        const profCountry: "TR" | "GLOBAL" =
+          String(prof?.country || "TR").toUpperCase() === "GLOBAL" ? "GLOBAL" : "TR";
+        const profName = String(prof?.full_name || prof?.legal_full_name || "").trim();
+        const rawIban = String(prof?.iban || "").trim();
+        const valid = Boolean(
+          data?.has_profile && prof && (profCountry === "GLOBAL" ? profName : rawIban)
+        );
         setHasIban(valid);
-        setMaskedIban(valid ? maskIban(data.profile.iban) : null);
-        if (!valid && autoPromptIfMissing && !hasAutoPromptedPayout) {
-          setHasAutoPromptedPayout(true);
-          onOpenPayoutModal?.();
+        if (valid) {
+          const displayMasked =
+            profCountry === "TR" ? maskIban(rawIban) : rawIban || "Stripe / Wise";
+          setMaskedIban(displayMasked);
+          setSavedIbanProfile({
+            country: profCountry,
+            fullName: profName,
+            rawIban,
+            maskedIban: displayMasked,
+          });
+          setIbanCountry(profCountry);
+          setIbanFullName(profName);
+          setIbanInput(profCountry === "TR" ? formatIbanInput(rawIban) : rawIban);
+          setIsEditingIban(false);
+        } else {
+          setMaskedIban(null);
+          setSavedIbanProfile(null);
+          setIsEditingIban(true);
         }
       } else {
         setHasIban(false);
         setMaskedIban(null);
-        if (autoPromptIfMissing && !hasAutoPromptedPayout) {
-          setHasAutoPromptedPayout(true);
-          onOpenPayoutModal?.();
-        }
+        setSavedIbanProfile(null);
+        setIsEditingIban(true);
       }
     } catch {
       setHasIban(false);
       setMaskedIban(null);
-      if (autoPromptIfMissing && !hasAutoPromptedPayout) {
-        setHasAutoPromptedPayout(true);
-        onOpenPayoutModal?.();
-      }
+      setSavedIbanProfile(null);
+      setIsEditingIban(true);
     } finally {
       setIsCheckingIban(false);
     }
   };
 
   useEffect(() => {
-    if (isOpen && isPaid && hasIban === null) {
-      checkTeacherIban(true);
+    if (isOpen && isPaid && wizardStep === 2) {
+      void checkTeacherIban();
     }
-  }, [isOpen, isPaid, hasIban]);
-
-  useEffect(() => {
-    if (isOpen && isPaid && payoutRefreshKey > 0) {
-      checkTeacherIban(false);
-    }
-  }, [isOpen, isPaid, payoutRefreshKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isPaid, wizardStep, payoutRefreshKey]);
 
   if (!isOpen) return null;
 
@@ -351,22 +391,8 @@ export default function CreateClassModal({
     return dates;
   };
 
-  // Sınıfı Oluştur
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!className.trim()) return;
-
-    if (isPaid && amlValidationError) {
-      setErrorMessage(amlValidationError);
-      return;
-    }
-
-    // Ücretli ise ve IBAN yoksa engelle
-    if (isPaid && hasIban === false) {
-      setErrorMessage(t("cls_cm_err_iban", "Ücretli ders açabilmek için önce IBAN bilgilerinizi tanımlamalısınız."));
-      return;
-    }
-
+  // Sınıfı Backend'de Oluştur (Ücretsizde Adım 1'de, Ücretlide yalnızca Adım 2 IBAN onayı sonrası çağrılır)
+  const createClassOnBackend = async () => {
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -432,6 +458,8 @@ export default function CreateClassModal({
 
         if (errData?.detail === "IBAN_REQUIRED") {
           setHasIban(false);
+          setIsEditingIban(true);
+          setWizardStep(2);
           setErrorMessage(
             errData?.message ||
               t("cls_cm_err_iban", "Ücretli ders açabilmek için önce IBAN bilgilerinizi tanımlamalısınız.")
@@ -456,6 +484,98 @@ export default function CreateClassModal({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  // Adım 1 Gönderimi: Ücretliyse sınıfı oluşturma -> Adım 2 (IBAN Sayfası)'na geç
+  const handleStep1Submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    if (!className.trim()) return;
+
+    if (isPaid && amlValidationError) {
+      setErrorMessage(amlValidationError);
+      return;
+    }
+
+    if (isPaid) {
+      setWizardStep(2);
+      return;
+    }
+
+    await createClassOnBackend();
+  };
+
+  // Adım 2 Gönderimi: IBAN profilini doğrula / kaydet ve sınıfı oluştur
+  const handleStep2ConfirmAndCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    const needsSave = !savedIbanProfile || isEditingIban;
+    if (needsSave) {
+      if (!ibanFullName.trim()) {
+        setErrorMessage("Hesap sahibi Adı Soyadı alanı zorunludur.");
+        return;
+      }
+
+      const cleanIban =
+        ibanCountry === "TR"
+          ? ibanInput.replace(/\s+/g, "").toUpperCase()
+          : ibanInput.trim();
+
+      if (ibanCountry === "TR" && (!cleanIban.startsWith("TR") || cleanIban.length !== 26)) {
+        setErrorMessage(
+          "Lütfen 26 haneli geçerli bir TR IBAN numarası girin (Örn: TR12 3456 7890 1234 5678 9012 34)."
+        );
+        return;
+      }
+
+      const userId = String(user?.id || userProfile?.username || "").trim();
+      if (!userId) {
+        setErrorMessage("Oturum bilgisi bulunamadı. Lütfen tekrar giriş yapın.");
+        return;
+      }
+
+      setIsSavingIban(true);
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/payments/payout-profile`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: userId,
+            country: ibanCountry,
+            full_name: ibanFullName.trim(),
+            iban: cleanIban,
+          }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setErrorMessage(err?.detail || "IBAN bilgileri kaydedilemedi. Lütfen kontrol edip tekrar deneyin.");
+          setIsSavingIban(false);
+          return;
+        }
+
+        const displayMasked =
+          ibanCountry === "TR" ? maskIban(cleanIban) : cleanIban || "Stripe / Wise";
+        setHasIban(true);
+        setMaskedIban(displayMasked);
+        setSavedIbanProfile({
+          country: ibanCountry,
+          fullName: ibanFullName.trim(),
+          rawIban: cleanIban,
+          maskedIban: displayMasked,
+        });
+        setIsEditingIban(false);
+      } catch {
+        setErrorMessage("IBAN kaydedilirken sunucuya bağlanılamadı. Lütfen tekrar deneyin.");
+        setIsSavingIban(false);
+        return;
+      } finally {
+        setIsSavingIban(false);
+      }
+    }
+
+    await createClassOnBackend();
   };
 
   // Davet Linkini Kopyala
@@ -494,11 +614,17 @@ export default function CreateClassModal({
               <h2 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
                 {createdClassData
                   ? t("cls_cm_ready_title", "🎉 Sınıfınız Hazır!")
+                  : wizardStep === 2
+                  ? "Eğitmen IBAN Bilgileri"
                   : t("cls_cm_new_title", "Yeni Sınıf / Ders Oluştur")}
               </h2>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 {createdClassData
                   ? t("cls_cm_ready_sub", "Davet linkinizi öğrencilerinizle hemen paylaşın")
+                  : wizardStep === 2
+                  ? "Adım 2 / 2 • Hakediş ödemeleriniz için IBAN bilginizi onaylayın veya girin"
+                  : isPaid
+                  ? "Adım 1 / 2 • Sınıf bilgilerini ve net ders ücretini belirleyin"
                   : t("cls_cm_new_sub", "Birebir veya grup dersinizi dakikalar içinde başlatın")}
               </p>
             </div>
@@ -596,11 +722,268 @@ export default function CreateClassModal({
               </button>
             </div>
           </div>
-        ) : (
+        ) : wizardStep === 2 && isPaid ? (
           /* ========================================================================= */
-          /* FORM DURUMU: SINIF DETAYLARI, ZAMANLAMA VE FİYATLANDIRMA                  */
+          /* ADIM 2: EĞİTMEN IBAN BİLGİLERİ SAYFASI (SADECE ÜCRETLİ SEÇİLDİYSE)        */
           /* ========================================================================= */
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleStep2ConfirmAndCreate} className="p-6 space-y-4 animate-in fade-in duration-150">
+              {/* Adım Göstergesi */}
+              <div className="flex items-center gap-2 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  <Check className="w-3 h-3" />
+                  <span>1. Sınıf &amp; Ücret</span>
+                </span>
+                <span className="h-px flex-1 bg-indigo-500/40" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-sm">
+                  <CreditCard className="w-3 h-3" />
+                  <span>2. IBAN Bilgileri</span>
+                </span>
+              </div>
+
+              {/* Seçilen Ders & Net Ücret Özeti */}
+              <div className="p-3.5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block">
+                    Oluşturulacak Ücretli Ders
+                  </span>
+                  <div className="text-sm font-black text-slate-900 dark:text-white truncate">
+                    {className.trim()}
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                    {scheduleType === "recurring"
+                      ? `${recurringWeeks} Haftalık Oturum • ${durationMinutes} dk`
+                      : `${startDate} • ${startTime} (${durationMinutes} dk)`}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-base font-black font-mono text-indigo-700 dark:text-amber-300">
+                    {billingModel === "monthly" ? monthlyPrice : price} {currency}
+                  </div>
+                  <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                    {billingModel === "monthly" ? "Aylık Tek Ödeme" : "Ders Başı Net Ücret"}
+                  </div>
+                </div>
+              </div>
+
+              {/* IBAN Yükleniyor / Kayıtlı IBAN Kartı / Yeni veya Düzenle Formu */}
+              {isCheckingIban ? (
+                <div className="p-6 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+                  <span>Kayıtlı IBAN bilgileriniz kontrol ediliyor...</span>
+                </div>
+              ) : savedIbanProfile && !isEditingIban ? (
+                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-500/40 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Kayıtlı Eğitmen IBAN Bilgisi</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMessage(null);
+                        setIsEditingIban(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-slate-800 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>Düzenle</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-emerald-200/80 dark:border-slate-800">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                        Hesap Sahibi Adı Soyadı
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white block mt-0.5 truncate">
+                        {savedIbanProfile.fullName || "—"}
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-emerald-200/80 dark:border-slate-800">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                        {savedIbanProfile.country === "TR" ? "🇹🇷 Aktif TR IBAN" : "🌍 Global Hesap"}
+                      </span>
+                      <span className="font-mono font-extrabold text-emerald-700 dark:text-emerald-300 block mt-0.5 tracking-wider truncate">
+                        {savedIbanProfile.maskedIban}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Bu IBAN bilgisini onayladığınızda ücretli dersiniz oluşturulacaktır.</span>
+                  </p>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-indigo-500" />
+                      <span>{savedIbanProfile ? "IBAN Bilgisini Güncelle" : "Yeni IBAN Bilgisi Girin"}</span>
+                    </span>
+                    {savedIbanProfile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMessage(null);
+                          setIsEditingIban(false);
+                        }}
+                        className="text-[11px] font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                      >
+                        Kayıtlı IBAN&apos;ı Kullan
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Bölge Seçimi */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIbanCountry("TR");
+                        setIbanInput("");
+                      }}
+                      className={`p-2.5 rounded-xl border text-left text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
+                        ibanCountry === "TR"
+                          ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200"
+                          : "bg-white border-slate-300 text-slate-700 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      <span>🇹🇷</span>
+                      <span>Türkiye (TR IBAN)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIbanCountry("GLOBAL");
+                        setIbanInput("");
+                      }}
+                      className={`p-2.5 rounded-xl border text-left text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
+                        ibanCountry === "GLOBAL"
+                          ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200"
+                          : "bg-white border-slate-300 text-slate-700 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      <span>🌍</span>
+                      <span>Global (USD / EUR)</span>
+                    </button>
+                  </div>
+
+                  {/* Hesap Sahibi Adı Soyadı */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 block">
+                      Hesap Sahibi Adı Soyadı
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={ibanFullName}
+                      onChange={(e) => setIbanFullName(e.target.value)}
+                      placeholder={ibanCountry === "TR" ? "Örn: Ahmet Yılmaz" : "Örn: Jane Doe"}
+                      className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  {/* IBAN Input */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 flex items-center justify-between">
+                      <span>{ibanCountry === "TR" ? "TR IBAN Numarası (26 Hane)" : "Global IBAN / Wise / Stripe Hesabı"}</span>
+                      {ibanCountry === "TR" && (
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {ibanInput.replace(/\s+/g, "").length}/26
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      required={ibanCountry === "TR"}
+                      value={ibanInput}
+                      onChange={(e) =>
+                        setIbanInput(
+                          ibanCountry === "TR" ? formatIbanInput(e.target.value) : e.target.value
+                        )
+                      }
+                      placeholder={
+                        ibanCountry === "TR"
+                          ? "TR12 3456 7890 1234 5678 9012 34"
+                          : "Stripe / Wise e-posta veya IBAN"
+                      }
+                      className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Hata Mesajı */}
+              {errorMessage && (
+                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs font-semibold break-words animate-in fade-in">
+                  {errorMessage}
+                </div>
+              )}
+
+              {/* Adım 2 Alt Butonları */}
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMessage(null);
+                    setWizardStep(1);
+                  }}
+                  disabled={isSubmitting || isSavingIban}
+                  className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Geri Dön</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={isCheckingIban || isSavingIban || isSubmitting}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-black text-xs shadow-md shadow-emerald-600/25 transition flex items-center gap-2 cursor-pointer active:scale-95"
+                >
+                  {isSavingIban ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>IBAN Kaydediliyor...</span>
+                    </>
+                  ) : isSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>{t("cls_cm_creating", "Oluşturuluyor...")}</span>
+                    </>
+                  ) : savedIbanProfile && !isEditingIban ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>IBAN&apos;ı Onayla ve Sınıfı Oluştur</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <span>IBAN&apos;ı Kaydet ve Sınıfı Oluştur</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          ) : (
+          /* ========================================================================= */
+          /* ADIM 1: SINIF DETAYLARI, ZAMANLAMA VE FİYATLANDIRMA                       */
+          /* ========================================================================= */
+          <form onSubmit={handleStep1Submit} className="p-6 space-y-4">
+            {/* Ücretli seçildiğinde 2 Adımlı Sihirbaz Göstergesi */}
+            {isPaid && (
+              <div className="flex items-center gap-2 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-sm">
+                  <span>1. Sınıf &amp; Ücret</span>
+                </span>
+                <span className="h-px flex-1 bg-slate-300 dark:bg-slate-700" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                  <CreditCard className="w-3 h-3" />
+                  <span>2. IBAN Bilgileri</span>
+                </span>
+              </div>
+            )}
             {/* 1. Sınıf / Ders Adı */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-900 dark:text-slate-200">
@@ -818,9 +1201,7 @@ export default function CreateClassModal({
                   type="button"
                   onClick={() => {
                     setIsPaid(true);
-                    if (hasIban === false) {
-                      onOpenPayoutModal?.();
-                    }
+                    setErrorMessage(null);
                   }}
                   className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
                     isPaid
@@ -983,53 +1364,14 @@ export default function CreateClassModal({
               )}
             </div>
 
-            {/* İHTİYAÇ ANINDA IBAN KAPISI (Yalnızca ücretli sınıf seçiliyse) */}
+            {/* Ücretli Sınıf Bilgilendirmesi (Otomatik geçiş yok — sonraki adımda IBAN sayfası açılır) */}
             {isPaid && (
-              isCheckingIban ? (
-                <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500 dark:text-amber-400" />
-                  <span>{t("cls_cm_checking_iban", "IBAN profiliniz kontrol ediliyor...")}</span>
-                </div>
-              ) : hasIban === false ? (
-                <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs space-y-2 animate-in fade-in">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <p className="leading-relaxed">
-                      {t("cls_cm_iban_warn", "Ücretli ders açabilmek ve hakedişinizin doğrudan hesabınıza yatması için önce IBAN ve hakediş bilgilerinizi tanımlamalısınız.")}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleOpenIbanModal}
-                    className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition cursor-pointer flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 active:scale-95"
-                  >
-                    <CreditCard className="w-3.5 h-3.5 text-slate-950" />
-                    <span>💳 Hemen IBAN &amp; Hakediş Tanımla</span>
-                  </button>
-                </div>
-              ) : hasIban === true ? (
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-[11px] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="truncate">
-                      {t("cls_cm_iban_ready", "Hakediş IBAN tanımlı")}{" "}
-                      {maskedIban ? (
-                        <strong className="font-mono text-emerald-900 dark:text-emerald-200">
-                          ({maskedIban})
-                        </strong>
-                      ) : null}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenIbanModal}
-                    className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-900 dark:text-emerald-200 font-bold text-[10px] shrink-0 transition cursor-pointer"
-                  >
-                    {t("cls_cm_update", "Güncelle")}
-                  </button>
-                </div>
-              ) : null
+              <div className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 text-indigo-900 dark:text-indigo-200 text-[11px] flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span>
+                  Devam ettiğinizde <strong>Eğitmen IBAN Bilgileri</strong> adımına geçeceksiniz; sınıfınız IBAN onayından sonra oluşturulacaktır.
+                </span>
+              </div>
             )}
 
             {/* Hata Mesajı */}
@@ -1052,13 +1394,18 @@ export default function CreateClassModal({
 
               <button
                 type="submit"
-                disabled={isSubmitting || !className.trim() || (isPaid && hasIban === false) || Boolean(amlValidationError)}
+                disabled={isSubmitting || !className.trim() || Boolean(amlValidationError)}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
               >
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>{t("cls_cm_creating", "Oluşturuluyor...")}</span>
+                  </>
+                ) : isPaid ? (
+                  <>
+                    <span>Devam Et</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </>
                 ) : (
                   <>
@@ -1069,7 +1416,7 @@ export default function CreateClassModal({
               </button>
             </div>
           </form>
-        )}
+          )}
       </div>
     </div>
   );
