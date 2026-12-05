@@ -1187,6 +1187,20 @@ os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
 _BOARD_STATE_STORE: Dict[str, Dict[str, Any]] = {}
 _ACTIVE_BOARD_SESSION_BY_CLASS: Dict[str, str] = {}
 
+_ALLOWED_BOARD_FILE_MIME: Dict[str, tuple[str, str]] = {
+    ".pdf": ("application/pdf", "pdf"),
+    ".doc": ("application/msword", "word"),
+    ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "word"),
+    ".xls": ("application/vnd.ms-excel", "excel"),
+    ".xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "excel"),
+    ".ppt": ("application/vnd.ms-powerpoint", "ppt"),
+    ".pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "ppt"),
+    ".png": ("image/png", "image"),
+    ".jpg": ("image/jpeg", "image"),
+    ".jpeg": ("image/jpeg", "image"),
+    ".webp": ("image/webp", "image"),
+}
+
 
 def _safe_board_class_id(class_id: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "_", (class_id or "default").strip().lower()) or "default"
@@ -1200,13 +1214,39 @@ def _board_pdf_path(class_id: str) -> str:
     return os.path.join(_BOARD_PDF_DIR, f"{_safe_board_class_id(class_id)}.pdf")
 
 
+def _board_file_path(class_id: str, ext: str = ".pdf") -> str:
+    clean_ext = ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+    if clean_ext not in _ALLOWED_BOARD_FILE_MIME:
+        clean_ext = ".pdf"
+    return os.path.join(_BOARD_PDF_DIR, f"{_safe_board_class_id(class_id)}{clean_ext}")
+
+
+def _find_existing_board_file(class_id: str) -> Optional[str]:
+    norm_cid = _norm_board_key(class_id)
+    state = _BOARD_STATE_STORE.get(norm_cid) or {}
+    saved_path = state.get("file_path")
+    if saved_path and os.path.exists(saved_path):
+        return saved_path
+    for ext in _ALLOWED_BOARD_FILE_MIME:
+        candidate = _board_file_path(norm_cid, ext)
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
 def _empty_board_state() -> Dict[str, Any]:
     return {
         "has_pdf": False,
+        "has_file": False,
         "active_pdf_filename": None,
+        "file_type": None,
+        "file_ext": None,
+        "mime_type": None,
         "page_num": 1,
+        "active_sheet": None,
         "version": 0,
         "pdf_url": None,
+        "file_url": None,
         "strokes": {},
         "session_id": None,
     }
@@ -1214,10 +1254,13 @@ def _empty_board_state() -> Dict[str, Any]:
 
 def _remove_board_pdf_files(class_id: str) -> None:
     safe_cid = _safe_board_class_id(class_id)
-    for candidate in (
+    candidates = [
         _board_pdf_path(class_id),
         os.path.join(_BOARD_PDF_DIR, f"board_pdf_{safe_cid}.pdf"),
-    ):
+    ]
+    for ext in _ALLOWED_BOARD_FILE_MIME:
+        candidates.append(_board_file_path(class_id, ext))
+    for candidate in candidates:
         try:
             if os.path.exists(candidate):
                 os.remove(candidate)
@@ -1254,38 +1297,50 @@ def _reset_board_state_for_session(session_id: str) -> None:
 
 class BoardStateUpdatePayload(BaseModel):
     page_num: Optional[int] = None
+    active_sheet: Optional[str] = None
     clear_pdf: Optional[bool] = False
     session_id: Optional[str] = None
 
 
+@router.post("/classes/{class_id}/board-file", status_code=status.HTTP_200_OK)
 @router.post("/classes/{class_id}/board-pdf", status_code=status.HTTP_200_OK)
-async def upload_board_pdf(
+async def upload_board_file(
     class_id: str,
     file: UploadFile = File(...),
     session_id: Optional[str] = Form(default=None),
     db: Client = Depends(get_db),
 ):
-    """Öğretmenin yüklediği PDF dosyasını diske (ve varsa Supabase Storage'a) kaydeder."""
+    """Öğretmenin yüklediği tahta dosyasını (PDF, Word, Excel, PowerPoint, Görsel) diske kaydeder."""
     os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
     content = await file.read()
     if not content:
-        raise HTTPException(status_code=400, detail="Boş PDF dosyası yüklenemez.")
+        raise HTTPException(status_code=400, detail="Boş dosya yüklenemez.")
 
-    pdf_path = _board_pdf_path(class_id)
-    with open(pdf_path, "wb") as f:
+    raw_name = (file.filename or f"{_safe_board_class_id(class_id)}.pdf").strip()
+    _, raw_ext = os.path.splitext(raw_name)
+    ext = raw_ext.lower()
+    if ext not in _ALLOWED_BOARD_FILE_MIME:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Desteklenmeyen dosya formatı: {ext or 'bilinmiyor'}. Desteklenenler: PDF, Word, Excel, PowerPoint, PNG/JPG/WEBP.",
+        )
+
+    mime_type, file_type = _ALLOWED_BOARD_FILE_MIME[ext]
+    _remove_board_pdf_files(class_id)
+    file_path = _board_file_path(class_id, ext)
+    with open(file_path, "wb") as f:
         f.write(content)
 
     version = int(time.time() * 1000)
-    filename = (file.filename or f"{_safe_board_class_id(class_id)}.pdf").strip()
 
     # Opsiyonel Supabase Storage yedekleme (bucket yoksa ana akışı kesmez)
     storage_url: Optional[str] = None
     try:
-        storage_key = f"board/{_safe_board_class_id(class_id)}.pdf"
+        storage_key = f"board/{_safe_board_class_id(class_id)}{ext}"
         db.storage.from_("board-pdfs").upload(
             storage_key,
             content,
-            {"content-type": "application/pdf", "upsert": "true"},
+            {"content-type": mime_type, "upsert": "true"},
         )
         storage_url = db.storage.from_("board-pdfs").get_public_url(storage_key)
     except Exception:
@@ -1296,12 +1351,20 @@ async def upload_board_pdf(
     if resolved_session_id:
         _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = resolved_session_id
 
+    served_url = f"/api/v1/classroom/classes/{norm_cid}/board-file?v={version}"
     state = {
         "has_pdf": True,
-        "active_pdf_filename": filename,
+        "has_file": True,
+        "active_pdf_filename": raw_name,
+        "file_type": file_type,
+        "file_ext": ext,
+        "mime_type": mime_type,
+        "file_path": file_path,
         "page_num": 1,
+        "active_sheet": None,
         "version": version,
-        "pdf_url": f"/api/v1/classroom/classes/{norm_cid}/board-pdf?v={version}",
+        "pdf_url": served_url,
+        "file_url": served_url,
         "storage_url": storage_url,
         "strokes": {},
         "session_id": resolved_session_id,
@@ -1310,19 +1373,23 @@ async def upload_board_pdf(
     return state
 
 
+@router.get("/classes/{class_id}/board-file")
 @router.get("/classes/{class_id}/board-pdf")
-async def get_board_pdf(class_id: str):
-    """Kayıtlı PDF dosyasını CORS başlıklarıyla öğrencilere sunar."""
+async def get_board_file(class_id: str):
+    """Kayıtlı tahta dosyasını doğru Content-Type ve CORS başlıklarıyla öğrencilere sunar."""
     norm_cid = _norm_board_key(class_id)
-    pdf_path = _board_pdf_path(norm_cid)
     state = _BOARD_STATE_STORE.get(norm_cid) or {}
-    if not state.get("has_pdf") or not os.path.exists(pdf_path):
-        raise HTTPException(status_code=404, detail="Aktif PDF bulunamadı.")
+    file_path = _find_existing_board_file(norm_cid)
+    if not (state.get("has_file") or state.get("has_pdf")) or not file_path or not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Aktif tahta dosyası bulunamadı.")
 
-    filename = state.get("active_pdf_filename") or f"{_safe_board_class_id(norm_cid)}.pdf"
+    _, ext = os.path.splitext(file_path)
+    default_mime, _ = _ALLOWED_BOARD_FILE_MIME.get(ext.lower(), ("application/octet-stream", "pdf"))
+    media_type = state.get("mime_type") or default_mime
+    filename = state.get("active_pdf_filename") or f"{_safe_board_class_id(norm_cid)}{ext}"
     return FileResponse(
-        path=pdf_path,
-        media_type="application/pdf",
+        path=file_path,
+        media_type=media_type,
         filename=filename,
         headers={
             "Access-Control-Allow-Origin": "*",
@@ -1409,10 +1476,10 @@ async def get_board_state(class_id: str, session_id: Optional[str] = None, db: C
     """Sınıfın aktif PDF, oturum ve sayfa durumunu döner; eski oturuma ait PDF'i gizler."""
     norm_cid = _norm_board_key(class_id)
     state = _BOARD_STATE_STORE.get(norm_cid)
-    pdf_path = _board_pdf_path(norm_cid)
+    file_path = _find_existing_board_file(norm_cid)
     has_active_session, active_sid_from_store = _check_class_has_active_session(class_id, db=db)
 
-    if not state or not state.get("has_pdf") or not os.path.exists(pdf_path):
+    if not state or not (state.get("has_file") or state.get("has_pdf")) or not file_path or not os.path.exists(file_path):
         return {
             **_empty_board_state(),
             "has_active_session": has_active_session,
@@ -1461,12 +1528,14 @@ async def update_board_state(class_id: str, payload: BoardStateUpdatePayload):
         return _reset_board_state_for_class(norm_cid)
 
     state = _BOARD_STATE_STORE.get(norm_cid)
-    pdf_path = _board_pdf_path(norm_cid)
-    if not state or not state.get("has_pdf") or not os.path.exists(pdf_path):
+    file_path = _find_existing_board_file(norm_cid)
+    if not state or not (state.get("has_file") or state.get("has_pdf")) or not file_path or not os.path.exists(file_path):
         return _empty_board_state()
 
     if payload.page_num is not None and payload.page_num >= 1:
         state["page_num"] = int(payload.page_num)
+    if payload.active_sheet is not None:
+        state["active_sheet"] = payload.active_sheet.strip() or None
     if payload.session_id and payload.session_id.strip():
         state["session_id"] = payload.session_id.strip()
     _BOARD_STATE_STORE[norm_cid] = state
@@ -1523,17 +1592,17 @@ async def share_class_material(
             with open(saved_path, "wb") as out_f:
                 out_f.write(raw_bytes)
     elif use_active_board_pdf:
-        board_pdf = _board_pdf_path(norm_cid)
-        if not os.path.exists(board_pdf):
+        board_file = _find_existing_board_file(norm_cid)
+        if not board_file or not os.path.exists(board_file):
             raise HTTPException(
                 status_code=404,
-                detail="Tahtada kayıtlı aktif bir PDF bulunamadı. Lütfen cihazınızdan dosya seçin.",
+                detail="Tahtada kayıtlı aktif bir dosya bulunamadı. Lütfen cihazınızdan dosya seçin.",
             )
         board_state = _BOARD_STATE_STORE.get(norm_cid) or {}
         orig_name = board_state.get("active_pdf_filename") or f"{safe_cid}.pdf"
         final_filename = _safe_material_filename(orig_name)
         saved_path = os.path.join(class_dir, f"{material_id}_{final_filename}")
-        shutil.copyfile(board_pdf, saved_path)
+        shutil.copyfile(board_file, saved_path)
 
     if not saved_path and not clean_note and not clean_title:
         raise HTTPException(

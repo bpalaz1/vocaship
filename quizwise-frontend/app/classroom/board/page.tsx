@@ -54,6 +54,7 @@ import {
   StickyNote,
   Lock,
   Undo2,
+  FolderOpen,
 } from "lucide-react";
 import BoardTimer from "./components/BoardTimer";
 import {
@@ -73,6 +74,15 @@ import {
   BoardBackgroundLayer,
   BoardDiagramTemplateLayer,
 } from "./components/BoardSvgTemplates";
+import {
+  BOARD_FILE_ACCEPT,
+  type BoardFileType,
+  type PptSlideItem,
+  detectBoardFileType,
+  parseNonPdfBoardFile,
+  drawDocumentDomFallbackToCanvas,
+  UniversalFileStageContent,
+} from "./components/UniversalFileViewer";
 import BoardInteractiveStageOverlay from "./components/BoardInteractiveStageOverlay";
 
 const FloatingRuler = dynamic(
@@ -456,6 +466,17 @@ function SmartBoardConsoleInner({
   const [pdfTextContext, setPdfTextContext] = useState<string>("");
   const [pdfPageImages, setPdfPageImages] = useState<string[]>([]);
   const [isPdfLoading, setIsPdfLoading] = useState(false);
+  const [activeFileType, setActiveFileType] = useState<BoardFileType>("pdf");
+  const [wordHtml, setWordHtml] = useState<string>("");
+  const [excelSheets, setExcelSheets] = useState<string[]>([]);
+  const [excelSheetsHtml, setExcelSheetsHtml] = useState<Record<string, string>>({});
+  const [activeExcelSheet, setActiveExcelSheet] = useState<string>("");
+  const [pptSlides, setPptSlides] = useState<PptSlideItem[]>([]);
+  const [imageFileUrl, setImageFileUrl] = useState<string | null>(null);
+  const activeFileTypeRef = useRef<BoardFileType>("pdf");
+  activeFileTypeRef.current = activeFileType;
+  const activeExcelSheetRef = useRef<string>("");
+  activeExcelSheetRef.current = activeExcelSheet;
   const pdfWrapperRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const redrawAllStrokesRef = useRef<() => void>(() => {});
@@ -1164,7 +1185,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -1313,7 +1334,7 @@ function SmartBoardConsoleInner({
   };
 
   const lastLoadedPdfVersionRef = useRef<number>(0);
-  const serverPdfMetaRef = useRef<{ pdfUrl: string; fileName: string; version: number } | null>(null);
+  const serverPdfMetaRef = useRef<{ pdfUrl: string; fileName: string; fileType: BoardFileType; version: number } | null>(null);
   const strokesByPageRef = useRef<Record<number, DrawAction[]>>({});
   const activeStrokeRef = useRef<DrawAction | null>(null);
   const lastViewportEmitTsRef = useRef<number>(0);
@@ -1609,10 +1630,83 @@ function SmartBoardConsoleInner({
     []
   );
 
+  const resetUniversalFileViewerState = useCallback(() => {
+    setPdfPageImages([]);
+    setWordHtml("");
+    setExcelSheets([]);
+    setExcelSheetsHtml({});
+    setActiveExcelSheet("");
+    setPptSlides([]);
+    setImageFileUrl(null);
+    setActiveFileType("pdf");
+  }, []);
+
+  const renderUniversalFileFromArrayBuffer = useCallback(
+    async (
+      arrayBuffer: ArrayBuffer,
+      fileName: string,
+      targetPage = 1,
+      explicitFileType?: BoardFileType,
+      targetSheet?: string
+    ) => {
+      const resolvedType = explicitFileType || detectBoardFileType(fileName);
+      if (resolvedType === "pdf") {
+        setActiveFileType("pdf");
+        setWordHtml("");
+        setExcelSheets([]);
+        setExcelSheetsHtml({});
+        setActiveExcelSheet("");
+        setPptSlides([]);
+        setImageFileUrl(null);
+        return await renderPdfFromArrayBuffer(arrayBuffer, fileName, targetPage);
+      }
+
+      setPdfFileName(fileName);
+      setPdfUrl("remote-synced");
+      setPdfPageImages([]);
+      setScale(1.0);
+      setPan({ x: 0, y: 0 });
+      setIsPdfLoading(true);
+      try {
+        const parsed = await parseNonPdfBoardFile(arrayBuffer, fileName);
+        setActiveFileType(parsed.fileType);
+        setWordHtml(parsed.wordHtml || "");
+        setExcelSheets(parsed.excelSheets || []);
+        setExcelSheetsHtml(parsed.excelSheetsHtml || {});
+        const firstSheet = parsed.excelSheets?.[0] || "";
+        setActiveExcelSheet(
+          targetSheet && parsed.excelSheetsHtml?.[targetSheet] ? targetSheet : firstSheet
+        );
+        setPptSlides(parsed.pptSlides || []);
+        setImageFileUrl(parsed.imageDataUrl || null);
+        const totalSlides = parsed.pptSlides?.length || 1;
+        setCurrentPdfPage(Math.max(1, Math.min(totalSlides, targetPage || 1)));
+        setTimeout(() => syncCanvasSize(), 80);
+        return { pages: [] as string[], text: parsed.textContext };
+      } catch (err) {
+        console.warn("Evrensel dosya çözümleme hatası:", err);
+        return { pages: [] as string[], text: fileName };
+      } finally {
+        setIsPdfLoading(false);
+      }
+    },
+    [renderPdfFromArrayBuffer, syncCanvasSize]
+  );
+
   const fetchAndRenderServerPdf = useCallback(
-    async (pdfPathOrUrl: string, fileName: string, pageNum = 1, version = 0) => {
+    async (
+      pdfPathOrUrl: string,
+      fileName: string,
+      pageNum = 1,
+      version = 0,
+      fileType?: BoardFileType,
+      activeSheet?: string
+    ) => {
       if (version && version === lastLoadedPdfVersionRef.current) {
         setCurrentPdfPage(pageNum);
+        if (activeSheet) {
+          setActiveExcelSheet(activeSheet);
+        }
         const el = pdfPageRefs.current[Math.max(0, pageNum - 1)];
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
@@ -1624,17 +1718,24 @@ function SmartBoardConsoleInner({
         const res = await fetch(fullUrl);
         if (!res.ok) return;
         const buf = await res.arrayBuffer();
+        const detectedType = fileType || detectBoardFileType(fileName, res.headers.get("content-type"));
         if (version) lastLoadedPdfVersionRef.current = version;
-        await renderPdfFromArrayBuffer(buf, fileName || "Ders Dokümanı.pdf", pageNum);
+        await renderUniversalFileFromArrayBuffer(
+          buf,
+          fileName || "Ders Dosyası",
+          pageNum,
+          detectedType,
+          activeSheet
+        );
       } catch (err) {
-        console.warn("Sunucu PDF indirme hatası:", err);
+        console.warn("Sunucu dosya indirme hatası:", err);
       }
     },
-    [renderPdfFromArrayBuffer]
+    [renderUniversalFileFromArrayBuffer]
   );
 
   // Öğrenci hem ilk girişte hem de her 3 saniyede bir GET /board-state ile HTTP yedek senkronu yapar:
-  // pdf_url veya has_active_session === true döndüğünde Waiting ekranını kaldırıp tahtayı açar
+  // file_url/pdf_url veya has_active_session === true döndüğünde Waiting ekranını kaldırıp tahtayı açar
   useEffect(() => {
     if (isTeacher || !classId) return;
     let active = true;
@@ -1651,18 +1752,20 @@ function SmartBoardConsoleInner({
         const data = await res.json();
         const remoteSid = String(data?.session_id || "").trim();
         const isStaleSession = Boolean(activeSid && remoteSid && remoteSid !== activeSid);
+        const remoteUrl = data?.file_url || data?.pdf_url;
+        const hasRemoteFile = Boolean((data?.has_file || data?.has_pdf) && remoteUrl);
 
-        if (data?.has_active_session === true || (!isStaleSession && data?.has_pdf && data?.pdf_url)) {
+        if (data?.has_active_session === true || (!isStaleSession && hasRemoteFile)) {
           setIsInstructorPresent(true);
         }
 
-        if (!data?.has_pdf || !data?.pdf_url || isStaleSession) {
+        if (!hasRemoteFile || isStaleSession) {
           if (active && lastLoadedPdfVersionRef.current !== 0) {
             lastLoadedPdfVersionRef.current = 0;
             setPdfFile(null);
             setPdfUrl(null);
             setPdfFileName(null);
-            setPdfPageImages([]);
+            resetUniversalFileViewerState();
             setCurrentPdfPage(1);
             serverPdfMetaRef.current = null;
           }
@@ -1671,10 +1774,12 @@ function SmartBoardConsoleInner({
 
         if (active) {
           await fetchAndRenderServerPdf(
-            data.pdf_url,
-            data.active_pdf_filename || "Ders Dokümanı.pdf",
+            remoteUrl,
+            data.active_pdf_filename || "Ders Dosyası",
             data.page_num || 1,
-            data.version || 0
+            data.version || 0,
+            data.file_type || undefined,
+            data.active_sheet || undefined
           );
         }
       } catch {}
@@ -1693,25 +1798,27 @@ function SmartBoardConsoleInner({
         httpPollTimerRef.current = null;
       }
     };
-  }, [isTeacher, classId, liveSessionId, sessionId, isLiveKitConnected, fetchAndRenderServerPdf]);
+  }, [isTeacher, classId, liveSessionId, sessionId, isLiveKitConnected, fetchAndRenderServerPdf, resetUniversalFileViewerState]);
 
-  // PDF Dosyası Yükleme: Yerel render + Backend /board-pdf upload + LiveKit DataChannel broadcast
+  // Evrensel Dosya Yükleme (PDF, Word, Excel, PowerPoint, Görsel): Yerel render + Backend /board-file upload + LiveKit DataChannel broadcast
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setPdfFile(file);
     const url = URL.createObjectURL(file);
     setPdfUrl(url);
 
+    const detectedType = detectBoardFileType(file.name, file.type);
     let extractedFullText = "";
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const rendered = await renderPdfFromArrayBuffer(arrayBuffer, file.name, 1);
+      const rendered = await renderUniversalFileFromArrayBuffer(arrayBuffer, file.name, 1, detectedType);
       if (rendered.text.length > 10) {
         extractedFullText = rendered.text;
       }
 
-      // Sunucuya PDF'i yükle ve LiveKit DataChannel ile tüm öğrencilere bildir
+      // Sunucuya dosyayı yükle ve LiveKit DataChannel ile tüm öğrencilere bildir
       const activeSid = String(liveSessionId || sessionId || "").trim();
       const formData = new FormData();
       formData.append("file", file);
@@ -1719,7 +1826,7 @@ function SmartBoardConsoleInner({
         formData.append("session_id", activeSid);
       }
       const uploadRes = await fetch(
-        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(classId.trim().toLowerCase())}/board-pdf`,
+        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(classId.trim().toLowerCase())}/board-file`,
         {
           method: "POST",
           body: formData,
@@ -1728,26 +1835,35 @@ function SmartBoardConsoleInner({
       if (uploadRes.ok) {
         const data = await uploadRes.json();
         const ver = data.version || Date.now();
+        const servedUrl = data.file_url || data.pdf_url;
+        const servedType: BoardFileType = data.file_type || detectedType;
         lastLoadedPdfVersionRef.current = ver;
         serverPdfMetaRef.current = {
-          pdfUrl: data.pdf_url,
+          pdfUrl: servedUrl,
           fileName: data.active_pdf_filename || file.name,
+          fileType: servedType,
           version: ver,
         };
-        await publishBoardData({
-          type: "PDF_UPDATED",
-          pdfUrl: data.pdf_url,
-          fileName: data.active_pdf_filename || file.name,
-          pageNum: 1,
-          version: ver,
-          sessionId: data.session_id || activeSid || undefined,
-        });
+        await publishBoardData(
+          {
+            type: "FILE_UPDATED",
+            pdfUrl: servedUrl,
+            fileUrl: servedUrl,
+            fileName: data.active_pdf_filename || file.name,
+            fileType: servedType,
+            pageNum: 1,
+            activeSheet: activeExcelSheetRef.current || undefined,
+            version: ver,
+            sessionId: data.session_id || activeSid || undefined,
+          },
+          { reliable: true }
+        );
       }
     } catch (err) {
-      console.warn("PDF yükleme/yayınlama hatası:", err);
+      console.warn("Dosya yükleme/yayınlama hatası:", err);
     }
 
-    if (!extractedFullText) {
+    if (!extractedFullText && detectedType === "pdf") {
       extractedFullText = await extractTextFromPdf(file);
     }
     setPdfTextContext(extractedFullText);
@@ -1762,7 +1878,7 @@ function SmartBoardConsoleInner({
     setPdfUrl(null);
     setPdfFileName(null);
     setPdfTextContext("");
-    setPdfPageImages([]);
+    resetUniversalFileViewerState();
     setCurrentPdfPage(1);
     setScale(1.0);
     setPan({ x: 0, y: 0 });
@@ -1783,12 +1899,17 @@ function SmartBoardConsoleInner({
 
   const handleGoToPdfPage = (pageNum: number) => {
     if (!isTeacher) return;
-    if (pdfPageImages.length === 0) return;
-    const clamped = Math.max(1, Math.min(pdfPageImages.length, pageNum));
+    const totalCount = activeFileType === "ppt" ? pptSlides.length : pdfPageImages.length;
+    if (totalCount === 0) return;
+    const clamped = Math.max(1, Math.min(totalCount, pageNum));
     setCurrentPdfPage(clamped);
-    const el = pdfPageRefs.current[clamped - 1];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (activeFileType === "pdf") {
+      const el = pdfPageRefs.current[clamped - 1];
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    } else {
+      setTimeout(() => syncCanvasSize(), 60);
     }
     broadcastPdfPage(clamped);
     fetch(
@@ -1803,14 +1924,34 @@ function SmartBoardConsoleInner({
     emitViewportThrottled({ pageNum: clamped });
     if (serverPdfMetaRef.current) {
       teacherPublish({
-        type: "PDF_UPDATED",
+        type: "FILE_UPDATED",
         pdfUrl: serverPdfMetaRef.current.pdfUrl,
+        fileUrl: serverPdfMetaRef.current.pdfUrl,
         fileName: serverPdfMetaRef.current.fileName,
+        fileType: serverPdfMetaRef.current.fileType,
         pageNum: clamped,
         version: serverPdfMetaRef.current.version,
       });
     }
   };
+
+  const handleSelectExcelSheet = useCallback(
+    (sheetName: string) => {
+      if (!isTeacher || !sheetName) return;
+      setActiveExcelSheet(sheetName);
+      setTimeout(() => syncCanvasSize(), 60);
+      fetch(
+        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(classId)}/board-state`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ active_sheet: sheetName }),
+        }
+      ).catch(() => {});
+      teacherPublish({ type: "FILE_SHEET", activeSheet: sheetName }, { reliable: true });
+    },
+    [isTeacher, classId, syncCanvasSize, teacherPublish]
+  );
 
   // Zoom Kontrolleri (Yalnızca Eğitmen)
   const handleZoomIn = () => {
@@ -2403,6 +2544,9 @@ function SmartBoardConsoleInner({
           teacherIdentity: localIdentity,
           hasPdf: Boolean(serverPdfMetaRef.current?.pdfUrl || pdfUrl),
           pdfUrl: serverPdfMetaRef.current?.pdfUrl || null,
+          fileUrl: serverPdfMetaRef.current?.pdfUrl || null,
+          fileType: serverPdfMetaRef.current?.fileType || activeFileTypeRef.current,
+          activeSheet: activeExcelSheetRef.current || undefined,
           fileName: serverPdfMetaRef.current?.fileName || pdfFileName,
           version: serverPdfMetaRef.current?.version || 0,
           pageNum: latestPageRef.current,
@@ -2665,6 +2809,9 @@ function SmartBoardConsoleInner({
             {
               type: "FULL_SYNC_STATE",
               pdfUrl: serverPdfMetaRef.current?.pdfUrl || null,
+              fileUrl: serverPdfMetaRef.current?.pdfUrl || null,
+              fileType: serverPdfMetaRef.current?.fileType || activeFileTypeRef.current,
+              activeSheet: activeExcelSheetRef.current || undefined,
               fileName: serverPdfMetaRef.current?.fileName || pdfFileName,
               version: serverPdfMetaRef.current?.version || 0,
               pageNum: latestPageRef.current,
@@ -2739,15 +2886,17 @@ function SmartBoardConsoleInner({
         }
         if (
           msg.hasPdf &&
-          msg.pdfUrl &&
+          (msg.fileUrl || msg.pdfUrl) &&
           msg.version &&
           lastLoadedPdfVersionRef.current !== msg.version
         ) {
           fetchAndRenderServerPdf(
-            msg.pdfUrl,
-            msg.fileName || "Ders Dokümanı.pdf",
+            msg.fileUrl || msg.pdfUrl,
+            msg.fileName || "Ders Dosyası",
             msg.pageNum || 1,
-            msg.version || 0
+            msg.version || 0,
+            msg.fileType || undefined,
+            msg.activeSheet || undefined
           ).then(() => setTimeout(redrawAllStrokes, 120));
         }
         return;
@@ -2800,12 +2949,14 @@ function SmartBoardConsoleInner({
           redrawAllStrokes();
           applyStudentViewportScroll(msg.scrollRatioX, msg.scrollRatioY);
         };
-        if (msg.pdfUrl) {
+        if (msg.fileUrl || msg.pdfUrl) {
           fetchAndRenderServerPdf(
-            msg.pdfUrl,
-            msg.fileName || "Ders Dokümanı.pdf",
+            msg.fileUrl || msg.pdfUrl,
+            msg.fileName || "Ders Dosyası",
             msg.pageNum || 1,
-            msg.version || 0
+            msg.version || 0,
+            msg.fileType || undefined,
+            msg.activeSheet || undefined
           ).then(() => setTimeout(finishSync, 140));
         } else {
           setTimeout(finishSync, 60);
@@ -2818,22 +2969,27 @@ function SmartBoardConsoleInner({
           setScale(msg.zoom);
         }
         applyStudentViewportScroll(msg.scrollRatioX, msg.scrollRatioY);
-      } else if (msg.type === "PDF_UPDATED" && msg.pdfUrl) {
+      } else if ((msg.type === "FILE_UPDATED" || msg.type === "PDF_UPDATED") && (msg.fileUrl || msg.pdfUrl)) {
         fetchAndRenderServerPdf(
-          msg.pdfUrl,
-          msg.fileName || "Ders Dokümanı.pdf",
+          msg.fileUrl || msg.pdfUrl,
+          msg.fileName || "Ders Dosyası",
           msg.pageNum || 1,
-          msg.version || 0
+          msg.version || 0,
+          msg.fileType || undefined,
+          msg.activeSheet || undefined
         ).then(() => setTimeout(redrawAllStrokes, 150));
-      } else if (msg.type === "PDF_PAGE" && typeof msg.pageNum === "number") {
+      } else if ((msg.type === "FILE_PAGE" || msg.type === "PDF_PAGE") && typeof msg.pageNum === "number") {
         setCurrentPdfPage(msg.pageNum);
         const el = pdfPageRefs.current[Math.max(0, msg.pageNum - 1)];
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      } else if (msg.type === "PDF_CLEARED") {
+      } else if (msg.type === "FILE_SHEET" && typeof msg.activeSheet === "string") {
+        setActiveExcelSheet(msg.activeSheet);
+        setTimeout(() => syncCanvasSize(), 60);
+      } else if (msg.type === "FILE_CLEARED" || msg.type === "PDF_CLEARED") {
         setPdfFile(null);
         setPdfUrl(null);
         setPdfFileName(null);
-        setPdfPageImages([]);
+        resetUniversalFileViewerState();
         setCurrentPdfPage(1);
         strokesByPageRef.current = {};
         serverPdfMetaRef.current = null;
@@ -3038,26 +3194,38 @@ function SmartBoardConsoleInner({
       ctx.fillStyle = pdfUrl ? "#ffffff" : "#0f172a";
       ctx.fillRect(0, 0, w, h);
 
-      // 2. Katman (Arka Plan İçeriği: Canlı Video veya PDF Canvas/Sayfaları)
+      // 2. Katman (Arka Plan İçeriği: Canlı Video, PDF/Görsel veya Word/Excel/PowerPoint DOM)
       if (isScreenSharing && screenVideoRef.current && screenVideoRef.current.readyState >= 2) {
         ctx.drawImage(screenVideoRef.current, 0, 0, w, h);
       } else if (pdfUrl && (stageRef.current || pdfWrapperRef.current)) {
         const stageContainer = stageRef.current || pdfWrapperRef.current!;
-        const wrapperRect = stageContainer.getBoundingClientRect();
-        const mediaNodes = stageContainer.querySelectorAll("img, canvas");
-        mediaNodes.forEach((node) => {
-          const el = node as HTMLImageElement | HTMLCanvasElement;
-          const r = el.getBoundingClientRect();
-          if (wrapperRect.width > 0 && wrapperRect.height > 0 && r.width > 0 && r.height > 0) {
-            const dx = ((r.left - wrapperRect.left) / wrapperRect.width) * w;
-            const dy = ((r.top - wrapperRect.top) / wrapperRect.height) * h;
-            const dw = (r.width / wrapperRect.width) * w;
-            const dh = (r.height / wrapperRect.height) * h;
-            try {
-              ctx.drawImage(el, dx, dy, dw, dh);
-            } catch {}
-          }
-        });
+        if (activeFileType === "word" || activeFileType === "excel" || activeFileType === "ppt") {
+          drawDocumentDomFallbackToCanvas(
+            ctx,
+            stageContainer,
+            w,
+            h,
+            activeFileType,
+            pdfFileName || "Ders Dosyası"
+          );
+        } else {
+          const wrapperRect = stageContainer.getBoundingClientRect();
+          const mediaNodes = stageContainer.querySelectorAll("img, canvas");
+          mediaNodes.forEach((node) => {
+            const el = node as HTMLImageElement | HTMLCanvasElement;
+            if (el === drawingCanvas) return;
+            const r = el.getBoundingClientRect();
+            if (wrapperRect.width > 0 && wrapperRect.height > 0 && r.width > 0 && r.height > 0) {
+              const dx = ((r.left - wrapperRect.left) / wrapperRect.width) * w;
+              const dy = ((r.top - wrapperRect.top) / wrapperRect.height) * h;
+              const dw = (r.width / wrapperRect.width) * w;
+              const dh = (r.height / wrapperRect.height) * h;
+              try {
+                ctx.drawImage(el, dx, dy, dw, dh);
+              } catch {}
+            }
+          });
+        }
       }
 
       // 3. Katman (Çizimler)
@@ -3508,7 +3676,7 @@ function SmartBoardConsoleInner({
       <input
         ref={fileInputRef}
         type="file"
-        accept="application/pdf"
+        accept={BOARD_FILE_ACCEPT}
         className="hidden"
         onChange={handlePdfUpload}
       />
@@ -3645,11 +3813,11 @@ function SmartBoardConsoleInner({
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700 text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer shadow-sm active:scale-95"
-                      title={t("brd_upload_pdf_tip", "PDF Aç")}
+                      title={t("brd_upload_file_tip", "PDF, Word, Excel, PowerPoint veya Görsel Aç")}
                     >
-                      <FileText className="w-3.5 h-3.5 text-indigo-400" />
-                      <span className="hidden sm:inline">{t("brd_open_pdf", "📄 PDF Aç")}</span>
-                      <span className="sm:hidden">📄 PDF</span>
+                      <FolderOpen className="w-3.5 h-3.5 text-indigo-400" />
+                      <span className="hidden sm:inline">{t("brd_open_file", "📂 Dosya Aç")}</span>
+                      <span className="sm:hidden">📂 Dosya</span>
                     </button>
                   )}
                 </div>
@@ -4570,7 +4738,22 @@ function SmartBoardConsoleInner({
                   data-document-stage="true"
                   className="relative inline-block mx-auto my-auto w-full max-w-4xl bg-white shadow-2xl rounded-xl overflow-hidden select-none"
                 >
-                  {pdfPageImages.length > 0 ? (
+                  {activeFileType !== "pdf" ? (
+                    <UniversalFileStageContent
+                      fileType={activeFileType}
+                      fileName={pdfFileName || "Ders Dosyası"}
+                      wordHtml={wordHtml}
+                      excelSheets={excelSheets}
+                      excelSheetsHtml={excelSheetsHtml}
+                      activeExcelSheet={activeExcelSheet}
+                      onSelectExcelSheet={handleSelectExcelSheet}
+                      pptSlides={pptSlides}
+                      currentPage={currentPdfPage}
+                      imageUrl={imageFileUrl}
+                      isTeacher={isTeacher}
+                      onContentLoaded={syncCanvasSize}
+                    />
+                  ) : pdfPageImages.length > 0 ? (
                     <div className="flex flex-col w-full">
                       {pdfPageImages.map((pageSrc, idx) => (
                         <div
@@ -4664,13 +4847,13 @@ function SmartBoardConsoleInner({
 
               <h2 className="text-xl sm:text-2xl font-black text-white">
                 {isTeacher
-                  ? t("brd_empty_title", "PDF Aç veya Pencere Yansıt")
+                  ? t("brd_empty_title", "Dosya Aç veya Pencere Yansıt")
                   : t("brd_wait_teacher_title", "Eğitmen Tahta Paylaşımı Bekleniyor")}
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md mt-2">
                 {isTeacher
-                  ? t("brd_empty_desc", "PDF dosyanızı açın ya da bilgisayarınızdaki Word, Excel veya PowerPoint penceresini tahtaya yansıtıp üzerine çizim yapın.")
-                  : t("brd_wait_teacher_desc", "Eğitmeniniz PDF yüklediğinde, çizim yaptığında veya ekranını yansıttığında bu alanda canlı olarak görünecektir.")}
+                  ? t("brd_empty_desc", "PDF, Word, Excel, PowerPoint veya görsel dosyanızı doğrudan açın ya da canlı pencere yansıtıp üzerine çizim yapın.")
+                  : t("brd_wait_teacher_desc", "Eğitmeniniz bir dosya yüklediğinde, çizim yaptığında veya ekranını yansıttığında bu alanda canlı olarak görünecektir.")}
               </p>
 
               {isTeacher && (
@@ -4680,8 +4863,8 @@ function SmartBoardConsoleInner({
                     onClick={() => fileInputRef.current?.click()}
                     className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition flex items-center gap-2 cursor-pointer active:scale-95"
                   >
-                    <FileText className="w-4 h-4" />
-                    <span>{t("brd_open_pdf", "📄 PDF Aç")}</span>
+                    <FolderOpen className="w-4 h-4" />
+                    <span>{t("brd_open_file", "📂 Dosya Aç")}</span>
                   </button>
                   <button
                     type="button"
@@ -5008,8 +5191,8 @@ function SmartBoardConsoleInner({
           )}
         </div>
 
-        {/* PDF Sayfa Kontrolü (Yalnızca Eğitmen) */}
-        {isTeacher && pdfPageImages.length > 1 && (
+        {/* PDF Sayfa / PowerPoint Slayt Kontrolü (Yalnızca Eğitmen) */}
+        {isTeacher && (activeFileType === "ppt" ? pptSlides.length > 1 : pdfPageImages.length > 1) && (
           <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-700/70 text-[11px] font-mono font-semibold text-slate-800 dark:text-slate-100">
             <button
               type="button"
@@ -5020,12 +5203,12 @@ function SmartBoardConsoleInner({
               ‹
             </button>
             <span>
-              {currentPdfPage}/{pdfPageImages.length}
+              {currentPdfPage}/{activeFileType === "ppt" ? pptSlides.length : pdfPageImages.length}
             </span>
             <button
               type="button"
               onClick={() => handleGoToPdfPage(currentPdfPage + 1)}
-              disabled={currentPdfPage >= pdfPageImages.length}
+              disabled={currentPdfPage >= (activeFileType === "ppt" ? pptSlides.length : pdfPageImages.length)}
               className="px-1 rounded text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:text-slate-400 cursor-pointer"
             >
               ›
