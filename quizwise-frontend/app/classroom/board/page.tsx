@@ -46,9 +46,58 @@ import {
   Plus,
   Loader2,
   CheckCircle2,
+  Flashlight,
+  Search,
+  Eye,
+  Calculator,
+  LayoutGrid,
+  Clock,
+  Bookmark,
+  StickyNote,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import BoardTimer from "./components/BoardTimer";
+import {
+  type BoardAudienceMode,
+  type BoardBackgroundType,
+  type BoardTemplateType,
+  type StickyNoteColor,
+  type StickyNoteItem,
+  type ClozeMaskItem,
+  type StampItem,
+  type WordLabelItem,
+  type SpotlightState,
+  type AnalogClockState,
+  type CapturedTermItem,
+  type PageStateMap,
+  type SvgStampCategory,
+  type SvgStampId,
+  DEFAULT_SPOTLIGHT_STATE,
+  DEFAULT_CLOCK_STATE,
+  createEmptyPageLayer,
+  getPageLayer,
+} from "./components/boardToolsTypes";
+import {
+  BoardBackgroundLayer,
+  BoardDiagramTemplateLayer,
+  InlineSvgStamp,
+  STAMP_CATALOG,
+  STAMP_CATEGORIES,
+} from "./components/BoardSvgTemplates";
+import BoardInteractiveStageOverlay from "./components/BoardInteractiveStageOverlay";
+
+const FloatingCalculator = dynamic(
+  () => import("./components/BoardFloatingTools").then((m) => m.FloatingCalculator),
+  { ssr: false }
+);
+const FloatingRuler = dynamic(
+  () => import("./components/BoardFloatingTools").then((m) => m.FloatingRuler),
+  { ssr: false }
+);
+const LiveTermCatcherPanel = dynamic(
+  () => import("./components/BoardFloatingTools").then((m) => m.LiveTermCatcherPanel),
+  { ssr: false }
+);
 import SendMaterialModal, {
   type SharedMaterialPayload,
   type SharedDeckPayload,
@@ -85,7 +134,8 @@ export type BoardDrawingTool =
   | "rect"
   | "arrow"
   | "laser"
-  | "text";
+  | "text"
+  | "cloze";
 
 export interface BoardTerm {
   id?: string;
@@ -434,7 +484,48 @@ function SmartBoardConsoleInner({
   const [penColor, setPenColor] = useState<string>("#ef4444");
   const [isPenPopoverOpen, setIsPenPopoverOpen] = useState(false);
   const [isShapePopoverOpen, setIsShapePopoverOpen] = useState(false);
+  const [isFocusPopoverOpen, setIsFocusPopoverOpen] = useState(false);
+  const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState(false);
+  const [isTemplatePopoverOpen, setIsTemplatePopoverOpen] = useState(false);
+  const [stampCategory, setStampCategory] = useState<SvgStampCategory>("animals");
+  const [includeWordLabelWithStamp, setIncludeWordLabelWithStamp] = useState(true);
   const [lastShapeTool, setLastShapeTool] = useState<"line" | "circle" | "rect" | "arrow">("rect");
+
+  // 5a. Hafif Akıllı Tahta Araçları, Çift Mod (Çocuk/Yetişkin) & Sayfa Bazlı Katman Haritası
+  const [audienceMode, setAudienceMode] = useState<BoardAudienceMode>("adult");
+  const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
+  const [boardBackground, setBoardBackground] = useState<BoardBackgroundType>("none");
+  const [boardTemplate, setBoardTemplate] = useState<BoardTemplateType>("none");
+  const [spotlight, setSpotlight] = useState<SpotlightState>(DEFAULT_SPOTLIGHT_STATE);
+  const [isMagnifierActive, setIsMagnifierActive] = useState(false);
+  const [isCalcOpen, setIsCalcOpen] = useState(false);
+  const [isRulerOpen, setIsRulerOpen] = useState(false);
+  const [isTermCatcherOpen, setIsTermCatcherOpen] = useState(false);
+  const [analogClock, setAnalogClock] = useState<AnalogClockState>(DEFAULT_CLOCK_STATE);
+  const [pageStateMap, setPageStateMap] = useState<PageStateMap>({});
+  const [capturedTerms, setCapturedTerms] = useState<CapturedTermItem[]>([]);
+  const [incomingSharedTerms, setIncomingSharedTerms] = useState<CapturedTermItem[] | null>(null);
+
+  const pageStateMapRef = useRef<PageStateMap>({});
+  pageStateMapRef.current = pageStateMap;
+  const spotlightRef = useRef<SpotlightState>(DEFAULT_SPOTLIGHT_STATE);
+  spotlightRef.current = spotlight;
+  const analogClockRef = useRef<AnalogClockState>(DEFAULT_CLOCK_STATE);
+  analogClockRef.current = analogClock;
+  const boardBackgroundRef = useRef<BoardBackgroundType>("none");
+  boardBackgroundRef.current = boardBackground;
+  const boardTemplateRef = useRef<BoardTemplateType>("none");
+  boardTemplateRef.current = boardTemplate;
+  const audienceModeRef = useRef<BoardAudienceMode>("adult");
+  audienceModeRef.current = audienceMode;
+
+  const closeAllToolPopovers = useCallback(() => {
+    setIsPenPopoverOpen(false);
+    setIsShapePopoverOpen(false);
+    setIsFocusPopoverOpen(false);
+    setIsToolsPopoverOpen(false);
+    setIsTemplatePopoverOpen(false);
+  }, []);
   const [incomingMaterial, setIncomingMaterial] = useState<SharedMaterialPayload | null>(null);
   const [incomingDeck, setIncomingDeck] = useState<SharedDeckPayload | null>(null);
   const [isCloningIncomingDeck, setIsCloningIncomingDeck] = useState(false);
@@ -1074,7 +1165,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -1339,24 +1430,25 @@ function SmartBoardConsoleInner({
     []
   );
 
-  // Sayfa bazlı hafızadaki (strokesByPage) tüm çizimleri canvas'a yeniden çizer
+  // Sayfa bazlı katman optimizasyonu: yalnızca aktif sayfanın (currentPdfPage) çizimlerini render et
   const redrawAllStrokes = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const allPages = Object.keys(strokesByPageRef.current)
-      .map(Number)
-      .sort((a, b) => a - b);
-    for (const pNum of allPages) {
-      const actions = strokesByPageRef.current[pNum] || [];
-      for (const act of actions) {
-        renderNormalizedAction(ctx, canvas, act);
-      }
+    const activePage = latestPageRef.current || 1;
+    const actions = strokesByPageRef.current[activePage] || [];
+    for (const act of actions) {
+      renderNormalizedAction(ctx, canvas, act);
     }
   }, [renderNormalizedAction]);
   redrawAllStrokesRef.current = redrawAllStrokes;
+
+  useEffect(() => {
+    latestPageRef.current = currentPdfPage;
+    redrawAllStrokes();
+  }, [currentPdfPage, redrawAllStrokes]);
 
   // Eğitmen görünüm (scroll / pan / zoom / sayfa) oranlarını 50ms throttle ile yayınlar
   const emitViewportThrottled = useCallback(
@@ -1711,14 +1803,329 @@ function SmartBoardConsoleInner({
     emitViewportThrottled({ zoom: 1.0 });
   };
 
-  // Çizimleri Temizle (Aktif sayfa bazlı)
+  // Çizimleri ve aktif sayfa katmanını (not/maske/damga/etiket) temizle
   const handleClearCanvas = () => {
     if (!isTeacher) return;
     strokesByPageRef.current[currentPdfPage] = [];
+    setPageStateMap((prev) => {
+      if (!prev[currentPdfPage]) return prev;
+      const next = { ...prev };
+      delete next[currentPdfPage];
+      return next;
+    });
     redrawAllStrokes();
     broadcastClear();
-    teacherPublish({ type: "CLEAR_PAGE", pageNum: currentPdfPage });
+    teacherPublish({ type: "CLEAR_PAGE", pageNum: currentPdfPage }, { reliable: true });
   };
+
+  // =========================================================================
+  // AKILLI ÇEKMECE, ÇİFT MOD (ÇOCUK/YETİŞKİN) & SAYFA BAZLI KATMAN YÖNETİMİ
+  // =========================================================================
+  const ensureInteractiveStage = useCallback(() => {
+    if (!pdfUrl && !isScreenSharing) {
+      setIsWhiteboardOpen(true);
+    }
+  }, [pdfUrl, isScreenSharing]);
+
+  const mutateActivePageLayer = useCallback(
+    (
+      updater: (current: ReturnType<typeof createEmptyPageLayer>) => ReturnType<typeof createEmptyPageLayer>,
+      reliable?: boolean
+    ) => {
+      const pNum = latestPageRef.current || 1;
+      setPageStateMap((prev) => {
+        const base = prev[pNum] || createEmptyPageLayer();
+        const updated = updater(base);
+        const nextMap = { ...prev, [pNum]: updated };
+        pageStateMapRef.current = nextMap;
+        if (isTeacher && reliable !== undefined) {
+          teacherPublish(
+            { type: "PAGE_LAYER_SYNC", pageNum: pNum, layer: updated },
+            { reliable }
+          );
+        }
+        return nextMap;
+      });
+    },
+    [isTeacher, teacherPublish]
+  );
+
+  const handleAudienceModeChange = useCallback(
+    (nextMode: BoardAudienceMode) => {
+      setAudienceMode(nextMode);
+      if (isTeacher) {
+        teacherPublish({ type: "AUDIENCE_MODE", mode: nextMode }, { reliable: true });
+      }
+    },
+    [isTeacher, teacherPublish]
+  );
+
+  const handleSelectBackground = useCallback(
+    (bg: BoardBackgroundType) => {
+      setBoardBackground(bg);
+      if (bg !== "none") ensureInteractiveStage();
+      if (isTeacher) {
+        teacherPublish(
+          { type: "BOARD_BG_TEMPLATE", background: bg, template: boardTemplateRef.current },
+          { reliable: true }
+        );
+      }
+    },
+    [ensureInteractiveStage, isTeacher, teacherPublish]
+  );
+
+  const handleSelectTemplate = useCallback(
+    (tpl: BoardTemplateType) => {
+      setBoardTemplate(tpl);
+      if (tpl !== "none") ensureInteractiveStage();
+      if (isTeacher) {
+        teacherPublish(
+          { type: "BOARD_BG_TEMPLATE", background: boardBackgroundRef.current, template: tpl },
+          { reliable: true }
+        );
+      }
+    },
+    [ensureInteractiveStage, isTeacher, teacherPublish]
+  );
+
+  const handleSpotlightChange = useCallback(
+    (next: SpotlightState, reliable?: boolean) => {
+      setSpotlight(next);
+      spotlightRef.current = next;
+      if (next.active) ensureInteractiveStage();
+      if (isTeacher && reliable !== undefined) {
+        teacherPublish({ type: "SPOTLIGHT_SYNC", spotlight: next }, { reliable });
+      }
+    },
+    [ensureInteractiveStage, isTeacher, teacherPublish]
+  );
+
+  const handleClockChange = useCallback(
+    (next: AnalogClockState, reliable?: boolean) => {
+      setAnalogClock(next);
+      analogClockRef.current = next;
+      if (next.visible) ensureInteractiveStage();
+      if (isTeacher && reliable !== undefined) {
+        teacherPublish({ type: "CLOCK_SYNC", clock: next }, { reliable });
+      }
+    },
+    [ensureInteractiveStage, isTeacher, teacherPublish]
+  );
+
+  const handleAddStickyNote = useCallback(
+    (color: StickyNoteColor) => {
+      ensureInteractiveStage();
+      const offset = (getPageLayer(pageStateMapRef.current, latestPageRef.current || 1).stickyNotes.length % 5) * 0.04;
+      const newNote: StickyNoteItem = {
+        id: `sn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        x: +(0.14 + offset).toFixed(4),
+        y: +(0.18 + offset).toFixed(4),
+        text: "",
+        color,
+      };
+      mutateActivePageLayer((cur) => ({ ...cur, stickyNotes: [...cur.stickyNotes, newNote] }), true);
+    },
+    [ensureInteractiveStage, mutateActivePageLayer]
+  );
+
+  const handleUpdateStickyNote = useCallback(
+    (note: StickyNoteItem, reliable?: boolean) => {
+      mutateActivePageLayer(
+        (cur) => ({
+          ...cur,
+          stickyNotes: cur.stickyNotes.map((n) => (n.id === note.id ? note : n)),
+        }),
+        reliable
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleDeleteStickyNote = useCallback(
+    (id: string) => {
+      mutateActivePageLayer(
+        (cur) => ({ ...cur, stickyNotes: cur.stickyNotes.filter((n) => n.id !== id) }),
+        true
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleAddClozeMask = useCallback(
+    (mask: ClozeMaskItem) => {
+      ensureInteractiveStage();
+      mutateActivePageLayer((cur) => ({ ...cur, clozeMasks: [...cur.clozeMasks, mask] }), true);
+    },
+    [ensureInteractiveStage, mutateActivePageLayer]
+  );
+
+  const handleToggleClozeMask = useCallback(
+    (id: string) => {
+      const pNum = latestPageRef.current || 1;
+      setPageStateMap((prev) => {
+        const base = prev[pNum] || createEmptyPageLayer();
+        let nextRevealed = false;
+        const clozeMasks = base.clozeMasks.map((m) => {
+          if (m.id === id) {
+            nextRevealed = !m.revealed;
+            return { ...m, revealed: nextRevealed };
+          }
+          return m;
+        });
+        const nextMap = { ...prev, [pNum]: { ...base, clozeMasks } };
+        pageStateMapRef.current = nextMap;
+        if (isTeacher) {
+          teacherPublish(
+            { type: "CLOZE_TOGGLE", pageNum: pNum, id, revealed: nextRevealed },
+            { reliable: true }
+          );
+        }
+        return nextMap;
+      });
+    },
+    [isTeacher, teacherPublish]
+  );
+
+  const handleMoveClozeMask = useCallback(
+    (mask: ClozeMaskItem, reliable?: boolean) => {
+      mutateActivePageLayer(
+        (cur) => ({
+          ...cur,
+          clozeMasks: cur.clozeMasks.map((m) => (m.id === mask.id ? mask : m)),
+        }),
+        reliable
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleDeleteClozeMask = useCallback(
+    (id: string) => {
+      mutateActivePageLayer(
+        (cur) => ({ ...cur, clozeMasks: cur.clozeMasks.filter((m) => m.id !== id) }),
+        true
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleAddStamp = useCallback(
+    (stampId: SvgStampId, wordEn: string, withLabel: boolean) => {
+      ensureInteractiveStage();
+      const existingCount = getPageLayer(pageStateMapRef.current, latestPageRef.current || 1).stamps.length;
+      const col = existingCount % 4;
+      const row = Math.floor(existingCount / 4) % 3;
+      const sx = +(0.22 + col * 0.18).toFixed(4);
+      const sy = +(0.28 + row * 0.24).toFixed(4);
+      const newStamp: StampItem = {
+        id: `stp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        stampId,
+        x: sx,
+        y: sy,
+        matched: false,
+      };
+      const newLabel: WordLabelItem | null = withLabel
+        ? {
+            id: `lbl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            word: wordEn,
+            targetStampId: stampId,
+            // Etiketi alt şeride hafif karışık konumlandır ki öğrenciyle eşleştirme yapılabilsin
+            x: +(0.2 + ((existingCount * 3 + 1) % 4) * 0.2).toFixed(4),
+            y: 0.84,
+            matched: false,
+          }
+        : null;
+      mutateActivePageLayer(
+        (cur) => ({
+          ...cur,
+          stamps: [...cur.stamps, newStamp],
+          wordLabels: newLabel ? [...cur.wordLabels, newLabel] : cur.wordLabels,
+        }),
+        true
+      );
+    },
+    [ensureInteractiveStage, mutateActivePageLayer]
+  );
+
+  const handleMoveStamp = useCallback(
+    (stamp: StampItem, reliable?: boolean) => {
+      mutateActivePageLayer(
+        (cur) => ({
+          ...cur,
+          stamps: cur.stamps.map((s) => (s.id === stamp.id ? stamp : s)),
+        }),
+        reliable
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleDeleteStamp = useCallback(
+    (id: string) => {
+      mutateActivePageLayer(
+        (cur) => ({ ...cur, stamps: cur.stamps.filter((s) => s.id !== id) }),
+        true
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleMoveWordLabel = useCallback(
+    (label: WordLabelItem, matchedStampId?: string, reliable?: boolean) => {
+      mutateActivePageLayer(
+        (cur) => ({
+          ...cur,
+          wordLabels: cur.wordLabels.map((l) => (l.id === label.id ? label : l)),
+          stamps: matchedStampId
+            ? cur.stamps.map((s) => (s.id === matchedStampId ? { ...s, matched: true } : s))
+            : cur.stamps,
+        }),
+        reliable
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleDeleteWordLabel = useCallback(
+    (id: string) => {
+      mutateActivePageLayer(
+        (cur) => ({ ...cur, wordLabels: cur.wordLabels.filter((l) => l.id !== id) }),
+        true
+      );
+    },
+    [mutateActivePageLayer]
+  );
+
+  const handleAddCapturedTerm = useCallback((word: string, note?: string) => {
+    const clean = word.trim();
+    if (!clean) return;
+    setCapturedTerms((prev) => {
+      if (prev.some((t) => t.word.toLowerCase() === clean.toLowerCase())) return prev;
+      return [
+        {
+          id: `trm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          word: clean,
+          note,
+          pageNum: latestPageRef.current || 1,
+          ts: Date.now(),
+        },
+        ...prev,
+      ];
+    });
+    setHighlightedWords((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+  }, []);
+
+  const handleRemoveCapturedTerm = useCallback((id: string) => {
+    setCapturedTerms((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const handleShareCapturedTerms = useCallback(
+    (terms: CapturedTermItem[]) => {
+      if (!isTeacher || terms.length === 0) return;
+      teacherPublish({ type: "TERMS_SHARED", terms: terms.slice(0, 40) }, { reliable: true });
+    },
+    [isTeacher, teacherPublish]
+  );
 
   // Canvas Koordinat Dönüşümü (kesinlikle PDF sahne kutusu stageRef üzerinden 0..1 normalize uyumlu)
   const getCanvasCoords = (clientX: number, clientY: number) => {
@@ -2142,6 +2549,12 @@ function SmartBoardConsoleInner({
               scrollRatioX: el ? Math.max(0, Math.min(1, el.scrollLeft / maxX)) : 0,
               scrollRatioY: el ? Math.max(0, Math.min(1, el.scrollTop / maxY)) : 0,
               strokesByPage: strokesByPageRef.current,
+              pageStateMap: pageStateMapRef.current,
+              spotlight: spotlightRef.current,
+              clock: analogClockRef.current,
+              background: boardBackgroundRef.current,
+              template: boardTemplateRef.current,
+              audienceMode: audienceModeRef.current,
             },
             { reliable: true }
           );
@@ -2179,6 +2592,24 @@ function SmartBoardConsoleInner({
         setIsInstructorPresent(true);
         if (msg.strokesByPage && typeof msg.strokesByPage === "object") {
           strokesByPageRef.current = msg.strokesByPage;
+        }
+        if (msg.pageStateMap && typeof msg.pageStateMap === "object") {
+          setPageStateMap(msg.pageStateMap);
+        }
+        if (msg.spotlight && typeof msg.spotlight === "object") {
+          setSpotlight(msg.spotlight);
+        }
+        if (msg.clock && typeof msg.clock === "object") {
+          setAnalogClock(msg.clock);
+        }
+        if (typeof msg.background === "string") {
+          setBoardBackground(msg.background as BoardBackgroundType);
+        }
+        if (typeof msg.template === "string") {
+          setBoardTemplate(msg.template as BoardTemplateType);
+        }
+        if (msg.audienceMode === "kids" || msg.audienceMode === "adult") {
+          setAudienceMode(msg.audienceMode);
         }
         if (isTeacher && typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
           setScale(msg.zoom);
@@ -2287,10 +2718,54 @@ function SmartBoardConsoleInner({
       } else if (msg.type === "CLEAR_PAGE") {
         const pNum = typeof msg.pageNum === "number" ? msg.pageNum : 1;
         strokesByPageRef.current[pNum] = [];
+        setPageStateMap((prev) => {
+          if (!prev[pNum]) return prev;
+          const next = { ...prev };
+          delete next[pNum];
+          return next;
+        });
         redrawAllStrokes();
       } else if (msg.type === "BOARD_CLEAR") {
         strokesByPageRef.current = {};
+        setPageStateMap({});
         redrawAllStrokes();
+      } else if (msg.type === "SPOTLIGHT_SYNC" && msg.spotlight) {
+        setIsInstructorPresent(true);
+        setSpotlight(msg.spotlight as SpotlightState);
+      } else if (msg.type === "CLOCK_SYNC" && msg.clock) {
+        setIsInstructorPresent(true);
+        setAnalogClock(msg.clock as AnalogClockState);
+      } else if (msg.type === "BOARD_BG_TEMPLATE") {
+        setIsInstructorPresent(true);
+        if (typeof msg.background === "string") {
+          setBoardBackground(msg.background as BoardBackgroundType);
+        }
+        if (typeof msg.template === "string") {
+          setBoardTemplate(msg.template as BoardTemplateType);
+        }
+      } else if (msg.type === "AUDIENCE_MODE" && (msg.mode === "kids" || msg.mode === "adult")) {
+        setAudienceMode(msg.mode);
+      } else if (msg.type === "PAGE_LAYER_SYNC" && typeof msg.pageNum === "number" && msg.layer) {
+        setIsInstructorPresent(true);
+        const pNum = msg.pageNum;
+        setPageStateMap((prev) => ({ ...prev, [pNum]: msg.layer }));
+      } else if (msg.type === "CLOZE_TOGGLE" && typeof msg.pageNum === "number" && msg.id) {
+        const pNum = msg.pageNum;
+        setPageStateMap((prev) => {
+          const base = prev[pNum];
+          if (!base) return prev;
+          return {
+            ...prev,
+            [pNum]: {
+              ...base,
+              clozeMasks: base.clozeMasks.map((m) =>
+                m.id === msg.id ? { ...m, revealed: Boolean(msg.revealed) } : m
+              ),
+            },
+          };
+        });
+      } else if (msg.type === "TERMS_SHARED" && Array.isArray(msg.terms)) {
+        setIncomingSharedTerms(msg.terms as CapturedTermItem[]);
       } else if (msg.type === "DRAW_STROKE" && msg.stroke) {
         const payload = msg.stroke as BoardStrokeEvent;
         const canvas = canvasRef.current;
@@ -2355,6 +2830,10 @@ function SmartBoardConsoleInner({
           const existing = strokesByPageRef.current[currentPdfPage] || [];
           strokesByPageRef.current[currentPdfPage] = [...existing, textAction];
           teacherPublish({ type: "DRAW_COMMIT", action: textAction }, { reliable: true });
+          // Yetişkin/Akademik terim yakalayıcı için kısa tahta metinlerini otomatik kaydet
+          if (text.length >= 2 && text.length <= 48) {
+            handleAddCapturedTerm(text);
+          }
         }
       }
     }
@@ -2718,37 +3197,94 @@ function SmartBoardConsoleInner({
       </svg>
     ) : null;
 
+  const activePageLayer = getPageLayer(pageStateMap, currentPdfPage);
+  const hasOverlayContent =
+    activeTool === "cloze" ||
+    isMagnifierActive ||
+    spotlight.active ||
+    analogClock.visible ||
+    activePageLayer.stickyNotes.length > 0 ||
+    activePageLayer.clozeMasks.length > 0 ||
+    activePageLayer.stamps.length > 0 ||
+    activePageLayer.wordLabels.length > 0;
+
+  const hasActiveTemplateStage =
+    isWhiteboardOpen ||
+    boardBackground !== "none" ||
+    boardTemplate !== "none" ||
+    hasOverlayContent;
+
+  const isDarkStageSurface = boardBackground === "blank_dark";
+
+  const renderStageBackgroundAndTemplate = (hasPdfSurface: boolean) => (
+    <>
+      <BoardBackgroundLayer background={boardBackground} hasPdf={hasPdfSurface} />
+      <BoardDiagramTemplateLayer
+        template={boardTemplate}
+        isDarkSurface={hasPdfSurface ? false : isDarkStageSurface}
+      />
+    </>
+  );
+
+  const renderInteractiveOverlay = () =>
+    hasOverlayContent ? (
+      <BoardInteractiveStageOverlay
+        stageRef={stageRef}
+        drawingCanvasRef={canvasRef}
+        isTeacher={isTeacher}
+        isClozeDrawMode={isTeacher && activeTool === "cloze"}
+        isMagnifierActive={isTeacher && isMagnifierActive}
+        spotlight={spotlight}
+        onSpotlightChange={handleSpotlightChange}
+        clock={analogClock}
+        onClockChange={handleClockChange}
+        pageLayer={activePageLayer}
+        onUpdateStickyNote={handleUpdateStickyNote}
+        onDeleteStickyNote={handleDeleteStickyNote}
+        onAddClozeMask={handleAddClozeMask}
+        onToggleClozeMask={handleToggleClozeMask}
+        onMoveClozeMask={handleMoveClozeMask}
+        onDeleteClozeMask={handleDeleteClozeMask}
+        onMoveStamp={handleMoveStamp}
+        onDeleteStamp={handleDeleteStamp}
+        onMoveWordLabel={handleMoveWordLabel}
+        onDeleteWordLabel={handleDeleteWordLabel}
+      />
+    ) : null;
+
   // 🎨 Şeffaf Çizim Tuvali - Yalnızca DocumentStageWrapper (stageRef) içine mutlak bağlı
   const renderDrawingCanvas = () => (
     <canvas
       ref={canvasRef}
       onMouseDown={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan") {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive) {
+          closeAllToolPopovers();
           startDrawing(e.clientX, e.clientY);
         }
       }}
       onMouseMove={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan") {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive) {
           drawMove(e.clientX, e.clientY);
         }
       }}
       onMouseUp={isTeacher ? stopDrawing : undefined}
       onMouseLeave={isTeacher ? stopDrawing : undefined}
       onTouchStart={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive && e.touches.length === 1) {
           e.preventDefault();
+          closeAllToolPopovers();
           startDrawing(e.touches[0].clientX, e.touches[0].clientY);
         }
       }}
       onTouchMove={(e) => {
-        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && e.touches.length === 1) {
+        if (isTeacher && activeTool !== "none" && activeTool !== "pan" && activeTool !== "cloze" && !isMagnifierActive && e.touches.length === 1) {
           e.preventDefault();
           drawMove(e.touches[0].clientX, e.touches[0].clientY);
         }
       }}
       onTouchEnd={isTeacher ? stopDrawing : undefined}
       className={`absolute inset-0 w-full h-full z-10 mix-blend-normal ${
-        !isTeacher || activeTool === "none" || activeTool === "pan"
+        !isTeacher || activeTool === "none" || activeTool === "pan" || activeTool === "cloze" || isMagnifierActive
           ? "pointer-events-none"
           : "pointer-events-auto cursor-crosshair"
       }`}
@@ -2815,10 +3351,41 @@ function SmartBoardConsoleInner({
           </div>
         </div>
 
-        {/* Sağ: Ders PDF Durumu & Tam Ekran (Mükerrer Yansıt & Materyal Gönder kaldırıldı) */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Sağ: Çocuk/Yetişkin Modu, Ders PDF Durumu & Tam Ekran */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {isTeacher && (
             <>
+              {/* Kompakt 👶 Çocuk / 👔 Yetişkin Dinamik Şablon Mod Anahtarı */}
+              <div
+                className="flex items-center p-0.5 rounded-xl bg-slate-950/90 border border-slate-700/80 text-[11px] font-bold shrink-0"
+                title="Hedef Kitle Modu: Şablon ve damga setlerini dinamik değiştirir"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleAudienceModeChange("kids")}
+                  className={`px-2 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
+                    audienceMode === "kids"
+                      ? "bg-amber-400 text-slate-950 font-black shadow"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <span>👶</span>
+                  <span className="hidden md:inline">Çocuk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAudienceModeChange("adult")}
+                  className={`px-2 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
+                    audienceMode === "adult"
+                      ? "bg-indigo-600 text-white font-black shadow"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <span>👔</span>
+                  <span className="hidden md:inline">Yetişkin</span>
+                </button>
+              </div>
+
               {/* Ekran Paylaşımı VEYA PDF Materyal Durumu */}
               {isScreenSharing ? (
                 <div className="flex items-center gap-1.5 bg-indigo-950/90 border border-indigo-500/50 py-1.5 px-3 rounded-xl text-xs text-indigo-200">
@@ -2913,16 +3480,16 @@ function SmartBoardConsoleInner({
             {/* A) SOL DİKEY PEDAGOJİK ÇİZİM ÇUBUĞU (Yalnızca Eğitmen) */}
             {isTeacher && (
               <div className="absolute left-3 top-1/2 -translate-y-1/2 z-30 w-13 rounded-2xl bg-slate-900/90 border border-slate-700/70 backdrop-blur-md shadow-xl p-1.5 flex flex-col items-center gap-1.5">
-                {/* Grup 1: Gezinme & Odak (Pan + Lazer) */}
+                {/* Grup 1: Gezinme & Odak (Pan + Lazer + Odak Perdesi & Büyüteç Çekmecesi) */}
                 <button
                   type="button"
                   onClick={() => {
                     setActiveTool("pan");
-                    setIsPenPopoverOpen(false);
-                    setIsShapePopoverOpen(false);
+                    setIsMagnifierActive(false);
+                    closeAllToolPopovers();
                   }}
                   className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                    activeTool === "pan" || activeTool === "none"
+                    (activeTool === "pan" || activeTool === "none") && !isMagnifierActive
                       ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                       : "text-slate-400 hover:text-white hover:bg-slate-800"
                   }`}
@@ -2934,8 +3501,8 @@ function SmartBoardConsoleInner({
                   type="button"
                   onClick={() => {
                     setActiveTool("laser");
-                    setIsPenPopoverOpen(false);
-                    setIsShapePopoverOpen(false);
+                    setIsMagnifierActive(false);
+                    closeAllToolPopovers();
                   }}
                   className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
                     activeTool === "laser"
@@ -2947,15 +3514,81 @@ function SmartBoardConsoleInner({
                   <Crosshair className="w-4 h-4" />
                 </button>
 
+                {/* Grup 1 Akıllı Çekmece: Odak Perdesi & Akıllı Büyüteç */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isFocusPopoverOpen;
+                      closeAllToolPopovers();
+                      setIsFocusPopoverOpen(next);
+                    }}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
+                      spotlight.active || isMagnifierActive || isFocusPopoverOpen
+                        ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
+                        : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
+                    }`}
+                    title="🔦 Odak Perdesi & 🔍 Büyüteç"
+                  >
+                    <Flashlight className="w-4 h-4" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80 absolute bottom-1 right-1" />
+                  </button>
+
+                  {isFocusPopoverOpen && (
+                    <div className="absolute left-13 top-0 z-50 w-56 p-2.5 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-1.5 text-left">
+                      <div className="px-1.5 pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                        Gezinme &amp; Odak
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSpotlightChange({ ...spotlight, active: !spotlight.active }, true);
+                          setIsFocusPopoverOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                          spotlight.active
+                            ? "bg-amber-400 text-slate-950"
+                            : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Flashlight className="w-3.5 h-3.5" />
+                          🔦 Odak Perdesi
+                        </span>
+                        <span className="text-[10px] font-mono">{spotlight.active ? "AÇIK" : "KAPALI"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMagnifierActive((prev) => !prev);
+                          ensureInteractiveStage();
+                          setIsFocusPopoverOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                          isMagnifierActive
+                            ? "bg-indigo-600 text-white"
+                            : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Search className="w-3.5 h-3.5" />
+                          🔍 Büyüteç (2x)
+                        </span>
+                        <span className="text-[10px] font-mono">{isMagnifierActive ? "AÇIK" : "KAPALI"}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="h-px w-7 bg-slate-700/80" />
 
-                {/* Grup 2: Yazma & Vurgulama (Fosforlu + Tekil Kalem + Metin) */}
+                {/* Grup 2: Yazma & Araçlar (Fosforlu + Kalem + Metin + Cloze/Hesap Makinesi/Cetvel/Notlar) */}
                 <button
                   type="button"
                   onClick={() => {
                     setActiveTool("highlighter");
-                    setIsPenPopoverOpen(false);
-                    setIsShapePopoverOpen(false);
+                    setIsMagnifierActive(false);
+                    closeAllToolPopovers();
                   }}
                   className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
                     activeTool === "highlighter"
@@ -2971,9 +3604,11 @@ function SmartBoardConsoleInner({
                   <button
                     type="button"
                     onClick={() => {
+                      const next = !isPenPopoverOpen;
+                      closeAllToolPopovers();
+                      setIsMagnifierActive(false);
                       setActiveTool("pen_red");
-                      setIsPenPopoverOpen((prev) => !prev);
-                      setIsShapePopoverOpen(false);
+                      setIsPenPopoverOpen(next);
                     }}
                     className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
                       activeTool === "pen_red" || activeTool === "pen_blue"
@@ -2990,7 +3625,7 @@ function SmartBoardConsoleInner({
                   </button>
 
                   {isPenPopoverOpen && (
-                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-40 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
+                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
                       {[
                         { color: "#ef4444", label: t("brd_color_red", "Kırmızı") },
                         { color: "#3b82f6", label: t("brd_color_blue", "Mavi") },
@@ -3022,8 +3657,8 @@ function SmartBoardConsoleInner({
                   type="button"
                   onClick={() => {
                     setActiveTool("text");
-                    setIsPenPopoverOpen(false);
-                    setIsShapePopoverOpen(false);
+                    setIsMagnifierActive(false);
+                    closeAllToolPopovers();
                   }}
                   className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
                     activeTool === "text"
@@ -3035,16 +3670,174 @@ function SmartBoardConsoleInner({
                   <Type className="w-4 h-4" />
                 </button>
 
-                <div className="h-px w-7 bg-slate-700/80" />
-
-                {/* Grup 3: Şekiller (Açılır Mini Palet) */}
+                {/* Grup 2 Akıllı Çekmece: Yapışkan Notlar, Cloze Maske, Hesap Makinesi, Cetvel */}
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => {
+                      const next = !isToolsPopoverOpen;
+                      closeAllToolPopovers();
+                      setIsToolsPopoverOpen(next);
+                    }}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
+                      activeTool === "cloze" || isCalcOpen || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-md"
+                        : "text-slate-400 hover:text-emerald-300 hover:bg-slate-800"
+                    }`}
+                    title="🧰 Araçlar: Kelime Gizle, Yapışkan Not, Hesap Makinesi, Cetvel"
+                  >
+                    <StickyNote className="w-4 h-4" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/80 absolute bottom-1 right-1" />
+                  </button>
+
+                  {isToolsPopoverOpen && (
+                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 w-60 p-3 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-2.5 text-left">
+                      <div className="pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                        Yazma &amp; Akıllı Araçlar
+                      </div>
+
+                      {/* Tek tıkla Kelime Gizle / Boşluk Doldurma Maskesi (Cloze) */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMagnifierActive(false);
+                          setActiveTool(activeTool === "cloze" ? "pan" : "cloze");
+                          ensureInteractiveStage();
+                          setIsToolsPopoverOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                          activeTool === "cloze"
+                            ? "bg-indigo-600 text-white shadow"
+                            : "bg-slate-800/85 hover:bg-slate-800 text-slate-100"
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Eye className="w-3.5 h-3.5 text-indigo-300" />
+                          👁️ Kelime Gizle (Cloze)
+                        </span>
+                        <span className="text-[9px] font-mono">{activeTool === "cloze" ? "ÇİZ" : "SEÇ"}</span>
+                      </button>
+
+                      {/* Renkli Yapışkan Notlar */}
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-bold text-slate-300">🟨 Yapışkan Not Ekle</div>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {(
+                            [
+                              { id: "yellow", label: "Sarı", cls: "bg-amber-300 hover:bg-amber-200 text-amber-950" },
+                              { id: "pink", label: "Pembe", cls: "bg-pink-300 hover:bg-pink-200 text-pink-950" },
+                              { id: "blue", label: "Mavi", cls: "bg-sky-300 hover:bg-sky-200 text-sky-950" },
+                              { id: "green", label: "Yeşil", cls: "bg-emerald-300 hover:bg-emerald-200 text-emerald-950" },
+                            ] as Array<{ id: StickyNoteColor; label: string; cls: string }>
+                          ).map((nc) => (
+                            <button
+                              key={nc.id}
+                              type="button"
+                              onClick={() => {
+                                handleAddStickyNote(nc.id);
+                                setIsToolsPopoverOpen(false);
+                              }}
+                              className={`py-1.5 rounded-lg text-[10px] font-black transition active:scale-95 cursor-pointer shadow ${nc.cls}`}
+                              title={`${nc.label} yapışkan not ekle`}
+                            >
+                              +
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Hesap Makinesi & Sanal Cetvel */}
+                      <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCalcOpen((prev) => !prev);
+                            setIsToolsPopoverOpen(false);
+                          }}
+                          className={`px-2 py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                            isCalcOpen
+                              ? "bg-emerald-600 text-white"
+                              : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
+                          }`}
+                        >
+                          <Calculator className="w-3.5 h-3.5" />
+                          <span>Hesap</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsRulerOpen((prev) => !prev);
+                            setIsToolsPopoverOpen(false);
+                          }}
+                          className={`px-2 py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                            isRulerOpen
+                              ? "bg-amber-500 text-slate-950"
+                              : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
+                          }`}
+                        >
+                          <Ruler className="w-3.5 h-3.5" />
+                          <span>Cetvel</span>
+                        </button>
+                      </div>
+
+                      {/* Mod Özel Hızlı Araç (Çocuk: Saat / Yetişkin: Terim Yakalayıcı) */}
+                      {audienceMode === "kids" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleClockChange({ ...analogClock, visible: !analogClock.visible }, true);
+                            setIsToolsPopoverOpen(false);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                            analogClock.visible
+                              ? "bg-amber-400 text-slate-950"
+                              : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/30"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5" />
+                            🕒 Analog Saat
+                          </span>
+                          <span className="text-[9px] font-mono">{analogClock.visible ? "AÇIK" : "AÇ"}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsTermCatcherOpen((prev) => !prev);
+                            setIsToolsPopoverOpen(false);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                            isTermCatcherOpen
+                              ? "bg-indigo-600 text-white"
+                              : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <Bookmark className="w-3.5 h-3.5" />
+                            🔖 Terim Yakalayıcı
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 text-[10px] font-mono">
+                            {capturedTerms.length}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="h-px w-7 bg-slate-700/80" />
+
+                {/* Grup 3: Şekiller & Sahne Şablonları */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isShapePopoverOpen;
+                      closeAllToolPopovers();
+                      setIsMagnifierActive(false);
                       setActiveTool(lastShapeTool);
-                      setIsShapePopoverOpen((prev) => !prev);
-                      setIsPenPopoverOpen(false);
+                      setIsShapePopoverOpen(next);
                     }}
                     className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
                       activeTool === "line" ||
@@ -3063,7 +3856,7 @@ function SmartBoardConsoleInner({
                   </button>
 
                   {isShapePopoverOpen && (
-                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-2 p-2.5 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
+                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex flex-col gap-2 p-2.5 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
                       <div className="flex items-center gap-1">
                         {[
                           { id: "line" as const, icon: Ruler, label: t("brd_shape_line", "Çizgi") },
@@ -3110,6 +3903,209 @@ function SmartBoardConsoleInner({
                   )}
                 </div>
 
+                {/* Grup 3 Akıllı Çekmece: Zemin, Diyagram & Çocuk/Yetişkin Dinamik Şablon Seçici */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isTemplatePopoverOpen;
+                      closeAllToolPopovers();
+                      setIsTemplatePopoverOpen(next);
+                    }}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
+                      boardBackground !== "none" || boardTemplate !== "none" || isTemplatePopoverOpen
+                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                        : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
+                    }`}
+                    title="📐 Zeminler, Diyagramlar & Mod Şablonları"
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400/90 absolute bottom-1 right-1" />
+                  </button>
+
+                  {isTemplatePopoverOpen && (
+                    <div className="absolute left-13 bottom-0 translate-y-16 z-50 w-72 max-h-[75vh] overflow-y-auto p-3 rounded-2xl bg-slate-900/96 border border-slate-700 shadow-2xl backdrop-blur-md space-y-3 text-left">
+                      <div className="flex items-center justify-between pb-1 border-b border-slate-800">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
+                          📐 Zemin &amp; Şablonlar
+                        </span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">
+                          {audienceMode === "kids" ? "👶 Çocuk" : "👔 Yetişkin"}
+                        </span>
+                      </div>
+
+                      {/* Defter Zeminleri */}
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-bold text-slate-400">Defter Zeminleri</div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {(
+                            [
+                              { id: "none", label: "Yok" },
+                              { id: "blank_light", label: "Beyaz" },
+                              { id: "blank_dark", label: "Koyu" },
+                              { id: "grid", label: "Kareli" },
+                              { id: "handwriting", label: "4 Çizgi" },
+                            ] as Array<{ id: BoardBackgroundType; label: string }>
+                          ).map((bg) => (
+                            <button
+                              key={bg.id}
+                              type="button"
+                              onClick={() => handleSelectBackground(bg.id)}
+                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                                boardBackground === bg.id
+                                  ? "bg-indigo-600 border-indigo-400 text-white"
+                                  : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
+                              }`}
+                            >
+                              {bg.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Ortak Diyagram Şablonları */}
+                      <div className="space-y-1 pt-1 border-t border-slate-800">
+                        <div className="text-[10px] font-bold text-slate-400">Diyagram Şablonları</div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {(
+                            [
+                              { id: "none", label: "Temizle (Yok)" },
+                              { id: "t_chart", label: "T-Chart (Pros/Cons)" },
+                              { id: "venn", label: "Venn Şeması" },
+                              { id: "timeline", label: "Zaman Çizelgesi" },
+                            ] as Array<{ id: BoardTemplateType; label: string }>
+                          ).map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              onClick={() => handleSelectTemplate(tpl.id)}
+                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition cursor-pointer truncate ${
+                                boardTemplate === tpl.id
+                                  ? "bg-emerald-600 border-emerald-400 text-white"
+                                  : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
+                              }`}
+                            >
+                              {tpl.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Dinamik Mod İçeriği: 👶 Çocuk vs 👔 Yetişkin */}
+                      {audienceMode === "kids" ? (
+                        <div className="space-y-2 pt-1.5 border-t border-amber-500/30">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-black text-amber-300">
+                              👶 Çocuk &amp; Genç Modu
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleClockChange({ ...analogClock, visible: !analogClock.visible }, true);
+                                setIsTemplatePopoverOpen(false);
+                              }}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                                analogClock.visible
+                                  ? "bg-amber-400 text-slate-950"
+                                  : "bg-slate-800 text-amber-200 hover:bg-slate-700"
+                              }`}
+                            >
+                              🕒 {analogClock.visible ? "Saati Gizle" : "Analog Saat"}
+                            </button>
+                          </div>
+
+                          {/* SVG Damga Kategori Sekmeleri */}
+                          <div className="flex flex-wrap gap-1">
+                            {STAMP_CATEGORIES.map((cat) => (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => setStampCategory(cat.id)}
+                                className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold cursor-pointer ${
+                                  stampCategory === cat.id
+                                    ? "bg-amber-400 text-slate-950"
+                                    : "bg-slate-800 text-slate-300 hover:text-white"
+                                }`}
+                              >
+                                {cat.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={includeWordLabelWithStamp}
+                              onChange={(e) => setIncludeWordLabelWithStamp(e.target.checked)}
+                              className="accent-amber-400"
+                            />
+                            <span>Sürükle-bırak İngilizce etiketle ekle</span>
+                          </label>
+
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {STAMP_CATALOG.filter((st) => st.category === stampCategory).map((st) => (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => handleAddStamp(st.id, st.en, includeWordLabelWithStamp)}
+                                className="p-1.5 rounded-xl bg-white/95 hover:bg-amber-50 border border-slate-300 flex flex-col items-center gap-0.5 transition active:scale-95 cursor-pointer"
+                                title={`${st.en} (${st.tr})`}
+                              >
+                                <InlineSvgStamp stampId={st.id} className="w-8 h-8" />
+                                <span className="text-[9px] font-extrabold text-slate-800 leading-tight truncate max-w-full">
+                                  {st.en}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5 pt-1.5 border-t border-indigo-500/30">
+                          <div className="text-[10px] font-black text-indigo-300">
+                            👔 İş &amp; Akademik Çerçeveler
+                          </div>
+                          <div className="grid grid-cols-1 gap-1">
+                            {(
+                              [
+                                { id: "swot", label: "📊 SWOT Analizi (2×2)" },
+                                { id: "agenda", label: "📋 Toplantı Gündemi" },
+                                { id: "case_study", label: "🎯 Vaka Analizi (Problem → Çözüm)" },
+                              ] as Array<{ id: BoardTemplateType; label: string }>
+                            ).map((tpl) => (
+                              <button
+                                key={tpl.id}
+                                type="button"
+                                onClick={() => {
+                                  handleSelectTemplate(tpl.id);
+                                  setIsTemplatePopoverOpen(false);
+                                }}
+                                className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border text-left transition cursor-pointer ${
+                                  boardTemplate === tpl.id
+                                    ? "bg-indigo-600 border-indigo-400 text-white"
+                                    : "bg-slate-950 border-slate-800 text-slate-200 hover:bg-slate-800"
+                                }`}
+                              >
+                                {tpl.label}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsTermCatcherOpen((prev) => !prev);
+                              setIsTemplatePopoverOpen(false);
+                            }}
+                            className="w-full px-2.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold flex items-center justify-between cursor-pointer"
+                          >
+                            <span>🔖 Canlı Terim Yakalayıcı</span>
+                            <span className="font-mono text-[10px]">{capturedTerms.length}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 <div className="h-px w-7 bg-slate-700/80" />
 
                 {/* Grup 4: Temizlik (Silgi + Sayfayı Temizle) */}
@@ -3117,8 +4113,8 @@ function SmartBoardConsoleInner({
                   type="button"
                   onClick={() => {
                     setActiveTool("eraser");
-                    setIsPenPopoverOpen(false);
-                    setIsShapePopoverOpen(false);
+                    setIsMagnifierActive(false);
+                    closeAllToolPopovers();
                   }}
                   className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
                     activeTool === "eraser"
@@ -3417,6 +4413,7 @@ function SmartBoardConsoleInner({
                     className="w-full h-full object-contain block bg-black"
                   />
                   {renderDrawingCanvas()}
+                  {renderInteractiveOverlay()}
                   {renderLaserSvg()}
                 </div>
               </div>
@@ -3497,7 +4494,9 @@ function SmartBoardConsoleInner({
                     />
                   )}
 
+                  {renderStageBackgroundAndTemplate(true)}
                   {renderDrawingCanvas()}
+                  {renderInteractiveOverlay()}
                   {renderLaserSvg()}
                 </div>
               </div>
@@ -3508,13 +4507,49 @@ function SmartBoardConsoleInner({
               <div
                 ref={stageRef}
                 data-document-stage="true"
-                className="relative inline-block mx-auto my-auto w-full max-w-4xl aspect-video bg-white dark:bg-slate-950 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none"
+                className={`relative inline-block mx-auto my-auto w-full max-w-4xl aspect-video rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${
+                  isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"
+                }`}
               >
-                <div className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold shadow pointer-events-none">
+                <div className="absolute top-3 left-3 z-25 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold shadow pointer-events-none">
                   🟢 {t("brd_live_board_ready", "Eğitmen Tahtası Açık")}
                 </div>
+                {renderStageBackgroundAndTemplate(false)}
                 {renderDrawingCanvas()}
+                {renderInteractiveOverlay()}
                 {renderLaserSvg()}
+              </div>
+            </div>
+          ) : isTeacher && hasActiveTemplateStage ? (
+            /* Eğitmen boş tahta / şablon / defter zemini sahnesi (16:9 sabit normalize oran) */
+            <div
+              ref={scrollContainerRef}
+              onMouseDown={handlePanMouseDown}
+              onMouseMove={handlePanMouseMove}
+              onMouseUp={handlePanMouseUp}
+              onMouseLeave={handlePanMouseUp}
+              className="w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center p-2 sm:p-4 select-none"
+            >
+              <div
+                style={{
+                  transform: `scale(${scale})`,
+                  transformOrigin: "center center",
+                  transition: isPanning ? "none" : "transform 0.15s ease-out",
+                }}
+                className="w-full flex items-center justify-center"
+              >
+                <div
+                  ref={stageRef}
+                  data-document-stage="true"
+                  className={`relative inline-block mx-auto my-auto w-full max-w-5xl aspect-video rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${
+                    isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"
+                  }`}
+                >
+                  {renderStageBackgroundAndTemplate(false)}
+                  {renderDrawingCanvas()}
+                  {renderInteractiveOverlay()}
+                  {renderLaserSvg()}
+                </div>
               </div>
             </div>
           ) : (
@@ -3553,8 +4588,89 @@ function SmartBoardConsoleInner({
                     <MonitorUp className="w-4 h-4 text-emerald-400" />
                     <span>{t("brd_share_screen", "Ekranı Paylaş")}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsWhiteboardOpen(true);
+                      if (boardBackground === "none") handleSelectBackground("blank_light");
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95"
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                    <span>📐 Boş Tahta / Şablon</span>
+                  </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Lazy-Loaded Yüzen Araçlar (yalnızca açıldığında DOM'a girer — sıfır boşta yük) */}
+          {isTeacher && isCalcOpen && (
+            <FloatingCalculator onClose={() => setIsCalcOpen(false)} />
+          )}
+          {isTeacher && isRulerOpen && (
+            <FloatingRuler onClose={() => setIsRulerOpen(false)} />
+          )}
+          {isTeacher && isTermCatcherOpen && (
+            <LiveTermCatcherPanel
+              terms={capturedTerms}
+              currentPage={currentPdfPage}
+              classNameTitle={activeClassName}
+              onAddTerm={handleAddCapturedTerm}
+              onRemoveTerm={handleRemoveCapturedTerm}
+              onShareTerms={handleShareCapturedTerms}
+              onClose={() => setIsTermCatcherOpen(false)}
+            />
+          )}
+
+          {/* Öğrenci: Eğitmenin paylaştığı Canlı Terim Özeti Kartı */}
+          {!isTeacher && incomingSharedTerms && incomingSharedTerms.length > 0 && (
+            <div className="fixed bottom-16 right-4 z-50 w-72 max-w-[90vw] rounded-2xl bg-slate-900/95 border border-emerald-500/50 shadow-2xl backdrop-blur-md p-3.5 space-y-2 text-white">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-emerald-300">
+                  🔖 Ders Terimleri ({incomingSharedTerms.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIncomingSharedTerms(null)}
+                  className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1 text-[11px]">
+                {incomingSharedTerms.map((trm) => (
+                  <div key={trm.id} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800">
+                    <b className="text-indigo-200">{trm.word}</b>
+                    {trm.note && <span className="text-slate-400"> — {trm.note}</span>}
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const prev = JSON.parse(localStorage.getItem("vocaship_student_sm2_queue") || "[]");
+                    const list = Array.isArray(prev) ? prev : [];
+                    incomingSharedTerms.forEach((trm) => {
+                      if (!list.some((x: any) => String(x?.word || "").toLowerCase() === trm.word.toLowerCase())) {
+                        list.push({
+                          id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                          word: trm.word,
+                          meaning: trm.note || activeClassName,
+                          source: activeClassName,
+                          createdAt: new Date().toISOString(),
+                        });
+                      }
+                    });
+                    localStorage.setItem("vocaship_student_sm2_queue", JSON.stringify(list));
+                  } catch {}
+                  setIncomingSharedTerms(null);
+                }}
+                className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer"
+              >
+                + Kelime Kartlarıma Kaydet
+              </button>
             </div>
           )}
           </div>
