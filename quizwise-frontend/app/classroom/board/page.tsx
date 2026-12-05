@@ -49,7 +49,6 @@ import {
   Flashlight,
   Search,
   Eye,
-  Calculator,
   LayoutGrid,
   Bookmark,
   StickyNote,
@@ -76,10 +75,6 @@ import {
 } from "./components/BoardSvgTemplates";
 import BoardInteractiveStageOverlay from "./components/BoardInteractiveStageOverlay";
 
-const FloatingCalculator = dynamic(
-  () => import("./components/BoardFloatingTools").then((m) => m.FloatingCalculator),
-  { ssr: false }
-);
 const FloatingRuler = dynamic(
   () => import("./components/BoardFloatingTools").then((m) => m.FloatingRuler),
   { ssr: false }
@@ -488,7 +483,6 @@ function SmartBoardConsoleInner({
   const [boardTemplate, setBoardTemplate] = useState<BoardTemplateType>("none");
   const [spotlight, setSpotlight] = useState<SpotlightState>(DEFAULT_SPOTLIGHT_STATE);
   const [isMagnifierActive, setIsMagnifierActive] = useState(false);
-  const [isCalcOpen, setIsCalcOpen] = useState(false);
   const [isRulerOpen, setIsRulerOpen] = useState(false);
   const [isTermCatcherOpen, setIsTermCatcherOpen] = useState(false);
   const [pageStateMap, setPageStateMap] = useState<PageStateMap>({});
@@ -3812,7 +3806,7 @@ function SmartBoardConsoleInner({
 
                 <div className="h-px w-7 bg-slate-700/80" />
 
-                {/* Grup 2: Yazma & Araçlar (Fosforlu + Kalem + Metin + Cloze/Hesap Makinesi/Cetvel/Notlar) */}
+                {/* Grup 2: Yazma & Araçlar (Fosforlu + Kalem + Metin + Cloze/Cetvel/Notlar) */}
                 <button
                   type="button"
                   onClick={() => {
@@ -3900,7 +3894,7 @@ function SmartBoardConsoleInner({
                   <Type className="w-4 h-4" />
                 </button>
 
-                {/* Grup 2 Akıllı Çekmece: Yapışkan Notlar, Cloze Maske, Hesap Makinesi, Cetvel */}
+                {/* Grup 2 Akıllı Çekmece: Yapışkan Notlar, Cloze Maske, Cetvel */}
                 <div className="relative">
                   <button
                     type="button"
@@ -3910,11 +3904,11 @@ function SmartBoardConsoleInner({
                       setIsToolsPopoverOpen(next);
                     }}
                     className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
-                      activeTool === "cloze" || isCalcOpen || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
+                      activeTool === "cloze" || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
                         ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-md"
                         : "text-slate-400 hover:text-emerald-300 hover:bg-slate-800"
                     }`}
-                    title="🧰 Araçlar: Kelime Gizle, Yapışkan Not, Hesap Makinesi, Cetvel"
+                    title="🧰 Araçlar: Kelime Gizle, Yapışkan Not, Cetvel"
                   >
                     <StickyNote className="w-4 h-4" />
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/80 absolute bottom-1 right-1" />
@@ -3976,37 +3970,25 @@ function SmartBoardConsoleInner({
                         </div>
                       </div>
 
-                      {/* Hesap Makinesi & Sanal Cetvel */}
-                      <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsCalcOpen((prev) => !prev);
-                            setIsToolsPopoverOpen(false);
-                          }}
-                          className={`px-2 py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
-                            isCalcOpen
-                              ? "bg-emerald-600 text-white"
-                              : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
-                          }`}
-                        >
-                          <Calculator className="w-3.5 h-3.5" />
-                          <span>Hesap</span>
-                        </button>
+                      {/* Sanal Cetvel */}
+                      <div className="pt-1 border-t border-slate-800">
                         <button
                           type="button"
                           onClick={() => {
                             setIsRulerOpen((prev) => !prev);
                             setIsToolsPopoverOpen(false);
                           }}
-                          className={`px-2 py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
                             isRulerOpen
                               ? "bg-amber-500 text-slate-950"
                               : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
                           }`}
                         >
-                          <Ruler className="w-3.5 h-3.5" />
-                          <span>Cetvel</span>
+                          <span className="flex items-center gap-1.5">
+                            <Ruler className="w-3.5 h-3.5" />
+                            <span>📏 Sanal Cetvel</span>
+                          </span>
+                          <span className="text-[9px] font-mono">{isRulerOpen ? "AÇIK" : "AÇ"}</span>
                         </button>
                       </div>
 
@@ -4726,9 +4708,6 @@ function SmartBoardConsoleInner({
           )}
 
           {/* Lazy-Loaded Yüzen Araçlar (yalnızca açıldığında DOM'a girer — sıfır boşta yük) */}
-          {isTeacher && isCalcOpen && (
-            <FloatingCalculator onClose={() => setIsCalcOpen(false)} />
-          )}
           {isTeacher && isRulerOpen && (
             <FloatingRuler onClose={() => setIsRulerOpen(false)} />
           )}
