@@ -21,6 +21,11 @@ export interface ParsedUniversalFileData {
   textContext: string;
 }
 
+export const PPT_VIRTUAL_WIDTH = 960;
+export const PPT_VIRTUAL_HEIGHT = 540;
+export const DOC_VIRTUAL_WIDTH = 800;
+export const DOC_VIRTUAL_MIN_HEIGHT = 960;
+
 export const BOARD_FILE_ACCEPT =
   ".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx";
 
@@ -363,16 +368,19 @@ export function UniversalFileStageContent({
 
   if (fileType === "word") {
     return (
-      <div className="w-full bg-white text-slate-900 min-h-[68vh] p-6 sm:p-10 select-none">
-        <div className="flex items-center gap-2 pb-3 mb-5 border-b border-slate-200 text-xs font-bold text-indigo-700">
+      <div
+        style={{ width: DOC_VIRTUAL_WIDTH, minHeight: DOC_VIRTUAL_MIN_HEIGHT }}
+        className="bg-white text-slate-900 p-[40px] box-border shrink-0 select-none overflow-hidden"
+      >
+        <div className="flex items-center gap-2 pb-3 mb-5 border-b border-slate-200 text-[12px] font-bold text-indigo-700">
           <FileText className="w-4 h-4 shrink-0" />
           <span className="truncate">{fileName}</span>
-          <span className="ml-auto px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-mono">
-            WORD
+          <span className="ml-auto px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-mono shrink-0">
+            WORD • 800px
           </span>
         </div>
         <div
-          className="text-sm sm:text-base leading-relaxed text-slate-800 space-y-3 [&_h1]:text-2xl [&_h1]:font-black [&_h1]:text-slate-950 [&_h1]:mt-4 [&_h2]:text-xl [&_h2]:font-extrabold [&_h2]:text-slate-900 [&_h2]:mt-3 [&_h3]:text-lg [&_h3]:font-bold [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-2 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-2 [&_th]:font-bold"
+          className="text-[15px] leading-[1.65] text-slate-800 space-y-3 break-words [&_h1]:text-[24px] [&_h1]:leading-[1.3] [&_h1]:font-black [&_h1]:text-slate-950 [&_h1]:mt-4 [&_h2]:text-[20px] [&_h2]:leading-[1.35] [&_h2]:font-extrabold [&_h2]:text-slate-900 [&_h2]:mt-3 [&_h3]:text-[17px] [&_h3]:font-bold [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-2 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-2 [&_th]:font-bold"
           dangerouslySetInnerHTML={{ __html: wordHtml || "<p>Doküman yükleniyor...</p>" }}
         />
       </div>
@@ -387,11 +395,14 @@ export function UniversalFileStageContent({
     const activeHtml = activeName ? excelSheetsHtml[activeName] || "" : "";
 
     return (
-      <div className="w-full bg-white text-slate-900 min-h-[68vh] flex flex-col select-none">
+      <div
+        style={{ width: DOC_VIRTUAL_WIDTH, minHeight: DOC_VIRTUAL_MIN_HEIGHT }}
+        className="bg-white text-slate-900 flex flex-col box-border shrink-0 select-none overflow-hidden"
+      >
         <div className="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800 mr-2">
+          <div className="flex items-center gap-1.5 text-[12px] font-extrabold text-emerald-800 mr-2">
             <FileSpreadsheet className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[180px]">{fileName}</span>
+            <span className="truncate max-w-[220px]">{fileName}</span>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             {excelSheets.map((sheetName) => {
@@ -406,7 +417,7 @@ export function UniversalFileStageContent({
                     isSel
                       ? "bg-emerald-600 border-emerald-700 text-white shadow-sm"
                       : "bg-white border-emerald-200 text-emerald-800 hover:bg-emerald-100"
-                  } ${isTeacher ? "cursor-pointer" : "cursor-default"}`}
+                  } ${isTeacher ? "cursor-pointer pointer-events-auto" : "cursor-default"}`}
                 >
                   {sheetName}
                 </button>
@@ -415,7 +426,7 @@ export function UniversalFileStageContent({
           </div>
         </div>
         <div
-          className="p-3 sm:p-4 overflow-x-auto text-xs sm:text-sm [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-slate-800 [&_td]:whitespace-nowrap [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-bold [&_tr:nth-child(even)]:bg-slate-50/60"
+          className="p-4 overflow-hidden text-[12px] leading-[1.4] [&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1.5 [&_td]:text-slate-800 [&_td]:break-words [&_td]:align-top [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_th]:break-words [&_tr:nth-child(even)]:bg-slate-50/60"
           dangerouslySetInnerHTML={{
             __html: activeHtml || "<p class='text-slate-500 p-4'>Çalışma sayfası boş.</p>",
           }}
@@ -433,25 +444,28 @@ export function UniversalFileStageContent({
     };
 
     return (
-      <div className="w-full aspect-video bg-gradient-to-br from-slate-50 via-white to-indigo-50/70 text-slate-900 p-6 sm:p-12 flex flex-col justify-between relative select-none">
-        <div className="flex items-center justify-between border-b border-indigo-200/70 pb-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-indigo-700">
+      <div
+        style={{ width: PPT_VIRTUAL_WIDTH, height: PPT_VIRTUAL_HEIGHT }}
+        className="bg-gradient-to-br from-slate-50 via-white to-indigo-50/70 text-slate-900 p-[44px] box-border shrink-0 overflow-hidden flex flex-col justify-between relative select-none"
+      >
+        <div className="flex items-center justify-between border-b border-indigo-200/70 pb-[12px] shrink-0">
+          <div className="flex items-center gap-2 text-[13px] font-bold text-indigo-700 min-w-0">
             <Presentation className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[240px] sm:max-w-md">{fileName}</span>
+            <span className="truncate max-w-[560px]">{fileName}</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-mono font-bold">
+          <span className="px-3 py-0.5 rounded-full bg-indigo-600 text-white text-[12px] font-mono font-bold shrink-0">
             Slayt {safeIdx + 1} / {Math.max(1, pptSlides.length)}
           </span>
         </div>
 
-        <div className="my-auto py-4 space-y-4">
-          <h2 className="text-xl sm:text-3xl font-black text-slate-950 leading-tight">
+        <div className="my-auto py-[16px] space-y-[16px] overflow-hidden">
+          <h2 className="text-[32px] leading-[1.2] font-black text-slate-950 break-words">
             {slide.title}
           </h2>
           {slide.bullets.length > 0 && (
-            <ul className="space-y-2.5 text-sm sm:text-lg text-slate-700 font-medium list-disc pl-6">
-              {slide.bullets.slice(0, 10).map((b, idx) => (
-                <li key={idx} className="leading-snug">
+            <ul className="space-y-[10px] text-[19px] leading-[1.4] text-slate-700 font-medium list-disc pl-[28px]">
+              {slide.bullets.slice(0, 8).map((b, idx) => (
+                <li key={idx} className="break-words">
                   {b}
                 </li>
               ))}
@@ -459,8 +473,8 @@ export function UniversalFileStageContent({
           )}
         </div>
 
-        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-2 border-t border-slate-200/70">
-          <span>POWERPOINT SUNUM SAHNESİ</span>
+        <div className="flex items-center justify-between text-[12px] font-mono text-slate-400 pt-[10px] border-t border-slate-200/70 shrink-0">
+          <span>POWERPOINT SUNUM SAHNESİ • 960×540</span>
           <span>{safeIdx + 1}</span>
         </div>
       </div>

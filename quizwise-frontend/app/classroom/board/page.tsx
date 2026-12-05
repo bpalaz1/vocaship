@@ -77,6 +77,10 @@ import {
 } from "./components/BoardSvgTemplates";
 import {
   BOARD_FILE_ACCEPT,
+  PPT_VIRTUAL_WIDTH,
+  PPT_VIRTUAL_HEIGHT,
+  DOC_VIRTUAL_WIDTH,
+  DOC_VIRTUAL_MIN_HEIGHT,
   type BoardFileType,
   type PptSlideItem,
   detectBoardFileType,
@@ -594,6 +598,11 @@ function SmartBoardConsoleInner({
   const [activeExcelSheet, setActiveExcelSheet] = useState<string>("");
   const [pptSlides, setPptSlides] = useState<PptSlideItem[]>([]);
   const [imageFileUrl, setImageFileUrl] = useState<string | null>(null);
+  const [stageViewportSize, setStageViewportSize] = useState<{ width: number; height: number }>({
+    width: 960,
+    height: 540,
+  });
+  const [docVirtualHeight, setDocVirtualHeight] = useState<number>(DOC_VIRTUAL_MIN_HEIGHT);
   const activeFileTypeRef = useRef<BoardFileType>("pdf");
   activeFileTypeRef.current = activeFileType;
   const activeExcelSheetRef = useRef<string>("");
@@ -879,7 +888,7 @@ function SmartBoardConsoleInner({
 
   // Lazer İşaretçi (1.2 saniye sonra kaybolan iz)
   const [laserTrail, setLaserTrail] = useState<
-    Array<{ x: number; y: number; ts: number; color: string }>
+    Array<{ nx: number; ny: number; ts: number; color: string }>
   >([]);
   const isLaserDownRef = useRef(false);
 
@@ -1296,6 +1305,47 @@ function SmartBoardConsoleInner({
     redrawAllStrokesRef.current();
   }, []);
 
+  // Sabit sanal sahne (PPT 960x540, Word/Excel 800px) için dış kapsayıcı ve içerik yüksekliğini ResizeObserver ile ölç
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    const stageEl = stageRef.current;
+
+    const measure = () => {
+      if (container) {
+        const cw = Math.round(container.clientWidth);
+        const ch = Math.round(container.clientHeight);
+        if (cw > 0 && ch > 0) {
+          setStageViewportSize((prev) =>
+            prev.width === cw && prev.height === ch ? prev : { width: cw, height: ch }
+          );
+        }
+      }
+      if (stageEl && (activeFileType === "word" || activeFileType === "excel")) {
+        const sh = Math.max(DOC_VIRTUAL_MIN_HEIGHT, Math.round(stageEl.scrollHeight || stageEl.clientHeight));
+        if (sh > 0) {
+          setDocVirtualHeight((prev) => (prev === sh ? prev : sh));
+        }
+      }
+    };
+
+    measure();
+    const rafId = requestAnimationFrame(measure);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        measure();
+      });
+      if (container) observer.observe(container);
+      if (stageEl) observer.observe(stageEl);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [pdfUrl, activeFileType, wordHtml, activeExcelSheet, pptSlides, currentPdfPage, isTeacher, isFullscreen]);
+
   useEffect(() => {
     syncCanvasSize();
     const stageEl = stageRef.current || canvasRef.current?.parentElement || null;
@@ -1311,7 +1361,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl, docVirtualHeight]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -2587,14 +2637,12 @@ function SmartBoardConsoleInner({
       ctx.restore();
     },
     onRemoteLaser: ({ nx, ny, color }) => {
-      const targetEl = stageRef.current || workspaceRef.current;
-      if (!targetEl) return;
-      const rect = targetEl.getBoundingClientRect();
+      if (typeof nx !== "number" || typeof ny !== "number") return;
       setLaserTrail((prev) => [
         ...prev.slice(-18),
         {
-          x: nx * rect.width,
-          y: ny * rect.height,
+          nx: Math.max(0, Math.min(1, nx)),
+          ny: Math.max(0, Math.min(1, ny)),
           ts: Date.now(),
           color: typeof color === "string" && color ? color : "#EF4444",
         },
@@ -3171,15 +3219,17 @@ function SmartBoardConsoleInner({
         setStrokeVersion((v) => v + 1);
         redrawAllStrokes();
       } else if (msg.type === "LASER_MOVE" && msg.visible !== false) {
-        const targetEl = stageRef.current || workspaceRef.current;
-        if (!targetEl) return;
-        const rect = targetEl.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0 && typeof msg.x === "number" && typeof msg.y === "number") {
+        if (typeof msg.x === "number" && typeof msg.y === "number") {
           const remoteColor =
             typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#EF4444";
           setLaserTrail((prev) => [
             ...prev.slice(-18),
-            { x: msg.x * rect.width, y: msg.y * rect.height, ts: Date.now(), color: remoteColor },
+            {
+              nx: Math.max(0, Math.min(1, msg.x)),
+              ny: Math.max(0, Math.min(1, msg.y)),
+              ts: Date.now(),
+              color: remoteColor,
+            },
           ]);
         }
       } else if (msg.type === "CLEAR_PAGE") {
@@ -3396,16 +3446,15 @@ function SmartBoardConsoleInner({
     const targetEl = stageRef.current || workspaceRef.current;
     if (!targetEl) return;
     const rect = targetEl.getBoundingClientRect();
-    const rx = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const ry = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
     const activeLaserColor = laserColor || "#EF4444";
     setLaserTrail((prev) => [
       ...prev.slice(-18),
-      { x: rx, y: ry, ts: Date.now(), color: activeLaserColor },
+      { nx, ny, ts: Date.now(), color: activeLaserColor },
     ]);
-    if (isTeacher && rect.width > 0 && rect.height > 0) {
-      const nx = rx / rect.width;
-      const ny = ry / rect.height;
+    if (isTeacher) {
       broadcastLaser(nx, ny, activeLaserColor);
       teacherPublish(
         {
@@ -3691,7 +3740,7 @@ function SmartBoardConsoleInner({
     shapeSnapshotRef.current = null;
   };
 
-  // 🔴 İnce & Çok Renkli Lazer İşaretçi Katmanı (Sahne kutusuna kilitli)
+  // 🔴 İnce & Çok Renkli Lazer İşaretçi Katmanı (Normalize % koordinatlarla her scale'de piksel hassas)
   const renderLaserSvg = () => {
     if (laserTrail.length === 0) return null;
     const now = Date.now();
@@ -3713,10 +3762,10 @@ function SmartBoardConsoleInner({
           return (
             <line
               key={`seg-${pt.ts}-${i}`}
-              x1={prev.x}
-              y1={prev.y}
-              x2={pt.x}
-              y2={pt.y}
+              x1={`${prev.nx * 100}%`}
+              y1={`${prev.ny * 100}%`}
+              x2={`${pt.nx * 100}%`}
+              y2={`${pt.ny * 100}%`}
               stroke={segColor}
               strokeOpacity={opacity}
               strokeWidth={2.2}
@@ -3727,15 +3776,15 @@ function SmartBoardConsoleInner({
         {head && headOpacity > 0.02 && (
           <g style={{ filter: `drop-shadow(0 0 6px ${headColor})` }}>
             <circle
-              cx={head.x}
-              cy={head.y}
+              cx={`${head.nx * 100}%`}
+              cy={`${head.ny * 100}%`}
               r={4.2}
               fill={headColor}
               fillOpacity={headOpacity}
             />
             <circle
-              cx={head.x}
-              cy={head.y}
+              cx={`${head.nx * 100}%`}
+              cy={`${head.ny * 100}%`}
               r={1.6}
               fill="#ffffff"
               fillOpacity={Math.min(1, headOpacity + 0.15)}
@@ -4935,74 +4984,195 @@ function SmartBoardConsoleInner({
                   <span className="text-xs text-indigo-300 font-mono">{t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}</span>
                 </div>
               )}
-              {/* Dış Zoom & Scroll Kapsayıcısı */}
-              <div
-                ref={pdfWrapperRef}
-                style={{
-                  transform: isTeacher ? `scale(${scale})` : "none",
-                  transformOrigin: "top center",
-                  width: isTeacher && scale > 1 ? `${scale * 100}%` : "100%",
-                  position: "relative",
-                  transition: isPanning ? "none" : "transform 0.15s ease-out",
-                }}
-                className={`relative flex flex-col items-center w-full ${
-                  isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"
-                }`}
-              >
-                {/* DocumentStageWrapper: Çizim <canvas> katmanını yalnızca render edilen PDF piksel sınırlarına kilitler */}
-                <div
-                  ref={stageRef}
-                  data-document-stage="true"
-                  className="relative inline-block mx-auto my-auto w-full max-w-4xl bg-white shadow-2xl rounded-xl overflow-hidden select-none"
-                >
-                  {activeFileType !== "pdf" ? (
-                    <UniversalFileStageContent
-                      fileType={activeFileType}
-                      fileName={pdfFileName || "Ders Dosyası"}
-                      wordHtml={wordHtml}
-                      excelSheets={excelSheets}
-                      excelSheetsHtml={excelSheetsHtml}
-                      activeExcelSheet={activeExcelSheet}
-                      onSelectExcelSheet={handleSelectExcelSheet}
-                      pptSlides={pptSlides}
-                      currentPage={currentPdfPage}
-                      imageUrl={imageFileUrl}
-                      isTeacher={isTeacher}
-                      onContentLoaded={syncCanvasSize}
-                    />
-                  ) : pdfPageImages.length > 0 ? (
-                    <div className="flex flex-col w-full">
-                      {pdfPageImages.map((pageSrc, idx) => (
-                        <div
-                          key={idx}
-                          ref={(el) => {
-                            pdfPageRefs.current[idx] = el;
-                          }}
-                          className="relative w-full bg-white border-b border-slate-200/70 last:border-b-0 select-none"
-                        >
-                          <img
-                            src={pageSrc}
-                            alt={`Ders Sayfası ${idx + 1}`}
-                            className="w-full h-auto block object-contain select-none pointer-events-none"
-                            onLoad={syncCanvasSize}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <iframe
-                      src={`${pdfUrl}#toolbar=0&navpanes=0`}
-                      className="w-full aspect-[1/1.414] block border-none pointer-events-none"
-                      title="Ders PDF Sunumu"
-                    />
-                  )}
+              {/* Dış Zoom & Scroll Kapsayıcısı (PPT 960x540 & Word/Excel 800px Sabit Sanal Sahne + Uniform CSS Scale) */}
+              {(() => {
+                const isFixedPpt = activeFileType === "ppt";
+                const isFixedDoc = activeFileType === "word" || activeFileType === "excel";
+                const availW = Math.max(160, stageViewportSize.width - 16);
+                const availH = Math.max(160, stageViewportSize.height - 16);
+                const pptFitScale = Math.min(availW / PPT_VIRTUAL_WIDTH, availH / PPT_VIRTUAL_HEIGHT);
+                const effectivePptScale = Math.max(0.15, isTeacher ? pptFitScale * scale : pptFitScale);
+                const docFitScale = Math.min(1, availW / DOC_VIRTUAL_WIDTH);
+                const effectiveDocScale = Math.max(0.15, isTeacher ? docFitScale * scale : docFitScale);
 
-                  {renderStageBackgroundAndTemplate(true)}
-                  {renderDrawingCanvas()}
-                  {renderInteractiveOverlay()}
-                  {renderLaserSvg()}
-                </div>
-              </div>
+                if (isFixedPpt) {
+                  return (
+                    <div
+                      ref={pdfWrapperRef}
+                      className="relative w-full min-h-full flex items-center justify-center p-2"
+                    >
+                      <div
+                        style={{
+                          width: Math.round(PPT_VIRTUAL_WIDTH * effectivePptScale),
+                          height: Math.round(PPT_VIRTUAL_HEIGHT * effectivePptScale),
+                          position: "relative",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <div
+                          ref={stageRef}
+                          data-document-stage="true"
+                          style={{
+                            width: PPT_VIRTUAL_WIDTH,
+                            height: PPT_VIRTUAL_HEIGHT,
+                            flexShrink: 0,
+                            position: "absolute",
+                            left: "50%",
+                            top: "50%",
+                            transform: `translate(-50%, -50%) scale(${effectivePptScale})`,
+                            transformOrigin: "center center",
+                            transition: isPanning ? "none" : "transform 0.12s ease-out",
+                          }}
+                          className="bg-white shadow-2xl rounded-xl overflow-hidden select-none"
+                        >
+                          <UniversalFileStageContent
+                            fileType={activeFileType}
+                            fileName={pdfFileName || "Ders Dosyası"}
+                            wordHtml={wordHtml}
+                            excelSheets={excelSheets}
+                            excelSheetsHtml={excelSheetsHtml}
+                            activeExcelSheet={activeExcelSheet}
+                            onSelectExcelSheet={handleSelectExcelSheet}
+                            pptSlides={pptSlides}
+                            currentPage={currentPdfPage}
+                            imageUrl={imageFileUrl}
+                            isTeacher={isTeacher}
+                            onContentLoaded={syncCanvasSize}
+                          />
+                          {renderStageBackgroundAndTemplate(true)}
+                          {renderDrawingCanvas()}
+                          {renderInteractiveOverlay()}
+                          {renderLaserSvg()}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (isFixedDoc) {
+                  return (
+                    <div
+                      ref={pdfWrapperRef}
+                      className="relative w-full flex flex-col items-center py-3 px-2"
+                    >
+                      <div
+                        style={{
+                          width: Math.round(DOC_VIRTUAL_WIDTH * effectiveDocScale),
+                          height: Math.round(docVirtualHeight * effectiveDocScale),
+                          position: "relative",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <div
+                          ref={stageRef}
+                          data-document-stage="true"
+                          style={{
+                            width: DOC_VIRTUAL_WIDTH,
+                            minHeight: DOC_VIRTUAL_MIN_HEIGHT,
+                            flexShrink: 0,
+                            position: "absolute",
+                            top: 0,
+                            left: 0,
+                            transform: `scale(${effectiveDocScale})`,
+                            transformOrigin: "top left",
+                            transition: isPanning ? "none" : "transform 0.12s ease-out",
+                          }}
+                          className="bg-white shadow-2xl rounded-xl overflow-hidden select-none"
+                        >
+                          <UniversalFileStageContent
+                            fileType={activeFileType}
+                            fileName={pdfFileName || "Ders Dosyası"}
+                            wordHtml={wordHtml}
+                            excelSheets={excelSheets}
+                            excelSheetsHtml={excelSheetsHtml}
+                            activeExcelSheet={activeExcelSheet}
+                            onSelectExcelSheet={handleSelectExcelSheet}
+                            pptSlides={pptSlides}
+                            currentPage={currentPdfPage}
+                            imageUrl={imageFileUrl}
+                            isTeacher={isTeacher}
+                            onContentLoaded={syncCanvasSize}
+                          />
+                          {renderStageBackgroundAndTemplate(true)}
+                          {renderDrawingCanvas()}
+                          {renderInteractiveOverlay()}
+                          {renderLaserSvg()}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    ref={pdfWrapperRef}
+                    style={{
+                      transform: isTeacher ? `scale(${scale})` : "none",
+                      transformOrigin: "top center",
+                      width: isTeacher && scale > 1 ? `${scale * 100}%` : "100%",
+                      position: "relative",
+                      transition: isPanning ? "none" : "transform 0.15s ease-out",
+                    }}
+                    className={`relative flex flex-col items-center w-full ${
+                      isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"
+                    }`}
+                  >
+                    {/* DocumentStageWrapper: Çizim <canvas> katmanını yalnızca render edilen PDF piksel sınırlarına kilitler */}
+                    <div
+                      ref={stageRef}
+                      data-document-stage="true"
+                      className="relative inline-block mx-auto my-auto w-full max-w-4xl bg-white shadow-2xl rounded-xl overflow-hidden select-none"
+                    >
+                      {activeFileType !== "pdf" ? (
+                        <UniversalFileStageContent
+                          fileType={activeFileType}
+                          fileName={pdfFileName || "Ders Dosyası"}
+                          wordHtml={wordHtml}
+                          excelSheets={excelSheets}
+                          excelSheetsHtml={excelSheetsHtml}
+                          activeExcelSheet={activeExcelSheet}
+                          onSelectExcelSheet={handleSelectExcelSheet}
+                          pptSlides={pptSlides}
+                          currentPage={currentPdfPage}
+                          imageUrl={imageFileUrl}
+                          isTeacher={isTeacher}
+                          onContentLoaded={syncCanvasSize}
+                        />
+                      ) : pdfPageImages.length > 0 ? (
+                        <div className="flex flex-col w-full">
+                          {pdfPageImages.map((pageSrc, idx) => (
+                            <div
+                              key={idx}
+                              ref={(el) => {
+                                pdfPageRefs.current[idx] = el;
+                              }}
+                              className="relative w-full bg-white border-b border-slate-200/70 last:border-b-0 select-none"
+                            >
+                              <img
+                                src={pageSrc}
+                                alt={`Ders Sayfası ${idx + 1}`}
+                                className="w-full h-auto block object-contain select-none pointer-events-none"
+                                onLoad={syncCanvasSize}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <iframe
+                          src={`${pdfUrl}#toolbar=0&navpanes=0`}
+                          className="w-full aspect-[1/1.414] block border-none pointer-events-none"
+                          title="Ders PDF Sunumu"
+                        />
+                      )}
+
+                      {renderStageBackgroundAndTemplate(true)}
+                      {renderDrawingCanvas()}
+                      {renderInteractiveOverlay()}
+                      {renderLaserSvg()}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ) : !isTeacher && instructorLive ? (
             /* Eğitmen bağlı ancak henüz PDF açılmadıysa öğrenciye ortak boş beyaz tahta sahnesini aç */
