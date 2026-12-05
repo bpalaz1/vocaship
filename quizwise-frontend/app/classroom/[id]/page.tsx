@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowLeft,
   Users,
@@ -25,6 +26,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import SendMaterialModal from "../../components/classroom/SendMaterialModal";
+import ClassLiveQRModal from "../../components/classroom/ClassLiveQRModal";
 import { formatLocalSessionTime } from "../../utils/calendarUtils";
 
 interface RoomClassInfo {
@@ -112,6 +114,14 @@ function ClassroomRoomContent() {
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [isSendMaterialOpen, setIsSendMaterialOpen] = useState<boolean>(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState<boolean>(false);
+  const [origin, setOrigin] = useState<string>("https://vocaship.com");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setOrigin(window.location.origin);
+    }
+  }, []);
 
   const loadRoomData = useCallback(async () => {
     if (!classId || authLoading) return;
@@ -602,54 +612,90 @@ function ClassroomRoomContent() {
             {/* EĞİTMEN YÖNETİM PANELİ: DAVET & MATERYAL */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div
-                className={`p-6 rounded-3xl border space-y-4 ${
+                className={`p-6 rounded-3xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
                   isDark ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-300 shadow-sm"
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
-                    <KeyRound className="w-4 h-4" />
+                {/* Sol Alan: Başlık, Açıklama & PIN/Link Butonları */}
+                <div className="space-y-4 min-w-0 flex-1">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center shrink-0">
+                      <KeyRound className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold">{t("cls_room_invite_title", "Sınıf Davet Bilgileri")}</h2>
+                      <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                        {t("cls_room_invite_desc", "Öğrencilerinizi PIN kodu veya davet bağlantısı ile odaya alın.")}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="text-sm font-bold">{t("cls_room_invite_title", "Sınıf Davet & PIN Yönetimi")}</h2>
-                    <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                      {t("cls_room_invite_desc", "Öğrencilerinizi PIN kodu veya davet bağlantısı ile odaya alın.")}
-                    </p>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleCopyCode}
+                      disabled={!activeInviteCode}
+                      className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        isDark
+                          ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-indigo-300"
+                          : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-indigo-700"
+                      }`}
+                    >
+                      {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>
+                        {copiedCode
+                          ? t("copied", "Kopyalandı")
+                          : `${t("cls_room_copy_pin", "PIN Kopyala")}: ${activeInviteCode || "—"}`}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyInviteLink}
+                      className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                        isDark
+                          ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-200"
+                          : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800"
+                      }`}
+                    >
+                      {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedLink ? t("copied", "Kopyalandı") : t("cls_room_copy_link", "Davet Linkini Kopyala")}</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleCopyCode}
-                    disabled={!activeInviteCode}
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                      isDark
-                        ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-indigo-300"
-                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-indigo-700"
-                    }`}
-                  >
-                    {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>
-                      {copiedCode
-                        ? t("copied", "Kopyalandı")
-                        : `${t("cls_room_copy_pin", "PIN Kopyala")}: ${activeInviteCode || "—"}`}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyInviteLink}
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                      isDark
-                        ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-200"
-                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800"
-                    }`}
-                  >
-                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedLink ? t("copied", "Kopyalandı") : t("cls_room_copy_link", "Davet Linkini Kopyala")}</span>
-                  </button>
-                </div>
+                {/* Sağ Alan: Canlı 112x112 Karekod Önizlemesi & Büyütme Tetikleyicisi */}
+                {(() => {
+                  const cleanPin = activeInviteCode.trim().replace(/\s+/g, "");
+                  const inviteQrUrl = cleanPin
+                    ? `${origin}/join/${encodeURIComponent(cleanPin)}`
+                    : `${origin}/classroom/${encodeURIComponent(classId)}`;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setIsQrModalOpen(true)}
+                      title={t("cls_room_qr_expand_tip", "Karekodu tam ekranda büyüt ve tahtaya yansıt")}
+                      className={`group shrink-0 self-center sm:self-auto flex flex-col items-center gap-2 p-3 rounded-2xl border transition active:scale-95 cursor-pointer ${
+                        isDark
+                          ? "bg-slate-950/90 border-slate-800 hover:border-indigo-500/60 hover:bg-slate-900"
+                          : "bg-slate-50 border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40"
+                      }`}
+                    >
+                      <div className="p-2 bg-white rounded-xl shadow-md border-2 border-slate-200 group-hover:scale-[1.03] transition-transform">
+                        <QRCodeSVG value={inviteQrUrl} size={112} level="M" includeMargin={false} />
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold tracking-tight whitespace-nowrap ${
+                          isDark
+                            ? "text-indigo-300 group-hover:text-indigo-200"
+                            : "text-indigo-700 group-hover:text-indigo-800"
+                        }`}
+                      >
+                        🔍 {t("cls_room_qr_expand", "Tahtaya Yansıt / Büyüt")}
+                      </span>
+                    </button>
+                  );
+                })()}
               </div>
 
               <div
@@ -818,6 +864,17 @@ function ClassroomRoomContent() {
           classId={classInfo.id}
           className={classInfo.name}
           teacherId={currentUserId}
+        />
+      )}
+
+      {isTeacher && classInfo && (
+        <ClassLiveQRModal
+          isOpen={isQrModalOpen}
+          onClose={() => setIsQrModalOpen(false)}
+          classId={classInfo.id}
+          classCode={activeInviteCode.trim().replace(/\s+/g, "") || classInfo.id}
+          className={displayTitle}
+          activeSessionId={activeLiveSession?.session_id}
         />
       )}
     </div>
