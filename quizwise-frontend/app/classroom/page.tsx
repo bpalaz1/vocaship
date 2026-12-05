@@ -529,8 +529,39 @@ function ClassroomContent() {
         return;
       }
 
+      // Sınıfı anında Aktif Sınıflarım'dan çıkarıp Tamamlanan Sınıflar (Pasif) arşivine taşı
+      setClassrooms((prev) =>
+        prev.map((cls) => {
+          if (cls.id !== cleanId) return cls;
+          const doneCount = Number(cls.completed_sessions || 0);
+          const totalCount = Math.max(Number(cls.total_sessions || 0), 1);
+          const prevActive = Number(cls.active_sessions || 0);
+          return {
+            ...cls,
+            total_sessions: totalCount,
+            active_sessions: 0,
+            expired_sessions: Math.max(Number(cls.expired_sessions || 0), prevActive || (doneCount === 0 ? 1 : 0)),
+            next_session_at: null,
+            next_session_status: null,
+            is_overdue: false,
+            is_fully_completed: true,
+            archive_status: doneCount > 0 ? "completed" : "expired",
+          };
+        })
+      );
+
       if (typeof window !== "undefined") {
         try {
+          const rawActive = localStorage.getItem("vocaship_active_class");
+          if (rawActive) {
+            const parsedActive = JSON.parse(rawActive);
+            if (parsedActive?.classId === cleanId) {
+              localStorage.removeItem("vocaship_active_class");
+              sessionStorage.removeItem("vocaship_active_class");
+              window.dispatchEvent(new Event("vocaship_active_class_change"));
+              setActiveSession(null);
+            }
+          }
           const keysToRemove: string[] = [];
           for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);

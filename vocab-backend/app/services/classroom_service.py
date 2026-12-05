@@ -450,6 +450,12 @@ def archive_class_sessions(class_id: str, db=None) -> Dict[str, Any]:
                     except Exception:
                         pass
 
+        # Oturumsuz (esnek takvim) sınıfların da pasif arşive geçebilmesi için classes.status='archived' güncelle
+        try:
+            db.table("classes").update({"status": "archived"}).eq("id", clean_cid).execute()
+        except Exception:
+            pass
+
     for mem_s in IN_MEMORY_CLASS_SESSIONS:
         if str(mem_s.get("class_id") or "").strip().lower() == clean_cid.lower():
             st = str(mem_s.get("status") or "scheduled").strip().lower()
@@ -590,7 +596,8 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
                 if sched_dt and (sched_dt + timedelta(minutes=sched_dur)) < now_utc:
                     is_overdue = True
 
-        is_fully_completed = bool(total_sessions > 0 and active_sessions == 0)
+        is_archived_class = str(c.get("status") or "").strip().lower() == "archived"
+        is_fully_completed = bool(is_archived_class or (total_sessions > 0 and active_sessions == 0))
         archive_status: Optional[str] = None
         if is_fully_completed:
             archive_status = "completed" if completed_sessions > 0 else "expired"

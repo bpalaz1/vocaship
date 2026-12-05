@@ -265,6 +265,25 @@ export default function ClassCard({
                   <span>{t("cls_card_assignments", "Ödevler")}</span>
                 </button>
 
+                {onArchiveClass && isTeacher && (
+                  <button
+                    type="button"
+                    disabled={isArchiving}
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onArchiveClass();
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-amber-300 hover:bg-amber-950/40 hover:text-amber-200 flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {isArchiving ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Archive className="w-3.5 h-3.5 text-amber-400" />
+                    )}
+                    <span>{t("cls_card_archive_menu", "📦 Sınıfı Arşive Al")}</span>
+                  </button>
+                )}
+
                 {onDeleteClass && isTeacher && (
                   <button
                     type="button"
