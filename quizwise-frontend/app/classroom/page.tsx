@@ -393,6 +393,40 @@ function ClassroomContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiUrl, currentUserId, user, isGuest, authLoading]);
 
+  const fetchClasses = async (forceFresh = true) => {
+    if (authLoading) return;
+    const userId = (user?.id || userProfile?.id || "").trim();
+    if (!user || isGuest || !userId) return;
+
+    const classesCacheKey = `vocaship_cache_${userId}_classes`;
+    if (forceFresh && typeof window !== "undefined") {
+      try {
+        localStorage.removeItem(classesCacheKey);
+      } catch {}
+    }
+
+    try {
+      const res = await fetchWithRetry(
+        `${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(userId)}`,
+        2,
+        2000
+      );
+      if (res && res.ok) {
+        const remoteList = await res.json();
+        if (Array.isArray(remoteList)) {
+          const mapped = mapRemoteClasses(remoteList, userId);
+          setClassrooms(mapped);
+          setIsLoaded(true);
+          try {
+            localStorage.setItem(classesCacheKey, JSON.stringify(mapped));
+          } catch {}
+        }
+      }
+    } catch (e) {
+      console.warn("Classes fetch error:", e);
+    }
+  };
+
   const fetchTimeline = async () => {
     if (authLoading) return;
     const userId = (user?.id || userProfile?.id || "").trim();
@@ -696,7 +730,10 @@ function ClassroomContent() {
             <div className="flex items-center p-1 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs font-bold flex-wrap">
               <button
                 type="button"
-                onClick={() => setActiveTab("classes")}
+                onClick={() => {
+                  setActiveTab("classes");
+                  void fetchClasses(false);
+                }}
                 className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "classes"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
@@ -1171,14 +1208,23 @@ function ClassroomContent() {
             is_fully_completed: false,
             user_role: "teacher",
           };
-          const updated = [newCls, ...classrooms];
-          setClassrooms(updated);
-          if (currentUserId) {
+          setClassrooms((prev) => {
+            const nextList = [newCls, ...prev.filter((c) => c.id !== newCls.id)];
+            if (currentUserId && typeof window !== "undefined") {
+              try {
+                localStorage.setItem(`vocaship_cache_${currentUserId}_classes`, JSON.stringify(nextList));
+              } catch {}
+            }
+            return nextList;
+          });
+          if (currentUserId && typeof window !== "undefined") {
             try {
-              localStorage.setItem(`vocaship_cache_${currentUserId}_classes`, JSON.stringify(updated));
+              localStorage.removeItem(`vocaship_cache_${currentUserId}_classes`);
+              localStorage.removeItem(`vocaship_cache_${currentUserId}_timeline`);
             } catch {}
           }
-          fetchTimeline();
+          void fetchClasses(true);
+          void fetchTimeline();
           setTimelineRefreshKey((k) => k + 1);
         }}
         onOpenPayoutModal={() => {

@@ -34,6 +34,7 @@ export interface CreateClassModalProps {
   isOpen: boolean;
   onClose: () => void;
   onClassCreated?: (createdClass: any) => void;
+  onSuccess?: (createdClass: any) => void;
   onOpenIbanSettings?: () => void;
   onOpenPayoutModal?: () => void;
   payoutRefreshKey?: number;
@@ -91,6 +92,7 @@ export default function CreateClassModal({
   isOpen,
   onClose,
   onClassCreated,
+  onSuccess,
   onOpenIbanSettings,
   onOpenPayoutModal,
   payoutRefreshKey = 0,
@@ -302,7 +304,7 @@ export default function CreateClassModal({
 
   // Adım 2'ye geçildiğinde eğitmenin kayıtlı IBAN profilini sorgula (asla otomatik popup açmaz)
   const checkTeacherIban = async () => {
-    const userId = user?.id || userProfile?.username || "00000000-0000-0000-0000-000000000001";
+    const userId = String(user?.id || userProfile?.id || userProfile?.username || "00000000-0000-0000-0000-000000000001").trim();
     setIsCheckingIban(true);
     try {
       const res = await fetch(
@@ -396,7 +398,7 @@ export default function CreateClassModal({
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const userId = String(user?.id || userProfile?.username || "").trim();
+    const userId = String(user?.id || userProfile?.id || userProfile?.username || "").trim();
     if (!userId) {
       setErrorMessage(
         t(
@@ -446,9 +448,16 @@ export default function CreateClassModal({
 
       if (res.status === 201 || res.ok) {
         const data = await res.json();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.removeItem(`vocaship_cache_${userId}_classes`);
+            localStorage.removeItem(`vocaship_cache_${userId}_timeline`);
+          } catch {}
+        }
         confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
         setCreatedClassData(data);
         onClassCreated?.(data);
+        onSuccess?.(data);
       } else {
         const rawText = await res.text();
         let errData: any = {};
@@ -529,7 +538,7 @@ export default function CreateClassModal({
         return;
       }
 
-      const userId = String(user?.id || userProfile?.username || "").trim();
+      const userId = String(user?.id || userProfile?.id || userProfile?.username || "").trim();
       if (!userId) {
         setErrorMessage("Oturum bilgisi bulunamadı. Lütfen tekrar giriş yapın.");
         return;

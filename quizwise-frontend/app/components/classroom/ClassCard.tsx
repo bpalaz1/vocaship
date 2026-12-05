@@ -79,17 +79,23 @@ function formatShortLocalTime(utcIso?: string | null): string {
 function getPriceBadgeLabel(cls: ClassroomItem): { text: string; isPaid: boolean } {
   const price = Number(cls.price || 0);
   const monthly = Number(cls.monthly_price || 0);
-  const currency = cls.currency || "TRY";
+  const rawCurrency = String(cls.currency || "TRY").trim().toUpperCase();
+  const unit = rawCurrency === "TRY" ? "TL" : rawCurrency;
+  const billingModel = String(cls.billing_model || "").trim().toLowerCase();
+
   if (price <= 0 && monthly <= 0) {
     return { text: "Ücretsiz", isPaid: false };
   }
   if (price > 0 && monthly > 0) {
-    return { text: `${price} ${currency} • ${monthly} ${currency}/Ay`, isPaid: true };
+    return { text: `💰 ${price} ${unit} • ${monthly} ${unit} / Aylık`, isPaid: true };
   }
   if (monthly > 0) {
-    return { text: `${monthly} ${currency}/Ay`, isPaid: true };
+    return { text: `💰 ${monthly} ${unit} / Aylık`, isPaid: true };
   }
-  return { text: `${price} ${currency}`, isPaid: true };
+  if (billingModel === "monthly") {
+    return { text: `💰 ${price} ${unit} / Aylık`, isPaid: true };
+  }
+  return { text: `💰 ${price} ${unit}`, isPaid: true };
 }
 
 export default function ClassCard({

@@ -504,10 +504,19 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
         except Exception:
             pass
 
-    # 2. Eğitmen olunan ve katılınan sınıfları doğrudan public.classes tablosundan çek
+    # 2. Eğitmen olunan ve katılınan sınıfları doğrudan public.classes tablosundan çek (price == 0 ve price > 0 ayrımı yok)
     merged_classes: Dict[str, Dict[str, Any]] = {}
+    in_mem_by_id: Dict[str, Dict[str, Any]] = {}
+    for mc in IN_MEMORY_CLASSES_V2:
+        mcid = str(mc.get("id") or "").strip()
+        if mcid:
+            in_mem_by_id[mcid] = dict(mc)
+
     try:
-        t_res = db.table("classes").select("*").eq("teacher_id", clean_uid).order("created_at", desc=True).execute()
+        try:
+            t_res = db.table("classes").select("*").eq("teacher_id", clean_uid).order("created_at", desc=True).execute()
+        except Exception:
+            t_res = db.table("classes").select("*").eq("teacher_id", clean_uid).execute()
         for row in (t_res.data or []):
             rid = str(row.get("id") or "").strip()
             if rid:
@@ -515,23 +524,69 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
     except Exception as e:
         print(f"[DB list_classrooms teacher query error]: {e}")
 
-    for jcid in joined_class_ids:
-        if jcid not in merged_classes:
-            try:
-                j_res = db.table("classes").select("*").eq("id", jcid).limit(1).execute()
-                for row in (j_res.data or []):
-                    rid = str(row.get("id") or "").strip()
-                    if rid:
-                        merged_classes[rid] = row
-            except Exception:
-                pass
+    # Alternatif owner_id sütunu varsa onunla da eşleştir
+    try:
+        o_res = db.table("classes").select("*").eq("owner_id", clean_uid).execute()
+        for row in (o_res.data or []):
+            rid = str(row.get("id") or "").strip()
+            if rid and rid not in merged_classes:
+                merged_classes[rid] = row
+    except Exception:
+        pass
+
+    # class_sessions tablosunda teacher_id == user_id olan oturumlara bağlı eksik class_id'leri de topla
+    session_linked_teacher_cids = set()
+    try:
+        st_res = db.table("class_sessions").select("class_id").eq("teacher_id", clean_uid).execute()
+        for s_row in (st_res.data or []):
+            scid = str(s_row.get("class_id") or "").strip()
+            if scid:
+                session_linked_teacher_cids.add(scid)
+    except Exception:
+        pass
+
+    for mcid, mc in in_mem_by_id.items():
+        if str(mc.get("teacher_id") or "").strip().lower() == clean_uid.lower():
+            session_linked_teacher_cids.add(mcid)
+
+    missing_cids = (joined_class_ids | session_linked_teacher_cids) - set(merged_classes.keys())
+    for mcid in missing_cids:
+        fetched_row: Optional[Dict[str, Any]] = None
+        try:
+            j_res = db.table("classes").select("*").eq("id", mcid).limit(1).execute()
+            for row in (j_res.data or []):
+                if str(row.get("id") or "").strip():
+                    fetched_row = row
+                    break
+        except Exception:
+            pass
+        if fetched_row:
+            merged_classes[mcid] = fetched_row
+        elif mcid in in_mem_by_id:
+            merged_classes[mcid] = in_mem_by_id[mcid]
+
+    # DB'de opsiyonel fiyat/billing_model sütunu yoksa bellek kaydından zenginleştir
+    for rid, c_row in list(merged_classes.items()):
+        mem_c = in_mem_by_id.get(rid)
+        if mem_c:
+            enriched_row = dict(c_row)
+            if not enriched_row.get("monthly_price") and mem_c.get("monthly_price"):
+                enriched_row["monthly_price"] = mem_c["monthly_price"]
+            if (not enriched_row.get("billing_model") or enriched_row.get("billing_model") == "free") and mem_c.get("billing_model") and mem_c.get("billing_model") != "free":
+                enriched_row["billing_model"] = mem_c["billing_model"]
+            if not float(enriched_row.get("price") or 0.0) and float(mem_c.get("price") or 0.0) > 0:
+                enriched_row["price"] = mem_c["price"]
+            merged_classes[rid] = enriched_row
 
     # 3. Demo/test çöplerini ele ve oturum özetlerini hesapla (class_sessions boşsa bile ana classes kaydını döndür)
     user_classes: List[Dict[str, Any]] = []
     for rid, c in merged_classes.items():
         rname = str(c.get("name") or "").strip()
-        r_teacher = str(c.get("teacher_id") or "").strip()
-        is_teacher = r_teacher.lower() == clean_uid.lower()
+        r_teacher = str(c.get("teacher_id") or c.get("owner_id") or "").strip()
+        is_teacher = (
+            r_teacher.lower() == clean_uid.lower()
+            or rid in session_linked_teacher_cids
+        )
         is_joined = rid in joined_class_ids
 
         if str(c.get("status") or "").strip().lower() == "deleted" or c.get("is_active") is False:
@@ -1956,6 +2011,8 @@ def create_faz2_class(
         "teaching_lang": teaching_lang or "TR",
         "description": (description or "").strip(),
         "target_audience": (target_audience or "").strip(),
+        "status": "active",
+        "is_active": True,
         "report_count": 0,
         "is_hidden": False,
         "created_at": now_iso,
@@ -1963,16 +2020,39 @@ def create_faz2_class(
 
     persisted_row: Optional[Dict[str, Any]] = None
     if db:
-        try:
-            ins_res = db.table("classes").insert(class_record).execute()
-            persisted_row = ins_res.data[0] if getattr(ins_res, "data", None) else class_record
-        except Exception as e:
-            print(f"[DB classes Insert Fallback]: {e}")
+        candidate_payload = dict(class_record)
+        last_insert_err: Optional[Exception] = None
+        for _ in range(12):
+            try:
+                ins_res = db.table("classes").insert(candidate_payload).execute()
+                persisted_row = ins_res.data[0] if getattr(ins_res, "data", None) else candidate_payload
+                last_insert_err = None
+                break
+            except Exception as e:
+                last_insert_err = e
+                err_str = _format_supabase_error(e)
+                col_match = re.search(r"Could not find the '([^']+)' column", err_str) or re.search(
+                    r'column "([^"]+)" of relation "classes" does not exist', err_str
+                )
+                if col_match:
+                    bad_col = col_match.group(1)
+                    if bad_col in candidate_payload and bad_col not in ("id", "teacher_id", "name"):
+                        print(f"[DB classes Insert] Dropping unknown column '{bad_col}' and retrying")
+                        candidate_payload.pop(bad_col, None)
+                        # monthly_price sütunu DB'de yoksa aylık fiyatı price sütununda koru
+                        if bad_col == "monthly_price" and resolved_monthly_price > 0 and float(candidate_payload.get("price") or 0) <= 0:
+                            candidate_payload["price"] = resolved_monthly_price
+                        continue
+                break
+
+        if persisted_row is None:
+            print(f"[DB classes Insert Fallback]: {_format_supabase_error(last_insert_err) if last_insert_err else 'unknown'}")
+            fallback_price = resolved_price if resolved_price > 0 else resolved_monthly_price
             minimal_record = {
                 "id": class_id,
                 "teacher_id": teacher_id_clean,
                 "name": name.strip(),
-                "price": resolved_price,
+                "price": fallback_price,
                 "currency": currency.upper(),
                 "billing_type": class_record["billing_type"],
                 "schedule_mode": schedule_mode,
@@ -1991,6 +2071,10 @@ def create_faz2_class(
     persisted_id = str((persisted_row or {}).get("id") or class_id)
     persisted_teacher_id = str((persisted_row or {}).get("teacher_id") or teacher_id_clean)
     persisted_slug = str((persisted_row or {}).get("invite_slug") or invite_slug).strip().upper()
+
+    # Sıcak bellek yedeğine ekle (opsiyonel sütunların geriye uyumlu korunması için)
+    IN_MEMORY_CLASSES_V2[:] = [c for c in IN_MEMORY_CLASSES_V2 if str(c.get("id") or "") != persisted_id]
+    IN_MEMORY_CLASSES_V2.insert(0, {**class_record, "id": persisted_id, "teacher_id": persisted_teacher_id, "invite_slug": persisted_slug})
 
     # İlk aktif oturumu daima public.class_sessions (status='scheduled') tablosuna gerçek sütunlarla kalıcı yaz
     created_sessions: List[Dict[str, Any]] = []

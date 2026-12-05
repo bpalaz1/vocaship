@@ -135,6 +135,22 @@ def delete_classroom(
             pass
 
         try:
+            classroom_service.IN_MEMORY_CLASSES_V2[:] = [
+                c for c in classroom_service.IN_MEMORY_CLASSES_V2
+                if str(c.get("id") or "") != clean_id
+            ]
+        except Exception:
+            pass
+
+        try:
+            classroom_service.IN_MEMORY_CLASS_SESSIONS[:] = [
+                s for s in classroom_service.IN_MEMORY_CLASS_SESSIONS
+                if str(s.get("class_id") or "") != clean_id
+            ]
+        except Exception:
+            pass
+
+        try:
             _reset_board_state_for_class(clean_id, clear_active_session=True)
         except Exception:
             pass
@@ -318,8 +334,9 @@ def get_classes(request: Request, user_id: Optional[str] = None, db: Client = De
             pass
     if not effective_user_id:
         return []
-    classroom_service.auto_expire_overdue_sessions(db=db)
-    return classroom_service.list_classrooms(db=db, user_id=effective_user_id)
+    read_db = get_write_db() or db
+    classroom_service.auto_expire_overdue_sessions(db=read_db)
+    return classroom_service.list_classrooms(db=read_db, user_id=effective_user_id)
 
 
 @router.post("/classes/{class_id}/archive", status_code=status.HTTP_200_OK)
