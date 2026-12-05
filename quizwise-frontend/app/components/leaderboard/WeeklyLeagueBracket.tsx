@@ -11,7 +11,10 @@ import {
   Lock,
 } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
-import { LeaderboardEntry } from "../../actions/getLeaderboard";
+import {
+  LeaderboardEntry,
+  filterRealLeaderboardEntries,
+} from "../../actions/getLeaderboard";
 
 export type LeagueTier = "Bronz" | "Gümüş" | "Altın" | "Elmas";
 
@@ -70,9 +73,10 @@ export default function WeeklyLeagueBracket({
   const { t } = useLanguage();
   const currentLeague: LeagueTier = normalizeLeagueTier(currentUser.league);
 
-  const top1 = entries[0];
-  const top2 = entries[1];
-  const top3 = entries[2];
+  const realParticipants = filterRealLeaderboardEntries(entries);
+  const top1 = realParticipants[0];
+  const top2 = realParticipants[1];
+  const top3 = realParticipants[2];
 
   const leagueBadges: Record<
     LeagueTier,
@@ -126,7 +130,7 @@ export default function WeeklyLeagueBracket({
                 {badgeMeta.title}
               </span>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-300 font-bold">
-                {entries.length}/{cohortCapacity} {t("lb_wlb_real_players", "Gerçek Yarışmacı")} • #{cohortNumber}
+                {realParticipants.length}/{cohortCapacity} {t("lb_wlb_real_players", "Gerçek Yarışmacı")} • #{cohortNumber}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
@@ -168,15 +172,18 @@ export default function WeeklyLeagueBracket({
             {t("lb_loading", "Sıralama verileri yükleniyor...")}
           </p>
         </div>
-      ) : entries.length === 0 ? (
-        /* BOŞ DURUM: HİÇ SAHTE BOT EKLEMEDEN TEMİZ GERÇEK DURUM */
+      ) : realParticipants.length === 0 ? (
+        /* BOŞ DURUM: 0 GERÇEK YARIŞMACI — PODYUM YERİNE TEMİZ ÇAĞRI */
         <div className="py-12 px-6 rounded-3xl bg-slate-900/85 border border-slate-800 text-center space-y-4 shadow-xl">
           <div className="w-16 h-16 mx-auto rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
             <Users className="w-8 h-8 text-amber-400" />
           </div>
           <div className="max-w-md mx-auto space-y-1.5">
             <h3 className="text-base sm:text-lg font-black text-white">
-              {t("lb_wlb_empty_title", "Bu Lig Odasında Henüz Yarışmacı Yok")}
+              {t(
+                "lb_wlb_empty_title_exact",
+                "Henüz bu hafta yarışmaya katılan gerçek oyuncu yok — ilk katılan sen ol!"
+              )}
             </h3>
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
               {t(
@@ -199,19 +206,11 @@ export default function WeeklyLeagueBracket({
         </div>
       ) : (
         <>
-          {/* 2. PODYUM VİTRİNİ: YALNIZCA GERÇEK MEVCUT YARIŞMACILAR (3'TEN AZSA BOŞ BASAMAK DOLDURULMAZ) */}
-          <div
-            className={`grid gap-2.5 sm:gap-4 items-end pt-4 pb-2 mx-auto ${
-              entries.length === 1
-                ? "grid-cols-1 max-w-[210px]"
-                : entries.length === 2
-                ? "grid-cols-2 max-w-sm"
-                : "grid-cols-3 max-w-xl"
-            }`}
-          >
-            {/* 2. SIRA (GÜMÜŞ) - Yalnızca gerçek 2. varsa */}
-            {top2 && (
-              <div className="flex flex-col items-center space-y-2 order-1">
+          {/* 2. PODYUM VİTRİNİ: GERÇEK YARIŞMACILAR (BOŞ BASAMAKLAR SAHTE İSİMLE DOLDURULMAZ, BEKLEMEDE GÖRÜNÜR) */}
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4 items-end pt-4 pb-2 max-w-xl mx-auto">
+            {/* 2. SIRA (GÜMÜŞ veya BEKLEMEDE) */}
+            {top2 ? (
+              <div className="flex flex-col items-center space-y-2">
                 <div className="relative">
                   <div
                     className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-800 border-2 border-slate-400 flex items-center justify-center text-3xl shadow-lg overflow-hidden ${
@@ -237,15 +236,25 @@ export default function WeeklyLeagueBracket({
                   🥈 2.
                 </div>
               </div>
+            ) : (
+              <div className="flex flex-col items-center space-y-2 opacity-60">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-900/70 border-2 border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-lg font-mono">
+                  —
+                </div>
+                <div className="text-center w-full">
+                  <span className="text-[11px] font-semibold text-slate-500 block">
+                    {t("lb_podium_waiting", "Bekleniyor")}
+                  </span>
+                </div>
+                <div className="w-full h-16 sm:h-20 rounded-t-2xl bg-slate-900/50 border-t-2 border-x border-dashed border-slate-700/80 flex items-center justify-center font-bold text-slate-500 text-xs">
+                  🥈 2.
+                </div>
+              </div>
             )}
 
             {/* 1. SIRA (ALTIN ŞAMPİYON) */}
             {top1 && (
-              <div
-                className={`flex flex-col items-center space-y-2 ${
-                  entries.length >= 2 ? "order-2" : "order-1"
-                }`}
-              >
+              <div className="flex flex-col items-center space-y-2">
                 <div className="relative">
                   <div
                     className={`w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-4xl shadow-xl shadow-amber-500/20 overflow-hidden ${
@@ -273,9 +282,9 @@ export default function WeeklyLeagueBracket({
               </div>
             )}
 
-            {/* 3. SIRA (BRONZ) - Yalnızca gerçek 3. varsa */}
-            {top3 && (
-              <div className="flex flex-col items-center space-y-2 order-3">
+            {/* 3. SIRA (BRONZ veya BEKLEMEDE) */}
+            {top3 ? (
+              <div className="flex flex-col items-center space-y-2">
                 <div className="relative">
                   <div
                     className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-800 border-2 border-amber-700/60 flex items-center justify-center text-3xl shadow-lg overflow-hidden ${
@@ -301,6 +310,20 @@ export default function WeeklyLeagueBracket({
                   🥉 3.
                 </div>
               </div>
+            ) : (
+              <div className="flex flex-col items-center space-y-2 opacity-60">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-900/70 border-2 border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-lg font-mono">
+                  —
+                </div>
+                <div className="text-center w-full">
+                  <span className="text-[11px] font-semibold text-slate-500 block">
+                    {t("lb_podium_waiting", "Bekleniyor")}
+                  </span>
+                </div>
+                <div className="w-full h-12 sm:h-14 rounded-t-2xl bg-slate-900/50 border-t-2 border-x border-dashed border-slate-700/80 flex items-center justify-center font-bold text-slate-500 text-xs">
+                  🥉 3.
+                </div>
+              </div>
             )}
           </div>
 
@@ -315,16 +338,16 @@ export default function WeeklyLeagueBracket({
             </div>
 
             <div className="divide-y divide-slate-800/60">
-              {entries.map((member) => {
-                const isPromotion = entries.length > 5 && member.rank <= 5;
-                const isDemotion = entries.length >= 26 && member.rank >= 26;
+              {realParticipants.map((member) => {
+                const isPromotion = realParticipants.length > 5 && member.rank <= 5;
+                const isDemotion = realParticipants.length >= 26 && member.rank >= 26;
                 const weeklyScore = member.weekly_xp ?? member.total_xp;
                 const permScore = member.all_time_xp ?? member.total_xp;
 
                 return (
                   <React.Fragment key={member.user_id || member.rank}>
                     {/* Yükselme Hattı Ayracı (Yalnızca 5'ten fazla gerçek oyuncu varsa) */}
-                    {entries.length > 5 && member.rank === 6 && (
+                    {realParticipants.length > 5 && member.rank === 6 && (
                       <div className="px-4 py-2 bg-emerald-500/10 border-y border-emerald-500/30 flex items-center justify-between text-[11px] font-bold text-emerald-400">
                         <span className="flex items-center gap-1.5">
                           <ArrowUp className="w-3.5 h-3.5" />
@@ -335,7 +358,7 @@ export default function WeeklyLeagueBracket({
                     )}
 
                     {/* Düşme Hattı Ayracı (Yalnızca 25'ten fazla gerçek oyuncu varsa) */}
-                    {entries.length >= 26 && member.rank === 26 && (
+                    {realParticipants.length >= 26 && member.rank === 26 && (
                       <div className="px-4 py-2 bg-rose-500/10 border-y border-rose-500/30 flex items-center justify-between text-[11px] font-bold text-rose-400">
                         <span className="flex items-center gap-1.5">
                           <ArrowDown className="w-3.5 h-3.5" />

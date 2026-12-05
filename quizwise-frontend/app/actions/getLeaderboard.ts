@@ -45,6 +45,39 @@ export interface LeaderboardOptInResult {
 
 const cleanBase = () => API_BASE.replace(/\/+$/, "");
 
+const SIMULATED_ID_PREFIXES = ["sim-", "bot-", "mock-", "fake-", "demo-"];
+const PLACEHOLDER_USER_ID = "00000000-0000-0000-0000-000000000001";
+
+/**
+ * Herhangi bir eski/simülasyon bot kaydının (sim-user-*, bot-*, demo-* vb.)
+ * podyuma sızmasını önleyen savunma filtresi. Yalnızca gerçek kullanıcıları bırakır.
+ */
+export function filterRealLeaderboardEntries(entries: LeaderboardEntry[] = []): LeaderboardEntry[] {
+  const realOnly = entries.filter((entry) => {
+    const uid = String(entry?.user_id || "").trim().toLowerCase();
+    if (!uid || uid === PLACEHOLDER_USER_ID) return false;
+    if (SIMULATED_ID_PREFIXES.some((prefix) => uid.startsWith(prefix))) return false;
+    return true;
+  });
+
+  return realOnly.map((entry, idx) => ({
+    ...entry,
+    rank: idx + 1,
+  }));
+}
+
+function sanitizeLeaderboardResponse(raw: LeaderboardResponse): LeaderboardResponse {
+  const realEntries = filterRealLeaderboardEntries(Array.isArray(raw.entries) ? raw.entries : []);
+  const me = realEntries.find((e) => e.is_current_user);
+  return {
+    ...raw,
+    entries: realEntries,
+    total_participants: realEntries.length,
+    is_current_user_ranked: Boolean(me),
+    current_user_rank: me ? me.rank : 0,
+  };
+}
+
 /**
  * Platform geneli 30 kişilik Arena Ligi veya Kalıcı Şeref Kürsüsü verisini getirir.
  * Yalnızca gerçek kayıtlı ve leaderboard_opt_in === true olan kullanıcıları döner.
@@ -69,7 +102,7 @@ export async function getLeaderboard(
     });
 
     if (res.ok) {
-      return await res.json();
+      return sanitizeLeaderboardResponse(await res.json());
     }
   } catch (err) {
     console.warn("getLeaderboard failed:", err);
@@ -118,7 +151,7 @@ export async function getClassLeaderboard(
     });
 
     if (res.ok) {
-      return await res.json();
+      return sanitizeLeaderboardResponse(await res.json());
     }
   } catch (err) {
     console.warn("getClassLeaderboard failed:", err);

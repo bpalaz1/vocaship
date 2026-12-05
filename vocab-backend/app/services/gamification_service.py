@@ -658,15 +658,26 @@ def _format_user_avatar(user_row: Dict[str, Any]) -> str:
     return avatar if avatar else "🌟"
 
 
+_BOT_ID_PREFIXES = ("sim-", "bot-", "mock-", "fake-", "demo-")
+
+
+def _is_real_user_row(row: Dict[str, Any]) -> bool:
+    uid = str(row.get("id") or "").strip()
+    if not uid or uid == _DEFAULT_PLACEHOLDER_UID:
+        return False
+    uid_low = uid.lower()
+    if any(uid_low.startswith(prefix) for prefix in _BOT_ID_PREFIXES):
+        return False
+    if row.get("is_bot") is True:
+        return False
+    return True
+
+
 def _fetch_real_users(db) -> List[Dict[str, Any]]:
     try:
         res = db.table("users").select("*").execute()
         rows = res.data or []
-        return [
-            r for r in rows
-            if str(r.get("id") or "").strip()
-            and str(r.get("id") or "").strip() != _DEFAULT_PLACEHOLDER_UID
-        ]
+        return [r for r in rows if _is_real_user_row(r)]
     except Exception as exc:
         logger.warning(f"Fetch real users failed: {exc}")
         return []
