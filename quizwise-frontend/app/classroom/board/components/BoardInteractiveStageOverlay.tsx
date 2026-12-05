@@ -2,19 +2,13 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { Eye, EyeOff, X } from "lucide-react";
-import confetti from "canvas-confetti";
 import {
   type SpotlightState,
   type PageLayerState,
   type StickyNoteItem,
   type StickyNoteColor,
   type ClozeMaskItem,
-  type StampItem,
-  type WordLabelItem,
-  type AnalogClockState,
-  clockAnglesToDigital,
 } from "./boardToolsTypes";
-import { InlineSvgStamp } from "./BoardSvgTemplates";
 
 const STICKY_COLOR_STYLES: Record<
   StickyNoteColor,
@@ -50,13 +44,10 @@ export interface BoardInteractiveStageOverlayProps {
   stageRef: React.RefObject<HTMLDivElement | null>;
   drawingCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   isTeacher: boolean;
-  allowStudentStampDrag?: boolean;
   isClozeDrawMode: boolean;
   isMagnifierActive: boolean;
   spotlight: SpotlightState;
   onSpotlightChange: (next: SpotlightState, reliable?: boolean) => void;
-  clock: AnalogClockState;
-  onClockChange: (next: AnalogClockState, reliable?: boolean) => void;
   pageLayer: PageLayerState;
   onUpdateStickyNote: (note: StickyNoteItem, reliable?: boolean) => void;
   onDeleteStickyNote: (id: string) => void;
@@ -64,10 +55,6 @@ export interface BoardInteractiveStageOverlayProps {
   onToggleClozeMask: (id: string) => void;
   onMoveClozeMask: (mask: ClozeMaskItem, reliable?: boolean) => void;
   onDeleteClozeMask: (id: string) => void;
-  onMoveStamp: (stamp: StampItem, reliable?: boolean) => void;
-  onDeleteStamp: (id: string) => void;
-  onMoveWordLabel: (label: WordLabelItem, matchedStampId?: string, reliable?: boolean) => void;
-  onDeleteWordLabel: (id: string) => void;
 }
 
 function clamp01(v: number, min = 0, max = 1): number {
@@ -78,13 +65,10 @@ export default function BoardInteractiveStageOverlay({
   stageRef,
   drawingCanvasRef,
   isTeacher,
-  allowStudentStampDrag = false,
   isClozeDrawMode,
   isMagnifierActive,
   spotlight,
   onSpotlightChange,
-  clock,
-  onClockChange,
   pageLayer,
   onUpdateStickyNote,
   onDeleteStickyNote,
@@ -92,10 +76,6 @@ export default function BoardInteractiveStageOverlay({
   onToggleClozeMask,
   onMoveClozeMask,
   onDeleteClozeMask,
-  onMoveStamp,
-  onDeleteStamp,
-  onMoveWordLabel,
-  onDeleteWordLabel,
 }: BoardInteractiveStageOverlayProps) {
   // 1. Cloze maske çizim önizlemesi (normalize 0..1)
   const [clozeDraft, setClozeDraft] = useState<{
@@ -110,36 +90,14 @@ export default function BoardInteractiveStageOverlay({
   const lensCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastEmitRef = useRef<number>(0);
 
-  // 3. Çocuk modu eşleşme kutlama efekti (yıldız / alkış)
-  const [celebrationBurst, setCelebrationBurst] = useState<{
-    x: number;
-    y: number;
-    key: number;
-  } | null>(null);
-
   // Sürükleme durumu (tek ref ile sıfır gereksiz re-render)
   const dragStateRef = useRef<
     | { kind: "spotlight-move"; startX: number; startY: number; orig: SpotlightState }
     | { kind: "spotlight-resize"; startX: number; startY: number; orig: SpotlightState }
     | { kind: "note"; id: string; startX: number; startY: number; origX: number; origY: number }
     | { kind: "mask"; id: string; startX: number; startY: number; origX: number; origY: number }
-    | { kind: "stamp"; id: string; startX: number; startY: number; origX: number; origY: number }
-    | { kind: "label"; id: string; startX: number; startY: number; origX: number; origY: number }
-    | { kind: "clock-move"; startX: number; startY: number; origX: number; origY: number }
-    | { kind: "clock-hand"; hand: "hour" | "minute"; cx: number; cy: number }
     | null
   >(null);
-
-  const canDragStampsAndLabels = isTeacher || Boolean(allowStudentStampDrag);
-
-  // Öğrenci izni kapatıldığı anda aktif sürüklemeyi derhal iptal et
-  useEffect(() => {
-    if (!canDragStampsAndLabels && dragStateRef.current) {
-      if (dragStateRef.current.kind === "stamp" || dragStateRef.current.kind === "label") {
-        dragStateRef.current = null;
-      }
-    }
-  }, [canDragStampsAndLabels]);
 
   const canThrottleEmit = () => {
     const now = Date.now();
@@ -221,8 +179,8 @@ export default function BoardInteractiveStageOverlay({
       const rect = stage.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
-      const dx = (e.clientX - (d.kind === "clock-hand" ? 0 : d.startX)) / rect.width;
-      const dy = (e.clientY - (d.kind === "clock-hand" ? 0 : d.startY)) / rect.height;
+      const dx = (e.clientX - d.startX) / rect.width;
+      const dy = (e.clientY - d.startY) / rect.height;
       const shouldSync = canThrottleEmit();
 
       if (d.kind === "spotlight-move") {
@@ -255,55 +213,6 @@ export default function BoardInteractiveStageOverlay({
           },
           shouldSync ? false : undefined
         );
-      } else if (d.kind === "stamp") {
-        const target = pageLayer.stamps.find((s) => s.id === d.id);
-        if (!target) return;
-        onMoveStamp(
-          {
-            ...target,
-            x: +clamp01(d.origX + dx, 0.05, 0.95).toFixed(4),
-            y: +clamp01(d.origY + dy, 0.06, 0.94).toFixed(4),
-          },
-          shouldSync ? false : undefined
-        );
-      } else if (d.kind === "label") {
-        const target = pageLayer.wordLabels.find((l) => l.id === d.id);
-        if (!target) return;
-        onMoveWordLabel(
-          {
-            ...target,
-            x: +clamp01(d.origX + dx, 0.06, 0.94).toFixed(4),
-            y: +clamp01(d.origY + dy, 0.06, 0.94).toFixed(4),
-            matched: false,
-          },
-          undefined,
-          shouldSync ? false : undefined
-        );
-      } else if (d.kind === "clock-move") {
-        onClockChange(
-          {
-            ...clock,
-            x: +clamp01(d.origX + dx, 0.01, 0.78).toFixed(4),
-            y: +clamp01(d.origY + dy, 0.01, 0.72).toFixed(4),
-          },
-          shouldSync ? false : undefined
-        );
-      } else if (d.kind === "clock-hand") {
-        const rad = Math.atan2(e.clientY - d.cy, e.clientX - d.cx);
-        let deg = Math.round(((rad * 180) / Math.PI + 90 + 360) % 360);
-        if (d.hand === "minute") {
-          // 5 dk'lık (30°) veya 1 dk'lık (6°) temiz hizalama
-          deg = Math.round(deg / 6) * 6 % 360;
-          const prevHourBase = Math.floor((((clock.hourAngle % 360) + 360) % 360) / 30) * 30;
-          const nextHourAngle = (prevHourBase + deg / 12) % 360;
-          onClockChange(
-            { ...clock, minuteAngle: deg, hourAngle: +nextHourAngle.toFixed(1) },
-            shouldSync ? false : undefined
-          );
-        } else {
-          deg = Math.round(deg / 5) * 5 % 360;
-          onClockChange({ ...clock, hourAngle: deg }, shouldSync ? false : undefined);
-        }
       }
     };
 
@@ -320,37 +229,6 @@ export default function BoardInteractiveStageOverlay({
       } else if (d.kind === "mask") {
         const target = pageLayer.clozeMasks.find((m) => m.id === d.id);
         if (target) onMoveClozeMask(target, true);
-      } else if (d.kind === "stamp") {
-        const target = pageLayer.stamps.find((s) => s.id === d.id);
-        if (target) onMoveStamp(target, true);
-      } else if (d.kind === "label") {
-        const target = pageLayer.wordLabels.find((l) => l.id === d.id);
-        if (target) {
-          // Eşleşen damgaya yakınsa altına oturt ve yıldız/alkış efekti oynat!
-          const matchStamp = pageLayer.stamps.find(
-            (s) =>
-              s.stampId === target.targetStampId &&
-              Math.hypot(s.x - target.x, s.y + 0.085 - target.y) < 0.11
-          );
-          if (matchStamp) {
-            const snapped: WordLabelItem = {
-              ...target,
-              x: matchStamp.x,
-              y: +clamp01(matchStamp.y + 0.095, 0.08, 0.95).toFixed(4),
-              matched: true,
-            };
-            onMoveWordLabel(snapped, matchStamp.id, true);
-            setCelebrationBurst({ x: matchStamp.x, y: matchStamp.y, key: Date.now() });
-            setTimeout(() => setCelebrationBurst(null), 1300);
-            try {
-              confetti({ particleCount: 28, spread: 50, origin: { y: 0.55 }, scalar: 0.75 });
-            } catch {}
-          } else {
-            onMoveWordLabel(target, undefined, true);
-          }
-        }
-      } else if (d.kind === "clock-move" || d.kind === "clock-hand") {
-        onClockChange(clock, true);
       }
     };
 
@@ -363,14 +241,10 @@ export default function BoardInteractiveStageOverlay({
   }, [
     stageRef,
     spotlight,
-    clock,
     pageLayer,
     onSpotlightChange,
-    onClockChange,
     onUpdateStickyNote,
     onMoveClozeMask,
-    onMoveStamp,
-    onMoveWordLabel,
   ]);
 
   const toNormalized = (clientX: number, clientY: number) => {
@@ -570,268 +444,7 @@ export default function BoardInteractiveStageOverlay({
         );
       })}
 
-      {/* 4. 🎨 ÇOCUK MODU — SATIR İÇİ SVG RESİMLİ DAMGALAR */}
-      {pageLayer.stamps.map((stamp) => (
-        <div
-          key={stamp.id}
-          style={{
-            left: `${stamp.x * 100}%`,
-            top: `${stamp.y * 100}%`,
-            transform: "translate(-50%, -50%)",
-          }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          onPointerDown={
-            canDragStampsAndLabels
-              ? (e) => {
-                  e.stopPropagation();
-                  dragStateRef.current = {
-                    kind: "stamp",
-                    id: stamp.id,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    origX: stamp.x,
-                    origY: stamp.y,
-                  };
-                }
-              : undefined
-          }
-          className={`absolute group flex flex-col items-center ${
-            canDragStampsAndLabels ? "pointer-events-auto cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"
-          } ${stamp.matched ? "drop-shadow-[0_0_12px_rgba(250,204,21,0.85)]" : "drop-shadow-md"}`}
-        >
-          <div className="p-1.5 rounded-2xl bg-white/85 border border-slate-200/90 shadow">
-            <InlineSvgStamp stampId={stamp.stampId} className="w-12 h-12 sm:w-16 sm:h-16" />
-          </div>
-          {stamp.matched && (
-            <span className="absolute -top-2 -left-2 text-sm animate-bounce pointer-events-none">
-              ⭐
-            </span>
-          )}
-          {isTeacher && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDeleteStamp(stamp.id);
-              }}
-              className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer shadow"
-              title="Damgayı sil"
-            >
-              <X className="w-2.5 h-2.5" />
-            </button>
-          )}
-        </div>
-      ))}
-
-      {/* 5. 🏷️ ÇOCUK MODU — SÜRÜKLE-BIRAK İNGİLİZCE KELİME ETİKETLERİ */}
-      {pageLayer.wordLabels.map((lbl) => (
-        <div
-          key={lbl.id}
-          style={{
-            left: `${lbl.x * 100}%`,
-            top: `${lbl.y * 100}%`,
-            transform: "translate(-50%, -50%)",
-          }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          onPointerDown={
-            canDragStampsAndLabels
-              ? (e) => {
-                  e.stopPropagation();
-                  dragStateRef.current = {
-                    kind: "label",
-                    id: lbl.id,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    origX: lbl.x,
-                    origY: lbl.y,
-                  };
-                }
-              : undefined
-          }
-          className={`absolute group px-3 py-1 rounded-full border-2 font-extrabold text-xs sm:text-sm shadow-lg whitespace-nowrap transition-colors ${
-            canDragStampsAndLabels ? "pointer-events-auto cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"
-          } ${
-            lbl.matched
-              ? "bg-emerald-500 border-emerald-200 text-white ring-2 ring-amber-300/80"
-              : "bg-indigo-600 border-indigo-200 text-white"
-          }`}
-        >
-          <span>{lbl.matched ? `⭐ ${lbl.word} 👏` : lbl.word}</span>
-          {isTeacher && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDeleteWordLabel(lbl.id);
-              }}
-              className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer shadow"
-              title="Etiketi sil"
-            >
-              <X className="w-2.5 h-2.5" />
-            </button>
-          )}
-        </div>
-      ))}
-
-      {/* Doğru eşleşme yıldız / alkış anlık patlama rozeti */}
-      {celebrationBurst && (
-        <div
-          key={celebrationBurst.key}
-          style={{
-            left: `${celebrationBurst.x * 100}%`,
-            top: `${Math.max(0.06, celebrationBurst.y - 0.1) * 100}%`,
-            transform: "translate(-50%, -50%)",
-          }}
-          className="absolute z-40 pointer-events-none px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-xs shadow-xl animate-bounce"
-        >
-          ✨ Harika! 👏
-        </div>
-      )}
-
-      {/* 6. 🕒 ÇOCUK MODU — HAREKETLİ SVG ANALOG SAAT (Akrep & Yelkovan Sürüklenebilir) */}
-      {clock.visible && (
-        <div
-          style={{ left: `${clock.x * 100}%`, top: `${clock.y * 100}%` }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          className={`absolute z-25 w-36 sm:w-44 p-2 rounded-3xl bg-white/95 border-2 border-indigo-400 shadow-2xl flex flex-col items-center gap-1 ${
-            isTeacher ? "pointer-events-auto" : "pointer-events-none"
-          }`}
-        >
-          {isTeacher && (
-            <div
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                dragStateRef.current = {
-                  kind: "clock-move",
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origX: clock.x,
-                  origY: clock.y,
-                };
-              }}
-              className="w-full flex items-center justify-between px-1 text-[10px] font-bold text-indigo-700 cursor-grab active:cursor-grabbing touch-none"
-            >
-              <span>🕒 Analog Saat</span>
-              <button
-                type="button"
-                onClick={() => onClockChange({ ...clock, visible: false }, true)}
-                className="p-0.5 rounded hover:bg-rose-100 text-slate-500 hover:text-rose-600 cursor-pointer"
-                title="Saati gizle"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-
-          <svg viewBox="0 0 160 160" className="w-28 h-28 sm:w-36 sm:h-36 overflow-visible">
-            <circle cx="80" cy="80" r="72" fill="#f8fafc" stroke="#4f46e5" strokeWidth="5" />
-            {/* Dakika & saat çentikleri */}
-            {Array.from({ length: 60 }).map((_, i) => {
-              const isHr = i % 5 === 0;
-              return (
-                <line
-                  key={i}
-                  x1="80"
-                  y1={isHr ? 13 : 16}
-                  x2="80"
-                  y2="22"
-                  stroke={isHr ? "#1e293b" : "#94a3b8"}
-                  strokeWidth={isHr ? 2.5 : 1.1}
-                  transform={`rotate(${i * 6} 80 80)`}
-                />
-              );
-            })}
-            {/* Saat sayıları 1-12 */}
-            {Array.from({ length: 12 }).map((_, i) => {
-              const num = i + 1;
-              const rad = ((num * 30 - 90) * Math.PI) / 180;
-              const tx = 80 + Math.cos(rad) * 48;
-              const ty = 80 + Math.sin(rad) * 48 + 4;
-              return (
-                <text
-                  key={num}
-                  x={tx}
-                  y={ty}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="800"
-                  fill="#0f172a"
-                  fontFamily="Inter, sans-serif"
-                >
-                  {num}
-                </text>
-              );
-            })}
-
-            {/* Akrep (Saat kolu — kırmızı) */}
-            <g
-              transform={`rotate(${clock.hourAngle} 80 80)`}
-              onPointerDown={
-                isTeacher
-                  ? (e) => {
-                      e.stopPropagation();
-                      const svg = e.currentTarget.ownerSVGElement;
-                      const r = svg?.getBoundingClientRect();
-                      if (!r) return;
-                      dragStateRef.current = {
-                        kind: "clock-hand",
-                        hand: "hour",
-                        cx: r.left + r.width / 2,
-                        cy: r.top + r.height / 2,
-                      };
-                    }
-                  : undefined
-              }
-              className={isTeacher ? "cursor-grab active:cursor-grabbing touch-none" : ""}
-            >
-              <line x1="80" y1="84" x2="80" y2="44" stroke="#ef4444" strokeWidth="6.5" strokeLinecap="round" />
-              {isTeacher && <circle cx="80" cy="44" r="7" fill="#ef4444" fillOpacity="0.28" />}
-            </g>
-
-            {/* Yelkovan (Dakika kolu — mavi) */}
-            <g
-              transform={`rotate(${clock.minuteAngle} 80 80)`}
-              onPointerDown={
-                isTeacher
-                  ? (e) => {
-                      e.stopPropagation();
-                      const svg = e.currentTarget.ownerSVGElement;
-                      const r = svg?.getBoundingClientRect();
-                      if (!r) return;
-                      dragStateRef.current = {
-                        kind: "clock-hand",
-                        hand: "minute",
-                        cx: r.left + r.width / 2,
-                        cy: r.top + r.height / 2,
-                      };
-                    }
-                  : undefined
-              }
-              className={isTeacher ? "cursor-grab active:cursor-grabbing touch-none" : ""}
-            >
-              <line x1="80" y1="86" x2="80" y2="26" stroke="#2563eb" strokeWidth="4.2" strokeLinecap="round" />
-              {isTeacher && <circle cx="80" cy="26" r="7" fill="#2563eb" fillOpacity="0.28" />}
-            </g>
-
-            <circle cx="80" cy="80" r="5.5" fill="#0f172a" stroke="#fff" strokeWidth="1.5" />
-          </svg>
-
-          <button
-            type="button"
-            disabled={!isTeacher}
-            onClick={() => onClockChange({ ...clock, showDigital: !clock.showDigital }, true)}
-            className="px-2.5 py-0.5 rounded-full bg-indigo-950 text-amber-300 font-mono font-black text-xs tracking-wider cursor-pointer disabled:cursor-default"
-            title={isTeacher ? "Dijital saati göster / gizle" : undefined}
-          >
-            {clock.showDigital ? clockAnglesToDigital(clock.hourAngle, clock.minuteAngle) : "?? : ??"}
-          </button>
-        </div>
-      )}
-
-      {/* 7. 🔦 ODAK PERDESİ (SPOTLIGHT / CURTAIN) — normalize (x, y, w, h) */}
+      {/* 4. 🔦 ODAK PERDESİ (SPOTLIGHT / CURTAIN) — normalize (x, y, w, h) */}
       {spotlight.active && (
         <div className="absolute inset-0 z-30 pointer-events-none">
           <svg
@@ -910,7 +523,7 @@ export default function BoardInteractiveStageOverlay({
         </div>
       )}
 
-      {/* 8. 🔍 AKILLI BÜYÜTEÇ (2x MERCEK — yalnızca eğitmen açtığında) */}
+      {/* 5. 🔍 AKILLI BÜYÜTEÇ (2x MERCEK — yalnızca eğitmen açtığında) */}
       {isTeacher && isMagnifierActive && (
         <div
           onPointerMove={(e) => {

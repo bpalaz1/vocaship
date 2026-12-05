@@ -51,42 +51,28 @@ import {
   Eye,
   Calculator,
   LayoutGrid,
-  Clock,
   Bookmark,
   StickyNote,
   Lock,
   Undo2,
-  Move,
-  Sticker,
 } from "lucide-react";
-import confetti from "canvas-confetti";
 import BoardTimer from "./components/BoardTimer";
 import {
-  type BoardAudienceMode,
   type BoardBackgroundType,
   type BoardTemplateType,
   type StickyNoteColor,
   type StickyNoteItem,
   type ClozeMaskItem,
-  type StampItem,
-  type WordLabelItem,
   type SpotlightState,
-  type AnalogClockState,
   type CapturedTermItem,
   type PageStateMap,
-  type SvgStampCategory,
-  type SvgStampId,
   DEFAULT_SPOTLIGHT_STATE,
-  DEFAULT_CLOCK_STATE,
   createEmptyPageLayer,
   getPageLayer,
 } from "./components/boardToolsTypes";
 import {
   BoardBackgroundLayer,
   BoardDiagramTemplateLayer,
-  InlineSvgStamp,
-  STAMP_CATALOG,
-  STAMP_CATEGORIES,
 } from "./components/BoardSvgTemplates";
 import BoardInteractiveStageOverlay from "./components/BoardInteractiveStageOverlay";
 
@@ -494,12 +480,9 @@ function SmartBoardConsoleInner({
   const [isFocusPopoverOpen, setIsFocusPopoverOpen] = useState(false);
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState(false);
   const [isTemplatePopoverOpen, setIsTemplatePopoverOpen] = useState(false);
-  const [stampCategory, setStampCategory] = useState<SvgStampCategory>("animals");
-  const [includeWordLabelWithStamp, setIncludeWordLabelWithStamp] = useState(true);
   const [lastShapeTool, setLastShapeTool] = useState<"line" | "circle" | "rect" | "arrow">("rect");
 
-  // 5a. Hafif Akıllı Tahta Araçları, Çift Mod (Çocuk/Yetişkin) & Sayfa Bazlı Katman Haritası
-  const [audienceMode, setAudienceMode] = useState<BoardAudienceMode>("adult");
+  // 5a. Hafif Akıllı Tahta Araçları & Sayfa Bazlı Katman Haritası
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
   const [boardBackground, setBoardBackground] = useState<BoardBackgroundType>("none");
   const [boardTemplate, setBoardTemplate] = useState<BoardTemplateType>("none");
@@ -508,7 +491,6 @@ function SmartBoardConsoleInner({
   const [isCalcOpen, setIsCalcOpen] = useState(false);
   const [isRulerOpen, setIsRulerOpen] = useState(false);
   const [isTermCatcherOpen, setIsTermCatcherOpen] = useState(false);
-  const [analogClock, setAnalogClock] = useState<AnalogClockState>(DEFAULT_CLOCK_STATE);
   const [pageStateMap, setPageStateMap] = useState<PageStateMap>({});
   const [capturedTerms, setCapturedTerms] = useState<CapturedTermItem[]>([]);
   const [incomingSharedTerms, setIncomingSharedTerms] = useState<CapturedTermItem[] | null>(null);
@@ -518,7 +500,6 @@ function SmartBoardConsoleInner({
   const [allowedStudentIdentities, setAllowedStudentIdentities] = useState<Record<string, boolean>>({});
   const [roomAllowAllDraw, setRoomAllowAllDraw] = useState<boolean>(false);
   const [studentDrawNotice, setStudentDrawNotice] = useState<boolean>(false);
-  const [studentStampPickerOpen, setStudentStampPickerOpen] = useState<boolean>(false);
   const [strokeVersion, setStrokeVersion] = useState<number>(0);
 
   const allowStudentDrawRef = useRef<boolean>(false);
@@ -538,14 +519,10 @@ function SmartBoardConsoleInner({
   pageStateMapRef.current = pageStateMap;
   const spotlightRef = useRef<SpotlightState>(DEFAULT_SPOTLIGHT_STATE);
   spotlightRef.current = spotlight;
-  const analogClockRef = useRef<AnalogClockState>(DEFAULT_CLOCK_STATE);
-  analogClockRef.current = analogClock;
   const boardBackgroundRef = useRef<BoardBackgroundType>("none");
   boardBackgroundRef.current = boardBackground;
   const boardTemplateRef = useRef<BoardTemplateType>("none");
   boardTemplateRef.current = boardTemplate;
-  const audienceModeRef = useRef<BoardAudienceMode>("adult");
-  audienceModeRef.current = audienceMode;
 
   const closeAllToolPopovers = useCallback(() => {
     setIsPenPopoverOpen(false);
@@ -553,7 +530,6 @@ function SmartBoardConsoleInner({
     setIsFocusPopoverOpen(false);
     setIsToolsPopoverOpen(false);
     setIsTemplatePopoverOpen(false);
-    setStudentStampPickerOpen(false);
   }, []);
   const [incomingMaterial, setIncomingMaterial] = useState<SharedMaterialPayload | null>(null);
   const [incomingDeck, setIncomingDeck] = useState<SharedDeckPayload | null>(null);
@@ -1362,7 +1338,7 @@ function SmartBoardConsoleInner({
     [isTeacher, publishBoardData]
   );
 
-  // Ortak çalışma yayın sarmalayıcı: eğitmen her zaman, öğrenci yalnızca aktif izin varken çizim/damga gönderir
+  // Ortak çalışma yayın sarmalayıcı: eğitmen her zaman, öğrenci yalnızca aktif izin varken çizim gönderir
   const boardDrawPublish = useCallback(
     (payload: Record<string, any>, options?: { reliable?: boolean }) => {
       if (!isTeacher && !allowStudentDrawRef.current) return;
@@ -1387,7 +1363,6 @@ function SmartBoardConsoleInner({
     allowStudentDrawRef.current = false;
     setAllowStudentDraw(false);
     setStudentDrawNotice(false);
-    setStudentStampPickerOpen(false);
     setTextInputBox(null);
     setActiveTool("pan");
     isDrawingRef.current = false;
@@ -1901,7 +1876,7 @@ function SmartBoardConsoleInner({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isTeacher, handleUndoCanvas]);
 
-  // Çizimleri ve aktif sayfa katmanını (not/maske/damga/etiket — öğrenci çizimleri dahil) temizle
+  // Çizimleri ve aktif sayfa katmanını (not/maske — öğrenci çizimleri dahil) temizle
   const handleClearCanvas = () => {
     if (!isTeacher) return;
     strokesByPageRef.current[currentPdfPage] = [];
@@ -1918,7 +1893,7 @@ function SmartBoardConsoleInner({
   };
 
   // =========================================================================
-  // AKILLI ÇEKMECE, ÇİFT MOD (ÇOCUK/YETİŞKİN) & SAYFA BAZLI KATMAN YÖNETİMİ
+  // AKILLI ÇEKMECE & SAYFA BAZLI KATMAN YÖNETİMİ
   // =========================================================================
   const ensureInteractiveStage = useCallback(() => {
     if (!pdfUrl && !isScreenSharing) {
@@ -1945,16 +1920,6 @@ function SmartBoardConsoleInner({
         }
         return nextMap;
       });
-    },
-    [isTeacher, teacherPublish]
-  );
-
-  const handleAudienceModeChange = useCallback(
-    (nextMode: BoardAudienceMode) => {
-      setAudienceMode(nextMode);
-      if (isTeacher) {
-        teacherPublish({ type: "AUDIENCE_MODE", mode: nextMode }, { reliable: true });
-      }
     },
     [isTeacher, teacherPublish]
   );
@@ -1994,18 +1959,6 @@ function SmartBoardConsoleInner({
       if (next.active) ensureInteractiveStage();
       if (isTeacher && reliable !== undefined) {
         teacherPublish({ type: "SPOTLIGHT_SYNC", spotlight: next }, { reliable });
-      }
-    },
-    [ensureInteractiveStage, isTeacher, teacherPublish]
-  );
-
-  const handleClockChange = useCallback(
-    (next: AnalogClockState, reliable?: boolean) => {
-      setAnalogClock(next);
-      analogClockRef.current = next;
-      if (next.visible) ensureInteractiveStage();
-      if (isTeacher && reliable !== undefined) {
-        teacherPublish({ type: "CLOCK_SYNC", clock: next }, { reliable });
       }
     },
     [ensureInteractiveStage, isTeacher, teacherPublish]
@@ -2178,119 +2131,6 @@ function SmartBoardConsoleInner({
       );
     },
     [mutateActivePageLayer]
-  );
-
-  const handleAddStamp = useCallback(
-    (stampId: SvgStampId, wordEn: string, withLabel: boolean) => {
-      if (!isTeacher && !allowStudentDrawRef.current) return;
-      if (isTeacher) ensureInteractiveStage();
-      const pNum = latestPageRef.current || 1;
-      const existingCount = getPageLayer(pageStateMapRef.current, pNum).stamps.length;
-      const col = existingCount % 4;
-      const row = Math.floor(existingCount / 4) % 3;
-      const sx = +(0.22 + col * 0.18).toFixed(4);
-      const sy = +(0.28 + row * 0.24).toFixed(4);
-      const newStamp: StampItem = {
-        id: `stp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        stampId,
-        x: sx,
-        y: sy,
-        matched: false,
-      };
-      const newLabel: WordLabelItem | null = withLabel
-        ? {
-            id: `lbl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-            word: wordEn,
-            targetStampId: stampId,
-            // Etiketi alt şeride hafif karışık konumlandır ki öğrenciyle eşleştirme yapılabilsin
-            x: +(0.2 + ((existingCount * 3 + 1) % 4) * 0.2).toFixed(4),
-            y: 0.84,
-            matched: false,
-          }
-        : null;
-      mutateActivePageLayer(
-        (cur) => ({
-          ...cur,
-          stamps: [...cur.stamps, newStamp],
-          wordLabels: newLabel ? [...cur.wordLabels, newLabel] : cur.wordLabels,
-        }),
-        isTeacher ? true : undefined
-      );
-      if (!isTeacher) {
-        boardDrawPublish(
-          { type: "STUDENT_STAMP_ADD", pageNum: pNum, stamp: newStamp, wordLabel: newLabel },
-          { reliable: true }
-        );
-      }
-    },
-    [isTeacher, ensureInteractiveStage, mutateActivePageLayer, boardDrawPublish]
-  );
-
-  const handleMoveStamp = useCallback(
-    (stamp: StampItem, reliable?: boolean) => {
-      if (!isTeacher && !allowStudentDrawRef.current) return;
-      const pNum = latestPageRef.current || 1;
-      mutateActivePageLayer(
-        (cur) => ({
-          ...cur,
-          stamps: cur.stamps.map((s) => (s.id === stamp.id ? stamp : s)),
-        }),
-        isTeacher ? reliable : undefined
-      );
-      if (!isTeacher && reliable !== undefined) {
-        boardDrawPublish(
-          { type: "STUDENT_STAMP_MOVE", pageNum: pNum, stamp },
-          { reliable }
-        );
-      }
-    },
-    [isTeacher, mutateActivePageLayer, boardDrawPublish]
-  );
-
-  const handleDeleteStamp = useCallback(
-    (id: string) => {
-      if (!isTeacher) return;
-      mutateActivePageLayer(
-        (cur) => ({ ...cur, stamps: cur.stamps.filter((s) => s.id !== id) }),
-        true
-      );
-    },
-    [isTeacher, mutateActivePageLayer]
-  );
-
-  const handleMoveWordLabel = useCallback(
-    (label: WordLabelItem, matchedStampId?: string, reliable?: boolean) => {
-      if (!isTeacher && !allowStudentDrawRef.current) return;
-      const pNum = latestPageRef.current || 1;
-      mutateActivePageLayer(
-        (cur) => ({
-          ...cur,
-          wordLabels: cur.wordLabels.map((l) => (l.id === label.id ? label : l)),
-          stamps: matchedStampId
-            ? cur.stamps.map((s) => (s.id === matchedStampId ? { ...s, matched: true } : s))
-            : cur.stamps,
-        }),
-        isTeacher ? reliable : undefined
-      );
-      if (!isTeacher && reliable !== undefined) {
-        boardDrawPublish(
-          { type: "STUDENT_LABEL_MOVE", pageNum: pNum, label, matchedStampId },
-          { reliable }
-        );
-      }
-    },
-    [isTeacher, mutateActivePageLayer, boardDrawPublish]
-  );
-
-  const handleDeleteWordLabel = useCallback(
-    (id: string) => {
-      if (!isTeacher) return;
-      mutateActivePageLayer(
-        (cur) => ({ ...cur, wordLabels: cur.wordLabels.filter((l) => l.id !== id) }),
-        true
-      );
-    },
-    [isTeacher, mutateActivePageLayer]
   );
 
   const handleAddCapturedTerm = useCallback((word: string, note?: string) => {
@@ -2779,7 +2619,7 @@ function SmartBoardConsoleInner({
         return;
       }
 
-      // 0b. ÇİFT YÖNLÜ ORTAK ÇALIŞMA ÇİZİM & DAMGA AKIŞI (Normalize 0..1 — Eğitmen + Tüm Öğrenciler)
+      // 0b. ÇİFT YÖNLÜ ORTAK ÇALIŞMA ÇİZİM AKIŞI (Normalize 0..1 — Eğitmen + Tüm Öğrenciler)
       if (msg.type === "DRAW_MOVE" && msg.from && msg.to) {
         if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
         const targetPage = typeof msg.pageNum === "number" ? msg.pageNum : 1;
@@ -2821,77 +2661,6 @@ function SmartBoardConsoleInner({
         return;
       }
 
-      if (msg.type === "STUDENT_STAMP_ADD" && typeof msg.pageNum === "number" && msg.stamp) {
-        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
-        const pNum = msg.pageNum;
-        const incomingStamp = msg.stamp as StampItem;
-        const incomingLabel = (msg.wordLabel as WordLabelItem | null | undefined) || null;
-        setPageStateMap((prev) => {
-          const base = prev[pNum] || createEmptyPageLayer();
-          const hasStamp = base.stamps.some((s) => s.id === incomingStamp.id);
-          const hasLabel = incomingLabel
-            ? base.wordLabels.some((l) => l.id === incomingLabel.id)
-            : true;
-          const updated = {
-            ...base,
-            stamps: hasStamp ? base.stamps : [...base.stamps, incomingStamp],
-            wordLabels:
-              incomingLabel && !hasLabel ? [...base.wordLabels, incomingLabel] : base.wordLabels,
-          };
-          const nextMap = { ...prev, [pNum]: updated };
-          pageStateMapRef.current = nextMap;
-          return nextMap;
-        });
-        return;
-      }
-
-      if (msg.type === "STUDENT_STAMP_MOVE" && typeof msg.pageNum === "number" && msg.stamp) {
-        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
-        const pNum = msg.pageNum;
-        const moved = msg.stamp as StampItem;
-        setPageStateMap((prev) => {
-          const base = prev[pNum];
-          if (!base) return prev;
-          const updated = {
-            ...base,
-            stamps: base.stamps.map((s) =>
-              s.id === moved.id ? { ...s, x: moved.x, y: moved.y } : s
-            ),
-          };
-          const nextMap = { ...prev, [pNum]: updated };
-          pageStateMapRef.current = nextMap;
-          return nextMap;
-        });
-        return;
-      }
-
-      if (msg.type === "STUDENT_LABEL_MOVE" && typeof msg.pageNum === "number" && msg.label) {
-        if (!isAuthorizedDrawSender(msg, senderIdentity)) return;
-        const pNum = msg.pageNum;
-        const moved = msg.label as WordLabelItem;
-        const matchedStampId =
-          typeof msg.matchedStampId === "string" ? msg.matchedStampId : undefined;
-        setPageStateMap((prev) => {
-          const base = prev[pNum];
-          if (!base) return prev;
-          const updated = {
-            ...base,
-            wordLabels: base.wordLabels.map((l) =>
-              l.id === moved.id
-                ? { ...l, x: moved.x, y: moved.y, matched: Boolean(moved.matched) }
-                : l
-            ),
-            stamps: matchedStampId
-              ? base.stamps.map((s) => (s.id === matchedStampId ? { ...s, matched: true } : s))
-              : base.stamps,
-          };
-          const nextMap = { ...prev, [pNum]: updated };
-          pageStateMapRef.current = nextMap;
-          return nextMap;
-        });
-        return;
-      }
-
       // 1. EĞİTMEN: Geç katılan öğrencinin tam senkronizasyon isteğini yanıtla
       if (isTeacher) {
         if (msg.type === "REQUEST_FULL_SYNC") {
@@ -2911,10 +2680,8 @@ function SmartBoardConsoleInner({
               strokesByPage: strokesByPageRef.current,
               pageStateMap: pageStateMapRef.current,
               spotlight: spotlightRef.current,
-              clock: analogClockRef.current,
               background: boardBackgroundRef.current,
               template: boardTemplateRef.current,
-              audienceMode: audienceModeRef.current,
               allowAllStudentsDraw: allowStudentDrawRef.current,
               allowedStudentIdentities: allowedStudentIdentitiesRef.current,
             },
@@ -3003,17 +2770,16 @@ function SmartBoardConsoleInner({
         if (msg.spotlight && typeof msg.spotlight === "object") {
           setSpotlight(msg.spotlight);
         }
-        if (msg.clock && typeof msg.clock === "object") {
-          setAnalogClock(msg.clock);
-        }
         if (typeof msg.background === "string") {
           setBoardBackground(msg.background as BoardBackgroundType);
         }
-        if (typeof msg.template === "string") {
-          setBoardTemplate(msg.template as BoardTemplateType);
-        }
-        if (msg.audienceMode === "kids" || msg.audienceMode === "adult") {
-          setAudienceMode(msg.audienceMode);
+        if (
+          msg.template === "none" ||
+          msg.template === "t_chart" ||
+          msg.template === "venn" ||
+          msg.template === "timeline"
+        ) {
+          setBoardTemplate(msg.template);
         }
         if (typeof msg.allowAllStudentsDraw === "boolean") {
           const nextAll = msg.allowAllStudentsDraw;
@@ -3138,23 +2904,29 @@ function SmartBoardConsoleInner({
       } else if (msg.type === "SPOTLIGHT_SYNC" && msg.spotlight) {
         setIsInstructorPresent(true);
         setSpotlight(msg.spotlight as SpotlightState);
-      } else if (msg.type === "CLOCK_SYNC" && msg.clock) {
-        setIsInstructorPresent(true);
-        setAnalogClock(msg.clock as AnalogClockState);
       } else if (msg.type === "BOARD_BG_TEMPLATE") {
         setIsInstructorPresent(true);
         if (typeof msg.background === "string") {
           setBoardBackground(msg.background as BoardBackgroundType);
         }
-        if (typeof msg.template === "string") {
-          setBoardTemplate(msg.template as BoardTemplateType);
+        if (
+          msg.template === "none" ||
+          msg.template === "t_chart" ||
+          msg.template === "venn" ||
+          msg.template === "timeline"
+        ) {
+          setBoardTemplate(msg.template);
         }
-      } else if (msg.type === "AUDIENCE_MODE" && (msg.mode === "kids" || msg.mode === "adult")) {
-        setAudienceMode(msg.mode);
       } else if (msg.type === "PAGE_LAYER_SYNC" && typeof msg.pageNum === "number" && msg.layer) {
         setIsInstructorPresent(true);
         const pNum = msg.pageNum;
-        setPageStateMap((prev) => ({ ...prev, [pNum]: msg.layer }));
+        setPageStateMap((prev) => ({
+          ...prev,
+          [pNum]: {
+            stickyNotes: Array.isArray(msg.layer.stickyNotes) ? msg.layer.stickyNotes : [],
+            clozeMasks: Array.isArray(msg.layer.clozeMasks) ? msg.layer.clozeMasks : [],
+          },
+        }));
       } else if (msg.type === "CLOZE_TOGGLE" && typeof msg.pageNum === "number" && msg.id) {
         const pNum = msg.pageNum;
         setPageStateMap((prev) => {
@@ -3247,7 +3019,7 @@ function SmartBoardConsoleInner({
         strokesByPageRef.current[currentPdfPage] = [...existing, textAction];
         setStrokeVersion((v) => v + 1);
         boardDrawPublish({ type: "DRAW_COMMIT", action: textAction }, { reliable: true });
-        // Yetişkin/Akademik terim yakalayıcı için eğitmenin kısa tahta metinlerini otomatik kaydet
+        // Terim yakalayıcı için eğitmenin kısa tahta metinlerini otomatik kaydet
         if (isTeacher && text.length >= 2 && text.length <= 48) {
           handleAddCapturedTerm(text);
         }
@@ -3635,16 +3407,12 @@ function SmartBoardConsoleInner({
   const activePageLayer = getPageLayer(pageStateMap, currentPdfPage);
   const activePageStrokeCount =
     strokeVersion >= 0 ? (strokesByPageRef.current[currentPdfPage] || []).length : 0;
-  const isStudentStampDragMode = !isTeacher && allowStudentDraw && activeTool === "pan";
   const hasOverlayContent =
     activeTool === "cloze" ||
     isMagnifierActive ||
     spotlight.active ||
-    analogClock.visible ||
     activePageLayer.stickyNotes.length > 0 ||
-    activePageLayer.clozeMasks.length > 0 ||
-    activePageLayer.stamps.length > 0 ||
-    activePageLayer.wordLabels.length > 0;
+    activePageLayer.clozeMasks.length > 0;
 
   const hasActiveTemplateStage =
     isWhiteboardOpen ||
@@ -3670,13 +3438,10 @@ function SmartBoardConsoleInner({
         stageRef={stageRef}
         drawingCanvasRef={canvasRef}
         isTeacher={isTeacher}
-        allowStudentStampDrag={isStudentStampDragMode}
         isClozeDrawMode={isTeacher && activeTool === "cloze"}
         isMagnifierActive={isTeacher && isMagnifierActive}
         spotlight={spotlight}
         onSpotlightChange={handleSpotlightChange}
-        clock={analogClock}
-        onClockChange={handleClockChange}
         pageLayer={activePageLayer}
         onUpdateStickyNote={handleUpdateStickyNote}
         onDeleteStickyNote={handleDeleteStickyNote}
@@ -3684,10 +3449,6 @@ function SmartBoardConsoleInner({
         onToggleClozeMask={handleToggleClozeMask}
         onMoveClozeMask={handleMoveClozeMask}
         onDeleteClozeMask={handleDeleteClozeMask}
-        onMoveStamp={handleMoveStamp}
-        onDeleteStamp={handleDeleteStamp}
-        onMoveWordLabel={handleMoveWordLabel}
-        onDeleteWordLabel={handleDeleteWordLabel}
       />
     ) : null;
 
@@ -3813,7 +3574,7 @@ function SmartBoardConsoleInner({
           </div>
         </div>
 
-        {/* Sağ: Çocuk/Yetişkin Modu, Ders PDF Durumu & Tam Ekran */}
+        {/* Sağ: Ortak Çalışma İzni, Ders PDF Durumu & Tam Ekran */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {isTeacher && (
             <>
@@ -3854,37 +3615,6 @@ function SmartBoardConsoleInner({
                   </>
                 )}
               </button>
-
-              {/* Kompakt 👶 Çocuk / 👔 Yetişkin Dinamik Şablon Mod Anahtarı */}
-              <div
-                className="flex items-center p-0.5 rounded-xl bg-slate-950/90 border border-slate-700/80 text-[11px] font-bold shrink-0"
-                title="Hedef Kitle Modu: Şablon ve damga setlerini dinamik değiştirir"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleAudienceModeChange("kids")}
-                  className={`px-2 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
-                    audienceMode === "kids"
-                      ? "bg-amber-400 text-slate-950 font-black shadow"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  <span>👶</span>
-                  <span className="hidden md:inline">Çocuk</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAudienceModeChange("adult")}
-                  className={`px-2 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 ${
-                    audienceMode === "adult"
-                      ? "bg-indigo-600 text-white font-black shadow"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  <span>👔</span>
-                  <span className="hidden md:inline">Yetişkin</span>
-                </button>
-              </div>
 
               {/* Ekran Paylaşımı VEYA PDF Materyal Durumu */}
               {isScreenSharing ? (
@@ -4280,48 +4010,27 @@ function SmartBoardConsoleInner({
                         </button>
                       </div>
 
-                      {/* Mod Özel Hızlı Araç (Çocuk: Saat / Yetişkin: Terim Yakalayıcı) */}
-                      {audienceMode === "kids" ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleClockChange({ ...analogClock, visible: !analogClock.visible }, true);
-                            setIsToolsPopoverOpen(false);
-                          }}
-                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                            analogClock.visible
-                              ? "bg-amber-400 text-slate-950"
-                              : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/30"
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5" />
-                            🕒 Analog Saat
-                          </span>
-                          <span className="text-[9px] font-mono">{analogClock.visible ? "AÇIK" : "AÇ"}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsTermCatcherOpen((prev) => !prev);
-                            setIsToolsPopoverOpen(false);
-                          }}
-                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                            isTermCatcherOpen
-                              ? "bg-indigo-600 text-white"
-                              : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <Bookmark className="w-3.5 h-3.5" />
-                            🔖 Terim Yakalayıcı
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 text-[10px] font-mono">
-                            {capturedTerms.length}
-                          </span>
-                        </button>
-                      )}
+                      {/* Hızlı Araç: Canlı Terim Yakalayıcı */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTermCatcherOpen((prev) => !prev);
+                          setIsToolsPopoverOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                          isTermCatcherOpen
+                            ? "bg-indigo-600 text-white"
+                            : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Bookmark className="w-3.5 h-3.5" />
+                          🔖 Terim Yakalayıcı
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 text-[10px] font-mono">
+                          {capturedTerms.length}
+                        </span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -4403,7 +4112,7 @@ function SmartBoardConsoleInner({
                   )}
                 </div>
 
-                {/* Grup 3 Akıllı Çekmece: Zemin, Diyagram & Çocuk/Yetişkin Dinamik Şablon Seçici */}
+                {/* Grup 3 Akıllı Çekmece: Defter Zeminleri & Diyagram Şablonları */}
                 <div className="relative">
                   <button
                     type="button"
@@ -4417,7 +4126,7 @@ function SmartBoardConsoleInner({
                         ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                         : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                     }`}
-                    title="📐 Zeminler, Diyagramlar & Mod Şablonları"
+                    title="📐 Zeminler & Diyagram Şablonları"
                   >
                     <LayoutGrid className="w-4 h-4" />
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-400/90 absolute bottom-1 right-1" />
@@ -4425,12 +4134,9 @@ function SmartBoardConsoleInner({
 
                   {isTemplatePopoverOpen && (
                     <div className="absolute left-13 bottom-0 translate-y-16 z-50 w-72 max-h-[75vh] overflow-y-auto p-3 rounded-2xl bg-slate-900/96 border border-slate-700 shadow-2xl backdrop-blur-md space-y-3 text-left">
-                      <div className="flex items-center justify-between pb-1 border-b border-slate-800">
+                      <div className="pb-1 border-b border-slate-800">
                         <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
                           📐 Zemin &amp; Şablonlar
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">
-                          {audienceMode === "kids" ? "👶 Çocuk" : "👔 Yetişkin"}
                         </span>
                       </div>
 
@@ -4463,13 +4169,13 @@ function SmartBoardConsoleInner({
                         </div>
                       </div>
 
-                      {/* Ortak Diyagram Şablonları */}
+                      {/* Diyagram Şablonları */}
                       <div className="space-y-1 pt-1 border-t border-slate-800">
                         <div className="text-[10px] font-bold text-slate-400">Diyagram Şablonları</div>
                         <div className="grid grid-cols-2 gap-1">
                           {(
                             [
-                              { id: "none", label: "Temizle (Yok)" },
+                              { id: "none", label: "Temizle" },
                               { id: "t_chart", label: "T-Chart (Pros/Cons)" },
                               { id: "venn", label: "Venn Şeması" },
                               { id: "timeline", label: "Zaman Çizelgesi" },
@@ -4490,118 +4196,6 @@ function SmartBoardConsoleInner({
                           ))}
                         </div>
                       </div>
-
-                      {/* Dinamik Mod İçeriği: 👶 Çocuk vs 👔 Yetişkin */}
-                      {audienceMode === "kids" ? (
-                        <div className="space-y-2 pt-1.5 border-t border-amber-500/30">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-black text-amber-300">
-                              👶 Çocuk &amp; Genç Modu
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleClockChange({ ...analogClock, visible: !analogClock.visible }, true);
-                                setIsTemplatePopoverOpen(false);
-                              }}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
-                                analogClock.visible
-                                  ? "bg-amber-400 text-slate-950"
-                                  : "bg-slate-800 text-amber-200 hover:bg-slate-700"
-                              }`}
-                            >
-                              🕒 {analogClock.visible ? "Saati Gizle" : "Analog Saat"}
-                            </button>
-                          </div>
-
-                          {/* SVG Damga Kategori Sekmeleri */}
-                          <div className="flex flex-wrap gap-1">
-                            {STAMP_CATEGORIES.map((cat) => (
-                              <button
-                                key={cat.id}
-                                type="button"
-                                onClick={() => setStampCategory(cat.id)}
-                                className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold cursor-pointer ${
-                                  stampCategory === cat.id
-                                    ? "bg-amber-400 text-slate-950"
-                                    : "bg-slate-800 text-slate-300 hover:text-white"
-                                }`}
-                              >
-                                {cat.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          <label className="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={includeWordLabelWithStamp}
-                              onChange={(e) => setIncludeWordLabelWithStamp(e.target.checked)}
-                              className="accent-amber-400"
-                            />
-                            <span>Sürükle-bırak İngilizce etiketle ekle</span>
-                          </label>
-
-                          <div className="grid grid-cols-4 gap-1.5">
-                            {STAMP_CATALOG.filter((st) => st.category === stampCategory).map((st) => (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() => handleAddStamp(st.id, st.en, includeWordLabelWithStamp)}
-                                className="p-1.5 rounded-xl bg-white/95 hover:bg-amber-50 border border-slate-300 flex flex-col items-center gap-0.5 transition active:scale-95 cursor-pointer"
-                                title={`${st.en} (${st.tr})`}
-                              >
-                                <InlineSvgStamp stampId={st.id} className="w-8 h-8" />
-                                <span className="text-[9px] font-extrabold text-slate-800 leading-tight truncate max-w-full">
-                                  {st.en}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1.5 pt-1.5 border-t border-indigo-500/30">
-                          <div className="text-[10px] font-black text-indigo-300">
-                            👔 İş &amp; Akademik Çerçeveler
-                          </div>
-                          <div className="grid grid-cols-1 gap-1">
-                            {(
-                              [
-                                { id: "swot", label: "📊 SWOT Analizi (2×2)" },
-                                { id: "agenda", label: "📋 Toplantı Gündemi" },
-                                { id: "case_study", label: "🎯 Vaka Analizi (Problem → Çözüm)" },
-                              ] as Array<{ id: BoardTemplateType; label: string }>
-                            ).map((tpl) => (
-                              <button
-                                key={tpl.id}
-                                type="button"
-                                onClick={() => {
-                                  handleSelectTemplate(tpl.id);
-                                  setIsTemplatePopoverOpen(false);
-                                }}
-                                className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border text-left transition cursor-pointer ${
-                                  boardTemplate === tpl.id
-                                    ? "bg-indigo-600 border-indigo-400 text-white"
-                                    : "bg-slate-950 border-slate-800 text-slate-200 hover:bg-slate-800"
-                                }`}
-                              >
-                                {tpl.label}
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsTermCatcherOpen((prev) => !prev);
-                              setIsTemplatePopoverOpen(false);
-                            }}
-                            className="w-full px-2.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold flex items-center justify-between cursor-pointer"
-                          >
-                            <span>🔖 Canlı Terim Yakalayıcı</span>
-                            <span className="font-mono text-[10px]">{capturedTerms.length}</span>
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -5287,61 +4881,6 @@ function SmartBoardConsoleInner({
       {/* ========================================================================= */}
       {!isTeacher && allowStudentDraw && (
         <div className="fixed bottom-[60px] left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 pointer-events-auto max-w-[96vw]">
-          {/* Kompakt Yukarı Açılan Damga Seçici */}
-          {studentStampPickerOpen && (
-            <div className="mb-2 mx-auto w-72 max-w-[92vw] p-2.5 rounded-2xl bg-slate-900/96 border border-emerald-400/50 shadow-2xl backdrop-blur-md space-y-2">
-              <div className="flex items-center justify-between pb-1 border-b border-slate-800">
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
-                  🎨 Damga Ekle (Aktif Sayfa)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setStudentStampPickerOpen(false)}
-                  className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
-                  aria-label={t("close", "Kapat")}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {STAMP_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setStampCategory(cat.id)}
-                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold cursor-pointer ${
-                      stampCategory === cat.id
-                        ? "bg-emerald-400 text-slate-950"
-                        : "bg-slate-800 text-slate-300 hover:text-white"
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-4 gap-1.5 max-h-40 overflow-y-auto">
-                {STAMP_CATALOG.filter((st) => st.category === stampCategory).map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      handleAddStamp(st.id, st.en, false);
-                      setActiveTool("pan");
-                      setStudentStampPickerOpen(false);
-                    }}
-                    className="p-1.5 rounded-xl bg-white/95 hover:bg-emerald-50 border border-slate-300 flex flex-col items-center gap-0.5 transition active:scale-95 cursor-pointer"
-                    title={`${st.en} (${st.tr})`}
-                  >
-                    <InlineSvgStamp stampId={st.id} className="w-7 h-7" />
-                    <span className="text-[9px] font-extrabold text-slate-800 leading-tight truncate max-w-full">
-                      {st.en}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900/95 border border-emerald-400/70 ring-2 ring-emerald-500/20 shadow-2xl backdrop-blur-md overflow-x-auto">
             {/* Kalem + 3 Renk (Kırmızı / Mavi / Yeşil) */}
             <div className="flex items-center gap-1 pr-1.5 border-r border-slate-700/80 shrink-0">
@@ -5368,7 +4907,6 @@ function SmartBoardConsoleInner({
                     onClick={() => {
                       setPenColor(c.color);
                       setActiveTool("pen_red");
-                      setStudentStampPickerOpen(false);
                     }}
                     style={{ backgroundColor: c.color }}
                     className={`w-5 h-5 rounded-full border-2 transition cursor-pointer touch-manipulation active:scale-90 ${
@@ -5386,10 +4924,7 @@ function SmartBoardConsoleInner({
             {/* Fosforlu Kalem */}
             <button
               type="button"
-              onClick={() => {
-                setActiveTool("highlighter");
-                setStudentStampPickerOpen(false);
-              }}
+              onClick={() => setActiveTool("highlighter")}
               className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
                 activeTool === "highlighter"
                   ? "bg-amber-400 text-slate-950 shadow"
@@ -5404,10 +4939,7 @@ function SmartBoardConsoleInner({
             {/* Metin */}
             <button
               type="button"
-              onClick={() => {
-                setActiveTool("text");
-                setStudentStampPickerOpen(false);
-              }}
+              onClick={() => setActiveTool("text")}
               className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
                 activeTool === "text"
                   ? "bg-indigo-500 text-white shadow"
@@ -5422,10 +4954,7 @@ function SmartBoardConsoleInner({
             {/* Silgi */}
             <button
               type="button"
-              onClick={() => {
-                setActiveTool("eraser");
-                setStudentStampPickerOpen(false);
-              }}
+              onClick={() => setActiveTool("eraser")}
               className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
                 activeTool === "eraser"
                   ? "bg-slate-200 text-slate-950 shadow"
@@ -5435,41 +4964,6 @@ function SmartBoardConsoleInner({
             >
               <Eraser className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Silgi</span>
-            </button>
-
-            <div className="w-px h-4 bg-slate-700/80 shrink-0" />
-
-            {/* Damga / Etiket Sürükleme Modu */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTool("pan");
-                setStudentStampPickerOpen(false);
-              }}
-              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
-                activeTool === "pan"
-                  ? "bg-emerald-500 text-slate-950 shadow"
-                  : "text-slate-200 hover:bg-slate-800"
-              }`}
-              title="Damga veya kelime etiketini sürükle"
-            >
-              <Move className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sürükle</span>
-            </button>
-
-            {/* Damga Ekle */}
-            <button
-              type="button"
-              onClick={() => setStudentStampPickerOpen((prev) => !prev)}
-              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
-                studentStampPickerOpen
-                  ? "bg-amber-400 text-slate-950 shadow"
-                  : "text-slate-200 hover:bg-slate-800"
-              }`}
-              title="Aktif sayfaya SVG damga ekle"
-            >
-              <Sticker className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Damga</span>
             </button>
           </div>
         </div>
