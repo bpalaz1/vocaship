@@ -324,6 +324,152 @@ def delete_class_permanently(class_id: str, db=None) -> Dict[str, Any]:
     }
 
 
+def _mark_session_expired_in_db(db, session_id: str, ended_at_iso: str) -> str:
+    """
+    Süresi geçmiş bir 'scheduled' oturumu veritabanında 'expired' olarak işaretler.
+    Olası CHECK kısıtı veya kolon eksikliğinde güvenli düşüş uygular.
+    """
+    if not db or not session_id:
+        return "expired"
+    for payload in (
+        {"status": "expired", "ended_at": ended_at_iso},
+        {"status": "expired"},
+        {"status": "completed", "ended_at": ended_at_iso},
+        {"status": "completed"},
+    ):
+        try:
+            db.table("class_sessions").update(payload).eq("id", session_id).execute()
+            return str(payload["status"])
+        except Exception:
+            continue
+    return "expired"
+
+
+def _apply_auto_expiry_to_rows(db, session_rows: List[Dict[str, Any]], now_utc: Optional[datetime] = None) -> int:
+    """
+    status == 'scheduled' ve (scheduled_at + duration_minutes + 2 saat < şu_an_utc) olan
+    oturumları DB'de ve bellek içi listede 'expired' durumuna geçirir.
+    """
+    now = now_utc or datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    expired_count = 0
+
+    for row in session_rows:
+        st = str(row.get("status") or "scheduled").strip().lower()
+        if st != "scheduled":
+            continue
+        start_dt = _parse_iso_utc(row.get("scheduled_at") or row.get("session_date_utc"))
+        if not start_dt:
+            continue
+        dur_min = max(1, int(row.get("duration_minutes") or 60))
+        expire_at = start_dt + timedelta(minutes=dur_min) + timedelta(hours=2)
+        if expire_at < now:
+            sid = str(row.get("id") or "").strip()
+            new_status = _mark_session_expired_in_db(db, sid, now_iso) if sid else "expired"
+            row["status"] = new_status
+            if not row.get("ended_at"):
+                row["ended_at"] = now_iso
+            expired_count += 1
+            for mem_s in IN_MEMORY_CLASS_SESSIONS:
+                if sid and str(mem_s.get("id") or "").strip() == sid:
+                    mem_s["status"] = new_status
+                    mem_s["ended_at"] = now_iso
+
+    return expired_count
+
+
+def auto_expire_overdue_sessions(db=None) -> int:
+    """
+    class_sessions tablosundaki tüm status='scheduled' oturumları tarayıp
+    (scheduled_at + duration_minutes + 2 saat < şu_an_utc) olanları 'expired' yapar.
+    """
+    if not db:
+        return 0
+    try:
+        res = db.table("class_sessions").select("*").eq("status", "scheduled").execute()
+        rows = [_normalize_session_row(r) for r in (getattr(res, "data", None) or []) if r]
+        return _apply_auto_expiry_to_rows(db, rows)
+    except Exception as e:
+        print(f"[DB auto_expire_overdue_sessions warning]: {e}")
+        return 0
+
+
+def archive_class_sessions(class_id: str, db=None) -> Dict[str, Any]:
+    """
+    Eğitmen kart üzerinden 'Arşive Al' dediğinde, ilgili sınıfa ait tüm açık
+    'scheduled' oturumları 'expired', 'live' oturumları 'completed' yaparak
+    sınıfı anında pasif arşive taşır.
+    """
+    clean_cid = str(class_id or "").strip()
+    if not clean_cid:
+        return {"status": "archived", "class_id": clean_cid, "archived_count": 0}
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    archived_count = 0
+
+    if db:
+        rows: List[Dict[str, Any]] = []
+        try:
+            res = db.table("class_sessions").select("*").eq("class_id", clean_cid).execute()
+            rows = [_normalize_session_row(r) for r in (getattr(res, "data", None) or []) if r]
+        except Exception as e:
+            print(f"[DB archive_class_sessions select warning]: {e}")
+
+        for row in rows:
+            sid = str(row.get("id") or "").strip()
+            st = str(row.get("status") or "scheduled").strip().lower()
+            if st == "scheduled":
+                if sid:
+                    _mark_session_expired_in_db(db, sid, now_iso)
+                archived_count += 1
+            elif st == "live":
+                if sid:
+                    try:
+                        db.table("class_sessions").update(
+                            {"status": "completed", "ended_at": now_iso}
+                        ).eq("id", sid).execute()
+                    except Exception:
+                        try:
+                            db.table("class_sessions").update({"status": "completed"}).eq("id", sid).execute()
+                        except Exception:
+                            pass
+                archived_count += 1
+
+        # Satır bazlı listeye düşemeyen olası açık oturumlar için sınıf bazlı toplu yedek güncelleme
+        if not rows:
+            for target_st, next_st in (("scheduled", "expired"), ("live", "completed")):
+                try:
+                    db.table("class_sessions").update(
+                        {"status": next_st, "ended_at": now_iso}
+                    ).eq("class_id", clean_cid).eq("status", target_st).execute()
+                except Exception:
+                    try:
+                        db.table("class_sessions").update(
+                            {"status": next_st}
+                        ).eq("class_id", clean_cid).eq("status", target_st).execute()
+                    except Exception:
+                        pass
+
+    for mem_s in IN_MEMORY_CLASS_SESSIONS:
+        if str(mem_s.get("class_id") or "").strip().lower() == clean_cid.lower():
+            st = str(mem_s.get("status") or "scheduled").strip().lower()
+            if st == "scheduled":
+                mem_s["status"] = "expired"
+                mem_s["ended_at"] = now_iso
+                archived_count += 1
+            elif st == "live":
+                mem_s["status"] = "completed"
+                mem_s["ended_at"] = now_iso
+                archived_count += 1
+
+    return {
+        "status": "archived",
+        "class_id": clean_cid,
+        "archived_count": archived_count,
+        "archived_at": now_iso,
+    }
+
+
 def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Kullanıcının hem eğitmen (teacher_id == user_id) hem öğrenci (session_attendees / class_subscriptions)
@@ -400,9 +546,15 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
             pass
 
         sessions_list = list(sessions_map.values())
+        now_utc = datetime.now(timezone.utc)
+        _apply_auto_expiry_to_rows(db, sessions_list, now_utc=now_utc)
+
         total_sessions = len(sessions_list)
         completed_sessions = sum(
             1 for s in sessions_list if str(s.get("status") or "").lower() == "completed"
+        )
+        expired_sessions = sum(
+            1 for s in sessions_list if str(s.get("status") or "").lower() == "expired"
         )
         active_session_rows = [
             s for s in sessions_list
@@ -412,6 +564,8 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
 
         # Yaklaşan en yakın aktif oturum (live öncelikli, ardından tarihsel en yakın)
         next_session_at: Optional[str] = None
+        next_session_status: Optional[str] = None
+        is_overdue = False
         if active_session_rows:
             active_session_rows.sort(
                 key=lambda s: (
@@ -419,9 +573,27 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
                     str(s.get("session_date_utc") or s.get("scheduled_at") or "9999-12-31T23:59:59Z"),
                 )
             )
-            next_session_at = active_session_rows[0].get("session_date_utc")
+            nearest_session = active_session_rows[0]
+            next_session_at = nearest_session.get("session_date_utc") or nearest_session.get("scheduled_at")
+            next_session_status = str(nearest_session.get("status") or "scheduled").lower()
+
+            scheduled_rows = [
+                s for s in active_session_rows
+                if str(s.get("status") or "scheduled").lower() == "scheduled"
+            ]
+            if next_session_status == "scheduled" and scheduled_rows:
+                nearest_sched = scheduled_rows[0]
+                sched_dt = _parse_iso_utc(
+                    nearest_sched.get("scheduled_at") or nearest_sched.get("session_date_utc")
+                )
+                sched_dur = max(1, int(nearest_sched.get("duration_minutes") or c.get("duration_minutes") or 60))
+                if sched_dt and (sched_dt + timedelta(minutes=sched_dur)) < now_utc:
+                    is_overdue = True
 
         is_fully_completed = bool(total_sessions > 0 and active_sessions == 0)
+        archive_status: Optional[str] = None
+        if is_fully_completed:
+            archive_status = "completed" if completed_sessions > 0 else "expired"
         user_role = "teacher" if is_teacher else "student"
 
         pricing = _resolve_class_pricing(c)
@@ -460,9 +632,13 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
             "duration_minutes": int(c.get("duration_minutes") or (sessions_list[0].get("duration_minutes") if sessions_list else 60) or 60),
             "total_sessions": total_sessions,
             "completed_sessions": completed_sessions,
+            "expired_sessions": expired_sessions,
             "active_sessions": active_sessions,
             "next_session_at": next_session_at,
+            "next_session_status": next_session_status,
+            "is_overdue": is_overdue,
             "is_fully_completed": is_fully_completed,
+            "archive_status": archive_status,
             "user_role": user_role,
         }
         user_classes.append(enriched)
@@ -2912,7 +3088,10 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
             except Exception:
                 pass
 
-        for s in sessions_map.values():
+        sessions_list_for_cid = list(sessions_map.values())
+        _apply_auto_expiry_to_rows(db, sessions_list_for_cid)
+
+        for s in sessions_list_for_cid:
             sid = s["id"]
             sess_attendees = [
                 a for a in attendees
@@ -2949,7 +3128,7 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                 "invite_slug": canonical_slug,
             }
 
-            if status_val == "completed":
+            if status_val in ("completed", "expired"):
                 teaching_archive.append(entry)
             else:
                 teaching_active.append(entry)
@@ -3033,6 +3212,8 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
             except Exception:
                 pass
 
+        _apply_auto_expiry_to_rows(db, sessions_to_add)
+
         for s in sessions_to_add:
             key = f"{cid}_{s['id']}"
             if key not in seen_session_keys:
@@ -3057,7 +3238,7 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
                     "payment_type": a.get("payment_type", "free"),
                     "payment_status": a.get("payment_status", "free"),
                 }
-                if status_val == "completed":
+                if status_val in ("completed", "expired"):
                     attending_archive.append(entry)
                 else:
                     attending_active.append(entry)

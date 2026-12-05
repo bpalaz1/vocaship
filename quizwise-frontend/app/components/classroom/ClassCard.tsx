@@ -12,10 +12,14 @@ import {
   Copy,
   Check,
   Calendar,
+  AlertTriangle,
+  Archive,
+  Loader2,
+  Radio,
 } from "lucide-react";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
-import { formatLocalDateTime } from "../../utils/calendarUtils";
+import { formatLocalDateTime, getUserTimeZone } from "../../utils/calendarUtils";
 
 export interface ClassroomItem {
   id: string;
@@ -33,9 +37,13 @@ export interface ClassroomItem {
   duration_minutes?: number;
   total_sessions?: number;
   completed_sessions?: number;
+  expired_sessions?: number;
   active_sessions?: number;
   next_session_at?: string | null;
+  next_session_status?: string | null;
+  is_overdue?: boolean;
   is_fully_completed?: boolean;
+  archive_status?: "completed" | "expired" | string | null;
   user_role?: "teacher" | "student" | string;
 }
 
@@ -48,6 +56,24 @@ export interface ClassCardProps {
   onOpenBoard: () => void;
   onSendMaterial?: () => void;
   onDeleteClass?: () => void;
+  onArchiveClass?: () => void;
+  isArchiving?: boolean;
+}
+
+function formatShortLocalTime(utcIso?: string | null): string {
+  if (!utcIso) return "";
+  try {
+    const d = new Date(utcIso);
+    if (isNaN(d.getTime())) return "";
+    const tz = getUserTimeZone();
+    return new Intl.DateTimeFormat("tr-TR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: tz,
+    }).format(d);
+  } catch {
+    return "";
+  }
 }
 
 function getPriceBadgeLabel(cls: ClassroomItem): { text: string; isPaid: boolean } {
@@ -75,6 +101,8 @@ export default function ClassCard({
   onOpenBoard,
   onSendMaterial,
   onDeleteClass,
+  onArchiveClass,
+  isArchiving = false,
 }: ClassCardProps) {
   const { isDark } = useAppTheme();
   const { t } = useLanguage();
@@ -338,20 +366,97 @@ export default function ClassCard({
           )}
         </div>
 
-        <div
-          className={`flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-xl border ${
-            isDark
-              ? "bg-slate-950/70 border-slate-800/80 text-slate-300"
-              : "bg-white border-slate-200 text-slate-700"
-          }`}
-        >
-          <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-          <span className="truncate">
-            {classroom.next_session_at
-              ? `Sonraki Ders: ${formatLocalDateTime(classroom.next_session_at)}`
-              : "Planlı oturum bekleniyor"}
-          </span>
-        </div>
+        {(() => {
+          const isLiveNow =
+            isActiveLesson ||
+            String(classroom.next_session_status || "").trim().toLowerCase() === "live";
+          const nextDateObj = classroom.next_session_at
+            ? new Date(classroom.next_session_at)
+            : null;
+          const isPastNextSession = Boolean(
+            nextDateObj && !isNaN(nextDateObj.getTime()) && nextDateObj.getTime() < Date.now()
+          );
+          const isOverdueNow = !isLiveNow && Boolean(classroom.is_overdue || isPastNextSession);
+
+          if (isLiveNow) {
+            return (
+              <div
+                className={`flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border ${
+                  isDark
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                    : "bg-emerald-50 border-emerald-300 text-emerald-800"
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5 text-rose-400 animate-pulse shrink-0" />
+                <span className="truncate">
+                  {t("cls_card_live_active_now", "🔴 Şu An Canlı Ders Aktif")}
+                </span>
+              </div>
+            );
+          }
+
+          if (isOverdueNow) {
+            const localTimeStr = formatShortLocalTime(classroom.next_session_at);
+            return (
+              <div
+                className={`flex items-center justify-between gap-2 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border ${
+                  isDark
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                    : "bg-amber-50 border-amber-300 text-amber-800"
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="truncate">
+                    {localTimeStr
+                      ? `⚠️ Süresi Geçti (${localTimeStr})`
+                      : "⚠️ Süresi Geçti"}
+                  </span>
+                </div>
+
+                {onArchiveClass && isTeacher && (
+                  <button
+                    type="button"
+                    disabled={isArchiving}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onArchiveClass();
+                    }}
+                    className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-extrabold border inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
+                      isDark
+                        ? "bg-slate-900/90 hover:bg-slate-800 border-amber-400/40 text-amber-200"
+                        : "bg-white hover:bg-amber-100 border-amber-400 text-amber-900"
+                    }`}
+                  >
+                    {isArchiving ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Archive className="w-3 h-3" />
+                    )}
+                    <span>{t("cls_card_archive_btn", "Arşive Al")}</span>
+                  </button>
+                )}
+              </div>
+            );
+          }
+
+          return (
+            <div
+              className={`flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-xl border ${
+                isDark
+                  ? "bg-slate-950/70 border-slate-800/80 text-slate-300"
+                  : "bg-white border-slate-200 text-slate-700"
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <span className="truncate">
+                {classroom.next_session_at
+                  ? `📅 Sonraki Ders: ${formatLocalDateTime(classroom.next_session_at)}`
+                  : "Planlı oturum bekleniyor"}
+              </span>
+            </div>
+          );
+        })()}
       </div>
 
       {/* 4. Kartın Ana Butonu: [ Sınıfa Gir ] */}

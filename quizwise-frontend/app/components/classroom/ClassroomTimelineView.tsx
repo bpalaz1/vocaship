@@ -158,16 +158,24 @@ export default function ClassroomTimelineView({
         const data = await res.json();
         const tActive: TimelineSessionItem[] = Array.isArray(data.teaching_active)
           ? data.teaching_active
-          : (data.teaching_sessions || []).filter((s: any) => s.status !== "completed");
+          : (data.teaching_sessions || []).filter(
+              (s: any) => s.status !== "completed" && s.status !== "expired"
+            );
         const aActive: TimelineSessionItem[] = Array.isArray(data.attending_active)
           ? data.attending_active
-          : (data.attending_sessions || []).filter((s: any) => s.status !== "completed");
+          : (data.attending_sessions || []).filter(
+              (s: any) => s.status !== "completed" && s.status !== "expired"
+            );
         const tArch: TimelineSessionItem[] = Array.isArray(data.teaching_archive)
           ? data.teaching_archive
-          : (data.teaching_sessions || []).filter((s: any) => s.status === "completed");
+          : (data.teaching_sessions || []).filter(
+              (s: any) => s.status === "completed" || s.status === "expired"
+            );
         const aArch: TimelineSessionItem[] = Array.isArray(data.attending_archive)
           ? data.attending_archive
-          : (data.attending_sessions || []).filter((s: any) => s.status === "completed");
+          : (data.attending_sessions || []).filter(
+              (s: any) => s.status === "completed" || s.status === "expired"
+            );
 
         setTeachingActive(tActive);
         setAttendingActive(aActive);
@@ -604,13 +612,18 @@ export default function ClassroomTimelineView({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[62vh] overflow-y-auto pr-1">
           {archiveItems.map((session) => {
             const isTeacher = session.role === "teacher";
+            const isExpired = String(session.status || "").trim().toLowerCase() === "expired";
             const materialLink = session.material_url || session.attachment_url;
 
             return (
               <div
                 key={`arch-${session.role}-${session.session_id}`}
                 className={`p-4 rounded-2xl border bg-slate-50 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800 space-y-2 ${
-                  isTeacher ? "border-l-4 border-l-sky-500/70" : "border-l-4 border-l-emerald-500/70"
+                  isExpired
+                    ? "opacity-75 grayscale border-l-4 border-l-slate-500/70"
+                    : isTeacher
+                    ? "border-l-4 border-l-sky-500/70"
+                    : "border-l-4 border-l-emerald-500/70"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -622,9 +635,11 @@ export default function ClassroomTimelineView({
                         session.duration_minutes || 60
                       )}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-800 dark:text-indigo-300 text-[10px] font-bold">
-                      ⏱️ {session.actual_duration_minutes ?? session.duration_minutes ?? 60} dk sürdü
-                    </span>
+                    {!isExpired && (
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-800 dark:text-indigo-300 text-[10px] font-bold">
+                        ⏱️ {session.actual_duration_minutes ?? session.duration_minutes ?? 60} dk sürdü
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -637,10 +652,16 @@ export default function ClassroomTimelineView({
                     >
                       {isTeacher ? "🔵 Verdiğim Ders" : "🟢 Aldığım Ders"}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                      <span>Tamamlandı</span>
-                    </span>
+                    {isExpired ? (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold inline-flex items-center gap-1">
+                        <span>⌛ Süresi Geçti (Yapılmadı)</span>
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                        <span>✅ Tamamlandı</span>
+                      </span>
+                    )}
                   </div>
                 </div>
 

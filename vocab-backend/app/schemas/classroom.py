@@ -27,9 +27,13 @@ class ClassroomResponse(BaseModel):
     duration_minutes: int = 60
     total_sessions: int = 0
     completed_sessions: int = 0
+    expired_sessions: int = 0
     active_sessions: int = 0
     next_session_at: Optional[str] = None
+    next_session_status: Optional[str] = None
+    is_overdue: bool = False
     is_fully_completed: bool = False
+    archive_status: Optional[str] = None
     user_role: str = "teacher"
 
 class AssignmentExtractRequest(BaseModel):

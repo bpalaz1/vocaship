@@ -153,6 +153,7 @@ function ClassroomContent() {
   const [classrooms, setClassrooms] = useState<ClassroomItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [archivingClassId, setArchivingClassId] = useState<string | null>(null);
 
   // Zaman Tüneli & Oturumlar
   const [timelineLoading, setTimelineLoading] = useState(false);
@@ -265,9 +266,15 @@ function ClassroomContent() {
           duration_minutes: Number(rc.duration_minutes ?? 60),
           total_sessions: Number(rc.total_sessions ?? 0),
           completed_sessions: Number(rc.completed_sessions ?? 0),
+          expired_sessions: Number(rc.expired_sessions ?? 0),
           active_sessions: Number(rc.active_sessions ?? 0),
           next_session_at: rc.next_session_at ?? null,
-          is_fully_completed: Boolean(rc.is_fully_completed),
+          next_session_status: rc.next_session_status ?? null,
+          is_overdue: Boolean(rc.is_overdue),
+          is_fully_completed:
+            Boolean(rc.is_fully_completed) ||
+            (Number(rc.total_sessions ?? 0) > 0 && Number(rc.active_sessions ?? 0) === 0),
+          archive_status: rc.archive_status ?? null,
           user_role:
             rc.user_role ||
             (rc.teacher_id === userId ? "teacher" : "student"),
@@ -497,6 +504,54 @@ function ClassroomContent() {
     }
   };
 
+  // 2b. Süresi Geçen / Açık Sınıfı Tek Tıkla Pasif Arşive Al
+  const handleArchiveClass = async (id: string) => {
+    const cleanId = String(id || "").trim();
+    if (!cleanId || archivingClassId === cleanId) return;
+    setArchivingClassId(cleanId);
+    setDeleteError(null);
+
+    try {
+      const token = getAuthToken();
+      const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(
+        `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(cleanId)}/archive`,
+        {
+          method: "POST",
+          headers: authHeaders,
+          cache: "no-store",
+        }
+      );
+
+      if (!res.ok) {
+        const rawText = await res.text().catch(() => "");
+        setDeleteError(`Sınıf arşivlenemedi: ${rawText.slice(0, 160) || `HTTP ${res.status}`}`);
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          const keysToRemove: string[] = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith("vocaship_cache_")) {
+              keysToRemove.push(k);
+            }
+          }
+          keysToRemove.forEach((k) => localStorage.removeItem(k));
+        } catch {}
+      }
+
+      await syncAllClassroomData();
+      setTimelineRefreshKey((k) => k + 1);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || "Bağlantı hatası");
+      setDeleteError(`Sınıf arşivlenemedi: ${msg}`);
+    } finally {
+      setArchivingClassId(null);
+    }
+  };
+
   // 3. Öğrenci PIN ile Katılım -> Backend join-by-pin doğrulaması sonrası yetkiliyse tahtaya, ödemesiz/kayıtsızsa /join/[slug] ödeme kapısına yönlendir
   const handleStudentJoin = async (pinOverride?: string) => {
     const clean = String(pinOverride ?? studentPin).trim().toUpperCase();
@@ -566,11 +621,23 @@ function ClassroomContent() {
     );
   });
 
-  const activeClasses = classrooms.filter((cls) => !cls.is_fully_completed);
-  const completedClasses = classrooms.filter((cls) => Boolean(cls.is_fully_completed));
+  const activeClasses = classrooms.filter(
+    (cls) =>
+      !cls.is_fully_completed &&
+      !(Number(cls.total_sessions || 0) > 0 && Number(cls.active_sessions || 0) === 0)
+  );
+  const completedClasses = classrooms.filter(
+    (cls) =>
+      Boolean(cls.is_fully_completed) ||
+      (Number(cls.total_sessions || 0) > 0 && Number(cls.active_sessions || 0) === 0)
+  );
 
-  const upcomingSessions = filteredCombined.filter((s) => s.status !== "completed");
-  const completedSessions = filteredCombined.filter((s) => s.status === "completed");
+  const upcomingSessions = filteredCombined.filter(
+    (s) => s.status !== "completed" && s.status !== "expired"
+  );
+  const completedSessions = filteredCombined.filter(
+    (s) => s.status === "completed" || s.status === "expired"
+  );
 
   return (
     <div className="flex-1 w-full min-h-[calc(100vh-4rem)] flex flex-col selection:bg-indigo-500 selection:text-white bg-[#0B0F19] text-slate-100">
@@ -817,6 +884,8 @@ function ClassroomContent() {
                           }}
                           onSendMaterial={() => setSendMaterialClass(cls)}
                           onDeleteClass={() => handleDeleteClass(cls.id)}
+                          onArchiveClass={() => handleArchiveClass(cls.id)}
+                          isArchiving={archivingClassId === cls.id}
                         />
                       );
                     })}
@@ -862,21 +931,31 @@ function ClassroomContent() {
                           cls.user_role === "teacher" ||
                           (cls.user_role !== "student" && cls.teacher_id === currentUserId);
                         const total = Number(cls.total_sessions || 0);
-                        const done = Number(cls.completed_sessions || total);
+                        const done = Number(cls.completed_sessions || 0);
+                        const expiredCount = Number(cls.expired_sessions || 0);
+                        const isExpiredArchive =
+                          String(cls.archive_status || "").toLowerCase() === "expired" ||
+                          (expiredCount > 0 && done === 0);
 
                         return (
                           <div
                             key={`completed-${cls.id}`}
-                            className="p-5 rounded-3xl border border-slate-800 bg-slate-900/40 opacity-65 grayscale flex flex-col justify-between gap-4 select-none"
+                            className="p-5 rounded-3xl border border-slate-800 bg-slate-900/40 opacity-70 grayscale flex flex-col justify-between gap-4 select-none"
                           >
                             <div className="space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300">
                                   {isTeacher ? t("cls_role_teaching", "🔵 Verdiğim Sınıf") : t("cls_role_attending", "🟢 Aldığım Sınıf")}
                                 </span>
-                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800 text-slate-200">
-                                  ✅ ({done}/{total})
-                                </span>
+                                {isExpiredArchive ? (
+                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200">
+                                    ⌛ Süresi Geçti (Yapılmadı)
+                                  </span>
+                                ) : (
+                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-emerald-500/30 bg-slate-800 text-emerald-200">
+                                    ✅ Tamamlandı ({done}/{total || done})
+                                  </span>
+                                )}
                               </div>
 
                               <h3 className="text-base font-bold text-slate-200 truncate">

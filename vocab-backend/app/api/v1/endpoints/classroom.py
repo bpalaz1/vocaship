@@ -318,7 +318,37 @@ def get_classes(request: Request, user_id: Optional[str] = None, db: Client = De
             pass
     if not effective_user_id:
         return []
+    classroom_service.auto_expire_overdue_sessions(db=db)
     return classroom_service.list_classrooms(db=db, user_id=effective_user_id)
+
+
+@router.post("/classes/{class_id}/archive", status_code=status.HTTP_200_OK)
+@router.post("/classes/{class_id}/archive/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def archive_classroom_endpoint(
+    class_id: str,
+    db: Client = Depends(get_db),
+):
+    """
+    Sınıfa ait açık scheduled oturumları expired, live oturumları completed yaparak
+    sınıfı anında pasif arşive taşır.
+    """
+    clean_class_id = (class_id or "").strip()
+    if not clean_class_id:
+        raise HTTPException(status_code=400, detail="Geçersiz sınıf kimliği.")
+
+    active_db = db if db is not None else get_db()
+    result = classroom_service.archive_class_sessions(class_id=clean_class_id, db=active_db)
+
+    norm_cid = _norm_board_key(clean_class_id)
+    for code_key, sess in list(ACTIVE_LIVE_SESSIONS.items()):
+        sess_cid = _norm_board_key(str(sess.get("classId") or sess.get("class_id") or ""))
+        if sess_cid == norm_cid:
+            sess["isLive"] = False
+            sess["is_live"] = False
+            ACTIVE_LIVE_SESSIONS.pop(code_key, None)
+
+    _reset_board_state_for_class(clean_class_id, clear_active_session=True)
+    return result
 
 
 @router.get("/classes/{class_id}", status_code=status.HTTP_200_OK)
@@ -735,6 +765,7 @@ def get_classroom_timeline(
     """
     if not user_id or not user_id.strip():
         raise HTTPException(status_code=400, detail="user_id parametresi zorunludur.")
+    classroom_service.auto_expire_overdue_sessions(db=db)
     return classroom_service.get_user_timeline(user_id=user_id.strip(), db=db)
 
 
