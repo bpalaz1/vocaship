@@ -34,6 +34,7 @@ import ClassroomTimelineView from "../components/classroom/ClassroomTimelineView
 import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
 import SendMaterialModal from "../components/classroom/SendMaterialModal";
 import ProUpgradeModal from "../components/classroom/ProUpgradeModal";
+import JoinClassModal from "../components/classroom/JoinClassModal";
 import { useProfile } from "../context/ProfileContext";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -469,9 +470,8 @@ function ClassroomContent() {
   };
 
   // 3. Öğrenci PIN ile Katılım -> Backend join-by-pin doğrulaması sonrası yetkiliyse tahtaya, ödemesiz/kayıtsızsa /join/[slug] ödeme kapısına yönlendir
-  const handleStudentJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = studentPin.trim().toUpperCase();
+  const handleStudentJoin = async (pinOverride?: string) => {
+    const clean = String(pinOverride ?? studentPin).trim().toUpperCase();
     if (!clean) return;
 
     try {
@@ -1111,47 +1111,14 @@ function ClassroomContent() {
         </div>
       )}
 
-      {/* E) Öğrenci Hızlı PIN Giriş Modalı */}
-      {showJoinPinModal && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowJoinPinModal(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
-        >
-          <div
-            onMouseDown={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-800 p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 text-center"
-          >
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center text-xl">
-              🔑
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white">{t("cls_pin_title", "PIN Kodu ile Derse Katıl")}</h3>
-              <p className="text-xs text-slate-400 pt-1">
-                {t("cls_pin_desc", "Öğretmeninizin tahtada paylaştığı 6 haneli kodu yazın")}
-              </p>
-            </div>
-
-            <form onSubmit={handleStudentJoin} className="space-y-3">
-              <input
-                type="text"
-                maxLength={12}
-                placeholder={t("cls_pin_ph", "Örn: VRG-2535")}
-                value={studentPin}
-                onChange={(e) => setStudentPin(e.target.value.toUpperCase())}
-                className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-center font-mono font-bold text-lg text-white uppercase placeholder-slate-600 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md shadow-indigo-600/30 transition cursor-pointer"
-              >
-                {t("cls_pin_connect", "Derse Bağlan ➔")}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* E) Öğrenci Hızlı PIN & Kamera Karekod Katılım Modalı */}
+      <JoinClassModal
+        isOpen={showJoinPinModal}
+        onClose={() => setShowJoinPinModal(false)}
+        studentPin={studentPin}
+        onStudentPinChange={setStudentPin}
+        onSubmitPin={handleStudentJoin}
+      />
     </div>
   );
 }

@@ -65,12 +65,13 @@ export default function ClassPinModal({
 
   if (!isOpen || !activePin) return null;
 
-  const joinUrl = `${origin}/join/${encodeURIComponent(activePin)}`;
+  const cleanPin = activePin.trim().replace(/\s+/g, "");
+  const joinUrl = `${origin}/join/${encodeURIComponent(cleanPin)}`;
 
   const handleCopy = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     try {
-      navigator.clipboard.writeText(activePin);
+      navigator.clipboard.writeText(cleanPin);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {}
@@ -84,12 +85,12 @@ export default function ClassPinModal({
     }
   };
 
-  // 3 Karakter - 3 Karakter ayrımı
-  const formattedPin = activePin.includes("-")
-    ? activePin.replace("-", " - ")
-    : activePin.length === 6
-    ? `${activePin.slice(0, 3)} - ${activePin.slice(3)}`
-    : activePin;
+  // 3 Karakter - 3 Karakter ayrımı (örn. PEF - 842)
+  const formattedPin = cleanPin.includes("-")
+    ? cleanPin.replace(/-+/, " - ")
+    : cleanPin.length === 6
+    ? `${cleanPin.slice(0, 3)} - ${cleanPin.slice(3)}`
+    : cleanPin;
 
   return (
     <div
@@ -100,7 +101,7 @@ export default function ClassPinModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-3xl bg-slate-900 border border-slate-800 p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in zoom-in-95 duration-200 relative overflow-hidden my-4"
+        className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-slate-800 p-6 sm:p-8 shadow-2xl text-center space-y-5 animate-in zoom-in-95 duration-200 relative overflow-hidden my-4"
       >
         {/* Dekoratif Glow Efektleri */}
         <div className="absolute top-0 right-0 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -135,8 +136,8 @@ export default function ClassPinModal({
         {/* PIN KUTUSU & QR KOD                                                      */}
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch pt-1">
-          {/* PIN Kodu Alanı (Sol 7 Kolon) */}
-          <div className="sm:col-span-7 p-5 rounded-2xl bg-slate-950 border border-indigo-500/30 shadow-inner flex flex-col justify-between space-y-3">
+          {/* PIN Kodu Alanı (Sol 8 Kolon — kesilme olmadan tek satırda tam görünüm) */}
+          <div className="sm:col-span-8 p-5 rounded-2xl bg-slate-950 border border-indigo-500/30 shadow-inner flex flex-col justify-between space-y-3">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono">
@@ -155,8 +156,8 @@ export default function ClassPinModal({
                 )}
               </div>
 
-              <div className="mt-2.5 py-3 px-4 rounded-xl bg-indigo-950/30 border border-indigo-500/30">
-                <span className="text-3xl sm:text-4xl font-black font-mono tracking-widest text-white selection:bg-indigo-600 block truncate">
+              <div className="mt-2.5 py-3.5 px-4 rounded-xl bg-indigo-950/30 border border-indigo-500/30 flex items-center justify-center overflow-x-auto">
+                <span className="text-2xl sm:text-3xl font-mono font-extrabold tracking-[0.25em] whitespace-nowrap text-white selection:bg-indigo-600">
                   {formattedPin}
                 </span>
               </div>
@@ -185,10 +186,10 @@ export default function ClassPinModal({
             </button>
           </div>
 
-          {/* Dinamik QR Kod (Sağ 5 Kolon) */}
-          <div className="sm:col-span-5 p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-between text-center space-y-2">
-            <div className="p-2 bg-white rounded-xl shadow-lg border border-slate-200">
-              <QRCodeSVG value={joinUrl} size={90} level="M" includeMargin={false} />
+          {/* Dinamik QR Kod (Sağ 4 Kolon) */}
+          <div className="sm:col-span-4 p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-between text-center space-y-2">
+            <div className="p-2.5 bg-white rounded-xl shadow-lg border border-slate-200">
+              <QRCodeSVG value={joinUrl} size={104} level="M" includeMargin={false} />
             </div>
 
             <div className="space-y-0.5">

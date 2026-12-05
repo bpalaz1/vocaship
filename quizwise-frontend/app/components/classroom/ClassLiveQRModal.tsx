@@ -204,7 +204,7 @@ export default function ClassLiveQRModal({
             <span className="text-[11px] font-bold font-mono tracking-widest uppercase text-indigo-300">
               {t("cls_qr_alt_code", "Alternatif 6 Haneli Katılım Kodu")}
             </span>
-            <span className="text-3xl sm:text-5xl font-mono font-black tracking-[0.2em] text-white pt-1 selection:bg-indigo-600">
+            <span className="text-2xl sm:text-4xl font-mono font-extrabold tracking-[0.25em] whitespace-nowrap text-white pt-1 selection:bg-indigo-600">
               {formattedCode}
             </span>
           </div>
