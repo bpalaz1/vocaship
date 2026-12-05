@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Users,
@@ -18,6 +18,7 @@ import {
   Sparkles,
   Loader2,
   BookOpen,
+  Link2,
 } from "lucide-react";
 import { useProfile } from "../../context/ProfileContext";
 import { useAuth } from "../../context/AuthContext";
@@ -29,10 +30,13 @@ import { formatLocalSessionTime } from "../../utils/calendarUtils";
 interface RoomClassInfo {
   id: string;
   name: string;
+  title?: string;
   code: string;
   invite_slug?: string;
   student_count: number;
   teacher_id?: string;
+  owner_id?: string;
+  user_role?: string;
   created_at?: string;
 }
 
@@ -47,9 +51,50 @@ interface RoomSession {
   teacher_name?: string;
 }
 
+const normalizeValue = (val: unknown): string => String(val ?? "").trim().toLowerCase();
+
+function RoomLoadingSkeleton({ isDark }: { isDark: boolean }) {
+  return (
+    <div
+      className={`min-h-[calc(100vh-4rem)] w-full flex flex-col ${
+        isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+      }`}
+    >
+      <header data-theme-preserve="dark" className="border-b border-slate-800 bg-slate-900 px-4 sm:px-6 lg:px-8 py-4">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="h-8 w-24 rounded-xl bg-slate-800 animate-pulse" />
+            <div className="h-7 w-48 rounded-xl bg-slate-800 animate-pulse" />
+          </div>
+          <div className="h-10 w-32 rounded-2xl bg-slate-800 animate-pulse" />
+        </div>
+      </header>
+      <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+        {[1, 2, 3, 4].map((n) => (
+          <div
+            key={n}
+            className={`h-40 rounded-3xl border animate-pulse ${
+              isDark ? "bg-slate-900/80 border-slate-800" : "bg-white border-slate-300"
+            }`}
+          />
+        ))}
+      </main>
+    </div>
+  );
+}
+
 export default function ClassroomRoomPage() {
+  return (
+    <Suspense fallback={<RoomLoadingSkeleton isDark={true} />}>
+      <ClassroomRoomContent />
+    </Suspense>
+  );
+}
+
+function ClassroomRoomContent() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const classId = String(params?.id || "");
   const { userProfile } = useProfile();
   const { user, isLoading: authLoading } = useAuth();
@@ -72,6 +117,10 @@ export default function ClassroomRoomPage() {
     if (!classId || authLoading) return;
     setIsLoading(true);
 
+    const normUserId = normalizeValue(currentUserId);
+    const roleQueryParam = normalizeValue(searchParams.get("role"));
+    let ownerFlag = roleQueryParam === "teacher";
+
     // Ödeme / Bilet / Eğitmen erişim kapısı doğrulaması (geçici ağ/cold-start hatasında sessizce geri atmaz)
     try {
       const verifyRes = await fetch(
@@ -82,6 +131,13 @@ export default function ClassroomRoomPage() {
       );
       if (verifyRes.ok) {
         const verifyData = await verifyRes.json();
+        if (
+          normalizeValue(verifyData?.role) === "teacher" ||
+          normalizeValue(verifyData?.user_role) === "teacher" ||
+          verifyData?.is_teacher === true
+        ) {
+          ownerFlag = true;
+        }
         if (verifyData?.allowed === false && verifyData?.reason !== "NOT_FOUND" && verifyData?.invite_slug) {
           router.replace(`/join/${encodeURIComponent(String(verifyData.invite_slug))}`);
           return;
@@ -96,57 +152,73 @@ export default function ClassroomRoomPage() {
       if (saved) {
         const list = JSON.parse(saved);
         if (Array.isArray(list)) {
-          localMatch = list.find((c: any) => c.id === classId) || null;
-          if (localMatch && !classInfo) {
-            setClassInfo(localMatch);
-            setIsLoading(false);
+          const foundLocal = list.find((c: any) => normalizeValue(c?.id) === normalizeValue(classId)) || null;
+          if (foundLocal) {
+            const canonicalSlug = foundLocal.invite_slug || foundLocal.pin || foundLocal.code || "";
+            localMatch = {
+              id: foundLocal.id,
+              name: foundLocal.name || foundLocal.title || t("cls_room_default_name", "Sınıf Odası"),
+              title: foundLocal.title || foundLocal.name,
+              code: canonicalSlug,
+              invite_slug: canonicalSlug,
+              student_count: foundLocal.student_count ?? 0,
+              teacher_id: foundLocal.teacher_id,
+              owner_id: foundLocal.owner_id,
+              user_role: foundLocal.user_role || foundLocal.role,
+              created_at: foundLocal.created_at,
+            };
           }
         }
       }
     } catch {}
 
     let resolvedClass: RoomClassInfo | null = localMatch;
-    let ownerFlag = false;
     const matchedSessions: RoomSession[] = [];
 
     try {
       const [clsRes, singleClsRes, tlRes] = await Promise.all([
-        fetch(`${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(currentUserId)}`).catch(() => null),
-        fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(classId)}`).catch(() => null),
-        fetch(`${apiUrl}/api/v1/classroom/timeline?user_id=${encodeURIComponent(currentUserId)}`).catch(() => null),
+        fetch(`${apiUrl}/api/v1/classroom/classes?user_id=${encodeURIComponent(currentUserId)}`, { cache: "no-store" }).catch(() => null),
+        fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(classId)}`, { cache: "no-store" }).catch(() => null),
+        fetch(`${apiUrl}/api/v1/classroom/timeline?user_id=${encodeURIComponent(currentUserId)}`, { cache: "no-store" }).catch(() => null),
       ]);
 
       if (clsRes && clsRes.ok) {
         const clsList = await clsRes.json();
         if (Array.isArray(clsList)) {
-          const found = clsList.find((c: any) => c.id === classId);
+          const found = clsList.find((c: any) => normalizeValue(c?.id) === normalizeValue(classId));
           if (found) {
             const canonicalSlug = found.invite_slug || found.pin || found.code || "";
             resolvedClass = {
               id: found.id,
-              name: found.name,
+              name: found.name || found.title || t("cls_room_default_name", "Sınıf Odası"),
+              title: found.title || found.name,
               code: canonicalSlug,
               invite_slug: canonicalSlug,
               student_count: found.student_count ?? 0,
-              teacher_id: found.teacher_id,
+              teacher_id: found.teacher_id ?? resolvedClass?.teacher_id,
+              owner_id: found.owner_id ?? resolvedClass?.owner_id,
+              user_role: found.user_role || found.role || resolvedClass?.user_role,
               created_at: found.created_at,
             };
           }
         }
       }
 
-      if (!resolvedClass && singleClsRes && singleClsRes.ok) {
+      if (singleClsRes && singleClsRes.ok) {
         const found = await singleClsRes.json();
         if (found && found.id) {
-          const canonicalSlug = found.invite_slug || found.pin || found.code || "";
+          const canonicalSlug = found.invite_slug || found.pin || found.code || resolvedClass?.invite_slug || "";
           resolvedClass = {
             id: found.id,
-            name: found.name,
+            name: found.name || found.title || resolvedClass?.name || t("cls_room_default_name", "Sınıf Odası"),
+            title: found.title || found.name || resolvedClass?.title,
             code: canonicalSlug,
             invite_slug: canonicalSlug,
-            student_count: found.student_count ?? 0,
-            teacher_id: found.teacher_id,
-            created_at: found.created_at,
+            student_count: found.student_count ?? resolvedClass?.student_count ?? 0,
+            teacher_id: found.teacher_id ?? resolvedClass?.teacher_id,
+            owner_id: found.owner_id ?? resolvedClass?.owner_id,
+            user_role: found.user_role || found.role || resolvedClass?.user_role,
+            created_at: found.created_at ?? resolvedClass?.created_at,
           };
         }
       }
@@ -157,7 +229,7 @@ export default function ClassroomRoomPage() {
         const attending = Array.isArray(tlData.attending_sessions) ? tlData.attending_sessions : [];
 
         for (const s of teaching) {
-          if (s.class_id === classId) {
+          if (normalizeValue(s.class_id) === normalizeValue(classId)) {
             matchedSessions.push({ ...s, role: "teacher" });
             ownerFlag = true;
             if (!resolvedClass) {
@@ -165,22 +237,25 @@ export default function ClassroomRoomPage() {
               resolvedClass = {
                 id: classId,
                 name: s.class_name || t("cls_room_default_name", "Sınıf Odası"),
+                title: s.class_name || t("cls_room_default_name", "Sınıf Odası"),
                 code: canonicalSlug,
                 invite_slug: canonicalSlug,
                 student_count: s.attendees_count ?? 0,
                 teacher_id: currentUserId,
+                user_role: "teacher",
               };
             }
           }
         }
         for (const s of attending) {
-          if (s.class_id === classId) {
+          if (normalizeValue(s.class_id) === normalizeValue(classId)) {
             matchedSessions.push({ ...s, role: "attendee" });
             if (!resolvedClass) {
               const canonicalSlug = s.invite_slug || "";
               resolvedClass = {
                 id: classId,
                 name: s.class_name || t("cls_room_default_name", "Sınıf Odası"),
+                title: s.class_name || t("cls_room_default_name", "Sınıf Odası"),
                 code: canonicalSlug,
                 invite_slug: canonicalSlug,
                 student_count: s.attendees_count ?? 0,
@@ -193,9 +268,25 @@ export default function ClassroomRoomPage() {
       console.warn("Room load error:", e);
     }
 
-    if (resolvedClass?.teacher_id) {
-      ownerFlag = resolvedClass.teacher_id === currentUserId;
-    } else if (!ownerFlag && localMatch && matchedSessions.every((s) => s.role !== "attendee")) {
+    const matchesUserRoleTeacher = normalizeValue(resolvedClass?.user_role) === "teacher";
+    const matchesTeacherId =
+      Boolean(resolvedClass?.teacher_id) &&
+      Boolean(normUserId) &&
+      normalizeValue(resolvedClass?.teacher_id) === normUserId;
+    const matchesOwnerId =
+      Boolean(resolvedClass?.owner_id) &&
+      Boolean(normUserId) &&
+      normalizeValue(resolvedClass?.owner_id) === normUserId;
+
+    if (matchesUserRoleTeacher || matchesTeacherId || matchesOwnerId || roleQueryParam === "teacher") {
+      ownerFlag = true;
+    } else if (
+      !ownerFlag &&
+      localMatch &&
+      !resolvedClass?.teacher_id &&
+      !resolvedClass?.owner_id &&
+      matchedSessions.every((s) => s.role !== "attendee")
+    ) {
       ownerFlag = true;
     }
 
@@ -204,7 +295,10 @@ export default function ClassroomRoomPage() {
       const rawActive = localStorage.getItem("vocaship_active_class");
       if (rawActive) {
         const parsed = JSON.parse(rawActive);
-        if (parsed?.classId === classId && !matchedSessions.some((s) => s.status === "live")) {
+        if (
+          normalizeValue(parsed?.classId) === normalizeValue(classId) &&
+          !matchedSessions.some((s) => s.status === "live")
+        ) {
           matchedSessions.unshift({
             session_id: parsed.sessionId || `live-${classId}`,
             class_id: classId,
@@ -220,6 +314,7 @@ export default function ClassroomRoomPage() {
       resolvedClass || {
         id: classId,
         name: t("cls_room_default_name", "Sınıf Odası"),
+        title: t("cls_room_default_name", "Sınıf Odası"),
         code: "",
         invite_slug: "",
         student_count: 0,
@@ -228,15 +323,29 @@ export default function ClassroomRoomPage() {
     setSessions(matchedSessions);
     setIsOwner(ownerFlag);
     setIsLoading(false);
-  }, [classId, currentUserId, apiUrl, t, authLoading, router]);
+  }, [classId, currentUserId, apiUrl, t, authLoading, router, searchParams]);
 
   useEffect(() => {
     loadRoomData();
   }, [loadRoomData]);
 
+  const normCurrentUserId = normalizeValue(currentUserId);
+  const roleParam = normalizeValue(searchParams.get("role"));
+  const isTeacher = Boolean(
+    roleParam === "teacher" ||
+      normalizeValue(classInfo?.user_role) === "teacher" ||
+      (Boolean(classInfo?.teacher_id) &&
+        Boolean(normCurrentUserId) &&
+        normalizeValue(classInfo?.teacher_id) === normCurrentUserId) ||
+      (Boolean(classInfo?.owner_id) &&
+        Boolean(normCurrentUserId) &&
+        normalizeValue(classInfo?.owner_id) === normCurrentUserId) ||
+      isOwner
+  );
+
   // Öğrenci bekleme lobisindeyken her 3 saniyede bir aktif ders/tahta kontrolü yap ve başlar başlamaz tahtaya yönlendir
   useEffect(() => {
-    if (!classId || authLoading || isLoading || isOwner) return;
+    if (!classId || authLoading || isLoading || !classInfo || isTeacher) return;
     let cancelled = false;
     let redirected = false;
 
@@ -275,7 +384,7 @@ export default function ClassroomRoomPage() {
       cancelled = true;
       clearInterval(pollTimer);
     };
-  }, [classId, authLoading, isLoading, isOwner, apiUrl, router, classInfo?.name]);
+  }, [classId, authLoading, isLoading, classInfo, isTeacher, apiUrl, router]);
 
   const activeLiveSession = sessions.find((s) => s.status === "live") || null;
   const upcomingSessions = sessions.filter((s) => s.status !== "completed" && s.status !== "live");
@@ -333,42 +442,19 @@ export default function ClassroomRoomPage() {
   };
 
   const handleCopyInviteLink = () => {
-    if (!activeInviteCode) return;
-    const url = `${window.location.origin}/join/${encodeURIComponent(activeInviteCode)}`;
+    const url = activeInviteCode
+      ? `${window.location.origin}/join/${encodeURIComponent(activeInviteCode)}`
+      : `${window.location.origin}/classroom/${encodeURIComponent(classId)}`;
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
-  if (isLoading && !classInfo) {
-    return (
-      <div
-        className={`min-h-[calc(100vh-4rem)] w-full flex flex-col ${
-          isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
-        }`}
-      >
-        <header data-theme-preserve="dark" className="border-b border-slate-800 bg-slate-900 px-4 sm:px-6 lg:px-8 py-4">
-          <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="h-8 w-24 rounded-xl bg-slate-800 animate-pulse" />
-              <div className="h-7 w-48 rounded-xl bg-slate-800 animate-pulse" />
-            </div>
-            <div className="h-10 w-32 rounded-2xl bg-slate-800 animate-pulse" />
-          </div>
-        </header>
-        <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 md:grid-cols-2 gap-5">
-          {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className={`h-40 rounded-3xl border animate-pulse ${
-                isDark ? "bg-slate-900/80 border-slate-800" : "bg-white border-slate-300"
-              }`}
-            />
-          ))}
-        </main>
-      </div>
-    );
+  if (authLoading || isLoading || !classInfo) {
+    return <RoomLoadingSkeleton isDark={isDark} />;
   }
+
+  const displayTitle = classInfo.title || classInfo.name || t("cls_room_default_name", "Sınıf Odası");
 
   return (
     <div
@@ -394,7 +480,7 @@ export default function ClassroomRoomPage() {
             <div className="min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-white truncate">
-                  {classInfo?.name}
+                  {displayTitle}
                 </h1>
                 {activeLiveSession && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[11px] font-bold">
@@ -416,7 +502,7 @@ export default function ClassroomRoomPage() {
 
           {/* ROL BAZLI ÜST AKSİYON BUTONU */}
           <div className="flex items-center gap-2.5 shrink-0">
-            {isOwner ? (
+            {isTeacher ? (
               <button
                 type="button"
                 onClick={handleStartLesson}
@@ -446,90 +532,156 @@ export default function ClassroomRoomPage() {
 
       {/* ANA İÇERİK */}
       <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* EĞİTMEN YÖNETİM PANELİ: DAVET & MATERYAL */}
-        {isOwner ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {/* ROL BAZLI ÜST KART: EĞİTMEN DERS KONTROL PANELİ vs ÖĞRENCİ BEKLEME KARTI */}
+        {isTeacher ? (
+          <div className="space-y-5">
+            {/* EĞİTMEN DERS KONTROL PANELİ */}
             <div
               className={`p-6 rounded-3xl border space-y-4 ${
-                isDark ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-300 shadow-sm"
+                isDark
+                  ? "bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 border-emerald-500/30 shadow-lg shadow-emerald-950/20"
+                  : "bg-white border-emerald-300 shadow-sm"
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
-                  <KeyRound className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold">{t("cls_room_invite_title", "Sınıf Davet & PIN Yönetimi")}</h2>
-                  <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                    {t("cls_room_invite_desc", "Öğrencilerinizi PIN kodu veya davet bağlantısı ile odaya alın.")}
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div className="space-y-1.5 min-w-0">
+                  <h2
+                    className={`text-base sm:text-lg font-black tracking-tight break-words ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
+                    🖥️ {t("cls_room_teacher_ready_prefix", "Ders Odası Hazır")} • {displayTitle}
+                  </h2>
+                  <p className={`text-xs sm:text-sm ${isDark ? "text-slate-300" : "text-slate-600"}`}>
+                    {t(
+                      "cls_room_teacher_ready_desc",
+                      "Öğrencilerinizi davet edin ve hazır olduğunuzda canlı akıllı tahtayı başlatın."
+                    )}
                   </p>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  disabled={!activeInviteCode}
-                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                    isDark
-                      ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-indigo-300"
-                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-indigo-700"
-                  }`}
-                >
-                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>
-                    {copiedCode
-                      ? t("copied", "Kopyalandı")
-                      : `${t("cls_room_copy_pin", "PIN Kopyala")}: ${activeInviteCode || "—"}`}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleStartLesson}
+                    disabled={isStartingLive}
+                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-emerald-500/25 transition active:scale-95 cursor-pointer disabled:opacity-60"
+                  >
+                    {isStartingLive ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current" />
+                    )}
+                    <span>{t("cls_room_start_lesson", "▶️ Dersi Başlat")}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleCopyInviteLink}
-                  disabled={!activeInviteCode}
-                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                    isDark
-                      ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-200"
-                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800"
-                  }`}
-                >
-                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedLink ? t("copied", "Kopyalandı") : t("cls_room_copy_link", "Davet Linkini Kopyala")}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyInviteLink}
+                    className={`px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer ${
+                      isDark
+                        ? "bg-slate-950/90 hover:bg-slate-800 border-slate-700 text-slate-100"
+                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800"
+                    }`}
+                  >
+                    {copiedLink ? (
+                      <Check className="w-4 h-4 text-emerald-500" />
+                    ) : (
+                      <Link2 className="w-4 h-4 text-indigo-400" />
+                    )}
+                    <span>
+                      {copiedLink
+                        ? t("copied", "Kopyalandı")
+                        : t("cls_room_copy_link_btn", "🔗 Davet Linkini Kopyala")}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div
-              className={`p-6 rounded-3xl border space-y-4 flex flex-col justify-between ${
-                isDark ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-300 shadow-sm"
-              }`}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                  <Send className="w-4 h-4" />
+            {/* EĞİTMEN YÖNETİM PANELİ: DAVET & MATERYAL */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div
+                className={`p-6 rounded-3xl border space-y-4 ${
+                  isDark ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-300 shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
+                    <KeyRound className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold">{t("cls_room_invite_title", "Sınıf Davet & PIN Yönetimi")}</h2>
+                    <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                      {t("cls_room_invite_desc", "Öğrencilerinizi PIN kodu veya davet bağlantısı ile odaya alın.")}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-sm font-bold">{t("cls_room_mat_title", "Materyal & Ders Notu Paylaş")}</h2>
-                  <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                    {t("cls_room_mat_desc", "Sınıfınızdaki öğrencilere çalışma notu veya duyuru gönderin.")}
-                  </p>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    disabled={!activeInviteCode}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isDark
+                        ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-indigo-300"
+                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-indigo-700"
+                    }`}
+                  >
+                    {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>
+                      {copiedCode
+                        ? t("copied", "Kopyalandı")
+                        : `${t("cls_room_copy_pin", "PIN Kopyala")}: ${activeInviteCode || "—"}`}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyInviteLink}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                      isDark
+                        ? "bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-200"
+                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800"
+                    }`}
+                  >
+                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedLink ? t("copied", "Kopyalandı") : t("cls_room_copy_link", "Davet Linkini Kopyala")}</span>
+                  </button>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setIsSendMaterialOpen(true)}
-                className="w-full sm:w-auto self-start px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer shadow-md shadow-indigo-600/25"
+              <div
+                className={`p-6 rounded-3xl border space-y-4 flex flex-col justify-between ${
+                  isDark ? "bg-slate-900/90 border-slate-800" : "bg-white border-slate-300 shadow-sm"
+                }`}
               >
-                <Send className="w-3.5 h-3.5" />
-                <span>{t("cls_card_send_mat", "Materyal & Not Gönder")}</span>
-              </button>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                    <Send className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold">{t("cls_room_mat_title", "Materyal & Ders Notu Paylaş")}</h2>
+                    <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                      {t("cls_room_mat_desc", "Sınıfınızdaki öğrencilere çalışma notu veya duyuru gönderin.")}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsSendMaterialOpen(true)}
+                  className="w-full sm:w-auto self-start px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer shadow-md shadow-indigo-600/25"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{t("cls_card_send_mat", "Materyal & Not Gönder")}</span>
+                </button>
+              </div>
             </div>
           </div>
         ) : (
-          /* ÖĞRENCİ GÖRÜNÜMÜ: CANLI DURUM VEYA YAKLAŞAN DERS SAATİ */
+          /* ÖĞRENCİ GÖRÜNÜMÜ: EĞİTMEN BEKLENİYOR VEYA CANLI DERS AKTİF */
           <div
             className={`p-6 rounded-3xl border space-y-3 ${
               activeLiveSession
@@ -546,7 +698,7 @@ export default function ClassroomRoomPage() {
                   <span>
                     {activeLiveSession
                       ? t("cls_room_student_live_title", "Öğretmeniniz canlı dersi başlattı!")
-                      : t("cls_room_student_wait_title", "Ders henüz başlamadı")}
+                      : t("cls_room_student_wait_title", "✨ Eğitmen Bekleniyor")}
                   </span>
                 </h2>
                 <p className={`text-xs ${isDark ? "text-slate-300" : "text-slate-600"}`}>
@@ -566,8 +718,8 @@ export default function ClassroomRoomPage() {
                   const sidQuery = activeLiveSession?.session_id
                     ? `&sessionId=${encodeURIComponent(activeLiveSession.session_id)}`
                     : "";
-                  const nameQuery = classInfo?.name
-                    ? `&className=${encodeURIComponent(classInfo.name)}`
+                  const nameQuery = displayTitle
+                    ? `&className=${encodeURIComponent(displayTitle)}`
                     : "";
                   router.push(
                     `/classroom/board?classId=${encodeURIComponent(classId)}${sidQuery}&live=1&role=student${nameQuery}`

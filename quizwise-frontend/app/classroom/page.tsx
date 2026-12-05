@@ -762,7 +762,18 @@ function ClassroomContent() {
                           onOpenPinModal={() => setPinModalClass(cls)}
                           onOpenAssignments={() => setAssignmentModalClass(cls)}
                           onOpenBoard={() => {
-                            router.push(`/classroom/${cls.id}`);
+                            const normUid = String(currentUserId || "").trim().toLowerCase();
+                            const isClsTeacher =
+                              String((cls as any)?.user_role || "").trim().toLowerCase() === "teacher" ||
+                              (Boolean(cls.teacher_id) &&
+                                Boolean(normUid) &&
+                                String(cls.teacher_id).trim().toLowerCase() === normUid) ||
+                              (Boolean((cls as any)?.owner_id) &&
+                                Boolean(normUid) &&
+                                String((cls as any).owner_id).trim().toLowerCase() === normUid);
+                            router.push(
+                              `/classroom/${encodeURIComponent(cls.id)}${isClsTeacher ? "?role=teacher" : ""}`
+                            );
                           }}
                           onSendMaterial={() => setSendMaterialClass(cls)}
                           onDeleteClass={() => handleDeleteClass(cls.id)}
