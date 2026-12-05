@@ -394,6 +394,7 @@ function SmartBoardConsoleInner({
     publishBoardData,
     subscribeBoardData,
     subscribeParticipantDisconnected,
+    disconnectRoom,
   } = useLiveKitBoard();
 
   const [isInstructorPresent, setIsInstructorPresent] = useState(false);
@@ -811,6 +812,9 @@ function SmartBoardConsoleInner({
   const [isTimerOpen, setIsTimerOpen] = useState(false);
   const [isSendMaterialOpen, setIsSendMaterialOpen] = useState(false);
   const [isEndingLesson, setIsEndingLesson] = useState(false);
+  const isEndingLessonRef = useRef<boolean>(false);
+  const heartbeatIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const httpPollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [highlightedWords, setHighlightedWords] = useState<string[]>([]);
 
   // 7. Canlı Ses Dinleme & KVKK Tamponu (Web Speech API)
@@ -824,25 +828,29 @@ function SmartBoardConsoleInner({
 
   // Aktif Oturumu localStorage'a kaydet (Ders bitirilene kadar kalıcı oturum)
   useEffect(() => {
+    if (isEndingLessonRef.current) return;
     const cleanClassId = String(classId || "").trim();
     if (typeof window === "undefined" || !cleanClassId || cleanClassId === "undefined" || cleanClassId === "null") {
       return;
     }
     let cancelled = false;
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
     const boardRole: "teacher" | "student" = isTeacher ? "teacher" : "student";
 
     const syncLocalActiveClass = (resolvedSessionId: string) => {
+      if (isEndingLessonRef.current) return;
       try {
         const activeSession = {
           classId: cleanClassId,
           sessionId: resolvedSessionId,
           className: activeClassName || t("brd_default_room", "Ders / Tahta Odası"),
+          status: "live",
           role: boardRole,
           userId: userProfile?.id || undefined,
           startedAt: Date.now(),
         };
+        if (isEndingLessonRef.current) return;
         localStorage.setItem("vocaship_active_class", JSON.stringify(activeSession));
         window.dispatchEvent(new Event("vocaship_active_class_change"));
       } catch (e) {
@@ -861,7 +869,7 @@ function SmartBoardConsoleInner({
     const startLiveWithRetry = async () => {
       const MAX_ATTEMPTS = 20;
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        if (cancelled) return;
+        if (cancelled || isEndingLessonRef.current) return;
         const controller = new AbortController();
         const reqTimeout = setTimeout(() => controller.abort(), 8000);
         try {
@@ -880,7 +888,7 @@ function SmartBoardConsoleInner({
           clearTimeout(reqTimeout);
           if (res.ok) {
             const data = await res.json();
-            if (cancelled || !data) return;
+            if (cancelled || isEndingLessonRef.current || !data) return;
             if (data.session_id) {
               setLiveSessionId(data.session_id);
               syncLocalActiveClass(data.session_id);
@@ -895,7 +903,7 @@ function SmartBoardConsoleInner({
           clearTimeout(reqTimeout);
         }
 
-        if (attempt < MAX_ATTEMPTS - 1 && !cancelled) {
+        if (attempt < MAX_ATTEMPTS - 1 && !cancelled && !isEndingLessonRef.current) {
           await new Promise((r) => setTimeout(r, 3000));
         }
       }
@@ -908,9 +916,22 @@ function SmartBoardConsoleInner({
     };
   }, [classId, activeClassName, isTeacher]);
 
-  // Dersi Bitir ve Arşive Kaydet (Tahta & PDF önbellek temizliği dahil)
+  // Dersi Bitir ve Kesin Oturum Kapatma (Kilit + Depolama + LiveKit + Backend end-live)
   const handleCompleteLesson = async () => {
+    if (isEndingLessonRef.current) return;
+    isEndingLessonRef.current = true;
     setIsEndingLesson(true);
+
+    // 1. Arka plan heartbeat ve yoklama zamanlayıcılarını anında durdur
+    if (heartbeatIntervalRef.current) {
+      clearInterval(heartbeatIntervalRef.current);
+      heartbeatIntervalRef.current = null;
+    }
+    if (httpPollTimerRef.current) {
+      clearInterval(httpPollTimerRef.current);
+      httpPollTimerRef.current = null;
+    }
+
     try {
       if (recognitionRef.current) {
         try {
@@ -918,6 +939,7 @@ function SmartBoardConsoleInner({
         } catch {}
       }
 
+      // 2. Yerel/oturum depolamasını anında temizle
       let computedDuration: number | undefined = undefined;
       if (typeof window !== "undefined") {
         try {
@@ -932,48 +954,70 @@ function SmartBoardConsoleInner({
             }
           }
           localStorage.removeItem("vocaship_active_class");
+          sessionStorage.removeItem("vocaship_active_class");
+          localStorage.removeItem("vocaship_live_session");
           sessionStorage.removeItem("vocaship_last_board_snapshot");
-          const boardKeysToClear: string[] = [];
+          const keysToClear: string[] = [];
           for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
-            if (k && (k.startsWith("vocaship_board_") || k.startsWith("vocaship_pdf_"))) {
-              boardKeysToClear.push(k);
+            if (
+              k &&
+              (k.startsWith("vocaship_board_") ||
+                k.startsWith("vocaship_pdf_") ||
+                (k.startsWith("vocaship_cache_") && k.endsWith("_timeline")))
+            ) {
+              keysToClear.push(k);
             }
           }
-          boardKeysToClear.forEach((k) => localStorage.removeItem(k));
+          keysToClear.forEach((k) => localStorage.removeItem(k));
           window.dispatchEvent(new Event("vocaship_active_class_change"));
         } catch {}
       }
 
-      broadcastPdfClear();
-      await teacherPublish({ type: "PDF_CLEARED" }, { reliable: true });
+      const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+      const roomKey = String(classId || "").trim();
+      const effectiveSessionId = (liveSessionId || sessionId || "").trim() || null;
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      const roomKeyLower = String(classId || "").trim().toLowerCase();
-      if (roomKeyLower) {
-        await fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-state`, {
-          method: "DELETE",
-          keepalive: true,
-        }).catch(() => {});
-      }
+      // 3. DataChannel üzerinden SESSION_ENDED & PDF_CLEARED sinyali gönder ve LiveKit odasından ayrıl
+      try {
+        broadcastPdfClear();
+        await teacherPublish({ type: "PDF_CLEARED" }, { reliable: true });
+        await teacherPublish(
+          { type: "SESSION_ENDED", classId: roomKey, sessionId: effectiveSessionId },
+          { reliable: true }
+        );
+      } catch {}
 
-      const effectiveSessionId = liveSessionId || sessionId;
-      if (effectiveSessionId) {
-        await fetch(`${apiUrl}/api/v1/classroom/sessions/${encodeURIComponent(effectiveSessionId)}/complete`, {
+      try {
+        await disconnectRoom();
+      } catch {}
+
+      // 4. Backend'e sınıf bazlı kesin oturum kapatma isteğini await ile tamamla
+      if (roomKey) {
+        await fetch(`${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(roomKey)}/end-live`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            session_id: effectiveSessionId,
             duration_minutes: computedDuration,
           }),
-        }).catch((e) => console.warn("Session complete error:", e));
+        }).catch((e) => console.warn("Class end-live error:", e));
       }
 
-      confetti({ particleCount: 50, spread: 70, origin: { y: 0.6 } });
-      setTimeout(() => {
-        router.push("/classroom?tab=calendar");
-      }, 500);
+      // Yönlendirmeden hemen önce olası tüm yarış koşullarını tekrar temizle
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("vocaship_active_class");
+          sessionStorage.removeItem("vocaship_active_class");
+          window.dispatchEvent(new Event("vocaship_active_class_change"));
+        } catch {}
+      }
+
+      // 5. İstek bittikten sonra /classroom sayfasına kesin yönlendir
+      router.replace("/classroom");
     } catch (err) {
       console.error("Ders sonlandırma hatası:", err);
+      router.replace("/classroom");
     } finally {
       setIsEndingLesson(false);
     }
@@ -1510,10 +1554,17 @@ function SmartBoardConsoleInner({
     };
 
     syncBoardStateViaHttp();
-    const httpPollTimer = setInterval(syncBoardStateViaHttp, 3000);
+    const httpPollTimer = setInterval(() => {
+      if (isEndingLessonRef.current) return;
+      void syncBoardStateViaHttp();
+    }, 3000);
+    httpPollTimerRef.current = httpPollTimer;
     return () => {
       active = false;
       clearInterval(httpPollTimer);
+      if (httpPollTimerRef.current === httpPollTimer) {
+        httpPollTimerRef.current = null;
+      }
     };
   }, [isTeacher, classId, liveSessionId, sessionId, isLiveKitConnected, fetchAndRenderServerPdf]);
 
@@ -1907,6 +1958,7 @@ function SmartBoardConsoleInner({
     }
 
     const emitHeartbeat = () => {
+      if (isEndingLessonRef.current) return;
       publishBoardData(
         {
           type: "INSTRUCTOR_HEARTBEAT",
@@ -1926,7 +1978,13 @@ function SmartBoardConsoleInner({
 
     emitHeartbeat();
     const hbInterval = setInterval(emitHeartbeat, 4000);
-    return () => clearInterval(hbInterval);
+    heartbeatIntervalRef.current = hbInterval;
+    return () => {
+      clearInterval(hbInterval);
+      if (heartbeatIntervalRef.current === hbInterval) {
+        heartbeatIntervalRef.current = null;
+      }
+    };
   }, [
     isTeacher,
     isLiveKitConnected,
@@ -1960,10 +2018,24 @@ function SmartBoardConsoleInner({
     });
   }, [subscribeParticipantDisconnected]);
 
-  // LiveKit DataChannel Dinleyicisi (El Kaldırma + Söz Verme + Tahta Senkronizasyonu)
+  // LiveKit DataChannel Dinleyicisi (El Kaldırma + Söz Verme + Tahta Senkronizasyonu + Ders Bitişi)
   useEffect(() => {
     return subscribeBoardData((msg: any) => {
       if (!msg || typeof msg !== "object") return;
+
+      // Eğitmen dersi bitirdiğinde (SESSION_ENDED) öğrenci oturumunu temizleyip sınıfa yönlendir
+      if (msg.type === "SESSION_ENDED" && !isTeacher) {
+        isEndingLessonRef.current = true;
+        try {
+          localStorage.removeItem("vocaship_active_class");
+          sessionStorage.removeItem("vocaship_active_class");
+          localStorage.removeItem("vocaship_live_session");
+          window.dispatchEvent(new Event("vocaship_active_class_change"));
+        } catch {}
+        void disconnectRoom();
+        router.replace("/classroom");
+        return;
+      }
 
       // 0. ORTAK OLAYLAR: El Kaldırma (RAISE_HAND_TOGGLE / LOWER_HAND / GRANT_SPEAK / SYNC_HANDS_*)
       if (msg.type === "RAISE_HAND_TOGGLE" && msg.identity) {

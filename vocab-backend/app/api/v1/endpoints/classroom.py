@@ -786,6 +786,110 @@ def start_live_session_endpoint(
     return result
 
 
+@router.post("/classes/{class_id}/end-live", status_code=status.HTTP_200_OK)
+@router.post("/classes/{class_id}/end-live/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def end_live_class_endpoint(
+    class_id: str,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    db: Client = Depends(get_db),
+):
+    """
+    Eğitmen 'Dersi Bitir' butonuna bastığında session_id gelse de gelmese de
+    class_sessions tablosundaki bu class_id'ye ait TÜM 'live' oturumları
+    status='completed' ve ended_at=NOW() olarak kapatır, bellek içi tahta ve
+    aktif canlı oturum haritalarını tamamen temizler.
+    """
+    clean_class_id = (class_id or "").strip()
+    if not clean_class_id:
+        raise HTTPException(status_code=400, detail="Geçersiz sınıf kimliği.")
+
+    body = payload if isinstance(payload, dict) else {}
+    req_session_id = str(body.get("session_id") or "").strip() or None
+    duration_minutes = body.get("duration_minutes")
+    if duration_minutes is not None:
+        try:
+            duration_minutes = max(1, int(duration_minutes))
+        except Exception:
+            duration_minutes = None
+    notes = body.get("notes") if isinstance(body.get("notes"), str) else None
+
+    ended_at_iso = datetime.now(timezone.utc).isoformat()
+    active_db = db if db is not None else get_db()
+
+    # 1. Veritabanında bu class_id'ye ait TÜM 'live' oturumları kesin olarak kapat
+    update_fields: Dict[str, Any] = {
+        "status": "completed",
+        "ended_at": ended_at_iso,
+    }
+    if duration_minutes is not None:
+        update_fields["duration_minutes"] = duration_minutes
+    if notes is not None:
+        update_fields["notes"] = notes
+
+    try:
+        active_db.table("class_sessions").update(update_fields).eq("class_id", clean_class_id).eq("status", "live").execute()
+    except Exception:
+        try:
+            active_db.table("class_sessions").update(
+                {"status": "completed", "ended_at": ended_at_iso}
+            ).eq("class_id", clean_class_id).eq("status", "live").execute()
+        except Exception:
+            try:
+                active_db.table("class_sessions").update(
+                    {"status": "completed"}
+                ).eq("class_id", clean_class_id).eq("status", "live").execute()
+            except Exception as db_err:
+                print(f"[POST /classes/{clean_class_id}/end-live DB warning]: {db_err}")
+
+    # 2. Belirli bir session_id iletildiyse onu da doğrudan kapat
+    if req_session_id:
+        try:
+            classroom_service.complete_session(
+                session_id=req_session_id,
+                duration_minutes=duration_minutes,
+                notes=notes,
+                db=active_db,
+            )
+        except Exception:
+            try:
+                active_db.table("class_sessions").update(
+                    {"status": "completed", "ended_at": ended_at_iso}
+                ).eq("id", req_session_id).execute()
+            except Exception:
+                pass
+
+    # 3. Bellek içi oturum listesini temizle
+    norm_cid = _norm_board_key(clean_class_id)
+    try:
+        for mem_sess in getattr(classroom_service, "IN_MEMORY_CLASS_SESSIONS", []):
+            if _norm_board_key(str(mem_sess.get("class_id") or "")) == norm_cid and str(mem_sess.get("status") or "").lower() == "live":
+                mem_sess["status"] = "completed"
+                mem_sess["ended_at"] = ended_at_iso
+    except Exception:
+        pass
+
+    # 4. Bellek içi ACTIVE_LIVE_SESSIONS ve BOARD_STATES kayıtlarını temizle
+    for code_key, sess in list(ACTIVE_LIVE_SESSIONS.items()):
+        sess_cid = _norm_board_key(str(sess.get("classId") or sess.get("class_id") or ""))
+        sess_sid = str(sess.get("id") or "").strip()
+        if sess_cid == norm_cid or (req_session_id and sess_sid == req_session_id):
+            sess["isLive"] = False
+            sess["is_live"] = False
+            sess["status"] = "completed"
+            ACTIVE_LIVE_SESSIONS.pop(code_key, None)
+
+    _reset_board_state_for_class(clean_class_id, clear_active_session=True)
+    if req_session_id:
+        _reset_board_state_for_session(req_session_id)
+
+    return {
+        "status": "completed",
+        "class_id": clean_class_id,
+        "session_id": req_session_id,
+        "ended_at": ended_at_iso,
+    }
+
+
 @router.post("/sessions/{session_id}/start", status_code=status.HTTP_200_OK)
 def start_session_endpoint(
     session_id: str,

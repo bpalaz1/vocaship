@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Tv, ArrowRight, LogOut } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
+import { API_BASE } from "../../config";
 
 export interface ActiveClassSession {
   classId: string;
   sessionId?: string;
   className: string;
+  status?: string;
   role?: "teacher" | "student" | "attendee";
   userId?: string;
   startedAt?: string | number;
@@ -20,29 +22,36 @@ export default function ActiveClassBanner() {
   const router = useRouter();
   const [activeSession, setActiveSession] = useState<ActiveClassSession | null>(null);
 
-  const checkActiveSession = () => {
+  const clearStoredActiveClass = useCallback(() => {
+    try {
+      localStorage.removeItem("vocaship_active_class");
+      sessionStorage.removeItem("vocaship_active_class");
+      localStorage.removeItem("vocaship_live_session");
+    } catch {}
+    setActiveSession(null);
+  }, []);
+
+  const checkActiveSession = useCallback(() => {
     if (typeof window === "undefined") return;
     try {
       const stored = localStorage.getItem("vocaship_active_class");
       if (stored) {
         const parsed = JSON.parse(stored);
         const cid = String(parsed?.classId || "").trim();
-        if (!cid || cid === "undefined" || cid === "null") {
-          localStorage.removeItem("vocaship_active_class");
-          setActiveSession(null);
+        const storedStatus = String(parsed?.status || "live").trim().toLowerCase();
+        // Yalnızca status === "live" olan oturumları aktif kabul et; completed/ended olanları anında temizle
+        if (!cid || cid === "undefined" || cid === "null" || storedStatus !== "live") {
+          clearStoredActiveClass();
           return;
         }
-        setActiveSession({ ...parsed, classId: cid });
+        setActiveSession({ ...parsed, classId: cid, status: "live" });
         return;
       }
       setActiveSession(null);
     } catch {
-      try {
-        localStorage.removeItem("vocaship_active_class");
-      } catch {}
-      setActiveSession(null);
+      clearStoredActiveClass();
     }
-  };
+  }, [clearStoredActiveClass]);
 
   useEffect(() => {
     checkActiveSession();
@@ -55,15 +64,52 @@ export default function ActiveClassBanner() {
       window.removeEventListener("storage", handleStorageChange);
       window.removeEventListener("vocaship_active_class_change", handleStorageChange);
     };
-  }, []);
+  }, [checkActiveSession]);
 
-  // Sayfa yönlendirmelerinde de oturumu denetle (otomatik bitirme yok — yalnızca Dersi Bitir ile kapanır)
+  // Sayfa yönlendirmelerinde de oturumu denetle
   useEffect(() => {
     checkActiveSession();
-  }, [pathname]);
+  }, [pathname, checkActiveSession]);
 
-  // Kullanıcı zaten akıllı tahtadaysa veya aktif oturum yoksa şeridi gösterme
-  if (!activeSession || pathname?.startsWith("/classroom/board")) {
+  // Sunucu tarafında oturumun hâlâ status === "live" olduğunu doğrula; completed ise şeridi temizle
+  useEffect(() => {
+    if (!activeSession?.classId || pathname?.startsWith("/classroom/board")) return;
+    let cancelled = false;
+    const apiUrl = API_BASE.replace(/\/+$/, "");
+
+    const verifyLiveStatus = async () => {
+      try {
+        const res = await fetch(
+          `${apiUrl}/api/v1/classroom/classes/${encodeURIComponent(activeSession.classId)}/active-session`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const backendStatus = String(data?.status || "").trim().toLowerCase();
+        const isStillLive =
+          backendStatus === "live" ||
+          data?.active === true ||
+          data?.has_active_session === true;
+
+        if (!isStillLive) {
+          clearStoredActiveClass();
+          window.dispatchEvent(new Event("vocaship_active_class_change"));
+        }
+      } catch {}
+    };
+
+    void verifyLiveStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSession?.classId, pathname, clearStoredActiveClass]);
+
+  // Kullanıcı zaten akıllı tahtadaysa, aktif oturum yoksa veya status !== "live" ise şeridi gösterme
+  if (
+    !activeSession ||
+    (activeSession.status && activeSession.status !== "live") ||
+    pathname?.startsWith("/classroom/board")
+  ) {
     return null;
   }
 

@@ -62,6 +62,7 @@ export interface LiveKitBoardContextValue {
   mediaError: string | null;
   connectionError: string | null;
   reconnectLiveKit: () => void;
+  disconnectRoom: () => Promise<void>;
   toggleMicrophone: () => Promise<void>;
   enableMicrophone: () => Promise<void>;
   toggleCamera: () => Promise<void>;
@@ -85,6 +86,7 @@ const LiveKitBoardContext = createContext<LiveKitBoardContextValue>({
   mediaError: null,
   connectionError: null,
   reconnectLiveKit: () => {},
+  disconnectRoom: async () => {},
   toggleMicrophone: async () => {},
   enableMicrophone: async () => {},
   toggleCamera: async () => {},
@@ -407,6 +409,12 @@ function LiveKitBoardBridge({
     [participants, role]
   );
 
+  const disconnectRoom = useCallback(async () => {
+    try {
+      await room?.disconnect();
+    } catch {}
+  }, [room]);
+
   const ctxValue = useMemo<LiveKitBoardContextValue>(
     () => ({
       isConnected,
@@ -422,6 +430,7 @@ function LiveKitBoardBridge({
       mediaError: mediaError || (!isConnected ? tokenError || roomError || null : null),
       connectionError: activeConnectionError,
       reconnectLiveKit: () => onReconnect?.(),
+      disconnectRoom,
       toggleMicrophone,
       enableMicrophone,
       toggleCamera,
@@ -446,6 +455,7 @@ function LiveKitBoardBridge({
       roomError,
       activeConnectionError,
       onReconnect,
+      disconnectRoom,
       toggleMicrophone,
       enableMicrophone,
       toggleCamera,

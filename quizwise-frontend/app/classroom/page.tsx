@@ -177,11 +177,12 @@ function ClassroomContent() {
   const [showJoinPinModal, setShowJoinPinModal] = useState(false);
   const [studentPin, setStudentPin] = useState("");
 
-  // Devam Eden Aktif Oturum (Henüz Dersi Bitir yapılmamış sınıf)
+  // Devam Eden Aktif Oturum (Yalnızca status === "live" olan oturumlar)
   const [activeSession, setActiveSession] = useState<{
     classId: string;
     sessionId?: string;
     className: string;
+    status?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -190,10 +191,18 @@ function ClassroomContent() {
         const stored = localStorage.getItem("vocaship_active_class");
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (parsed?.classId && parsed.classId !== "undefined" && parsed.classId !== "null") {
-            setActiveSession(parsed);
+          const storedStatus = String(parsed?.status || "live").trim().toLowerCase();
+          if (
+            parsed?.classId &&
+            parsed.classId !== "undefined" &&
+            parsed.classId !== "null" &&
+            storedStatus === "live"
+          ) {
+            setActiveSession({ ...parsed, status: "live" });
             return;
           }
+          localStorage.removeItem("vocaship_active_class");
+          sessionStorage.removeItem("vocaship_active_class");
         }
       } catch {}
       setActiveSession(null);
@@ -207,6 +216,25 @@ function ClassroomContent() {
       window.removeEventListener("vocaship_active_class_change", checkActiveSession);
     };
   }, []);
+
+  // Backend zaman tüneli verisi geldiğinde, completed olmuş eski localStorage kaydını otomatik temizle
+  useEffect(() => {
+    if (!activeSession?.classId) return;
+    const allSessions = [...teachingSessions, ...attendingSessions];
+    const matchingClassSessions = allSessions.filter((s) => s.class_id === activeSession.classId);
+    if (matchingClassSessions.length === 0) return;
+    const hasLiveSession = matchingClassSessions.some(
+      (s) => String(s.status || "").trim().toLowerCase() === "live"
+    );
+    if (!hasLiveSession) {
+      try {
+        localStorage.removeItem("vocaship_active_class");
+        sessionStorage.removeItem("vocaship_active_class");
+        window.dispatchEvent(new Event("vocaship_active_class_change"));
+      } catch {}
+      setActiveSession(null);
+    }
+  }, [activeSession?.classId, teachingSessions, attendingSessions]);
 
   // Ön Isıtma (Pre-Warm): Kullanıcı /classroom sayfasına girdiği anda sunucuyu sessizce uyandır
   useEffect(() => {
@@ -752,7 +780,19 @@ function ClassroomContent() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     {activeClasses.map((cls) => {
-                      const isCurrentActive = activeSession?.classId === cls.id;
+                      const classSessions = [...teachingSessions, ...attendingSessions].filter(
+                        (s) => s.class_id === cls.id
+                      );
+                      const hasLiveBackendSession = classSessions.some(
+                        (s) => String(s.status || "").trim().toLowerCase() === "live"
+                      );
+                      const hasOnlyNonLiveBackendSessions =
+                        classSessions.length > 0 && !hasLiveBackendSession;
+                      const isCurrentActive =
+                        hasLiveBackendSession ||
+                        (activeSession?.classId === cls.id &&
+                          String(activeSession?.status || "live").trim().toLowerCase() === "live" &&
+                          !hasOnlyNonLiveBackendSessions);
                       return (
                         <ClassCard
                           key={cls.id}
