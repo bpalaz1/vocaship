@@ -42,13 +42,7 @@ export interface ClassroomPodiumModalProps {
   onRewardsClaimed?: (result: AwardGameRewardsResult) => void;
 }
 
-const DEFAULT_PARTICIPANTS: PodiumParticipant[] = [
-  { id: "p1", name: "Efe Yılmaz", avatar: "👑", score: 940, rank: 1 },
-  { id: "p2", name: "Selin Kaya", avatar: "🦊", score: 860, rank: 2 },
-  { id: "p3", name: "Can Demir", avatar: "🚀", score: 780, rank: 3 },
-  { id: "p4", name: "Zeynep Aydın", avatar: "🌸", score: 650, rank: 4 },
-  { id: "p5", name: "Sen (Öğrenci)", avatar: "🌟", score: 590, rank: 5, isCurrentUser: true },
-];
+const DEFAULT_PARTICIPANTS: PodiumParticipant[] = [];
 
 export default function ClassroomPodiumModal({
   isOpen,
@@ -119,22 +113,11 @@ export default function ClassroomPodiumModal({
 
   if (!isOpen) return null;
 
-  // Sıralamadaki ilk 3 kişiyi bul
-  const first = participants.find((p) => p.rank === 1) || {
-    name: t("game_pod_1st", "1. Şampiyon"),
-    avatar: "👑",
-    score: 950,
-  };
-  const second = participants.find((p) => p.rank === 2) || {
-    name: t("game_pod_2nd", "2. Finalist"),
-    avatar: "🥈",
-    score: 820,
-  };
-  const third = participants.find((p) => p.rank === 3) || {
-    name: t("game_pod_3rd", "3. Derece"),
-    avatar: "🥉",
-    score: 740,
-  };
+  // Sıralamadaki gerçek ilk 3 kişiyi bul (sahte/bot isimle doldurma)
+  const first = participants.find((p) => p.rank === 1) || participants[0] || null;
+  const second = participants.find((p) => p.rank === 2) || (participants.length > 1 ? participants[1] : null);
+  const third = participants.find((p) => p.rank === 3) || (participants.length > 2 ? participants[2] : null);
+  const visiblePodiumCount = [first, second, third].filter(Boolean).length;
 
   // Güvenli Ödül Talep İşlemi (Server Action / Backend API)
   const handleClaimRewards = async () => {
@@ -216,11 +199,21 @@ export default function ClassroomPodiumModal({
         </div>
 
         {/* ========================================================================= */}
-        {/* 1. CANLI PODYUM BLOKLARI (2. Sıra - 1. Şampiyon - 3. Sıra)                 */}
+        {/* 1. CANLI PODYUM BLOKLARI (Yalnızca Gerçek Katılımcılar)                    */}
         {/* ========================================================================= */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4 items-end pt-4 pb-2 relative z-10">
+        {visiblePodiumCount > 0 && (
+        <div
+          className={`grid gap-2.5 sm:gap-4 items-end pt-4 pb-2 relative z-10 mx-auto ${
+            visiblePodiumCount === 1
+              ? "grid-cols-1 max-w-[200px]"
+              : visiblePodiumCount === 2
+              ? "grid-cols-2 max-w-sm"
+              : "grid-cols-3"
+          }`}
+        >
           {/* 2. BASAMAK (GÜMÜŞ) */}
-          <div className="flex flex-col items-center space-y-2">
+          {second && (
+          <div className="flex flex-col items-center space-y-2 order-1">
             <div className="relative">
               <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-slate-800 border-2 border-slate-400/60 flex items-center justify-center text-xl sm:text-2xl shadow-md">
                 {second.avatar || "🥈"}
@@ -238,9 +231,11 @@ export default function ClassroomPodiumModal({
               <span className="text-xs font-black text-slate-300 mt-1">{t("game_pod_rank2", "2. SIRA")}</span>
             </div>
           </div>
+          )}
 
           {/* 1. BASAMAK (ALTIN ŞAMPİYON - EN YÜKSEK) */}
-          <div className="flex flex-col items-center space-y-2">
+          {first && (
+          <div className={`flex flex-col items-center space-y-2 ${visiblePodiumCount >= 2 ? "order-2" : "order-1"}`}>
             <div className="relative">
               <div className="absolute -top-4 left-1/2 -translate-x-1/2 text-amber-300 animate-bounce">
                 <Crown className="w-6 h-6 fill-amber-400 text-yellow-300 drop-shadow-md" />
@@ -262,9 +257,11 @@ export default function ClassroomPodiumModal({
               <span className="text-sm font-black text-amber-300 mt-1">{t("game_pod_champion", "ŞAMPİYON")}</span>
             </div>
           </div>
+          )}
 
           {/* 3. BASAMAK (BRONZ) */}
-          <div className="flex flex-col items-center space-y-2">
+          {third && (
+          <div className="flex flex-col items-center space-y-2 order-3">
             <div className="relative">
               <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-slate-800 border-2 border-amber-700/60 flex items-center justify-center text-xl sm:text-2xl shadow-md">
                 {third.avatar || "🥉"}
@@ -282,7 +279,9 @@ export default function ClassroomPodiumModal({
               <span className="text-[11px] font-black text-amber-600 mt-1">{t("game_pod_rank3", "3. SIRA")}</span>
             </div>
           </div>
+          )}
         </div>
+        )}
 
         {/* ========================================================================= */}
         {/* 2. KULLANICININ KENDİ DERECESİ VE NET ÖDÜL KUTUSU                          */}

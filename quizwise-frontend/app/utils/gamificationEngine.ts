@@ -358,13 +358,23 @@ export function awardGamificationReward(
       writeUserRewardNumber("xp", curXP + totalXP);
     } catch {}
 
-    // 3. API Sync (Arka planda sessiz)
+    // 3. API Sync (Arka planda sessiz - gerçek kullanıcı ID ile)
+    let authUserId: string | undefined;
+    try {
+      const rawUser = localStorage.getItem("vorego_auth_user");
+      if (rawUser) {
+        const parsedUser = JSON.parse(rawUser);
+        if (parsedUser?.id) authUserId = String(parsedUser.id);
+      }
+    } catch {}
+
     fetch(`${API_BASE}/api/v1/gamification/award-xp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "arena_game_reward",
         amount: totalXP,
+        user_id: authUserId,
         details: { label: resolvedLabel },
       }),
     }).catch(() => {});

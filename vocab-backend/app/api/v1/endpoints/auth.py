@@ -320,6 +320,7 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
         "daily_ai_stories_used": 0,
         "daily_speaking_sessions_used": 0,
         "last_quota_reset_date": today_str,
+        "leaderboard_opt_in": False,
     }
 
     core_supabase_record: Dict[str, Any] = {
@@ -841,24 +842,43 @@ def update_user_profile(
             update_data["email"] = clean_email
             meta_data["email"] = clean_email
 
-    if not update_data:
+    opt_in_requested: Optional[bool] = None
+    if payload.leaderboard_opt_in is not None:
+        opt_in_requested = bool(payload.leaderboard_opt_in)
+    elif payload.show_on_leaderboard is not None:
+        opt_in_requested = bool(payload.show_on_leaderboard)
+
+    if not update_data and opt_in_requested is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Güncellenecek en az bir alan belirtilmelidir.",
         )
 
     db = get_db()
-    # 1. Primary DB (Supabase / Fallback) güncelleme
-    try:
-        db.table("users").update(update_data).eq("id", user_id).execute()
-    except Exception as exc:
-        logger.warning(f"[Auth] users tablosu profile güncelleme uyarısı: {exc}")
+    if update_data:
+        # 1. Primary DB (Supabase / Fallback) güncelleme
+        try:
+            db.table("users").update(update_data).eq("id", user_id).execute()
+        except Exception as exc:
+            logger.warning(f"[Auth] users tablosu profile güncelleme uyarısı: {exc}")
 
-    # 2. Yerel SQLite DB güncelleme
-    try:
-        _local_auth_db.table("users").update(update_data).eq("id", user_id).execute()
-    except Exception as exc:
-        logger.warning(f"[Auth] Yerel DB profile güncelleme uyarısı: {exc}")
+        # 2. Yerel SQLite DB güncelleme
+        try:
+            _local_auth_db.table("users").update(update_data).eq("id", user_id).execute()
+        except Exception as exc:
+            logger.warning(f"[Auth] Yerel DB profile güncelleme uyarısı: {exc}")
+
+    # 2b. Liderlik tablosu gizlilik (opt-in) tercihi senkronizasyonu
+    from app.services.gamification_service import (
+        set_leaderboard_opt_in,
+        get_user_leaderboard_opt_in,
+    )
+    if opt_in_requested is not None:
+        try:
+            set_leaderboard_opt_in(user_id=user_id, opt_in=opt_in_requested)
+            meta_data["leaderboard_opt_in"] = opt_in_requested
+        except Exception as exc:
+            logger.warning(f"[Auth] leaderboard_opt_in güncelleme uyarısı: {exc}")
 
     # 3. Supabase Auth user_metadata senkronizasyonu
     supabase_client = get_supabase_client()
@@ -885,6 +905,12 @@ def update_user_profile(
 
     p_tier = "pro" if (final_is_pro or final_role == "admin") else "free"
 
+    final_opt_in = (
+        opt_in_requested
+        if opt_in_requested is not None
+        else get_user_leaderboard_opt_in(updated_user, user_id)
+    )
+
     return UserResponse(
         id=user_id,
         full_name=final_full_name,
@@ -897,6 +923,7 @@ def update_user_profile(
         trial_ends_at=final_trial_ends_at,
         trial_days_left=final_trial_days_left,
         avatar_url=final_avatar,
+        leaderboard_opt_in=final_opt_in,
     )
 
 
@@ -918,6 +945,8 @@ def get_user_profile(current_user: Dict[str, Any] = Depends(get_current_user)) -
         final_trial_days_left = compute_trial_days_left(final_sub_status, final_trial_ends_at)
     final_is_pro = bool(user_row.get("is_pro", current_user.get("is_pro", False))) or str(user_row.get("role") or current_user.get("role") or "") == "admin"
     p_tier = "pro" if final_is_pro else "free"
+    from app.services.gamification_service import get_user_leaderboard_opt_in
+    final_opt_in = get_user_leaderboard_opt_in(user_row, user_id)
     return UserResponse(
         id=user_id,
         full_name=str(user_row.get("full_name") or current_user.get("full_name") or ""),
@@ -930,6 +959,7 @@ def get_user_profile(current_user: Dict[str, Any] = Depends(get_current_user)) -
         trial_ends_at=final_trial_ends_at,
         trial_days_left=final_trial_days_left,
         avatar_url=user_row.get("avatar_url") or current_user.get("avatar_url"),
+        leaderboard_opt_in=final_opt_in,
     )
 
 

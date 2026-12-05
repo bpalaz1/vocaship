@@ -50,6 +50,7 @@ class UserResponse(BaseModel):
     trial_ends_at: Optional[str] = None
     trial_days_left: Optional[int] = None
     avatar_url: Optional[str] = None
+    leaderboard_opt_in: bool = False
 
 
 class UpdateProfileRequest(BaseModel):
@@ -58,6 +59,8 @@ class UpdateProfileRequest(BaseModel):
     email: Optional[EmailStr] = Field(None, description="Güncellenecek e-posta adresi")
     avatar_url: Optional[str] = Field(None, description="Profil avatar URL'i")
     plan_tier: Optional[str] = Field(None, description="Güncellenecek üyelik planı")
+    leaderboard_opt_in: Optional[bool] = Field(None, description="Liderlik tablosu görünürlük tercihi (varsayılan: False)")
+    show_on_leaderboard: Optional[bool] = Field(None, description="leaderboard_opt_in için alternatif alan")
 
 
 class AuthResponse(BaseModel):

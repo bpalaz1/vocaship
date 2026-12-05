@@ -4,18 +4,17 @@ import React, { useState, useEffect } from "react";
 import {
   Trophy,
   Flame,
-  Zap,
   X,
   Crown,
-  Medal,
-  Sparkles,
   RefreshCw,
   UserCheck,
   Shield,
-  Info,
+  Lock,
+  Loader2,
+  Users,
 } from "lucide-react";
-import { API_BASE } from "../config";
 import { useLanguage } from "../context/LanguageContext";
+import { useProfile } from "../context/ProfileContext";
 import {
   LeaderboardEntry,
   LeaderboardResponse,
@@ -36,9 +35,13 @@ export default function LeaderboardModal({
   userId,
 }: LeaderboardModalProps) {
   const { t } = useLanguage();
+  const { userProfile, setLeaderboardOptIn } = useProfile();
   const [timeframe, setTimeframe] = useState<"weekly" | "all_time">("weekly");
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [optingIn, setOptingIn] = useState<boolean>(false);
+
+  const isOptedIn = Boolean(userProfile?.leaderboard_opt_in);
 
   const fetchLeaderboardData = async (tf: "weekly" | "all_time") => {
     setLoading(true);
@@ -56,7 +59,7 @@ export default function LeaderboardModal({
     if (isOpen) {
       fetchLeaderboardData(timeframe);
     }
-  }, [isOpen, timeframe]);
+  }, [isOpen, timeframe, isOptedIn]);
 
   if (!isOpen) return null;
 
@@ -67,10 +70,21 @@ export default function LeaderboardModal({
   const remainingEntries = entries.slice(3);
   const currentUser = entries.find((e) => e.is_current_user);
 
-  const userRank = data?.current_user_rank || currentUser?.rank || 1;
-  const userWeeklyXP = data?.current_user_weekly_xp ?? (currentUser?.weekly_xp || currentUser?.total_xp || 420);
-  const userAllTimeXP = data?.current_user_all_time_xp ?? (currentUser?.all_time_xp || currentUser?.total_xp || 3150);
-  const userLevel = currentUser?.level || 4;
+  const userRank = data?.current_user_rank || currentUser?.rank || 0;
+  const userWeeklyXP = data?.current_user_weekly_xp ?? currentUser?.weekly_xp ?? 0;
+  const userAllTimeXP = data?.current_user_all_time_xp ?? currentUser?.all_time_xp ?? 0;
+  const userLevel = currentUser?.level || 1;
+
+  const handleJoinNow = async () => {
+    if (optingIn) return;
+    setOptingIn(true);
+    try {
+      await setLeaderboardOptIn(true);
+      await fetchLeaderboardData(timeframe);
+    } finally {
+      setOptingIn(false);
+    }
+  };
 
   return (
     <div
@@ -163,6 +177,24 @@ export default function LeaderboardModal({
         {/* 2. MODAL GÖVDESİ (PODYUM BASAMAKLARI & LİSTE)                  */}
         {/* ============================================================== */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+          {!isOptedIn && (
+            <div className="p-3 rounded-2xl bg-slate-950/90 border border-amber-500/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>{t("lb_privacy_top_banner", "🔒 Şu an gizli moddasın — ismin listelerde görünmüyor.")}</span>
+              </div>
+              <button
+                type="button"
+                disabled={optingIn}
+                onClick={handleJoinNow}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                {optingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trophy className="w-3.5 h-3.5" />}
+                <span>{t("lb_join_competition_btn", "🏆 Yarışmaya Katıl")}</span>
+              </button>
+            </div>
+          )}
+
           {loading && !data ? (
             <div className="py-20 flex flex-col items-center justify-center space-y-3">
               <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin" />
@@ -170,12 +202,30 @@ export default function LeaderboardModal({
                 {t("lb_loading", "Sıralama verileri yükleniyor...")}
               </p>
             </div>
+          ) : entries.length === 0 ? (
+            <div className="py-12 text-center space-y-3">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-amber-400">
+                <Users className="w-7 h-7" />
+              </div>
+              <p className="text-sm font-bold text-white">
+                {t("lb_wlb_empty_title", "Henüz yarışmaya katılan oyuncu yok")}
+              </p>
+              <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                {t("lb_wlb_empty_desc", "Podyumda yalnızca yarışmaya katılmayı seçen gerçek oyuncular görünür.")}
+              </p>
+            </div>
           ) : (
             <>
-              {/* PODYUM BASAMAKLARI: 1., 2. ve 3. Sıra Blokları (🥇, 🥈, 🥉) */}
+              {/* PODYUM BASAMAKLARI: Yalnızca gerçek mevcut yarışmacılar */}
               <div
                 data-testid="podium-section"
-                className="grid grid-cols-3 gap-2 sm:gap-3 items-end pt-5 pb-2 px-1"
+                className={`grid gap-2 sm:gap-3 items-end pt-5 pb-2 px-1 mx-auto ${
+                  entries.length === 1
+                    ? "grid-cols-1 max-w-[180px]"
+                    : entries.length === 2
+                    ? "grid-cols-2 max-w-sm"
+                    : "grid-cols-3"
+                }`}
               >
                 {/* 2. Sıra (Gümüş 🥈 Podyum Bloğu) */}
                 {top2 && (
@@ -368,7 +418,7 @@ export default function LeaderboardModal({
             <span className="text-slate-200 font-semibold">
               {t("lb_you", "Sen")}:{" "}
               <strong className="text-emerald-400 font-mono font-extrabold">
-                #{userRank}
+                {isOptedIn && userRank > 0 ? `#${userRank}` : t("lb_hidden_short", "Gizli Mod")}
               </strong>{" "}
               •{" "}
               <span className="text-amber-300 font-bold font-mono">

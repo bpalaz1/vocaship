@@ -26,6 +26,7 @@ class UserProfileResponse(BaseModel):
     email: str
     full_name: str
     total_xp: int
+    weekly_xp: int = 0
     level: int
     title: str
     badge: str
@@ -42,6 +43,28 @@ class UserProfileResponse(BaseModel):
     coins: Optional[int] = 300
     active_avatar: Optional[str] = "🌟"
     active_avatar_id: Optional[str] = "char_default"
+    leaderboard_opt_in: bool = False
+
+
+class LeaderboardOptInRequest(BaseModel):
+    user_id: Optional[str] = Field(None, description="Kullanıcı kimliği")
+    leaderboard_opt_in: Optional[bool] = Field(None, description="Liderlik tablosunda görünme izni")
+    show_on_leaderboard: Optional[bool] = Field(None, description="leaderboard_opt_in alternatifi")
+
+    def get_opt_in(self) -> bool:
+        if self.leaderboard_opt_in is not None:
+            return bool(self.leaderboard_opt_in)
+        if self.show_on_leaderboard is not None:
+            return bool(self.show_on_leaderboard)
+        return False
+
+
+class LeaderboardOptInResponse(BaseModel):
+    user_id: str
+    leaderboard_opt_in: bool
+    total_xp: int = 0
+    weekly_xp: int = 0
+    message: str
 
 
 class LeaderboardEntry(BaseModel):
@@ -57,15 +80,26 @@ class LeaderboardEntry(BaseModel):
     is_current_user: bool = False
     weekly_xp: Optional[int] = None
     all_time_xp: Optional[int] = None
+    league_tier: Optional[str] = None
 
 
 class LeaderboardResponse(BaseModel):
     timeframe: str
-    current_user_rank: int
+    scope: str = "league"
+    league_tier: str = "Bronz"
+    cohort_number: int = 1
+    cohort_capacity: int = 30
+    current_user_opt_in: bool = False
+    is_current_user_ranked: bool = False
+    current_user_rank: int = 0
     current_user_weekly_xp: Optional[int] = 0
     current_user_all_time_xp: Optional[int] = 0
-    total_participants: int
-    entries: List[LeaderboardEntry]
+    total_participants: int = 0
+    class_id: Optional[str] = None
+    class_name: Optional[str] = None
+    class_code: Optional[str] = None
+    is_current_user_teacher: bool = False
+    entries: List[LeaderboardEntry] = Field(default_factory=list)
 
 
 class Character(BaseModel):

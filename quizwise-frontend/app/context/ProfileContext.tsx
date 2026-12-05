@@ -33,6 +33,7 @@ export interface UserProfile {
   tts_voice?: string;
   tts_speed?: string;
   theme?: "dark" | "light";
+  leaderboard_opt_in?: boolean;
 }
 
 export interface ProfileContextType {
@@ -40,6 +41,7 @@ export interface ProfileContextType {
   updateUsername: (newUsername: string) => Promise<void>;
   updateAvatar: (newAvatarUrl: string) => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
+  setLeaderboardOptIn: (optIn: boolean) => Promise<void>;
   refreshProfile: () => Promise<void>;
   isSettingsModalOpen: boolean;
   setIsSettingsModalOpen: (open: boolean) => void;
@@ -78,6 +80,7 @@ const DEFAULT_PROFILE: UserProfile = {
   tts_voice: "en-US-JennyNeural",
   tts_speed: "1.0x",
   theme: "dark",
+  leaderboard_opt_in: false,
 };
 
 const ProfileContext = createContext<ProfileContextType | undefined>(undefined);
@@ -229,6 +232,10 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           user.trialDaysLeft !== undefined
             ? user.trialDaysLeft
             : prev.trial_days_left,
+        leaderboard_opt_in:
+          typeof storedForUser.leaderboard_opt_in === "boolean"
+            ? storedForUser.leaderboard_opt_in
+            : false,
       };
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
@@ -294,6 +301,12 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
                 typeof data.trial_days_left === "number"
                   ? data.trial_days_left
                   : prev.trial_days_left ?? null,
+              leaderboard_opt_in:
+                typeof data.leaderboard_opt_in === "boolean"
+                  ? data.leaderboard_opt_in
+                  : typeof localStored.leaderboard_opt_in === "boolean"
+                  ? localStored.leaderboard_opt_in
+                  : false,
             };
             try {
               localStorage.setItem(STORAGE_KEY, JSON.stringify(synced));
@@ -351,6 +364,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     }
 
     const activeToken = token || (typeof window !== "undefined" ? localStorage.getItem("vorego_auth_token") : null);
+    const activeUid = updated.id || user?.id || getAuthUserIdFromStorage();
     if (activeToken) {
       try {
         const payload: Record<string, any> = {};
@@ -358,19 +372,47 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         if (updates.username !== undefined) payload.username = updates.username;
         if (updates.email !== undefined) payload.email = updates.email;
         if (updates.avatar_url !== undefined) payload.avatar_url = updates.avatar_url;
+        if (updates.leaderboard_opt_in !== undefined) {
+          payload.leaderboard_opt_in = Boolean(updates.leaderboard_opt_in);
+        }
 
-        await fetch(`${API_BASE}/api/v1/auth/profile`, {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${activeToken}`,
-          },
-          body: JSON.stringify(payload),
-        });
+        if (Object.keys(payload).length > 0) {
+          await fetch(`${API_BASE}/api/v1/auth/profile`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${activeToken}`,
+            },
+            body: JSON.stringify(payload),
+          });
+        }
       } catch (err) {
         console.warn("[ProfileContext] Backend profil güncelleme uyarısı:", err);
       }
     }
+
+    if (updates.leaderboard_opt_in !== undefined && activeUid) {
+      try {
+        await fetch(`${API_BASE}/api/v1/gamification/leaderboard/opt-in`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+          },
+          body: JSON.stringify({
+            user_id: activeUid,
+            leaderboard_opt_in: Boolean(updates.leaderboard_opt_in),
+          }),
+        });
+      } catch (err) {
+        console.warn("[ProfileContext] Liderlik opt-in senkronizasyon uyarısı:", err);
+      }
+    }
+  };
+
+  // 4b. Liderlik Tablosu Gizlilik (Opt-In) Anahtarı
+  const setLeaderboardOptIn = async (optIn: boolean) => {
+    await updateProfile({ leaderboard_opt_in: Boolean(optIn) });
   };
 
   // 5. Yalnızca Username Güncelleme
@@ -394,6 +436,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         updateUsername,
         updateAvatar,
         updateProfile,
+        setLeaderboardOptIn,
         refreshProfile,
         isSettingsModalOpen,
         setIsSettingsModalOpen,

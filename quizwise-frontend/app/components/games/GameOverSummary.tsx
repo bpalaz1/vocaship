@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import confetti from "canvas-confetti";
 import {
   Trophy,
@@ -13,11 +14,14 @@ import {
   BookmarkCheck,
   AlertCircle,
   Coins,
+  Lock,
+  Loader2,
 } from "lucide-react";
 import { awardGamificationReward } from "../../utils/gamificationEngine";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
 import { recordArenaSessionResult } from "../../utils/rewardEngine";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
 
 export interface GameMistakeItem {
   word: string;
@@ -55,9 +59,28 @@ export default function GameOverSummary({
   onViewPodium,
 }: GameOverSummaryProps) {
   const { t } = useLanguage();
+  const { userProfile, setLeaderboardOptIn } = useProfile();
   // Telafi edilmiş kelimeler (kelime -> boolean)
   const [compensatedWords, setCompensatedWords] = useState<Record<string, boolean>>({});
   const [activeSpeakingWord, setActiveSpeakingWord] = useState<string | null>(null);
+  const [isJoiningCompetition, setIsJoiningCompetition] = useState(false);
+  const [justJoinedCompetition, setJustJoinedCompetition] = useState(false);
+
+  const isLeaderboardOptIn = Boolean(userProfile?.leaderboard_opt_in);
+
+  const handleJoinCompetition = async () => {
+    if (isJoiningCompetition) return;
+    setIsJoiningCompetition(true);
+    try {
+      await setLeaderboardOptIn(true);
+      setJustJoinedCompetition(true);
+      try {
+        confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
+      } catch {}
+    } finally {
+      setIsJoiningCompetition(false);
+    }
+  };
 
   // Oyun sonu yanlışları (en fazla 5 kelime)
   const reviewMistakes = mistakes.slice(0, 5);
@@ -268,6 +291,56 @@ export default function GameOverSummary({
             </div>
           </div>
         )}
+
+        {/* ======================================================================= */}
+        {/* GİZLİ MOD (OPT-IN) OYUN SONU KATILIM DAVETİ                             */}
+        {/* ======================================================================= */}
+        {!isLeaderboardOptIn && !justJoinedCompetition ? (
+          <div className="p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-950/90 border border-slate-300 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 mt-0.5">
+                <Lock className="w-4 h-4" />
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {t(
+                  "game_optin_invite_text",
+                  "🔒 Şu an gizli moddasın; ismin podyumda görünmüyor. Bu skorla yarışmaya katılmak ister misin?"
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isJoiningCompetition}
+              onClick={handleJoinCompetition}
+              className="w-full sm:w-auto shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 transition active:scale-95 disabled:opacity-60 cursor-pointer"
+            >
+              {isJoiningCompetition ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Trophy className="w-3.5 h-3.5" />
+              )}
+              <span>{t("lb_join_competition_btn", "🏆 Yarışmaya Katıl")}</span>
+            </button>
+          </div>
+        ) : justJoinedCompetition ? (
+          <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-500/40 flex flex-col sm:flex-row items-center justify-between gap-2 text-left">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                {t(
+                  "game_optin_joined_ok",
+                  "Yarışmaya katıldın! Bu haftaki puanlarınla podyumdaki yerin açıldı."
+                )}
+              </span>
+            </div>
+            <Link
+              href="/leaderboard"
+              className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition"
+            >
+              {t("lb_view_table", "Sıralamayı Gör →")}
+            </Link>
+          </div>
+        ) : null}
 
         {/* Eylem Butonları: Tekrar Oyna & Arenaya Dön */}
         <div className="flex flex-col gap-2 pt-2 border-t border-slate-800/80">

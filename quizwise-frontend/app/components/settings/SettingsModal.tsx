@@ -25,6 +25,7 @@ import {
   TrendingUp,
   Clock,
   AlertCircle,
+  Trophy,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -44,7 +45,7 @@ export interface SettingsModalProps {
 
 export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsModalProps) {
   const { user } = useAuth();
-  const { userProfile, updateProfile } = useProfile();
+  const { userProfile, updateProfile, setLeaderboardOptIn } = useProfile();
   const { setAppTheme } = useAppTheme();
   const { language, setLanguage, t } = useLanguage();
   const { selectedCharacter, setSelectedCharacter } = usePersona();
@@ -59,6 +60,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
   const [emailError, setEmailError] = useState<string | null>(null);
   const [selectedAvatar, setSelectedAvatar] = useState("");
   const [isAvatarPickerOpen, setIsAvatarPickerOpen] = useState(false);
+  const [leaderboardOptIn, setLeaderboardOptInLocal] = useState<boolean>(
+    Boolean(userProfile.leaderboard_opt_in)
+  );
+  const [isTogglingLeaderboard, setIsTogglingLeaderboard] = useState(false);
 
   // Şifre Değiştirme Alt Formu
   const [showPasswordChange, setShowPasswordChange] = useState(false);
@@ -186,6 +191,11 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
       setEmail(resolvedEmail);
       setEmailError(null);
       setSelectedAvatar(userProfile.avatar_url || storedProfile.avatar_url || "");
+      setLeaderboardOptInLocal(
+        typeof userProfile.leaderboard_opt_in === "boolean"
+          ? userProfile.leaderboard_opt_in
+          : Boolean(storedProfile.leaderboard_opt_in)
+      );
       setSelectedLang(language || "tr");
       const storedLevel =
         (typeof window !== "undefined" ? localStorage.getItem("vocaship_target_level") : null) ||
@@ -267,6 +277,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         tts_voice: voiceTone,
         tts_speed: playbackSpeed,
         theme: themeMode,
+        leaderboard_opt_in: leaderboardOptIn,
       });
 
       // Küresel Nöral Sesi ve Çalışma Seviyesini Kaydet ve Senkronize Et
@@ -598,6 +609,67 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       {emailError}
                     </p>
                   )}
+                </div>
+
+                {/* Liderlik Tablosu Gizlilik (Opt-In) Anahtarı */}
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 border ${
+                          leaderboardOptIn
+                            ? "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-400"
+                            : "bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        {leaderboardOptIn ? <Trophy className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                          {t("settings_leaderboard_optin_title", "Liderlik Tablosunda Görün")}
+                        </span>
+                        <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug block mt-0.5">
+                          {leaderboardOptIn
+                            ? t(
+                                "settings_leaderboard_optin_on",
+                                "Yarışma Modu açık — haftalık 30 kişilik ligde ve öğrenci olduğun sınıfların podyumunda görünüyorsun."
+                              )
+                            : t(
+                                "settings_leaderboard_optin_off",
+                                "Sessiz Öğrenme Modu açık — ismin tüm podyumlardan gizli. Biriktirdiğin toplam ve haftalık XP silinmez."
+                              )}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={leaderboardOptIn}
+                      disabled={isTogglingLeaderboard}
+                      onClick={async () => {
+                        const nextVal = !leaderboardOptIn;
+                        setLeaderboardOptInLocal(nextVal);
+                        setIsTogglingLeaderboard(true);
+                        try {
+                          await setLeaderboardOptIn(nextVal);
+                        } finally {
+                          setIsTogglingLeaderboard(false);
+                        }
+                      }}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${
+                        leaderboardOptIn
+                          ? "bg-amber-500 border-amber-400"
+                          : "bg-slate-300 dark:bg-slate-700 border-slate-400 dark:border-slate-600"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                          leaderboardOptIn ? "translate-x-5" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Şifre Güncelleme Bölümü */}

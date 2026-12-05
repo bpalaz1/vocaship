@@ -1,14 +1,18 @@
 import logging
+import os
 import random
+import sqlite3
+import threading
 import uuid
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional, Dict, Any, Tuple, List
+from typing import Optional, Dict, Any, Tuple, List, Set
 from fastapi import HTTPException
-from app.core.database import get_db
+from app.core.database import get_db, get_write_db, get_supabase_client
 from app.schemas.gamification import (
     UserProfileResponse,
     LeaderboardEntry,
     LeaderboardResponse,
+    LeaderboardOptInResponse,
     Character,
     Chest,
     OpenChestResponse,
@@ -17,6 +21,222 @@ from app.schemas.gamification import (
 )
 
 logger = logging.getLogger("vocaship.gamification")
+
+# =========================================================================
+# GİZLİLİK (OPT-IN) & HAFTALIK XP YEDEK DEPOSU (VARSAYILAN: OPT-IN = FALSE)
+# =========================================================================
+_PREFS_LOCK = threading.Lock()
+_LEADERBOARD_OPT_IN_CACHE: Dict[str, bool] = {}
+_PREFS_DB_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "leaderboard_prefs.db",
+)
+
+
+def _ensure_prefs_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(_PREFS_DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_leaderboard_prefs (
+            user_id TEXT PRIMARY KEY,
+            leaderboard_opt_in INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS local_xp_ledger (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            xp_amount INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _read_local_opt_in(user_id: str) -> Optional[bool]:
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        return None
+    if clean_uid in _LEADERBOARD_OPT_IN_CACHE:
+        return _LEADERBOARD_OPT_IN_CACHE[clean_uid]
+    try:
+        with _PREFS_LOCK:
+            conn = _ensure_prefs_db()
+            try:
+                row = conn.execute(
+                    "SELECT leaderboard_opt_in FROM user_leaderboard_prefs WHERE user_id = ?",
+                    (clean_uid,),
+                ).fetchone()
+                if row is not None:
+                    val = bool(row["leaderboard_opt_in"])
+                    _LEADERBOARD_OPT_IN_CACHE[clean_uid] = val
+                    return val
+            finally:
+                conn.close()
+    except Exception as exc:
+        logger.debug(f"Local opt-in read warning: {exc}")
+    return None
+
+
+def _write_local_opt_in(user_id: str, opt_in: bool) -> None:
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        return
+    val = bool(opt_in)
+    _LEADERBOARD_OPT_IN_CACHE[clean_uid] = val
+    try:
+        with _PREFS_LOCK:
+            conn = _ensure_prefs_db()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO user_leaderboard_prefs (user_id, leaderboard_opt_in, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(user_id) DO UPDATE SET
+                        leaderboard_opt_in = excluded.leaderboard_opt_in,
+                        updated_at = excluded.updated_at
+                    """,
+                    (clean_uid, 1 if val else 0, datetime.now(timezone.utc).isoformat()),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception as exc:
+        logger.debug(f"Local opt-in write warning: {exc}")
+
+
+def _record_local_xp_tx(tx_id: str, user_id: str, xp_amount: int, action: str, created_at: str) -> None:
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid or xp_amount <= 0:
+        return
+    try:
+        with _PREFS_LOCK:
+            conn = _ensure_prefs_db()
+            try:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO local_xp_ledger (id, user_id, xp_amount, action, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (tx_id, clean_uid, int(xp_amount), str(action or "custom"), created_at),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception as exc:
+        logger.debug(f"Local XP ledger write warning: {exc}")
+
+
+def get_user_leaderboard_opt_in(user_row: Optional[Dict[str, Any]], user_id: Optional[str] = None) -> bool:
+    """
+    Kullanıcının liderlik tablosu görünürlük tercihini döner.
+    Varsayılan kesinlikle False (Sessiz Öğrenme Modu).
+    """
+    clean_uid = str(user_id or (user_row or {}).get("id") or "").strip()
+    if clean_uid and clean_uid in _LEADERBOARD_OPT_IN_CACHE:
+        return _LEADERBOARD_OPT_IN_CACHE[clean_uid]
+
+    if isinstance(user_row, dict):
+        if "leaderboard_opt_in" in user_row and user_row["leaderboard_opt_in"] is not None:
+            return bool(user_row["leaderboard_opt_in"])
+        if "show_on_leaderboard" in user_row and user_row["show_on_leaderboard"] is not None:
+            return bool(user_row["show_on_leaderboard"])
+
+    local_val = _read_local_opt_in(clean_uid)
+    if local_val is not None:
+        return local_val
+
+    return False
+
+
+def calculate_league_tier(weekly_xp: int) -> str:
+    """Haftalık XP bandına göre 4 temel lig seviyesini belirler (Bronz, Gümüş, Altın, Elmas)."""
+    xp = max(0, int(weekly_xp or 0))
+    if xp >= 1500:
+        return "Elmas"
+    if xp >= 800:
+        return "Altın"
+    if xp >= 300:
+        return "Gümüş"
+    return "Bronz"
+
+
+def _action_matches_activity_filter(action: Optional[str], activity: str) -> bool:
+    act_filter = str(activity or "all").strip().lower()
+    if act_filter in ("", "all"):
+        return True
+    act = str(action or "").strip().lower()
+    if act_filter == "reading":
+        return any(k in act for k in ("story", "read", "sm2", "card", "deck", "weak_spot"))
+    if act_filter == "games":
+        return any(k in act for k in ("game", "arena", "quiz", "duel", "boss", "match", "gravity", "gold", "scramble", "recall"))
+    return True
+
+
+def _get_weekly_xp_by_user(db, activity: str = "all") -> Dict[str, int]:
+    """Son 7 günün XP hareketlerini toplayarak her kullanıcı için haftalık XP haritası döner."""
+    now = datetime.now(timezone.utc)
+    seven_days_ago_iso = (now - timedelta(days=7)).isoformat()
+    weekly_totals: Dict[str, int] = {}
+    counted_tx_ids: Set[str] = set()
+
+    # 1. Primary DB (Supabase / LocalDatabaseClient) xp_transactions tablosu
+    try:
+        res = (
+            db.table("xp_transactions")
+            .select("id, user_id, xp_amount, action, created_at")
+            .gte("created_at", seven_days_ago_iso)
+            .execute()
+        )
+        for row in (res.data or []):
+            uid = str(row.get("user_id") or "").strip()
+            if not uid:
+                continue
+            if not _action_matches_activity_filter(row.get("action"), activity):
+                continue
+            tx_id = str(row.get("id") or "")
+            if tx_id:
+                counted_tx_ids.add(tx_id)
+            weekly_totals[uid] = weekly_totals.get(uid, 0) + max(0, int(row.get("xp_amount") or 0))
+    except Exception as exc:
+        logger.debug(f"Primary xp_transactions weekly query warning: {exc}")
+
+    # 2. Yerel SQLite yedek XP günlüğü (Supabase'te xp_transactions yoksa veya yazılamadıysa)
+    try:
+        with _PREFS_LOCK:
+            conn = _ensure_prefs_db()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT id, user_id, xp_amount, action, created_at
+                    FROM local_xp_ledger
+                    WHERE created_at >= ?
+                    """,
+                    (seven_days_ago_iso,),
+                ).fetchall()
+                for row in rows:
+                    tx_id = str(row["id"] or "")
+                    if tx_id and tx_id in counted_tx_ids:
+                        continue
+                    if not _action_matches_activity_filter(row["action"], activity):
+                        continue
+                    uid = str(row["user_id"] or "").strip()
+                    if not uid:
+                        continue
+                    weekly_totals[uid] = weekly_totals.get(uid, 0) + max(0, int(row["xp_amount"] or 0))
+            finally:
+                conn.close()
+    except Exception as exc:
+        logger.debug(f"Local XP ledger weekly query warning: {exc}")
+
+    return weekly_totals
 
 # XP Kuralları
 XP_RULES: Dict[str, int] = {
@@ -155,15 +375,15 @@ def get_or_create_user(db, user_id: Optional[str] = None) -> Dict[str, Any]:
 
 
 def get_user_profile(user_id: Optional[str] = None) -> UserProfileResponse:
-    """Kullanıcının profil, XP, seviye ve streak bilgilerini döner ve günlük girişi günceller."""
-    db = get_db()
+    """Kullanıcının profil, XP, seviye, haftalık XP, opt-in ve streak bilgilerini döner ve günlük girişi günceller."""
+    db = get_write_db() or get_db()
     user = get_or_create_user(db, user_id)
 
     curr_xp = int(user.get("total_xp") or 0)
     curr_coins = int(user.get("coins") if user.get("coins") is not None else 0)
     curr_streak = int(user.get("streak_days") or 0)
     last_active = user.get("last_active_date")
-    active_avatar = str(user.get("active_avatar") or "🌟")
+    active_avatar = str(user.get("avatar_url") or user.get("active_avatar") or "🌟")
     active_avatar_id = str(user.get("active_avatar_id") or "char_default")
 
     new_streak, new_active_date, is_first_today = update_user_streak(curr_streak, last_active)
@@ -194,11 +414,33 @@ def get_user_profile(user_id: Optional[str] = None) -> UserProfileResponse:
         except Exception as e:
             logger.warning(f"Profile update sync failed: {e}")
 
+    if is_first_today and extra_login_xp > 0:
+        tx_id = str(uuid.uuid4())
+        now_iso = datetime.now(timezone.utc).isoformat()
+        _record_local_xp_tx(tx_id, str(user["id"]), extra_login_xp, "daily_login", now_iso)
+        try:
+            db.table("xp_transactions").insert({
+                "id": tx_id,
+                "user_id": str(user["id"]),
+                "xp_amount": extra_login_xp,
+                "action": "daily_login",
+                "details": "{}",
+                "created_at": now_iso,
+            }).execute()
+        except Exception:
+            pass
+
+    uid_str = str(user.get("id"))
+    weekly_map = _get_weekly_xp_by_user(db, activity="all")
+    curr_weekly_xp = max(weekly_map.get(uid_str, 0), int(user.get("weekly_xp") or 0))
+    opt_in = get_user_leaderboard_opt_in(user, uid_str)
+
     return UserProfileResponse(
-        user_id=str(user.get("id")),
+        user_id=uid_str,
         email=str(user.get("email", "user@vocaship.com")),
         full_name=str(user.get("full_name", "VocaShip Öğrencisi")),
         total_xp=curr_xp,
+        weekly_xp=curr_weekly_xp,
         level=lvl_info["level"],
         title=lvl_info["title"],
         badge=lvl_info["badge"],
@@ -215,6 +457,7 @@ def get_user_profile(user_id: Optional[str] = None) -> UserProfileResponse:
         coins=curr_coins,
         active_avatar=active_avatar,
         active_avatar_id=active_avatar_id,
+        leaderboard_opt_in=opt_in,
     )
 
 
@@ -226,8 +469,9 @@ def award_xp(
 ) -> UserProfileResponse:
     """
     Belirli bir aktivite için kullanıcıya XP ve Altın (Coin) kazandırır, seviye atlamasını denetler ve günceller.
+    total_xp kalıcıdır (asla sıfırlanmaz), haftalık puan xp_transactions üzerinden takip edilir.
     """
-    db = get_db()
+    db = get_write_db() or get_db()
     user = get_or_create_user(db, user_id)
 
     # 1. Kazanılacak XP ve Altın miktarını belirle
@@ -236,7 +480,7 @@ def award_xp(
 
     curr_xp = int(user.get("total_xp") or 0)
     curr_coins = int(user.get("coins") if user.get("coins") is not None else 300)
-    active_avatar = str(user.get("active_avatar") or "🌟")
+    active_avatar = str(user.get("avatar_url") or user.get("active_avatar") or "🌟")
     active_avatar_id = str(user.get("active_avatar_id") or "char_default")
 
     old_lvl_info = calculate_level_info(curr_xp)
@@ -261,7 +505,7 @@ def award_xp(
     new_level = new_lvl_info["level"]
     leveled_up = new_level > old_level
 
-    # 4. Veritabanı güncellemesi
+    # 4. Veritabanı güncellemesi (kalıcı total_xp + haftalık işlem günlüğü)
     update_payload = {
         "total_xp": new_total_xp,
         "coins": new_coins,
@@ -270,19 +514,32 @@ def award_xp(
         "last_active_date": new_active_date,
     }
 
+    uid_str = str(user["id"])
+    tx_id = str(uuid.uuid4())
+    now_iso = datetime.now(timezone.utc).isoformat()
+    _record_local_xp_tx(tx_id, uid_str, total_added, action, now_iso)
+
     try:
-        db.table("users").update(update_payload).eq("id", user["id"]).execute()
+        db.table("users").update(update_payload).eq("id", uid_str).execute()
+    except Exception as e:
+        logger.warning(f"Award XP users update failed: {e}")
+
+    try:
         # Çift Sayaç (Dual Ledger): Her XP kazanımını işlem günlüğüne kaydet
         db.table("xp_transactions").insert({
-            "id": str(uuid.uuid4()),
-            "user_id": str(user["id"]),
+            "id": tx_id,
+            "user_id": uid_str,
             "xp_amount": total_added,
             "action": action,
             "details": str(details or {}),
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": now_iso,
         }).execute()
     except Exception as e:
-        logger.warning(f"Award XP DB update failed: {e}")
+        logger.debug(f"Award XP xp_transactions insert warning: {e}")
+
+    weekly_map = _get_weekly_xp_by_user(db, activity="all")
+    curr_weekly_xp = max(weekly_map.get(uid_str, 0), int(user.get("weekly_xp") or 0))
+    opt_in = get_user_leaderboard_opt_in(user, uid_str)
 
     # Mesaj kurgusu
     action_labels = {
@@ -302,10 +559,11 @@ def award_xp(
         msg = f"✨ +{xp_to_add} XP ({label}), +{earned_coins} 🪙"
 
     return UserProfileResponse(
-        user_id=str(user.get("id")),
+        user_id=uid_str,
         email=str(user.get("email", "user@vocaship.com")),
         full_name=str(user.get("full_name", "VocaShip Öğrencisi")),
         total_xp=new_total_xp,
+        weekly_xp=curr_weekly_xp,
         level=new_level,
         title=new_lvl_info["title"],
         badge=new_lvl_info["badge"],
@@ -322,215 +580,410 @@ def award_xp(
         coins=new_coins,
         active_avatar=active_avatar,
         active_avatar_id=active_avatar_id,
+        leaderboard_opt_in=opt_in,
+    )
+
+
+def set_leaderboard_opt_in(user_id: str, opt_in: bool) -> LeaderboardOptInResponse:
+    """
+    Kullanıcının liderlik tablosu görünürlük (opt-in) ayarını günceller.
+    Kapatıldığında kullanıcı tüm podyumlardan anında gizlenir; total_xp ve weekly_xp KESİNLİKLE silinmez.
+    """
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        raise HTTPException(status_code=400, detail="Geçerli bir user_id zorunludur.")
+
+    opt_in_bool = bool(opt_in)
+    _write_local_opt_in(clean_uid, opt_in_bool)
+
+    db = get_write_db() or get_db()
+    try:
+        db.table("users").update({"leaderboard_opt_in": opt_in_bool}).eq("id", clean_uid).execute()
+    except Exception as exc:
+        logger.debug(f"DB users.leaderboard_opt_in update skipped (column may not exist yet): {exc}")
+
+    try:
+        supabase_client = get_supabase_client()
+        if supabase_client:
+            supabase_client.auth.admin.update_user_by_id(
+                clean_uid, {"user_metadata": {"leaderboard_opt_in": opt_in_bool}}
+            )
+    except Exception as exc:
+        logger.debug(f"Supabase user_metadata leaderboard_opt_in sync skipped: {exc}")
+
+    user_row: Dict[str, Any] = {}
+    try:
+        u_res = db.table("users").select("*").eq("id", clean_uid).limit(1).execute()
+        if u_res.data:
+            user_row = u_res.data[0]
+    except Exception:
+        pass
+
+    weekly_map = _get_weekly_xp_by_user(db, activity="all")
+    total_xp = int(user_row.get("total_xp") or 0)
+    weekly_xp = max(weekly_map.get(clean_uid, 0), int(user_row.get("weekly_xp") or 0))
+
+    return LeaderboardOptInResponse(
+        user_id=clean_uid,
+        leaderboard_opt_in=opt_in_bool,
+        total_xp=total_xp,
+        weekly_xp=weekly_xp,
+        message=(
+            "🏆 Yarışmaya katıldın! Bu haftaki puanınla liderlik tablosunda görünüyorsun."
+            if opt_in_bool
+            else "🔒 Sessiz Öğrenme Modu açıldı. Podyumlardan gizlendin; biriktirdiğin XP ve puanların korundu."
+        ),
     )
 
 
 # -------------------------------------------------------------
-# Liderlik Tablosu & Rekabet Verileri (Sprint 3.3)
+# Gerçek Kullanıcı Tabanlı Liderlik Tablosu & 30 Kişilik Lig Arenası
+# (Sahte/simülasyon bot isimleri tamamen kaldırıldı)
 # -------------------------------------------------------------
-SIMULATED_CLASSMATES = [
-    {
-        "user_id": "sim-user-01",
-        "name": "Zeynep Kaya",
-        "avatar": "🦊",
-        "streak_days": 14,
-        "all_time_xp": 1850,
-        "weekly_xp": 520,
-    },
-    {
-        "user_id": "sim-user-02",
-        "name": "Emir Demir",
-        "avatar": "🦁",
-        "streak_days": 9,
-        "all_time_xp": 1420,
-        "weekly_xp": 410,
-    },
-    {
-        "user_id": "sim-user-03",
-        "name": "Defne Yılmaz",
-        "avatar": "🦄",
-        "streak_days": 18,
-        "all_time_xp": 1180,
-        "weekly_xp": 360,
-    },
-    {
-        "user_id": "sim-user-04",
-        "name": "Can Yıldız",
-        "avatar": "🚀",
-        "streak_days": 6,
-        "all_time_xp": 950,
-        "weekly_xp": 280,
-    },
-    {
-        "user_id": "sim-user-05",
-        "name": "Selin Çelik",
-        "avatar": "🐼",
-        "streak_days": 11,
-        "all_time_xp": 780,
-        "weekly_xp": 240,
-    },
-    {
-        "user_id": "sim-user-06",
-        "name": "Burak Şahin",
-        "avatar": "🦅",
-        "streak_days": 4,
-        "all_time_xp": 610,
-        "weekly_xp": 190,
-    },
-    {
-        "user_id": "sim-user-07",
-        "name": "Elif Öztürk",
-        "avatar": "🦉",
-        "streak_days": 8,
-        "all_time_xp": 490,
-        "weekly_xp": 150,
-    },
-    {
-        "user_id": "sim-user-08",
-        "name": "Mert Aydın",
-        "avatar": "🐺",
-        "streak_days": 3,
-        "all_time_xp": 360,
-        "weekly_xp": 110,
-    },
-    {
-        "user_id": "sim-user-09",
-        "name": "Aslı Koç",
-        "avatar": "🐯",
-        "streak_days": 5,
-        "all_time_xp": 280,
-        "weekly_xp": 90,
-    },
-    {
-        "user_id": "sim-user-10",
-        "name": "Kerem Bulut",
-        "avatar": "⚡",
-        "streak_days": 2,
-        "all_time_xp": 190,
-        "weekly_xp": 60,
-    },
-]
+_DEFAULT_PLACEHOLDER_UID = "00000000-0000-0000-0000-000000000001"
 
 
-def get_leaderboard(timeframe: str = "weekly", user_id: Optional[str] = None) -> LeaderboardResponse:
-    """
-    Çift Sayaçlı (Dual Ledger) Liderlik Tablosu:
-    - all_time: Toplam puanları (total_xp) asla sıfırlamadan kalıcı şeref kürsüsünü sunar:
-      SELECT id, full_name, active_avatar, total_xp, level FROM users ORDER BY total_xp DESC LIMIT 50
-    - weekly: Puanları silmek yerine son 7 günün hareketlerini (xp_transactions) toplayarak dinamik haftalık ligi sunar:
-      SELECT user_id, SUM(xp_amount) as weekly_xp FROM xp_transactions WHERE created_at >= ? GROUP BY user_id ORDER BY weekly_xp DESC LIMIT 50
-    """
-    db = get_db()
-    current_user = get_or_create_user(db, user_id)
+def _format_display_name(user_row: Dict[str, Any]) -> str:
+    full_name = str(user_row.get("full_name") or "").strip()
+    username = str(user_row.get("username") or "").strip()
+    if full_name:
+        return full_name
+    if username:
+        return username
+    return "VocaShip Öğrencisi"
 
-    user_total_xp = int(current_user.get("total_xp") or 0)
-    user_streak = int(current_user.get("streak_days") or 1)
-    user_name = str(current_user.get("full_name") or "VocaShip Kahramanı")
-    user_uid = str(current_user.get("id"))
 
-    is_weekly = timeframe.lower() != "all_time"
+def _format_user_avatar(user_row: Dict[str, Any]) -> str:
+    avatar = str(user_row.get("avatar_url") or user_row.get("active_avatar") or "").strip()
+    return avatar if avatar else "🌟"
 
-    # Son 7 günün xp_transactions hareketlerini topla (Haftalık Dinamik Sayaç)
-    now = datetime.now(timezone.utc)
-    seven_days_ago_iso = (now - timedelta(days=7)).isoformat()
-    weekly_tx_by_user: Dict[str, int] = {}
+
+def _fetch_real_users(db) -> List[Dict[str, Any]]:
     try:
-        with db.get_connection() as conn:
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            cursor.execute(
-                """
-                SELECT user_id, SUM(xp_amount) as weekly_xp
-                FROM xp_transactions
-                WHERE created_at >= ?
-                GROUP BY user_id
-                """,
-                (seven_days_ago_iso,)
-            )
-            for row in cursor.fetchall():
-                weekly_tx_by_user[row["user_id"]] = int(row["weekly_xp"] or 0)
-    except Exception as e:
-        logger.warning(f"Query weekly xp_transactions failed: {e}")
+        res = db.table("users").select("*").execute()
+        rows = res.data or []
+        return [
+            r for r in rows
+            if str(r.get("id") or "").strip()
+            and str(r.get("id") or "").strip() != _DEFAULT_PLACEHOLDER_UID
+        ]
+    except Exception as exc:
+        logger.warning(f"Fetch real users failed: {exc}")
+        return []
 
-    # Kullanıcının haftalık XP'si
-    actual_weekly_xp = weekly_tx_by_user.get(user_uid)
-    if actual_weekly_xp is None:
-        actual_weekly_xp = min(user_total_xp, max(80, int(user_total_xp * 0.55))) if user_total_xp > 0 else 0
 
-    user_xp = actual_weekly_xp if is_weekly else user_total_xp
+def _build_competitor_record(
+    user_row: Dict[str, Any],
+    weekly_map: Dict[str, int],
+    activity: str,
+    current_uid: Optional[str],
+) -> Dict[str, Any]:
+    uid = str(user_row.get("id") or "").strip()
+    total_xp = max(0, int(user_row.get("total_xp") or 0))
+    tx_weekly = weekly_map.get(uid, 0)
+    db_weekly = max(0, int(user_row.get("weekly_xp") or 0)) if str(activity or "all").lower() == "all" else 0
+    weekly_xp = max(tx_weekly, db_weekly)
+    lvl_info = calculate_level_info(total_xp)
+    is_me = bool(current_uid and uid.lower() == current_uid.lower())
 
-    items = []
+    return {
+        "user_id": uid,
+        "name": _format_display_name(user_row),
+        "avatar": _format_user_avatar(user_row),
+        "weekly_xp": weekly_xp,
+        "all_time_xp": total_xp,
+        "level": lvl_info["level"],
+        "title": lvl_info["title"],
+        "badge": lvl_info["badge"],
+        "streak_days": max(0, int(user_row.get("streak_days") or 0)),
+        "is_current_user": is_me,
+        "league_tier": calculate_league_tier(weekly_xp),
+    }
 
-    # 1. Simüle sınıf arkadaşları
-    for peer in SIMULATED_CLASSMATES:
-        p_weekly = peer["weekly_xp"]
-        p_all_time = peer["all_time_xp"]
-        peer_xp = p_weekly if is_weekly else p_all_time
-        lvl_info = calculate_level_info(p_all_time if not is_weekly else peer_xp)
-        items.append({
-            "user_id": peer["user_id"],
-            "name": peer["name"],
-            "avatar": peer["avatar"],
-            "xp": peer_xp,
-            "weekly_xp": p_weekly,
-            "all_time_xp": p_all_time,
-            "level": lvl_info["level"],
-            "title": lvl_info["title"],
-            "badge": lvl_info["badge"],
-            "streak_days": peer["streak_days"],
-            "is_current_user": False,
-        })
 
-    # 2. Gerçek kullanıcıyı listeye ekle
-    user_lvl_info = calculate_level_info(user_total_xp)
-    items.append({
-        "user_id": user_uid,
-        "name": f"{user_name} (Sen)",
-        "avatar": current_user.get("active_avatar") or "🌟",
-        "xp": user_xp,
-        "weekly_xp": actual_weekly_xp,
-        "all_time_xp": user_total_xp,
-        "level": user_lvl_info["level"],
-        "title": user_lvl_info["title"],
-        "badge": user_lvl_info["badge"],
-        "streak_days": user_streak,
-        "is_current_user": True,
-    })
+def get_leaderboard(
+    timeframe: str = "weekly",
+    user_id: Optional[str] = None,
+    activity: str = "all",
+) -> LeaderboardResponse:
+    """
+    Platform Geneli 30 Kişilik Arena Ligi (veya Kalıcı Şeref Kürsüsü):
+    - YALNIZCA gerçek kayıtlı ve `leaderboard_opt_in === true` olan kullanıcıları sıralar.
+    - Sahte/bot rakip ASLA eklemez.
+    - `weekly`: Yalnızca `weekly_xp` üzerinden benzer puan bandındaki 30 kişilik kümede (Bronz, Gümüş, Altın, Elmas) sıralar.
+    - `all_time`: `total_xp` (kalıcı ömür boyu puan) üzerinden sıralar.
+    """
+    db = get_write_db() or get_db()
+    clean_uid = str(user_id or "").strip() or None
+    is_weekly = str(timeframe or "weekly").strip().lower() != "all_time"
 
-    # 3. XP'ye göre azalan sırada sırala (aynı puanda gerçek kullanıcıyı önceliklendir)
-    items.sort(key=lambda x: (x["xp"], 1 if x["is_current_user"] else 0), reverse=True)
+    all_users = _fetch_real_users(db)
+    weekly_map = _get_weekly_xp_by_user(db, activity=activity)
 
-    # 4. Sıralama ve LeaderboardEntry oluşturma
+    current_user_row: Optional[Dict[str, Any]] = None
+    if clean_uid:
+        for u in all_users:
+            if str(u.get("id") or "").strip().lower() == clean_uid.lower():
+                current_user_row = u
+                break
+
+    current_opt_in = get_user_leaderboard_opt_in(current_user_row, clean_uid) if clean_uid else False
+    curr_all_time_xp = max(0, int((current_user_row or {}).get("total_xp") or 0))
+    curr_tx_weekly = weekly_map.get(clean_uid, 0) if clean_uid else 0
+    curr_db_weekly = (
+        max(0, int((current_user_row or {}).get("weekly_xp") or 0))
+        if (current_user_row and str(activity or "all").lower() == "all")
+        else 0
+    )
+    curr_weekly_xp = max(curr_tx_weekly, curr_db_weekly)
+    curr_tier = calculate_league_tier(curr_weekly_xp)
+
+    # Yalnızca leaderboard_opt_in == True olan gerçek kullanıcılar
+    opted_in_records: List[Dict[str, Any]] = []
+    for u in all_users:
+        uid = str(u.get("id") or "").strip()
+        if not uid:
+            continue
+        if not get_user_leaderboard_opt_in(u, uid):
+            continue
+        opted_in_records.append(_build_competitor_record(u, weekly_map, activity, clean_uid))
+
+    cohort_capacity = 30
+    cohort_number = 1
+
+    if is_weekly:
+        # Benzer puan bandındaki (aynı lig seviyesindeki) oyuncuları 30 kişilik odalara böl
+        tier_records = [r for r in opted_in_records if r["league_tier"] == curr_tier]
+        tier_records.sort(
+            key=lambda x: (x["weekly_xp"], x["all_time_xp"], 1 if x["is_current_user"] else 0),
+            reverse=True,
+        )
+
+        # Kullanıcının bulunduğu 30 kişilik odayı seç (gizli moddaysa 1. odayı önizleme olarak göster)
+        user_idx = next((i for i, r in enumerate(tier_records) if r["is_current_user"]), -1)
+        if user_idx >= 0:
+            cohort_idx = user_idx // cohort_capacity
+        else:
+            cohort_idx = 0
+
+        cohort_number = cohort_idx + 1
+        start = cohort_idx * cohort_capacity
+        selected_records = tier_records[start : start + cohort_capacity]
+    else:
+        # Kalıcı toplam XP (total_xp asla sıfırlanmaz)
+        opted_in_records.sort(
+            key=lambda x: (x["all_time_xp"], x["weekly_xp"], 1 if x["is_current_user"] else 0),
+            reverse=True,
+        )
+        selected_records = opted_in_records[:50]
+
     entries: List[LeaderboardEntry] = []
-    current_user_rank = 1
+    current_user_rank = 0
+    is_current_user_ranked = False
 
-    for idx, item in enumerate(items, start=1):
+    for idx, item in enumerate(selected_records, start=1):
         if item["is_current_user"]:
             current_user_rank = idx
+            is_current_user_ranked = True
 
+        score_for_view = item["weekly_xp"] if is_weekly else item["all_time_xp"]
         entries.append(
             LeaderboardEntry(
                 rank=idx,
                 user_id=item["user_id"],
                 name=item["name"],
                 avatar=item["avatar"],
-                total_xp=item["xp"],
+                total_xp=score_for_view,
                 level=item["level"],
                 title=item["title"],
                 badge=item["badge"],
                 streak_days=item["streak_days"],
                 is_current_user=item["is_current_user"],
-                weekly_xp=item.get("weekly_xp", item["xp"]),
-                all_time_xp=item.get("all_time_xp", item["xp"]),
+                weekly_xp=item["weekly_xp"],
+                all_time_xp=item["all_time_xp"],
+                league_tier=item["league_tier"],
             )
         )
 
     return LeaderboardResponse(
         timeframe="weekly" if is_weekly else "all_time",
+        scope="league",
+        league_tier=curr_tier,
+        cohort_number=cohort_number,
+        cohort_capacity=cohort_capacity,
+        current_user_opt_in=current_opt_in,
+        is_current_user_ranked=is_current_user_ranked,
         current_user_rank=current_user_rank,
-        current_user_weekly_xp=actual_weekly_xp,
-        current_user_all_time_xp=user_total_xp,
+        current_user_weekly_xp=curr_weekly_xp,
+        current_user_all_time_xp=curr_all_time_xp,
         total_participants=len(entries),
+        entries=entries,
+    )
+
+
+def get_classroom_leaderboard(
+    class_id: str,
+    user_id: Optional[str] = None,
+    timeframe: str = "weekly",
+    activity: str = "all",
+) -> LeaderboardResponse:
+    """
+    İzole Sınıf İçi Podyum (class_id bazlı):
+    - Yalnızca ilgili sınıfa (class_id) kayıtlı ve `leaderboard_opt_in === true` olan gerçek öğrencileri sıralar.
+    - Eğitmen Kuralı: `class.teacher_id` (veya `owner_id`) ASLA podyuma rakip olarak eklenmez.
+    - 3'ten az yarışmacı varsa sahte isimle doldurmaz.
+    """
+    db = get_write_db() or get_db()
+    clean_cid = str(class_id or "").strip()
+    clean_uid = str(user_id or "").strip() or None
+    is_weekly = str(timeframe or "weekly").strip().lower() != "all_time"
+
+    class_row: Optional[Dict[str, Any]] = None
+    if clean_cid:
+        try:
+            c_res = db.table("classes").select("*").eq("id", clean_cid).limit(1).execute()
+            if c_res.data:
+                class_row = c_res.data[0]
+        except Exception as exc:
+            logger.debug(f"Classroom lookup warning for leaderboard: {exc}")
+
+        if not class_row:
+            try:
+                from app.services import classroom_service
+                for mc in getattr(classroom_service, "IN_MEMORY_CLASSES_V2", []):
+                    if str(mc.get("id") or "").strip() == clean_cid:
+                        class_row = dict(mc)
+                        break
+            except Exception:
+                pass
+
+    class_name = str((class_row or {}).get("name") or "Sınıf")
+    class_code = str(
+        (class_row or {}).get("invite_slug")
+        or (class_row or {}).get("join_code")
+        or (class_row or {}).get("code")
+        or ""
+    ).strip().upper()
+
+    teacher_ids: Set[str] = set()
+    for t_key in ("teacher_id", "owner_id"):
+        tv = str((class_row or {}).get(t_key) or "").strip()
+        if tv:
+            teacher_ids.add(tv.lower())
+
+    is_current_user_teacher = bool(clean_uid and clean_uid.lower() in teacher_ids)
+
+    # Bu sınıfa kayıtlı gerçek öğrenci ID'lerini topla
+    enrolled_student_ids: Set[str] = set()
+    if clean_cid:
+        for table_name, id_cols in (
+            ("class_members", ("user_id", "student_id")),
+            ("session_attendees", ("student_id", "user_id")),
+            ("class_subscriptions", ("student_id", "user_id")),
+        ):
+            try:
+                m_res = db.table(table_name).select("*").eq("class_id", clean_cid).execute()
+                for row in (m_res.data or []):
+                    for col in id_cols:
+                        val = str(row.get(col) or "").strip()
+                        if val and val != _DEFAULT_PLACEHOLDER_UID:
+                            enrolled_student_ids.add(val.lower())
+            except Exception:
+                pass
+
+    # EĞİTMEN KURALI: Eğitmeni podyum yarışmacı havuzundan KESİNLİKLE çıkar
+    enrolled_student_ids -= teacher_ids
+
+    all_users = _fetch_real_users(db)
+    weekly_map = _get_weekly_xp_by_user(db, activity=activity)
+
+    current_user_row: Optional[Dict[str, Any]] = None
+    student_records: List[Dict[str, Any]] = []
+
+    for u in all_users:
+        uid = str(u.get("id") or "").strip()
+        if not uid:
+            continue
+        uid_low = uid.lower()
+        if clean_uid and uid_low == clean_uid.lower():
+            current_user_row = u
+
+        if uid_low not in enrolled_student_ids:
+            continue
+        if uid_low in teacher_ids:
+            continue
+        # Yalnızca kendi rızasıyla yarışmaya katılan (leaderboard_opt_in == True) öğrenciler
+        if not get_user_leaderboard_opt_in(u, uid):
+            continue
+
+        student_records.append(_build_competitor_record(u, weekly_map, activity, clean_uid))
+
+    current_opt_in = get_user_leaderboard_opt_in(current_user_row, clean_uid) if clean_uid else False
+    curr_all_time_xp = max(0, int((current_user_row or {}).get("total_xp") or 0))
+    curr_tx_weekly = weekly_map.get(clean_uid, 0) if clean_uid else 0
+    curr_db_weekly = (
+        max(0, int((current_user_row or {}).get("weekly_xp") or 0))
+        if (current_user_row and str(activity or "all").lower() == "all")
+        else 0
+    )
+    curr_weekly_xp = max(curr_tx_weekly, curr_db_weekly)
+    curr_tier = calculate_league_tier(curr_weekly_xp)
+
+    if is_weekly:
+        student_records.sort(
+            key=lambda x: (x["weekly_xp"], x["all_time_xp"], 1 if x["is_current_user"] else 0),
+            reverse=True,
+        )
+    else:
+        student_records.sort(
+            key=lambda x: (x["all_time_xp"], x["weekly_xp"], 1 if x["is_current_user"] else 0),
+            reverse=True,
+        )
+
+    entries: List[LeaderboardEntry] = []
+    current_user_rank = 0
+    is_current_user_ranked = False
+
+    for idx, item in enumerate(student_records, start=1):
+        if item["is_current_user"]:
+            current_user_rank = idx
+            is_current_user_ranked = True
+
+        score_for_view = item["weekly_xp"] if is_weekly else item["all_time_xp"]
+        entries.append(
+            LeaderboardEntry(
+                rank=idx,
+                user_id=item["user_id"],
+                name=item["name"],
+                avatar=item["avatar"],
+                total_xp=score_for_view,
+                level=item["level"],
+                title=item["title"],
+                badge=item["badge"],
+                streak_days=item["streak_days"],
+                is_current_user=item["is_current_user"],
+                weekly_xp=item["weekly_xp"],
+                all_time_xp=item["all_time_xp"],
+                league_tier=item["league_tier"],
+            )
+        )
+
+    return LeaderboardResponse(
+        timeframe="weekly" if is_weekly else "all_time",
+        scope="classroom",
+        league_tier=curr_tier,
+        cohort_number=1,
+        cohort_capacity=30,
+        current_user_opt_in=current_opt_in,
+        is_current_user_ranked=is_current_user_ranked,
+        current_user_rank=current_user_rank,
+        current_user_weekly_xp=curr_weekly_xp,
+        current_user_all_time_xp=curr_all_time_xp,
+        total_participants=len(entries),
+        class_id=clean_cid or None,
+        class_name=class_name,
+        class_code=class_code or None,
+        is_current_user_teacher=is_current_user_teacher,
         entries=entries,
     )
 

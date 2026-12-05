@@ -4,6 +4,8 @@ from app.schemas.gamification import (
     AwardXPRequest,
     UserProfileResponse,
     LeaderboardResponse,
+    LeaderboardOptInRequest,
+    LeaderboardOptInResponse,
     ShopResponse,
     OpenChestRequest,
     OpenChestResponse,
@@ -16,6 +18,8 @@ from app.services.gamification_service import (
     award_xp,
     get_user_profile,
     get_leaderboard,
+    get_classroom_leaderboard,
+    set_leaderboard_opt_in,
     get_shop_info,
     open_chest,
     get_my_characters,
@@ -62,12 +66,54 @@ async def get_profile_endpoint(user_id: Optional[str] = None):
 async def get_leaderboard_endpoint(
     timeframe: str = Query("weekly", description="Zaman aralığı: weekly veya all_time"),
     user_id: Optional[str] = None,
+    scope: str = Query("league", description="Katman: league (30 kişilik arena ligi) veya classroom (sınıf içi podyum)"),
+    class_id: Optional[str] = Query(None, description="scope=classroom için sınıf kimliği"),
+    activity: str = Query("all", description="Aktivite filtresi: all, reading veya games"),
 ):
     """
-    Haftalık veya tüm zamanlar için rekabet ve liderlik tablosu sıralamasını döner.
+    Gerçek kayıtlı ve leaderboard_opt_in=True olan kullanıcılar için
+    30 kişilik Arena Ligi veya İzole Sınıf İçi Podyum sıralamasını döner.
     """
-    leaderboard = get_leaderboard(timeframe=timeframe, user_id=user_id)
-    return leaderboard
+    if str(scope or "").strip().lower() == "classroom" and class_id:
+        return get_classroom_leaderboard(
+            class_id=class_id,
+            user_id=user_id,
+            timeframe=timeframe,
+            activity=activity,
+        )
+    return get_leaderboard(timeframe=timeframe, user_id=user_id, activity=activity)
+
+
+@router.get("/leaderboard/class/{class_id}", response_model=LeaderboardResponse, status_code=status.HTTP_200_OK)
+async def get_classroom_leaderboard_endpoint(
+    class_id: str,
+    timeframe: str = Query("weekly", description="Zaman aralığı: weekly veya all_time"),
+    user_id: Optional[str] = None,
+    activity: str = Query("all", description="Aktivite filtresi: all, reading veya games"),
+):
+    """
+    Belirli bir sınıfa (class_id) kayıtlı ve yarışmaya katılmış öğrencilerin izole podyumunu döner.
+    Sınıf eğitmeni asla rakip olarak eklenmez.
+    """
+    return get_classroom_leaderboard(
+        class_id=class_id,
+        user_id=user_id,
+        timeframe=timeframe,
+        activity=activity,
+    )
+
+
+@router.post("/leaderboard/opt-in", response_model=LeaderboardOptInResponse, status_code=status.HTTP_200_OK)
+@router.patch("/leaderboard/opt-in", response_model=LeaderboardOptInResponse, status_code=status.HTTP_200_OK)
+async def update_leaderboard_opt_in_endpoint(payload: LeaderboardOptInRequest):
+    """
+    Kullanıcının liderlik tablosunda görünme (opt-in) gizlilik tercihini günceller.
+    Kapatıldığında total_xp ve weekly_xp silinmeden kullanıcı tüm podyumlardan gizlenir.
+    """
+    return set_leaderboard_opt_in(
+        user_id=str(payload.user_id or "").strip(),
+        opt_in=payload.get_opt_in(),
+    )
 
 
 @router.post("/rollover-weekly", status_code=status.HTTP_200_OK)
