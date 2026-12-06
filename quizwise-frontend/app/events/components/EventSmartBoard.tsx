@@ -1,0 +1,763 @@
+"use client";
+
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import {
+  VideoTrack,
+  useTracks,
+  useLocalParticipant,
+  useRoomContext,
+  isTrackReference,
+} from "@livekit/components-react";
+import { RoomEvent, Track } from "livekit-client";
+import {
+  FileUp,
+  Pencil,
+  Highlighter,
+  Sparkles,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+  ChevronLeft,
+  ChevronRight,
+  MonitorUp,
+  MonitorOff,
+  Lock,
+  Unlock,
+  Loader2,
+  FileText,
+} from "lucide-react";
+import { API_BASE } from "../../config";
+
+export interface EventSmartBoardProps {
+  eventId: string;
+  isHost: boolean;
+  canPublish: boolean;
+  onNotify?: (msg: string) => void;
+}
+
+type BoardTool = "pen" | "highlighter" | "laser";
+
+interface BoardStroke {
+  tool: "pen" | "highlighter";
+  color: string;
+  width: number;
+  points: Array<{ x: number; y: number }>;
+}
+
+interface LaserSpot {
+  x: number;
+  y: number;
+  color: string;
+  ts: number;
+}
+
+const PEN_COLORS = [
+  "#ef4444",
+  "#3b82f6",
+  "#10b981",
+  "#f59e0b",
+  "#a855f7",
+  "#0f172a",
+];
+
+const CANVAS_W = 960;
+const CANVAS_H = 600;
+
+async function loadPdfJsLib(): Promise<any> {
+  if (typeof window === "undefined") return null;
+  if ((window as any).pdfjsLib) return (window as any).pdfjsLib;
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[data-vocaship-pdfjs="1"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve((window as any).pdfjsLib || null));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    script.async = true;
+    script.setAttribute("data-vocaship-pdfjs", "1");
+    script.onload = () => {
+      const lib = (window as any).pdfjsLib;
+      if (lib) {
+        lib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      }
+      resolve(lib || null);
+    };
+    script.onerror = () => resolve(null);
+    document.head.appendChild(script);
+  });
+}
+
+export default function EventSmartBoard({
+  eventId,
+  isHost,
+  canPublish,
+  onNotify,
+}: EventSmartBoardProps) {
+  const room = useRoomContext();
+  const { localParticipant, isScreenShareEnabled } = useLocalParticipant();
+  const screenTracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }]);
+  const activeScreenTrack = screenTracks.find((tr) => isTrackReference(tr));
+
+  // Araç & Yetki Durumları
+  const [activeTool, setActiveTool] = useState<BoardTool>("pen");
+  const [penColor, setPenColor] = useState<string>("#ef4444");
+  const [zoom, setZoom] = useState<number>(100);
+  const [allowParticipantDraw, setAllowParticipantDraw] = useState<boolean>(false);
+
+  // PDF Durumları
+  const [pdfPages, setPdfPages] = useState<string[]>([]);
+  const [pdfFilename, setPdfFilename] = useState<string>("");
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [uploadingPdf, setUploadingPdf] = useState<boolean>(false);
+  const [loadingPdf, setLoadingPdf] = useState<boolean>(false);
+
+  // Lazer İşaretçi
+  const [laserSpot, setLaserSpot] = useState<LaserSpot | null>(null);
+  const lastLaserSendRef = useRef<number>(0);
+
+  // Tuval & Sayfa Bazlı Çizim Deposu
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const strokesByPageRef = useRef<Record<number, BoardStroke[]>>({});
+  const isDrawingRef = useRef<boolean>(false);
+  const currentStrokeRef = useRef<BoardStroke | null>(null);
+  const currentPageRef = useRef<number>(1);
+
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+
+  const canDraw = isHost || allowParticipantDraw;
+
+  const publishBoardData = useCallback(
+    async (payload: Record<string, any>, reliable = true) => {
+      if (!room?.localParticipant) return;
+      try {
+        const bytes = new TextEncoder().encode(JSON.stringify(payload));
+        await room.localParticipant.publishData(bytes, { reliable });
+      } catch {}
+    },
+    [room]
+  );
+
+  // Çizim tuvalini mevcut sayfa çizgileriyle yeniden çiz
+  const redrawCanvas = useCallback((pageNum: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const strokes = strokesByPageRef.current[pageNum] || [];
+    for (const s of strokes) {
+      if (!s.points || s.points.length === 0) continue;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = s.width;
+      ctx.globalAlpha = s.tool === "highlighter" ? 0.34 : 1.0;
+      ctx.beginPath();
+      const first = s.points[0];
+      ctx.moveTo(first.x * canvas.width, first.y * canvas.height);
+      for (let i = 1; i < s.points.length; i++) {
+        ctx.lineTo(s.points[i].x * canvas.width, s.points[i].y * canvas.height);
+      }
+      if (s.points.length === 1) {
+        ctx.lineTo(first.x * canvas.width + 0.5, first.y * canvas.height + 0.5);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, []);
+
+  useEffect(() => {
+    redrawCanvas(currentPage);
+  }, [currentPage, pdfPages.length, redrawCanvas]);
+
+  // Lazer noktasını 900ms sonra söndür
+  useEffect(() => {
+    if (!laserSpot) return;
+    const timer = setTimeout(() => {
+      setLaserSpot((prev) => (prev && Date.now() - prev.ts >= 850 ? null : prev));
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [laserSpot]);
+
+  // ArrayBuffer'dan PDF sayfalarını DataURL olarak render et
+  const renderPdfBuffer = useCallback(async (buffer: ArrayBuffer) => {
+    setLoadingPdf(true);
+    try {
+      const pdfjs = await loadPdfJsLib();
+      if (!pdfjs) return;
+      const loadingTask = pdfjs.getDocument({ data: buffer });
+      const pdfDoc = await loadingTask.promise;
+      const rendered: string[] = [];
+      const maxPages = Math.min(pdfDoc.numPages || 0, 40);
+
+      for (let p = 1; p <= maxPages; p++) {
+        const page = await pdfDoc.getPage(p);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const offCanvas = document.createElement("canvas");
+        offCanvas.width = viewport.width;
+        offCanvas.height = viewport.height;
+        const ctx = offCanvas.getContext("2d");
+        if (ctx) {
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          rendered.push(offCanvas.toDataURL("image/jpeg", 0.88));
+        }
+      }
+      setPdfPages(rendered);
+    } catch (err) {
+      console.warn("[EventSmartBoard] PDF render error:", err);
+      onNotify?.("PDF sayfaları işlenirken bir sorun oluştu.");
+    } finally {
+      setLoadingPdf(false);
+    }
+  }, [onNotify]);
+
+  // Backend'den kayıtlı PDF'i çek
+  const fetchRemoteBoardPdf = useCallback(
+    async (versionTag?: number | string) => {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const url = `${cleanBase}/api/v1/events/${encodeURIComponent(eventId)}/board-pdf${
+        versionTag ? `?v=${versionTag}` : ""
+      }`;
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return;
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength > 0) {
+          await renderPdfBuffer(buf);
+        }
+      } catch {}
+    },
+    [eventId, renderPdfBuffer]
+  );
+
+  // İlk açılışta mevcut PDF varsa yükle
+  useEffect(() => {
+    void fetchRemoteBoardPdf();
+  }, [fetchRemoteBoardPdf]);
+
+  // LiveKit DataChannel dinleyicisi (PDF, sayfa, çizim, lazer, temizleme, ortak çizim izni)
+  useEffect(() => {
+    if (!room) return;
+    const handleData = (payload: Uint8Array) => {
+      try {
+        const msg = JSON.parse(new TextDecoder().decode(payload));
+        if (!msg || typeof msg !== "object") return;
+
+        if (msg.type === "EVENT_BOARD_PDF") {
+          setPdfFilename(String(msg.filename || "Paylaşılan PDF"));
+          setCurrentPage(Number(msg.pageNum || 1));
+          strokesByPageRef.current = {};
+          void fetchRemoteBoardPdf(msg.version || Date.now());
+          onNotify?.("📄 Organizatör tahtaya yeni bir PDF yükledi.");
+        } else if (msg.type === "EVENT_BOARD_PAGE" && typeof msg.pageNum === "number") {
+          setCurrentPage(Math.max(1, msg.pageNum));
+        } else if (msg.type === "EVENT_BOARD_STROKE" && msg.stroke) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const list = strokesByPageRef.current[pg] || [];
+          strokesByPageRef.current[pg] = [...list, msg.stroke as BoardStroke];
+          if (pg === currentPageRef.current) {
+            redrawCanvas(pg);
+          }
+        } else if (msg.type === "EVENT_BOARD_CLEAR") {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          strokesByPageRef.current[pg] = [];
+          if (pg === currentPageRef.current) {
+            redrawCanvas(pg);
+          }
+        } else if (msg.type === "EVENT_BOARD_LASER") {
+          setLaserSpot({
+            x: Number(msg.x || 0),
+            y: Number(msg.y || 0),
+            color: String(msg.color || "#ef4444"),
+            ts: Date.now(),
+          });
+        } else if (msg.type === "EVENT_BOARD_DRAW_PERM") {
+          const allowed = Boolean(msg.allowed);
+          setAllowParticipantDraw(allowed);
+          onNotify?.(
+            allowed
+              ? "✏️ Organizatör katılımcı çizimine izin verdi!"
+              : "🔒 Organizatör katılımcı çizimini kapattı."
+          );
+        }
+      } catch {}
+    };
+
+    room.on(RoomEvent.DataReceived, handleData);
+    return () => {
+      room.off(RoomEvent.DataReceived, handleData);
+    };
+  }, [room, fetchRemoteBoardPdf, redrawCanvas, onNotify]);
+
+  // Organizatör PDF yükleme
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !isHost) return;
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      onNotify?.("Lütfen yalnızca PDF formatında dosya seçin.");
+      return;
+    }
+
+    setUploadingPdf(true);
+    try {
+      const localBuffer = await file.arrayBuffer();
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const res = await fetch(
+        `${cleanBase}/api/v1/events/${encodeURIComponent(eventId)}/board-pdf`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        onNotify?.(errBody?.detail || "PDF yüklenemedi.");
+        return;
+      }
+
+      const data = await res.json();
+      setPdfFilename(file.name);
+      setCurrentPage(1);
+      strokesByPageRef.current = {};
+      await renderPdfBuffer(localBuffer);
+      redrawCanvas(1);
+
+      await publishBoardData({
+        type: "EVENT_BOARD_PDF",
+        version: data.version || Date.now(),
+        filename: file.name,
+        pageNum: 1,
+      });
+      onNotify?.("📄 PDF akıllı tahtaya yüklendi ve tüm katılımcılarla paylaşıldı.");
+    } catch {
+      onNotify?.("PDF yüklenirken bağlantı hatası oluştu.");
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
+
+  const handleChangePage = (nextPage: number) => {
+    if (!isHost || pdfPages.length === 0) return;
+    const clamped = Math.max(1, Math.min(pdfPages.length, nextPage));
+    setCurrentPage(clamped);
+    void publishBoardData({ type: "EVENT_BOARD_PAGE", pageNum: clamped });
+  };
+
+  const handleClearCanvas = () => {
+    if (!canDraw) return;
+    strokesByPageRef.current[currentPage] = [];
+    redrawCanvas(currentPage);
+    void publishBoardData({ type: "EVENT_BOARD_CLEAR", pageNum: currentPage });
+  };
+
+  const handleToggleParticipantDraw = () => {
+    if (!isHost) return;
+    const next = !allowParticipantDraw;
+    setAllowParticipantDraw(next);
+    void publishBoardData({ type: "EVENT_BOARD_DRAW_PERM", allowed: next });
+  };
+
+  const handleToggleScreenShare = async () => {
+    if (!canPublish) return;
+    try {
+      await localParticipant.setScreenShareEnabled(!isScreenShareEnabled);
+    } catch {
+      onNotify?.("Ekran paylaşımı başlatılamadı veya iptal edildi.");
+    }
+  };
+
+  // Pointer olayları (normalize 0..1 koordinatlarla çizim ve lazer)
+  const getNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    return { x, y };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!canDraw) return;
+    const pt = getNormalizedPoint(e);
+
+    if (activeTool === "laser") {
+      setLaserSpot({ x: pt.x, y: pt.y, color: penColor, ts: Date.now() });
+      void publishBoardData({ type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: penColor }, false);
+      return;
+    }
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    isDrawingRef.current = true;
+    const stroke: BoardStroke = {
+      tool: activeTool,
+      color: penColor,
+      width: activeTool === "highlighter" ? 18 : 3.5,
+      points: [pt],
+    };
+    currentStrokeRef.current = stroke;
+    const list = strokesByPageRef.current[currentPage] || [];
+    strokesByPageRef.current[currentPage] = [...list, stroke];
+    redrawCanvas(currentPage);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!canDraw) return;
+    const pt = getNormalizedPoint(e);
+
+    if (activeTool === "laser") {
+      if (e.buttons === 0 && e.pointerType === "mouse") return;
+      setLaserSpot({ x: pt.x, y: pt.y, color: penColor, ts: Date.now() });
+      const now = Date.now();
+      if (now - lastLaserSendRef.current > 45) {
+        lastLaserSendRef.current = now;
+        void publishBoardData({ type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: penColor }, false);
+      }
+      return;
+    }
+
+    if (!isDrawingRef.current || !currentStrokeRef.current) return;
+    currentStrokeRef.current.points.push(pt);
+    redrawCanvas(currentPage);
+  };
+
+  const handlePointerUp = () => {
+    if (!isDrawingRef.current || !currentStrokeRef.current) return;
+    isDrawingRef.current = false;
+    const finished = currentStrokeRef.current;
+    currentStrokeRef.current = null;
+    void publishBoardData({
+      type: "EVENT_BOARD_STROKE",
+      pageNum: currentPage,
+      stroke: finished,
+    });
+  };
+
+  return (
+    <div className="rounded-3xl bg-slate-900/95 border border-indigo-500/35 shadow-2xl overflow-hidden flex flex-col">
+      {/* ÜST TAHTA ARAÇ ÇUBUĞU */}
+      <div className="px-3.5 py-2.5 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Organizatör için PDF Yükleme */}
+          {isHost && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(e) => void handlePdfUpload(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingPdf}
+                onClick={() => fileInputRef.current?.click()}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60"
+              >
+                {uploadingPdf ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileUp className="w-3.5 h-3.5" />
+                )}
+                <span>PDF Yükle</span>
+              </button>
+            </>
+          )}
+
+          {/* Çizim Araçları (Host veya İzinli Katılımcı) */}
+          {canDraw ? (
+            <>
+              <div className="flex items-center p-0.5 rounded-xl bg-slate-900 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setActiveTool("pen")}
+                  title="Kalem"
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                    activeTool === "pen"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Kalem</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTool("highlighter")}
+                  title="Fosforlu Kalem"
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                    activeTool === "highlighter"
+                      ? "bg-amber-500 text-slate-950"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Highlighter className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Fosforlu</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTool("laser")}
+                  title="Lazer İşaretçi"
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                    activeTool === "laser"
+                      ? "bg-rose-600 text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Lazer</span>
+                </button>
+              </div>
+
+              {/* Renk Paleti */}
+              <div className="flex items-center gap-1 px-1.5">
+                {PEN_COLORS.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setPenColor(hex)}
+                    style={{ backgroundColor: hex }}
+                    className={`w-4 h-4 rounded-full border transition cursor-pointer ${
+                      penColor === hex
+                        ? "border-white scale-125 ring-2 ring-indigo-400/60"
+                        : "border-slate-600 opacity-80 hover:opacity-100"
+                    }`}
+                    aria-label={`Renk ${hex}`}
+                  />
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleClearCanvas}
+                title="Sayfa Çizimlerini Temizle"
+                className="p-1.5 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 text-slate-400 hover:text-rose-300 transition cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-semibold text-slate-400">
+              <Lock className="w-3 h-3 text-slate-500" />
+              <span>Canlı İzleme Modu (Salt-Okunur)</span>
+            </span>
+          )}
+        </div>
+
+        {/* SAĞ: YAKINLAŞTIRMA, ORTAK ÇİZİM ANAHTARI & EKRAN PAYLAŞIMI */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Zoom Kontrolleri */}
+          <div className="flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-300">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(75, z - 25))}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Uzaklaştır"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-1">{zoom}%</span>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(200, z + 25))}
+              className="p-1 hover:text-white cursor-pointer"
+              title="Yakınlaştır"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {isHost && (
+            <>
+              <button
+                type="button"
+                onClick={handleToggleParticipantDraw}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+                  allowParticipantDraw
+                    ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                    : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
+                }`}
+              >
+                {allowParticipantDraw ? (
+                  <>
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>✏️ Ortak Çizim Açık</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>✏️ Katılımcı Çizimine İzin Ver</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleScreenShare()}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+                  isScreenShareEnabled
+                    ? "bg-rose-600 border-rose-500 text-white"
+                    : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
+                }`}
+              >
+                {isScreenShareEnabled ? (
+                  <>
+                    <MonitorOff className="w-3.5 h-3.5" />
+                    <span>Paylaşımı Durdur</span>
+                  </>
+                ) : (
+                  <>
+                    <MonitorUp className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Ekran Paylaş</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* ANA TAHTA SAHNESİ: EKRAN PAYLAŞIMI VEYA PDF + ŞEFFAF ÇİZİM TUVALİ */}
+      <div className="relative flex-1 bg-slate-950/90 overflow-auto p-3 sm:p-4 min-h-[420px] flex flex-col items-center justify-center">
+        {activeScreenTrack && isTrackReference(activeScreenTrack) ? (
+          <div className="w-full space-y-2">
+            <div className="flex items-center justify-between px-2 text-xs font-bold text-cyan-300">
+              <span>🖥️ Canlı Ekran Paylaşımı ({activeScreenTrack.participant.name || "Organizatör"})</span>
+            </div>
+            <div className="w-full rounded-2xl overflow-hidden border border-cyan-500/40 bg-black shadow-2xl">
+              <VideoTrack
+                trackRef={activeScreenTrack}
+                className="w-full max-h-[540px] object-contain mx-auto"
+              />
+            </div>
+          </div>
+        ) : loadingPdf ? (
+          <div className="py-16 flex flex-col items-center justify-center gap-3">
+            <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
+            <p className="text-xs text-slate-400 font-semibold">PDF sayfaları hazırlanıyor...</p>
+          </div>
+        ) : (
+          <div
+            className="relative rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 bg-white select-none transition-transform origin-top"
+            style={{
+              width: "100%",
+              maxWidth: `${Math.round((CANVAS_W * zoom) / 100)}px`,
+              aspectRatio: `${CANVAS_W} / ${CANVAS_H}`,
+            }}
+          >
+            {/* Zemin: Yüklü PDF Sayfası veya Temiz Beyaz Akıllı Tahta */}
+            {pdfPages.length > 0 && pdfPages[currentPage - 1] ? (
+              <img
+                src={pdfPages[currentPage - 1]}
+                alt={`PDF Sayfa ${currentPage}`}
+                draggable={false}
+                className="w-full h-full object-contain bg-white pointer-events-none select-none"
+              />
+            ) : (
+              <div className="w-full h-full bg-white flex flex-col items-center justify-center text-slate-400 gap-2 pointer-events-none">
+                <FileText className="w-10 h-10 text-slate-300" />
+                <p className="text-xs sm:text-sm font-bold text-slate-500">
+                  {isHost
+                    ? "Beyaz tahtaya doğrudan çizebilir veya yukarıdan PDF yükleyebilirsiniz"
+                    : "Canlı Akıllı Tahta — Organizatörün çizimleri burada anlık görünür"}
+                </p>
+              </div>
+            )}
+
+            {/* Şeffaf HTML5 Çizim Katmanı */}
+            <canvas
+              ref={canvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerLeave={handlePointerUp}
+              className={`absolute inset-0 w-full h-full touch-none ${
+                canDraw
+                  ? activeTool === "laser"
+                    ? "cursor-crosshair"
+                    : "cursor-crosshair"
+                  : "pointer-events-none"
+              }`}
+            />
+
+            {/* Canlı Lazer Noktası */}
+            {laserSpot && (
+              <div
+                className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 transition-all duration-75"
+                style={{
+                  left: `${laserSpot.x * 100}%`,
+                  top: `${laserSpot.y * 100}%`,
+                }}
+              >
+                <span
+                  className="block w-3.5 h-3.5 rounded-full animate-ping absolute inset-0 opacity-70"
+                  style={{ backgroundColor: laserSpot.color }}
+                />
+                <span
+                  className="block w-3.5 h-3.5 rounded-full shadow-lg border border-white relative"
+                  style={{
+                    backgroundColor: laserSpot.color,
+                    boxShadow: `0 0 14px 4px ${laserSpot.color}`,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ALT PDF SAYFA GEZİNME ÇUBUĞU */}
+      {pdfPages.length > 0 && !activeScreenTrack && (
+        <div className="px-4 py-2 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between gap-3 text-xs">
+          <span className="text-slate-400 truncate max-w-[200px]">
+            📄 {pdfFilename || "Tahta PDF"}
+          </span>
+
+          <div className="flex items-center gap-2">
+            {isHost ? (
+              <>
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => handleChangePage(currentPage - 1)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Önceki</span>
+                </button>
+                <span className="font-mono font-bold text-slate-200 px-2">
+                  {currentPage} / {pdfPages.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= pdfPages.length}
+                  onClick={() => handleChangePage(currentPage + 1)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Sonraki</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <span className="font-mono font-bold text-slate-300">
+                Sayfa {currentPage} / {pdfPages.length}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

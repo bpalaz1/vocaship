@@ -50,6 +50,7 @@ import { useProfile } from "../../context/ProfileContext";
 import { API_BASE } from "../../config";
 import CheckoutModal from "../../components/payments/CheckoutModal";
 import EventCompletionModal from "../components/EventCompletionModal";
+import EventSmartBoard from "../components/EventSmartBoard";
 import {
   EventItem,
   ClubType,
@@ -149,6 +150,7 @@ function ClubLiveStage({
   }, [event.target_vocabulary]);
 
   const [promptIndex, setPromptIndex] = useState(0);
+  const [isBoardActive, setIsBoardActive] = useState(false);
   const [activeSpokenWord, setActiveSpokenWord] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState<"start" | "complete" | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -163,6 +165,16 @@ function ClubLiveStage({
     }, 3500);
   }, []);
 
+  const publishRoomCommand = useCallback(
+    async (dataObj: Record<string, any>) => {
+      try {
+        const encoded = new TextEncoder().encode(JSON.stringify(dataObj));
+        await room.localParticipant.publishData(encoded, { reliable: true });
+      } catch {}
+    },
+    [room]
+  );
+
   // DataChannel dinleyicisi: soru senkronizasyonu & organizatör moderasyon komutları (mute / kick)
   useEffect(() => {
     if (!room) return;
@@ -174,6 +186,16 @@ function ClubLiveStage({
 
         if (msg.type === "PROMPT_INDEX" && typeof msg.index === "number") {
           setPromptIndex(Math.max(0, Math.min(Math.max(0, prompts.length - 1), msg.index)));
+        } else if (msg.type === "TOGGLE_EVENT_BOARD") {
+          const nextActive = Boolean(msg.active);
+          setIsBoardActive(nextActive);
+          showToast(
+            nextActive
+              ? "🎨 Organizatör Akıllı Tahta modunu açtı."
+              : "📋 Organizatör standart kulüp sahnesine döndü."
+          );
+        } else if (msg.type === "REQUEST_EVENT_BOARD_SYNC" && isHost && isBoardActive) {
+          void publishRoomCommand({ type: "TOGGLE_EVENT_BOARD", active: true });
         } else if (msg.type === "HOST_MUTE" && msg.targetIdentity === userId) {
           void localParticipant?.setMicrophoneEnabled(false);
           showToast("Organizatör mikrofonunuzu sessize aldı.");
@@ -188,17 +210,23 @@ function ClubLiveStage({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, showToast]);
+  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, showToast, isHost, isBoardActive, publishRoomCommand]);
 
-  const publishRoomCommand = useCallback(
-    async (dataObj: Record<string, any>) => {
-      try {
-        const encoded = new TextEncoder().encode(JSON.stringify(dataObj));
-        await room.localParticipant.publishData(encoded, { reliable: true });
-      } catch {}
-    },
-    [room]
-  );
+  // Geç katılan katılımcı odaya girdiğinde aktif tahta durumunu organizatörden iste
+  useEffect(() => {
+    if (!room || isHost) return;
+    const timer = setTimeout(() => {
+      void publishRoomCommand({ type: "REQUEST_EVENT_BOARD_SYNC" });
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [room, isHost, publishRoomCommand]);
+
+  const handleToggleEventBoard = () => {
+    if (!isHost) return;
+    const next = !isBoardActive;
+    setIsBoardActive(next);
+    void publishRoomCommand({ type: "TOGGLE_EVENT_BOARD", active: next });
+  };
 
   const handleChangePrompt = (nextIdx: number) => {
     if (prompts.length === 0) return;
@@ -349,6 +377,20 @@ function ClubLiveStage({
               {isHost ? "👑 Organizatör" : role === "speaker" ? "🎙️ Konuşmacı" : "🎧 Dinleyici"}
             </span>
 
+            {isHost && (
+              <button
+                type="button"
+                onClick={handleToggleEventBoard}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black border flex items-center gap-1.5 transition cursor-pointer ${
+                  isBoardActive
+                    ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-400 text-white shadow-md shadow-indigo-600/25"
+                    : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
+                }`}
+              >
+                <span>{isBoardActive ? "🎨 Akıllı Tahtayı Kapat" : "🎨 Akıllı Tahtayı Aç"}</span>
+              </button>
+            )}
+
             {isHost && event.visibility_status !== "live" && (
               <button
                 type="button"
@@ -398,9 +440,16 @@ function ClubLiveStage({
 
       {/* ANA 2 SÜTUNLU CANLI SAHNE */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* SOL / MERKEZ SAHNE (KULÜP MODUNA GÖRE DİNAMİK) */}
+        {/* SOL / MERKEZ SAHNE (AKILLI TAHTA VEYA KULÜP MODUNA GÖRE DİNAMİK) */}
         <section className="lg:col-span-8 flex flex-col gap-5">
-          {!isReadingOrWriting ? (
+          {isBoardActive ? (
+            <EventSmartBoard
+              eventId={event.id}
+              isHost={isHost}
+              canPublish={canPublish}
+              onNotify={showToast}
+            />
+          ) : !isReadingOrWriting ? (
             /* KONUŞMA KULÜBÜ SAHNESİ: TARTIŞMA SORULARI KARTI */
             <div className="flex-1 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 border border-indigo-500/30 p-6 sm:p-8 shadow-2xl flex flex-col justify-between gap-6 min-h-[340px]">
               <div className="flex items-center justify-between gap-2">

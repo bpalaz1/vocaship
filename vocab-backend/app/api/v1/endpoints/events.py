@@ -1,11 +1,14 @@
 import logging
 import os
 import re
+import tempfile
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 
 from app.core.database import get_db
 from app.schemas.events import (
@@ -37,6 +40,21 @@ router = APIRouter()
 
 _ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "live")
 _PUBLIC_SHOWCASE_STATUSES = ("public_listed", "live")
+_EVENT_PDF_DIR = (
+    "/tmp/vocaship_event_pdfs"
+    if os.name != "nt"
+    else os.path.join(tempfile.gettempdir(), "vocaship_event_pdfs")
+)
+_EVENT_BOARD_META: Dict[str, Dict[str, Any]] = {}
+
+
+def _safe_event_pdf_key(event_id: str) -> str:
+    clean = re.sub(r"[^a-zA-Z0-9_-]", "_", str(event_id or "").strip())
+    return clean or "event"
+
+
+def _event_pdf_path(event_id: str) -> str:
+    return os.path.join(_EVENT_PDF_DIR, f"{_safe_event_pdf_key(event_id)}.pdf")
 
 
 def _extract_missing_column(err_text: str) -> Optional[str]:
@@ -1030,3 +1048,71 @@ def create_event_ticket_checkout(
         "host_payout": split["teacher_payout"],
         "commission_rate": split["commission_rate"],
     }
+
+
+# =========================================================================
+# 11. AKILLI TAHTA PDF YÜKLEME & SUNUMU (POST/GET /api/v1/events/{event_id}/board-pdf)
+# =========================================================================
+@router.post("/{event_id}/board-pdf", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/board-pdf/", status_code=status.HTTP_200_OK, include_in_schema=False)
+async def upload_event_board_pdf(
+    event_id: str,
+    file: UploadFile = File(...),
+):
+    """
+    Organizatörün canlı kulüp akıllı tahtasına yüklediği PDF dosyasını
+    /tmp/vocaship_event_pdfs/{event_id}.pdf olarak kaydeder ve page_num = 1 bilgisini döner.
+    """
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Boş PDF dosyası yüklenemez.")
+
+    raw_name = str(file.filename or f"{_safe_event_pdf_key(event_id)}.pdf").strip()
+    is_pdf = raw_name.lower().endswith(".pdf") or content[:5] == b"%PDF-" or (file.content_type or "").lower() == "application/pdf"
+    if not is_pdf:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Yalnızca geçerli PDF dosyaları yüklenebilir.",
+        )
+
+    os.makedirs(_EVENT_PDF_DIR, exist_ok=True)
+    target_path = _event_pdf_path(event_id)
+    with open(target_path, "wb") as f:
+        f.write(content)
+
+    version = int(time.time() * 1000)
+    safe_key = _safe_event_pdf_key(event_id)
+    _EVENT_BOARD_META[safe_key] = {
+        "event_id": event_id,
+        "filename": raw_name,
+        "page_num": 1,
+        "version": version,
+        "size_bytes": len(content),
+    }
+
+    return {
+        "status": "uploaded",
+        "event_id": event_id,
+        "filename": raw_name,
+        "page_num": 1,
+        "version": version,
+        "pdf_url": f"/api/v1/events/{event_id}/board-pdf?v={version}",
+    }
+
+
+@router.get("/{event_id}/board-pdf", status_code=status.HTTP_200_OK)
+@router.get("/{event_id}/board-pdf/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def get_event_board_pdf(event_id: str):
+    """Kayıtlı etkinlik akıllı tahta PDF dosyasını application/pdf olarak sunar."""
+    target_path = _event_pdf_path(event_id)
+    if not os.path.isfile(target_path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOARD_PDF_NOT_FOUND")
+
+    return FileResponse(
+        path=target_path,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store, max-age=0",
+            "Access-Control-Allow-Origin": "*",
+        },
+    )
