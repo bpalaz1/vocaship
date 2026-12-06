@@ -1,0 +1,1123 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
+import confetti from "canvas-confetti";
+import {
+  X,
+  ArrowLeft,
+  ArrowRight,
+  Globe2,
+  Calendar,
+  Clock,
+  Users,
+  Plus,
+  Trash2,
+  Sparkles,
+  BookOpen,
+  Lock,
+  Copy,
+  Check,
+  AlertTriangle,
+  Loader2,
+  Share2,
+  GraduationCap,
+  CheckCircle2,
+  Tag,
+  ExternalLink,
+} from "lucide-react";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
+import { useProfile } from "../../context/ProfileContext";
+import { API_BASE } from "../../config";
+import CheckoutModal from "../../components/payments/CheckoutModal";
+import {
+  CefrBand,
+  ClubType,
+  EventItem,
+  mapProfileLevelToCefrBand,
+  normalizeEventItem,
+} from "../types";
+
+export interface CreateEventModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onEventCreated?: (createdEvent: EventItem) => void;
+}
+
+interface TeacherClassOption {
+  id: string;
+  name: string;
+  code: string;
+  price: number;
+  currency: string;
+}
+
+const CLUB_CARDS: Array<{
+  type: ClubType;
+  emoji: string;
+  title: string;
+  desc: string;
+  activeBorder: string;
+  activeBg: string;
+}> = [
+  {
+    type: "speaking",
+    emoji: "🎙️",
+    title: "Konuşma Kulübü",
+    desc: "Canlı sohbet, tartışma soruları ve akıcılık pratiği",
+    activeBorder: "border-indigo-400",
+    activeBg: "bg-indigo-500/15",
+  },
+  {
+    type: "reading",
+    emoji: "📖",
+    title: "Okuma Kulübü",
+    desc: "Ortak metin analizi, kelime keşfi ve yorumlama",
+    activeBorder: "border-emerald-400",
+    activeBg: "bg-emerald-500/15",
+  },
+  {
+    type: "writing",
+    emoji: "✍️",
+    title: "Yazma Kulübü",
+    desc: "Kısa metin inceleme, kompozisyon ve geri bildirim",
+    activeBorder: "border-amber-400",
+    activeBg: "bg-amber-500/15",
+  },
+];
+
+const TARGET_LANGUAGES = [
+  { code: "EN", label: "🇬🇧 İngilizce (EN)" },
+  { code: "DE", label: "🇩🇪 Almanca (DE)" },
+  { code: "ES", label: "🇪🇸 İspanyolca (ES)" },
+  { code: "FR", label: "🇫🇷 Fransızca (FR)" },
+  { code: "TR", label: "🇹🇷 Türkçe (TR)" },
+];
+
+const CEFR_BANDS: CefrBand[] = ["A1-A2", "B1-B2", "C1-C2", "ALL"];
+
+function getDefaultLocalDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export default function CreateEventModal({
+  isOpen,
+  onClose,
+  onEventCreated,
+}: CreateEventModalProps) {
+  const { user } = useAuth();
+  const { userProfile } = useProfile();
+
+  const hostId = String(user?.id || userProfile?.id || "").trim();
+  const isUserPro = Boolean(
+    user &&
+      (user.role === "admin" ||
+        user.planTier === "pro" ||
+        user.isPro ||
+        userProfile?.planTier === "pro" ||
+        userProfile?.plan_tier === "pro" ||
+        userProfile?.is_pro)
+  );
+
+  // Sihirbaz Adımı: 1 | 2 | 3 | 4 (Başarı & Davet Kapısı)
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+
+  // Adım 1 — Format, Seviye & Zaman
+  const [title, setTitle] = useState("");
+  const [clubType, setClubType] = useState<ClubType>("speaking");
+  const [targetLang, setTargetLang] = useState("EN");
+  const [cefrLevel, setCefrLevel] = useState<CefrBand>("B1-B2");
+  const [localDate, setLocalDate] = useState(getDefaultLocalDate());
+  const [localTime, setLocalTime] = useState("20:00");
+  const [durationMinutes, setDurationMinutes] = useState<45 | 60>(45);
+  const [maxParticipants, setMaxParticipants] = useState<number>(12);
+
+  // Adım 2 — Zorunlu Pedagojik Materyal
+  const [prompts, setPrompts] = useState<string[]>(["", "", ""]);
+  const [readingText, setReadingText] = useState("");
+  const [vocabInput, setVocabInput] = useState("");
+  const [targetVocabulary, setTargetVocabulary] = useState<string[]>([]);
+
+  // Adım 3 — Katılım Modeli & Öğrenci Bulma Hunisi
+  const [price] = useState<number>(0);
+  const [currency] = useState<"TRY" | "USD">("TRY");
+  const [teacherClasses, setTeacherClasses] = useState<TeacherClassOption[]>([]);
+  const [loadingClasses, setLoadingClasses] = useState(false);
+  const [linkedClassId, setLinkedClassId] = useState<string>("");
+
+  // Gönderim & Sonuç Durumları
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [createdEvent, setCreatedEvent] = useState<EventItem | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const userTimeZone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch {
+      return "UTC";
+    }
+  }, []);
+
+  // Modal her açıldığında formu sıfırla
+  useEffect(() => {
+    if (!isOpen) return;
+    setStep(1);
+    setTitle("");
+    setClubType("speaking");
+    setTargetLang("EN");
+    const profileLevel =
+      userProfile?.target_level ||
+      userProfile?.targetLevel ||
+      userProfile?.study_level ||
+      userProfile?.cefrLevel;
+    const mappedBand = mapProfileLevelToCefrBand(profileLevel);
+    setCefrLevel(mappedBand === "ALL" ? "B1-B2" : mappedBand);
+    setLocalDate(getDefaultLocalDate());
+    setLocalTime("20:00");
+    setDurationMinutes(45);
+    setMaxParticipants(12);
+    setPrompts(["", "", ""]);
+    setReadingText("");
+    setVocabInput("");
+    setTargetVocabulary([]);
+    setLinkedClassId("");
+    setErrorMsg(null);
+    setCreatedEvent(null);
+    setCopiedLink(false);
+    setIsSubmitting(false);
+  }, [isOpen, userProfile]);
+
+  // Adım 3'te eğitmenin kendi açtığı sınıfları çek (Öğrenci Bulma Hunisi)
+  useEffect(() => {
+    if (!isOpen || !isUserPro || !hostId || step !== 3) return;
+    let active = true;
+    const loadMyClasses = async () => {
+      setLoadingClasses(true);
+      try {
+        const cleanBase = API_BASE.replace(/\/+$/, "");
+        const res = await fetch(
+          `${cleanBase}/api/v1/classroom/classes?user_id=${encodeURIComponent(hostId)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok && active) {
+          const list = await res.json();
+          if (Array.isArray(list)) {
+            const owned: TeacherClassOption[] = list
+              .filter(
+                (c: any) =>
+                  c &&
+                  c.id &&
+                  !c.is_fully_completed &&
+                  (c.user_role === "teacher" ||
+                    String(c.teacher_id || "").toLowerCase() === hostId.toLowerCase())
+              )
+              .map((c: any) => ({
+                id: String(c.id),
+                name: String(c.name || "Özel Sınıf"),
+                code: String(c.invite_slug || c.code || ""),
+                price: Number(c.price || c.monthly_price || 0),
+                currency: String(c.currency || "TRY"),
+              }));
+            setTeacherClasses(owned);
+          }
+        }
+      } catch {
+        if (active) setTeacherClasses([]);
+      } finally {
+        if (active) setLoadingClasses(false);
+      }
+    };
+    void loadMyClasses();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isUserPro, hostId, step]);
+
+  if (!isOpen) return null;
+
+  // PRO Yetki Kapısı: PRO değilse doğrudan CheckoutModal (PRO Yükseltme) penceresini aç
+  if (!isUserPro) {
+    return (
+      <CheckoutModal
+        isOpen={true}
+        onClose={onClose}
+        mode="pro_plan"
+        reasonMessage="Küresel dil kulübü açmak ve canlı oturum yönetmek için PRO üyeliğe geçin."
+      />
+    );
+  }
+
+  // Adım doğrulamaları
+  const isStep1Valid = (() => {
+    if (title.trim().length < 5 || title.trim().length > 120) return false;
+    if (!localDate || !localTime) return false;
+    const dt = new Date(`${localDate}T${localTime}:00`);
+    return !isNaN(dt.getTime());
+  })();
+
+  const filledPrompts = prompts.map((p) => p.trim()).filter(Boolean);
+  const isReadingTextRequired = clubType === "reading" || clubType === "writing";
+  const isStep2Valid =
+    filledPrompts.length >= 3 &&
+    (!isReadingTextRequired || readingText.trim().length > 0);
+
+  const scheduledUtcIso = (() => {
+    try {
+      const dt = new Date(`${localDate}T${localTime}:00`);
+      if (isNaN(dt.getTime())) return "";
+      return dt.toISOString();
+    } catch {
+      return "";
+    }
+  })();
+
+  // Hedef kelime ekleme (virgülle veya tek tek)
+  const handleAddVocab = () => {
+    const pieces = vocabInput
+      .split(",")
+      .map((w) => w.trim())
+      .filter(Boolean);
+    if (pieces.length === 0) return;
+    setTargetVocabulary((prev) => {
+      const existingLower = new Set(prev.map((x) => x.toLowerCase()));
+      const merged = [...prev];
+      for (const word of pieces) {
+        if (!existingLower.has(word.toLowerCase()) && merged.length < 30) {
+          merged.push(word);
+          existingLower.add(word.toLowerCase());
+        }
+      }
+      return merged;
+    });
+    setVocabInput("");
+  };
+
+  const handleRemoveVocab = (wordToRemove: string) => {
+    setTargetVocabulary((prev) => prev.filter((w) => w !== wordToRemove));
+  };
+
+  const handlePromptChange = (idx: number, val: string) => {
+    setPrompts((prev) => prev.map((p, i) => (i === idx ? val : p)));
+  };
+
+  const handleAddPromptField = () => {
+    if (prompts.length >= 6) return;
+    setPrompts((prev) => [...prev, ""]);
+  };
+
+  const handleRemovePromptField = (idx: number) => {
+    if (prompts.length <= 3) return;
+    setPrompts((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  // Adım 3 Gönderimi: POST /api/v1/events
+  const handleCreateEvent = async () => {
+    if (isSubmitting) return;
+    if (!hostId) {
+      setErrorMsg("Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın.");
+      return;
+    }
+    if (!scheduledUtcIso) {
+      setErrorMsg("Lütfen geçerli bir tarih ve yerel saat seçin.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMsg(null);
+
+    // Eğer kullanıcı input içinde virgüllü kelime bırakıp ekle butonuna basmadıysa onu da dahil et
+    const extraVocab = vocabInput
+      .split(",")
+      .map((w) => w.trim())
+      .filter(Boolean);
+    const mergedVocabNames = Array.from(
+      new Set([...targetVocabulary, ...extraVocab])
+    );
+
+    const token = getAuthToken();
+    const cleanBase = API_BASE.replace(/\/+$/, "");
+
+    try {
+      const res = await fetch(`${cleanBase}/api/v1/events`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          host_id: hostId,
+          title: title.trim(),
+          club_type: clubType,
+          target_lang: targetLang,
+          cefr_level: cefrLevel,
+          scheduled_at: scheduledUtcIso,
+          duration_minutes: durationMinutes,
+          max_participants: maxParticipants,
+          discussion_prompts: filledPrompts,
+          reading_text: readingText.trim() || null,
+          target_vocabulary: mergedVocabNames.map((w) => ({ word: w })),
+          price,
+          currency,
+          linked_class_id: linkedClassId || null,
+        }),
+      });
+
+      if (res.status === 201 || res.ok) {
+        const rawData = await res.json();
+        const normalized = normalizeEventItem(rawData);
+        setCreatedEvent(normalized);
+        setStep(4);
+        try {
+          confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+        } catch {}
+        onEventCreated?.(normalized);
+        return;
+      }
+
+      const errBody = await res.json().catch(() => ({}));
+      const rawDetail =
+        typeof errBody?.detail === "string"
+          ? errBody.detail
+          : Array.isArray(errBody?.detail)
+          ? String(errBody.detail[0]?.msg || "")
+          : "";
+
+      if (res.status === 409 || rawDetail === "ACTIVE_EVENT_EXISTS") {
+        setErrorMsg(
+          "Zaten aktif bir kulüp etkinliğiniz bulunuyor. Yeni bir kulüp açmadan önce mevcut etkinliğinizi tamamlayın."
+        );
+      } else if (res.status === 403 && rawDetail === "HOST_COOLDOWN_ACTIVE") {
+        setErrorMsg(
+          "Başlatılmadan süresi dolan bir etkinlik nedeniyle 7 günlük organizatör bekleme süreniz aktif. Süre dolduğunda yeniden kulüp açabilirsiniz."
+        );
+      } else if (res.status === 403 && rawDetail === "PRO_REQUIRED") {
+        setErrorMsg("Yeni bir dil kulübü açabilmek için PRO üyelik gereklidir.");
+      } else if (res.status === 400 && rawDetail) {
+        setErrorMsg(`İçerik denetimi uyarısı: ${rawDetail}`);
+      } else {
+        setErrorMsg(
+          rawDetail || `Etkinlik oluşturulamadı (HTTP ${res.status}). Lütfen tekrar deneyin.`
+        );
+      }
+    } catch {
+      setErrorMsg("Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const inviteUrl =
+    createdEvent && typeof window !== "undefined"
+      ? `${window.location.origin}/events/${encodeURIComponent(
+          createdEvent.invite_slug || createdEvent.id
+        )}`
+      : "";
+
+  const handleCopyInvite = async () => {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setCopiedLink(false);
+    }
+  };
+
+  const whatsappShareUrl = createdEvent
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `🌍 "${createdEvent.title}" dil kulübüme katıl! Seviye: ${createdEvent.cefr_level} • Dil: ${createdEvent.target_lang}\nDavet linki: ${inviteUrl}`
+      )}`
+    : "#";
+
+  return (
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
+    >
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto"
+      >
+        {/* ÜST BAŞLIK & ADIM GÖSTERGESİ */}
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0">
+              {step === 4 ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              ) : (
+                <Globe2 className="w-5 h-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black text-white truncate">
+                {step === 4 ? "Kulübünüz Hazır! 🎉" : "Yeni Dil Kulübü Oluştur"}
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                {step === 1 && "Adım 1/3 • Format, Seviye ve Yerel Zaman"}
+                {step === 2 && "Adım 2/3 • Zorunlu Pedagojik Materyal"}
+                {step === 3 && "Adım 3/3 • Katılım Modeli ve Sınıf Hunisi"}
+                {step === 4 && "Davet Linki & 2 Katılımcı Vitrin Eşiği"}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
+            aria-label="Kapat"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* 3 ADIMLIK İLERLEME ÇUBUĞU */}
+        {step < 4 && (
+          <div className="px-6 pt-3 pb-1 bg-slate-950/40 shrink-0">
+            <div className="grid grid-cols-3 gap-2">
+              {[1, 2, 3].map((s) => (
+                <div
+                  key={s}
+                  className={`h-1.5 rounded-full transition-all ${
+                    s <= step ? "bg-gradient-to-r from-indigo-500 to-violet-500" : "bg-slate-800"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* GÖVDE İÇERİĞİ */}
+        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
+          {errorMsg && (
+            <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{errorMsg}</span>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* ADIM 1: FORMAT, SEVİYE & ZAMAN                                  */}
+          {/* =============================================================== */}
+          {step === 1 && (
+            <div className="space-y-5 animate-in fade-in duration-150">
+              {/* Kulüp Başlığı */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-200">
+                    Kulüp Başlığı <span className="text-rose-400">*</span>
+                  </label>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {title.trim().length}/120
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Örn: AI & Future of Work — B2 Konuşma Kulübü"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-sm text-white placeholder-slate-500 focus:outline-none transition"
+                />
+                {title.trim().length > 0 && title.trim().length < 5 && (
+                  <p className="text-[11px] text-amber-400">
+                    Başlık en az 5 karakter olmalıdır.
+                  </p>
+                )}
+              </div>
+
+              {/* Kulüp Türü (3 Büyük Kart) */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-200 block">
+                  Kulüp Türü <span className="text-rose-400">*</span>
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {CLUB_CARDS.map((card) => {
+                    const selected = clubType === card.type;
+                    return (
+                      <button
+                        key={card.type}
+                        type="button"
+                        onClick={() => setClubType(card.type)}
+                        className={`p-3.5 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+                          selected
+                            ? `${card.activeBorder} ${card.activeBg} shadow-md`
+                            : "border-slate-800 bg-slate-950/70 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="text-2xl leading-none">{card.emoji}</div>
+                        <div className="text-xs font-black text-white">{card.title}</div>
+                        <p className="text-[11px] text-slate-400 leading-snug">{card.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Hedef Dil & CEFR Seviye Bandı */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-200 block">Hedef Dil</label>
+                  <select
+                    value={targetLang}
+                    onChange={(e) => setTargetLang(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white focus:outline-none cursor-pointer"
+                  >
+                    {TARGET_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-200 block">
+                    CEFR Seviye Bandı
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {CEFR_BANDS.map((band) => (
+                      <button
+                        key={band}
+                        type="button"
+                        onClick={() => setCefrLevel(band)}
+                        className={`py-2.5 rounded-xl text-[11px] font-mono font-bold border transition cursor-pointer ${
+                          cefrLevel === band
+                            ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
+                            : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {band}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Tarih ve Yerel Saat Seçici */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Tarih ve Yerel Saat</span>
+                  </label>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-emerald-300">
+                    Saat Diliminiz: {userTimeZone}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="date"
+                    value={localDate}
+                    onChange={(e) => setLocalDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-xs font-mono text-white focus:outline-none"
+                  />
+                  <input
+                    type="time"
+                    value={localTime}
+                    onChange={(e) => setLocalTime(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-xs font-mono text-white focus:outline-none"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500 font-mono">
+                  Sunucuya otomatik UTC olarak kaydedilir:{" "}
+                  <span className="text-slate-300">{scheduledUtcIso || "—"}</span>
+                </p>
+              </div>
+
+              {/* Süre & Maksimum Konuşmacı Kontenjanı */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Oturum Süresi</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([45, 60] as const).map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setDurationMinutes(mins)}
+                        className={`py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          durationMinutes === mins
+                            ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
+                            : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {mins} dk
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-indigo-400" />
+                      <span>Konuşmacı Kontenjanı</span>
+                    </label>
+                    <span className="text-xs font-mono font-black text-indigo-300">
+                      {maxParticipants} Kişi
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={4}
+                    max={15}
+                    value={maxParticipants}
+                    onChange={(e) => setMaxParticipants(Number(e.target.value))}
+                    className="w-full accent-indigo-500 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] font-mono text-slate-500">
+                    <span>4 Kişi</span>
+                    <span>12 (Önerilen)</span>
+                    <span>15 Kişi</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* ADIM 2: ZORUNLU PEDAGOJİK MATERYAL                              */}
+          {/* =============================================================== */}
+          {step === 2 && (
+            <div className="space-y-5 animate-in fade-in duration-150">
+              {/* Zorunlu En Az 3 Tartışma Sorusu */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span>
+                      Tartışma Soruları <span className="text-rose-400">*</span>
+                    </span>
+                  </label>
+                  <span
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                      filledPrompts.length >= 3
+                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                        : "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                    }`}
+                  >
+                    {filledPrompts.length}/3 Zorunlu Soru
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {prompts.map((val, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="w-6 text-center text-xs font-mono font-bold text-slate-500 shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <input
+                        type="text"
+                        value={val}
+                        onChange={(e) => handlePromptChange(idx, e.target.value)}
+                        placeholder={
+                          idx === 0
+                            ? "Örn: What daily habit helped you improve your language skills most?"
+                            : idx === 1
+                            ? "Örn: Do you prefer learning through stories or live discussions?"
+                            : "Örn: Which real-life scenario feels most challenging in this language?"
+                        }
+                        className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition"
+                      />
+                      {prompts.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePromptField(idx)}
+                          className="p-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 transition cursor-pointer shrink-0"
+                          aria-label="Soruyu sil"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {prompts.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={handleAddPromptField}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Ek Tartışma Sorusu Ekle</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Ortak Okuma / İnceleme Metni */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Ortak Metin / İnceleme Parçası</span>
+                    {isReadingTextRequired && <span className="text-rose-400">*</span>}
+                  </label>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      isReadingTextRequired
+                        ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                        : "bg-slate-800 border-slate-700 text-slate-400"
+                    }`}
+                  >
+                    {isReadingTextRequired ? "Okuma/Yazma için Zorunlu" : "İsteğe Bağlı"}
+                  </span>
+                </div>
+                <textarea
+                  rows={4}
+                  value={readingText}
+                  onChange={(e) => setReadingText(e.target.value)}
+                  placeholder={
+                    isReadingTextRequired
+                      ? "Oturumda birlikte okunacak veya incelenecek kısa makale / paragrafı buraya yapıştırın..."
+                      : "İsterseniz konuşma öncesi katılımcıların okuyacağı kısa bir giriş metni ekleyin..."
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition resize-y"
+                />
+              </div>
+
+              {/* Hedef Kelimeler (Opsiyonel -> SM-2 Destesine Aktarılacak) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Hedef Kelimeler (Opsiyonel)</span>
+                  </label>
+                  <span className="text-[10px] text-slate-500">
+                    Oturum sonunda SM-2 destesine aktarılır
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={vocabInput}
+                    onChange={(e) => setVocabInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddVocab();
+                      }
+                    }}
+                    placeholder="Virgülle ayırarak yazın (örn: resilient, paradigm, fluent)"
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddVocab}
+                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition cursor-pointer shrink-0"
+                  >
+                    + Ekle
+                  </button>
+                </div>
+
+                {targetVocabulary.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {targetVocabulary.map((word) => (
+                      <span
+                        key={word}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-[11px] font-semibold"
+                      >
+                        <span>{word}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveVocab(word)}
+                          className="text-cyan-300/70 hover:text-white cursor-pointer"
+                          aria-label={`${word} kelimesini kaldır`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* ADIM 3: KATILIM MODELİ & ÖĞRENCİ BULMA HUNİSİ                   */}
+          {/* =============================================================== */}
+          {step === 3 && (
+            <div className="space-y-5 animate-in fade-in duration-150">
+              {/* Katılım Ücreti Seçenekleri */}
+              <div className="space-y-2.5">
+                <label className="text-xs font-bold text-slate-200 block">
+                  Katılım Modeli
+                </label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Aktif Varsayılan: 0 TL / PRO Üyelere Dahil */}
+                  <div className="p-4 rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/25 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-emerald-300">
+                        0 TL / PRO Üyelere Dahil
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                        Aktif
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Tüm PRO üyeler ek ücret ödemeden kulübünüze kayıt olabilir ve canlı oturuma katılabilir.
+                    </p>
+                  </div>
+
+                  {/* Faz 2 Biletli Etkinlik (Lansman kuralı gereği kilitli rozetli) */}
+                  <div className="p-4 rounded-2xl border border-slate-800 bg-slate-950/60 opacity-75 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Biletli / Ücretli Kulüp</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35">
+                        2. Faz Pazaryeri Onayıyla Aktif
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      Lansman aşamasında tüm küresel kulüpler 0 TL / PRO Üyelere Dahil olarak yayınlanır.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Öğrenci Bulma Hunisi (linked_class_id) */}
+              <div className="p-4 rounded-2xl bg-slate-950/80 border border-indigo-500/30 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0 mt-0.5">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-black text-white">
+                      Öğrenci Bulma Hunisi (İsteğe Bağlı)
+                    </h4>
+                    <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                      Bu kulüpten memnun kalan katılımcılara önerilecek kendi özel sınıfımı bağla
+                    </p>
+                  </div>
+                </div>
+
+                {loadingClasses ? (
+                  <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+                    <span>Sınıflarınız yükleniyor...</span>
+                  </div>
+                ) : teacherClasses.length === 0 ? (
+                  <p className="text-[11px] text-slate-500 italic">
+                    Henüz /classroom altında kendi açtığınız aktif bir sınıf bulunmuyor. İsterseniz sınıf bağlamadan devam edebilirsiniz.
+                  </p>
+                ) : (
+                  <select
+                    value={linkedClassId}
+                    onChange={(e) => setLinkedClassId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-xs font-semibold text-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="">Bağlı sınıf yok (İsteğe bağlı)</option>
+                    {teacherClasses.map((cls) => (
+                      <option key={cls.id} value={cls.id}>
+                        {cls.name} {cls.code ? `(${cls.code})` : ""}{" "}
+                        {cls.price > 0 ? `• ${cls.price} ${cls.currency === "TRY" ? "TL" : cls.currency}` : "• Ücretsiz"}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Kısa Özet Kutusu */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300 space-y-1.5">
+                <div className="font-bold text-white truncate">{title.trim()}</div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                  <span>{CLUB_CARDS.find((c) => c.type === clubType)?.emoji} {CLUB_CARDS.find((c) => c.type === clubType)?.title}</span>
+                  <span>•</span>
+                  <span>{targetLang}</span>
+                  <span>•</span>
+                  <span>{cefrLevel}</span>
+                  <span>•</span>
+                  <span>{durationMinutes} dk</span>
+                  <span>•</span>
+                  <span>{maxParticipants} Konuşmacı</span>
+                  <span>•</span>
+                  <span>{filledPrompts.length} Soru</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* 4. EKRAN: BAŞARI, DAVET LİNKİ & 2 KATILIMCI VİTRİN EŞİĞİ        */}
+          {/* =============================================================== */}
+          {step === 4 && createdEvent && (
+            <div className="space-y-5 text-center animate-in zoom-in-95 duration-200 py-2">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black">
+                <Lock className="w-3.5 h-3.5" />
+                <span>🔒 Şu An Davete Özel (Vitrine Çıkış Eşiği: 0 / 2 Katılımcı)</span>
+              </div>
+
+              <div className="max-w-lg mx-auto space-y-2">
+                <h3 className="text-lg sm:text-xl font-black text-white">
+                  {createdEvent.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Etkinlik çöplüğünü önlemek için kulübünüz genel vitrinde yayınlanmadan önce davet linkinizle en az 2 katılımcının kayıt olması gerekir.
+                </p>
+              </div>
+
+              {/* Davet Linki Kutusu */}
+              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-left">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-slate-400 uppercase tracking-wider">
+                    Özel Kulüp Davet Linkiniz
+                  </span>
+                  <span className="font-mono font-black text-indigo-300 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30">
+                    {createdEvent.invite_slug}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 font-mono text-xs text-slate-200 break-all select-all">
+                  {inviteUrl}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleCopyInvite}
+                    className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer ${
+                      copiedLink
+                        ? "bg-emerald-500/20 border border-emerald-500/50 text-emerald-300"
+                        : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/25"
+                    }`}
+                  >
+                    {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    <span>
+                      {copiedLink ? "Davet Linki Kopyalandı!" : "📋 Davet Linkini Kopyala"}
+                    </span>
+                  </button>
+
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>WhatsApp ile Paylaş</span>
+                  </a>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+                <Link
+                  href={`/events/${encodeURIComponent(createdEvent.invite_slug || createdEvent.id)}`}
+                  onClick={onClose}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+                >
+                  <span>Kulüp Sayfasını Aç</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Vitrine Dön
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ALT AKSİYON ÇUBUĞU (ADIM 1-3) */}
+        {step < 4 && (
+          <div className="px-5 sm:px-6 py-4 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+            {step > 1 ? (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep((prev) => (prev === 3 ? 2 : 1));
+                }}
+                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Geri</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-bold transition cursor-pointer"
+              >
+                İptal
+              </button>
+            )}
+
+            {step === 1 && (
+              <button
+                type="button"
+                disabled={!isStep1Valid}
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep(2);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span>İleri: Pedagojik Materyal</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {step === 2 && (
+              <button
+                type="button"
+                disabled={!isStep2Valid}
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep(3);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span>İleri: Katılım & Yayın</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {step === 3 && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleCreateEvent()}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-black flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 disabled:opacity-60 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Denetleniyor & Oluşturuluyor...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Kulübü Oluştur & Davet Linki Al</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

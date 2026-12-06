@@ -2,20 +2,18 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
-  Globe2,
   Plus,
   Search,
   Sparkles,
   Clock,
-  Loader2,
   X,
   RefreshCw,
   Compass,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
-import ProUpgradeModal from "../components/classroom/ProUpgradeModal";
 import EventCard from "./components/EventCard";
+import CreateEventModal from "./components/CreateEventModal";
 import {
   CefrBand,
   EventItem,
@@ -57,16 +55,6 @@ const TIME_FILTER_OPTIONS: Array<{ value: EventTimeFilter; label: string }> = [
 export default function EventsDiscoverPage() {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
-
-  const isUserPro = Boolean(
-    user &&
-      (user.role === "admin" ||
-        user.planTier === "pro" ||
-        user.isPro ||
-        userProfile?.planTier === "pro" ||
-        userProfile?.plan_tier === "pro" ||
-        userProfile?.is_pro)
-  );
 
   // Kullanıcının yerel saat dilimi
   const [userTimeZone, setUserTimeZone] = useState<string>("UTC");
@@ -115,8 +103,7 @@ export default function EventsDiscoverPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Modallar (PRO Yükseltme + Faz 4 CreateEventModal state'i)
-  const [showProModal, setShowProModal] = useState<boolean>(false);
+  // Modal Durumu (CreateEventModal kendi içinde PRO yetki kontrolü yapıp gerekirse CheckoutModal açar)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
 
   const loadDiscoverEvents = useCallback(async () => {
@@ -151,10 +138,6 @@ export default function EventsDiscoverPage() {
       openRegistrationGate(
         "Yeni bir küresel dil kulübü açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
       );
-      return;
-    }
-    if (!isUserPro) {
-      setShowProModal(true);
       return;
     }
     setIsCreateModalOpen(true);
@@ -456,70 +439,14 @@ export default function EventsDiscoverPage() {
         )}
       </main>
 
-      {/* PRO Yükseltme Modalı */}
-      <ProUpgradeModal
-        isOpen={showProModal}
-        onClose={() => setShowProModal(false)}
-        reasonMessage="Küresel dil kulübü açmak ve canlı oturum yönetmek için PRO üyeliğe geçin."
-        onUpgraded={() => {
-          setShowProModal(false);
-          setIsCreateModalOpen(true);
+      {/* 3 Adımlı PRO Kulüp Oluşturma Sihirbazı (PRO değilse otomatik CheckoutModal açar) */}
+      <CreateEventModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onEventCreated={() => {
+          void loadDiscoverEvents();
         }}
       />
-
-      {/* Faz 4'te CreateEventModal ile değiştirilecek modal kapısı */}
-      {isCreateModalOpen && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setIsCreateModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
-        >
-          <div
-            onMouseDown={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-slate-900 border border-indigo-500/40 p-6 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-300">
-                  <Globe2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-white">Yeni Kulüp Oluştur</h3>
-                  <p className="text-[11px] text-slate-400">PRO Organizatör Sihirbazı</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
-                aria-label="Kapat"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 leading-relaxed space-y-2">
-              <p className="font-semibold text-white">
-                PRO yetkiniz doğrulandı!
-              </p>
-              <p className="text-slate-400">
-                Kulüp oluşturma sihirbazı (`CreateEventModal`) bir sonraki aşamada bu pencereye bağlanacaktır.
-              </p>
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer"
-              >
-                Tamam
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
