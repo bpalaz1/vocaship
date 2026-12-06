@@ -21,6 +21,7 @@ import {
   Crown,
   PenTool,
   ShieldCheck,
+  Globe2,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import LanguageSelector from "./LanguageSelector";
@@ -125,6 +126,13 @@ export default function Navbar() {
       icon: GraduationCap,
       emoji: "🎓",
       isActive: pathname.startsWith("/classroom"),
+    },
+    {
+      name: t("nav_clubs", "Kulüpler"),
+      href: "/events",
+      icon: Globe2,
+      emoji: "🌍",
+      isActive: pathname.startsWith("/events"),
     },
   ];
 

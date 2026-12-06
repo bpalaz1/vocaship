@@ -1,0 +1,188 @@
+import { API_BASE } from "../config";
+
+export type ClubType = "speaking" | "reading" | "writing";
+export type CefrBand = "A1-A2" | "B1-B2" | "C1-C2" | "ALL";
+export type EventVisibilityStatus =
+  | "draft_invite_only"
+  | "public_listed"
+  | "live"
+  | "completed"
+  | "expired";
+export type EventTimeFilter = "all" | "live" | "today" | "week";
+
+export interface EventItem {
+  id: string;
+  host_id: string;
+  host_name?: string;
+  host_username?: string;
+  host_rating?: number;
+  title: string;
+  club_type: ClubType;
+  target_lang: string;
+  cefr_level: CefrBand;
+  scheduled_at: string; // ISO UTC
+  duration_minutes: number;
+  max_participants: number;
+  speaker_count: number;
+  listener_count: number;
+  invite_slug: string;
+  discussion_prompts?: string[];
+  price: number;
+  currency: "TRY" | "USD";
+  visibility_status: EventVisibilityStatus;
+  linked_class_id?: string | null;
+}
+
+export interface DiscoverEventsParams {
+  target_lang?: string;
+  cefr_level?: string;
+  club_type?: string;
+  time_filter?: EventTimeFilter;
+  search?: string;
+}
+
+export interface DiscoverEventsResponse {
+  recommended: EventItem[];
+  events: EventItem[];
+  total: number;
+}
+
+export function normalizeEventItem(raw: any): EventItem {
+  const hostObj = raw?.host || {};
+  const clubTypeRaw = String(raw?.club_type || "speaking").toLowerCase();
+  const club_type: ClubType =
+    clubTypeRaw === "reading" || clubTypeRaw === "writing" ? clubTypeRaw : "speaking";
+
+  const cefrRaw = String(raw?.cefr_level || "ALL").toUpperCase();
+  const cefr_level: CefrBand =
+    cefrRaw === "A1-A2" || cefrRaw === "B1-B2" || cefrRaw === "C1-C2" ? cefrRaw : "ALL";
+
+  const currencyRaw = String(raw?.currency || "TRY").toUpperCase();
+  const currency: "TRY" | "USD" = currencyRaw === "USD" ? "USD" : "TRY";
+
+  const statusRaw = String(raw?.visibility_status || "public_listed").toLowerCase();
+  const visibility_status: EventVisibilityStatus =
+    statusRaw === "draft_invite_only" ||
+    statusRaw === "public_listed" ||
+    statusRaw === "live" ||
+    statusRaw === "completed" ||
+    statusRaw === "expired"
+      ? statusRaw
+      : "public_listed";
+
+  return {
+    id: String(raw?.id || ""),
+    host_id: String(raw?.host_id || hostObj?.id || ""),
+    host_name:
+      raw?.host_name ||
+      hostObj?.full_name ||
+      hostObj?.username ||
+      "VocaShip Organizatörü",
+    host_username: raw?.host_username || hostObj?.username || "",
+    host_rating: Number(raw?.host_rating ?? hostObj?.avg_host_rating ?? 0),
+    title: String(raw?.title || "Dil Kulübü"),
+    club_type,
+    target_lang: String(raw?.target_lang || "EN").toUpperCase(),
+    cefr_level,
+    scheduled_at: String(raw?.scheduled_at || new Date().toISOString()),
+    duration_minutes: Number(raw?.duration_minutes ?? 45),
+    max_participants: Number(raw?.max_participants ?? 12),
+    speaker_count: Number(raw?.speaker_count ?? 0),
+    listener_count: Number(raw?.listener_count ?? 0),
+    invite_slug: String(raw?.invite_slug || ""),
+    discussion_prompts: Array.isArray(raw?.discussion_prompts) ? raw.discussion_prompts : [],
+    price: Number(raw?.price ?? 0),
+    currency,
+    visibility_status,
+    linked_class_id: raw?.linked_class_id ?? null,
+  };
+}
+
+/**
+ * UTC ISO tarihini kullanıcının kendi tarayıcı saat dilimine çevirir ("14 Ara • 20:30").
+ */
+export function formatLocalEventDateTime(isoUtc?: string | null): string {
+  if (!isoUtc) return "";
+  try {
+    const dt = new Date(isoUtc);
+    if (isNaN(dt.getTime())) return "";
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const datePart = new Intl.DateTimeFormat("tr-TR", {
+      day: "numeric",
+      month: "short",
+      timeZone: tz,
+    }).format(dt);
+    const timePart = new Intl.DateTimeFormat("tr-TR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: tz,
+    }).format(dt);
+    return `${datePart} • ${timePart}`;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Kullanıcı profilindeki CEFR seviyesini (A1..C2) kulüp seviye bandına eşler.
+ */
+export function mapProfileLevelToCefrBand(rawLevel?: string | null): CefrBand {
+  const clean = String(rawLevel || "").trim().toUpperCase();
+  if (clean === "A1" || clean === "A2" || clean === "A1-A2") return "A1-A2";
+  if (clean === "B1" || clean === "B2" || clean === "B1-B2") return "B1-B2";
+  if (clean === "C1" || clean === "C2" || clean === "C1-C2") return "C1-C2";
+  return "ALL";
+}
+
+/**
+ * Küresel kulüp vitrini keşif API çağrısı (GET /api/v1/events/discover).
+ */
+export async function fetchDiscoverEvents(
+  params: DiscoverEventsParams = {}
+): Promise<DiscoverEventsResponse> {
+  const query = new URLSearchParams();
+  if (params.target_lang && params.target_lang !== "ALL") {
+    query.set("target_lang", params.target_lang);
+  }
+  if (params.cefr_level && params.cefr_level !== "ALL") {
+    query.set("cefr_level", params.cefr_level);
+  }
+  if (params.club_type && params.club_type !== "all") {
+    query.set("club_type", params.club_type);
+  }
+  if (params.time_filter && params.time_filter !== "all") {
+    query.set("time_filter", params.time_filter);
+  }
+  if (params.search && params.search.trim()) {
+    query.set("search", params.search.trim());
+  }
+
+  const base = API_BASE.replace(/\/+$/, "");
+  const qs = query.toString();
+  const url = `${base}/api/v1/events/discover${qs ? `?${qs}` : ""}`;
+
+  const res = await fetch(url, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  const recommended = Array.isArray(data?.recommended)
+    ? data.recommended.map(normalizeEventItem)
+    : [];
+  const events = Array.isArray(data?.events)
+    ? data.events.map(normalizeEventItem)
+    : [];
+
+  return {
+    recommended,
+    events,
+    total: Number(data?.total ?? events.length),
+  };
+}

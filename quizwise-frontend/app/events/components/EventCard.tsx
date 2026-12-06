@@ -1,0 +1,228 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import {
+  Clock,
+  Star,
+  Users,
+  Link2,
+  Check,
+  Headphones,
+  ArrowRight,
+  Calendar,
+} from "lucide-react";
+import { EventItem, ClubType, formatLocalEventDateTime } from "../types";
+
+export interface EventCardProps {
+  event: EventItem;
+  featured?: boolean;
+}
+
+const CLUB_TYPE_META: Record<
+  ClubType,
+  { label: string; badgeClass: string; progressClass: string }
+> = {
+  speaking: {
+    label: "🎙️ Konuşma Kulübü",
+    badgeClass:
+      "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
+    progressClass: "from-indigo-500 to-violet-500",
+  },
+  reading: {
+    label: "📖 Okuma Kulübü",
+    badgeClass:
+      "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    progressClass: "from-emerald-500 to-teal-400",
+  },
+  writing: {
+    label: "✍️ Yazma Kulübü",
+    badgeClass:
+      "bg-amber-500/15 border-amber-400/40 text-amber-300",
+    progressClass: "from-amber-500 to-orange-400",
+  },
+};
+
+export default function EventCard({ event, featured = false }: EventCardProps) {
+  const [copied, setCopied] = useState(false);
+
+  const meta = CLUB_TYPE_META[event.club_type] || CLUB_TYPE_META.speaking;
+  const isLive = event.visibility_status === "live";
+  const maxSpeakers = Math.max(1, Number(event.max_participants || 12));
+  const speakers = Math.max(0, Number(event.speaker_count || 0));
+  const fillPercent = Math.min(100, Math.round((speakers / maxSpeakers) * 100));
+  const isSpeakerFull = speakers >= maxSpeakers;
+  const ratingVal = Number(event.host_rating || 0);
+  const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at);
+  const priceLabel =
+    Number(event.price || 0) <= 0
+      ? "PRO Üyelere Dahil"
+      : `${event.price} ${event.currency}`;
+
+  const detailHref = `/events/${encodeURIComponent(event.invite_slug || event.id)}`;
+
+  const handleCopyInviteLink = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}${detailHref}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div
+      className={`group relative rounded-3xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 ${
+        featured
+          ? "bg-gradient-to-b from-indigo-950/55 via-slate-900/95 to-slate-900 border border-indigo-500/45 hover:border-indigo-400 shadow-xl shadow-indigo-950/40"
+          : "bg-slate-900/90 border border-slate-800/90 hover:border-slate-700 shadow-lg hover:shadow-xl"
+      }`}
+    >
+      {/* Üst Rozetler: Kulüp Türü + CEFR + Hedef Dil + Canlı */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+            >
+              {meta.label}
+            </span>
+
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-800/90 border border-slate-700 text-slate-200">
+              {event.cefr_level}
+            </span>
+
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-950/90 border border-slate-800 text-slate-300">
+              {event.target_lang}
+            </span>
+          </div>
+
+          {isLive && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black tracking-wide animate-pulse">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+              <span>🔴 ŞU AN CANLI</span>
+            </span>
+          )}
+        </div>
+
+        {/* Başlık */}
+        <h3 className="text-base sm:text-[17px] font-extrabold text-white group-hover:text-indigo-200 transition line-clamp-2 leading-snug">
+          {event.title}
+        </h3>
+
+        {/* Yerel Tarih / Saat & Süre */}
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 font-medium">
+          <span className="inline-flex items-center gap-1.5 text-slate-200">
+            <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+            <span>{formattedLocalTime || "Yakında"}</span>
+          </span>
+          <span className="text-slate-600">•</span>
+          <span className="inline-flex items-center gap-1 text-slate-400">
+            <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span>{event.duration_minutes} dk</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Orta: Organizatör + Doluluk Çubuğu + Fiyat */}
+      <div className="space-y-3 pt-1">
+        {/* Organizatör & Puan */}
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-[11px] font-black text-indigo-300 shrink-0 uppercase">
+              {(event.host_name || "V").slice(0, 1)}
+            </div>
+            <span className="text-slate-200 font-semibold truncate">
+              {event.host_name || event.host_username || "VocaShip Organizatörü"}
+            </span>
+          </div>
+
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono font-bold text-[11px] shrink-0">
+            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+            <span>★ {ratingVal.toFixed(1)}</span>
+          </span>
+        </div>
+
+        {/* Doluluk İlerleme Çubuğu */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 font-bold text-slate-300">
+              <Users className="w-3.5 h-3.5 text-slate-400" />
+              <span>
+                {speakers}/{maxSpeakers} Konuşmacı
+              </span>
+            </span>
+
+            {isSpeakerFull ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold">
+                <Headphones className="w-3 h-3" />
+                <span>🎧 Dinleyici Modu Açık</span>
+              </span>
+            ) : (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  Number(event.price || 0) <= 0
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                    : "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                }`}
+              >
+                {priceLabel}
+              </span>
+            )}
+          </div>
+
+          <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full bg-gradient-to-r ${meta.progressClass} transition-all duration-300`}
+              style={{ width: `${Math.max(4, fillPercent)}%` }}
+            />
+          </div>
+
+          {isSpeakerFull && (
+            <div className="flex justify-end">
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  Number(event.price || 0) <= 0
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                    : "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                }`}
+              >
+                {priceLabel}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Alt Eylem Butonları: [ Detay / Katıl ] + [ 🔗 Davet Linki Kopyala ] */}
+      <div className="flex items-center gap-2 pt-2 border-t border-slate-800/80">
+        <Link
+          href={detailHref}
+          className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
+        >
+          <span>Detay / Katıl</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleCopyInviteLink}
+          title={copied ? "Davet linki kopyalandı!" : "Davet linkini kopyala"}
+          aria-label="Davet linkini kopyala"
+          className={`p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center ${
+            copied
+              ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+              : "bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
+          }`}
+        >
+          {copied ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+        </button>
+      </div>
+    </div>
+  );
+}
