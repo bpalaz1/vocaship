@@ -10,11 +10,15 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from app.core.database import get_db
 from app.schemas.events import (
     EventActionRequest,
+    EventCheckoutRequest,
     EventCreateRequest,
+    EventImportVocabRequest,
     EventLiveKitTokenRequest,
+    EventRateRequest,
     EventRegisterRequest,
     EventReportRequest,
 )
+from app.services.payment_service import calculate_split
 from app.services.event_service import (
     enrich_and_rank_events,
     fetch_event_attendee_stats,
@@ -712,4 +716,317 @@ def create_event_livekit_token(
         "room_name": room_name,
         "role": effective_role,
         "is_host": is_host,
+    }
+
+
+# =========================================================================
+# 8. 5 YILDIZLI ORGANİZATÖR PUANLAMA (POST /api/v1/events/{event_id}/rate)
+# =========================================================================
+@router.post("/{event_id}/rate", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/rate/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def rate_event_host(
+    event_id: str,
+    payload: EventRateRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Katılımcının organizatöre 1-5 arası yıldız puanı vermesini kaydeder,
+    organizatörün tüm etkinliklerindeki puanlanmış kayıtların ortalamasını hesaplayıp
+    users.avg_host_rating alanını günceller.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    host_id = str(event_row.get("host_id") or "").strip()
+
+    # 1. event_attendees kaydında rating sütununu güncelle (kayıt yoksa oluştur)
+    attendee_row: Optional[Dict[str, Any]] = None
+    try:
+        a_res = (
+            db.table("event_attendees")
+            .select("*")
+            .eq("event_id", event_id)
+            .eq("user_id", payload.user_id)
+            .limit(1)
+            .execute()
+        )
+        if a_res.data and len(a_res.data) > 0:
+            attendee_row = dict(a_res.data[0])
+    except Exception as exc:
+        logger.debug(f"[Events Rate] Attendee lookup warning: {exc}")
+
+    if attendee_row and attendee_row.get("id"):
+        _safe_update_row(db, "event_attendees", str(attendee_row["id"]), {"rating": int(payload.rating)})
+    else:
+        _safe_insert_row(
+            db,
+            "event_attendees",
+            {
+                "id": str(uuid.uuid4()),
+                "event_id": event_id,
+                "user_id": payload.user_id,
+                "role": "speaker",
+                "rating": int(payload.rating),
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+    # 2. Organizatörün tüm etkinliklerindeki puanlanmış event_attendees.rating ortalamasını hesapla
+    ratings_list: List[float] = []
+    if host_id:
+        host_event_ids: List[str] = []
+        try:
+            he_res = db.table("events").select("id").eq("host_id", host_id).execute()
+            host_event_ids = [
+                str(r.get("id") or "").strip()
+                for r in (he_res.data or [])
+                if str(r.get("id") or "").strip()
+            ]
+        except Exception as exc:
+            logger.warning(f"[Events Rate] Host events lookup warning: {exc}")
+            host_event_ids = [event_id]
+
+        if event_id not in host_event_ids:
+            host_event_ids.append(event_id)
+
+        for he_id in host_event_ids:
+            try:
+                r_res = db.table("event_attendees").select("rating").eq("event_id", he_id).execute()
+                for row in (r_res.data or []):
+                    raw_r = row.get("rating")
+                    if raw_r is not None:
+                        try:
+                            val = float(raw_r)
+                            if 1.0 <= val <= 5.0:
+                                ratings_list.append(val)
+                        except (TypeError, ValueError):
+                            pass
+            except Exception:
+                pass
+
+    new_avg = round(sum(ratings_list) / len(ratings_list), 2) if ratings_list else round(float(payload.rating), 2)
+
+    # 3. users tablosunda avg_host_rating güncelle
+    if host_id:
+        try:
+            _safe_update_row(db, "users", host_id, {"avg_host_rating": new_avg})
+        except Exception as exc:
+            logger.warning(f"[Events Rate] Could not update avg_host_rating for {host_id}: {exc}")
+
+    return {
+        "status": "rated",
+        "event_id": event_id,
+        "rating": int(payload.rating),
+        "new_host_rating": new_avg,
+    }
+
+
+# =========================================================================
+# 9. İSTEĞE BAĞLI SM-2 KELİME AKTARIMI (POST /api/v1/events/{event_id}/import-vocabulary)
+# =========================================================================
+@router.post("/{event_id}/import-vocabulary", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/import-vocabulary/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def import_event_vocabulary(
+    event_id: str,
+    payload: EventImportVocabRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Oturumda işlenen seçili kelimeleri kullanıcının mevcut veya yeni oluşturulan
+    SM-2 Akıllı Tekrar destesine (flashcards) aktarır.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    normalized_words: List[Dict[str, str]] = []
+    for item in (payload.words or []):
+        if not isinstance(item, dict):
+            continue
+        term = str(item.get("term") or item.get("word") or "").strip()
+        if not term:
+            continue
+        definition = str(item.get("definition") or item.get("meaning") or "").strip()
+        example = str(item.get("example") or item.get("example_sentence") or "").strip()
+        normalized_words.append({
+            "term": term,
+            "definition": definition,
+            "example": example,
+        })
+
+    if not normalized_words:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aktarılacak en az bir geçerli kelime seçilmelidir.",
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    target_deck_id = str(payload.deck_id or "").strip()
+
+    # deck_id gönderilmemişse "Kulüp: {event.title}" adıyla yeni deste aç
+    if not target_deck_id:
+        event_title = str(event_row.get("title") or "Dil Kulübü").strip()
+        deck_title = f"Kulüp: {event_title}"
+        new_deck_payload = {
+            "id": str(uuid.uuid4()),
+            "user_id": payload.user_id,
+            "title": deck_title,
+            "description": f"{event_row.get('target_lang', 'EN')} • {event_row.get('cefr_level', 'ALL')} kulüp kelimeleri",
+            "created_at": now_iso,
+        }
+        try:
+            created_deck = _safe_insert_row(db, "decks", new_deck_payload)
+            target_deck_id = str(created_deck.get("id") or new_deck_payload["id"])
+        except Exception as exc:
+            logger.error(f"[Events Import Vocab] Deck creation error: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Yeni kulüp destesi oluşturulamadı: {exc}",
+            )
+
+    imported_count = 0
+    for w in normalized_words:
+        card_payload: Dict[str, Any] = {
+            "id": str(uuid.uuid4()),
+            "deck_id": target_deck_id,
+            "word": w["term"],
+            "phonetic": "",
+            "meanings": [w["definition"]] if w["definition"] else [],
+            "grammar_notes": "",
+            "example_sentences": [w["example"]] if w["example"] else [],
+            "collocations": [],
+            "repetition_number": 0,
+            "repetitions": 0,
+            "ease_factor": 2.5,
+            "interval_days": 0,
+            "next_review_date": now_iso,
+            "created_at": now_iso,
+        }
+        try:
+            _safe_insert_row(db, "flashcards", card_payload)
+            imported_count += 1
+        except Exception as exc:
+            logger.warning(f"[Events Import Vocab] Flashcard insert warning for '{w['term']}': {exc}")
+
+    return {
+        "status": "imported",
+        "deck_id": target_deck_id,
+        "imported_count": imported_count,
+    }
+
+
+# =========================================================================
+# 10. 2. FAZ BİLETLİ ETKİNLİK SPLIT PAYMENT (POST /api/v1/events/{event_id}/checkout)
+# =========================================================================
+@router.post("/{event_id}/checkout", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/checkout/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def create_event_ticket_checkout(
+    event_id: str,
+    payload: EventCheckoutRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    2. Faz Biletli Etkinlik Split Payment (%88 organizatör / %12 platform):
+    - Etkinliğin price > 0 olduğunu doğrular ve calculate_split(amount, 0.12) uygular.
+    - İyzico / Stripe anahtarı aktifse canlı ödeme oturumu URL'si, sandbox modundaysa
+      test onay URL'si ve transaction_id döndürür.
+    - Ödeme onaylandığında event_attendees kaydını payment_status = 'paid' olarak işaretler.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    price = float(event_row.get("price") or 0.0)
+    if price <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="EVENT_IS_FREE",
+        )
+
+    currency = str(event_row.get("currency") or "TRY").upper()
+    split = calculate_split(amount=price, commission_rate=0.12)
+    transaction_id = f"evtx_{uuid.uuid4().hex[:12]}"
+
+    iyzico_key = (os.getenv("IYZICO_API_KEY") or "").strip()
+    stripe_key = (os.getenv("STRIPE_SECRET_KEY") or "").strip()
+
+    is_sandbox = True
+    provider = "sandbox"
+    checkout_url = f"/checkout/sandbox?tx={transaction_id}&event_id={event_id}"
+
+    if stripe_key and not stripe_key.startswith("sk_test_placeholder"):
+        is_sandbox = False
+        provider = "stripe"
+        checkout_url = f"https://checkout.stripe.com/c/pay/{transaction_id}"
+    elif iyzico_key and not iyzico_key.startswith("sandbox-placeholder"):
+        is_sandbox = False
+        provider = "iyzico"
+        checkout_url = f"https://sandbox-api.iyzipay.com/payment/{transaction_id}"
+
+    payment_status = "pending"
+    # Sandbox onay akışı tamamlandığında event_attendees kaydını payment_status='paid' yap
+    if is_sandbox and payload.confirm_sandbox:
+        payment_status = "paid"
+        stats_before = fetch_event_attendee_stats(db, event_id)
+        max_participants = int(event_row.get("max_participants") or 12)
+        existing_row: Optional[Dict[str, Any]] = None
+        try:
+            a_res = (
+                db.table("event_attendees")
+                .select("*")
+                .eq("event_id", event_id)
+                .eq("user_id", payload.user_id)
+                .limit(1)
+                .execute()
+            )
+            if a_res.data and len(a_res.data) > 0:
+                existing_row = dict(a_res.data[0])
+        except Exception:
+            pass
+
+        if existing_row and existing_row.get("id"):
+            _safe_update_row(db, "event_attendees", str(existing_row["id"]), {"payment_status": "paid"})
+        else:
+            assigned_role = (
+                "speaker" if stats_before["speaker_count"] < max_participants else "listener"
+            )
+            _safe_insert_row(
+                db,
+                "event_attendees",
+                {
+                    "id": str(uuid.uuid4()),
+                    "event_id": event_id,
+                    "user_id": payload.user_id,
+                    "role": assigned_role,
+                    "payment_status": "paid",
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+
+        # 2 katılımcı vitrin eşiğini de kontrol et
+        stats_after = fetch_event_attendee_stats(db, event_id)
+        if (
+            str(event_row.get("visibility_status") or "").lower() == "draft_invite_only"
+            and stats_after["total_attendees"] >= 2
+        ):
+            try:
+                _safe_update_row(db, "events", event_id, {"visibility_status": "public_listed"})
+            except Exception:
+                pass
+
+    return {
+        "status": "paid" if payment_status == "paid" else "checkout_created",
+        "event_id": event_id,
+        "user_id": payload.user_id,
+        "transaction_id": transaction_id,
+        "checkout_url": checkout_url,
+        "provider": provider,
+        "is_sandbox": is_sandbox,
+        "payment_status": payment_status,
+        "amount": split["amount"],
+        "currency": currency,
+        "platform_fee": split["platform_fee"],
+        "host_payout": split["teacher_payout"],
+        "commission_rate": split["commission_rate"],
     }

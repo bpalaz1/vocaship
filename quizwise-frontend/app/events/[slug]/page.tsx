@@ -49,6 +49,7 @@ import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { API_BASE } from "../../config";
 import CheckoutModal from "../../components/payments/CheckoutModal";
+import EventCompletionModal from "../components/EventCompletionModal";
 import {
   EventItem,
   ClubType,
@@ -116,7 +117,8 @@ interface ClubLiveStageProps {
   role: "speaker" | "listener";
   isHost: boolean;
   onEventUpdated: (patch: Partial<EventItem>) => void;
-  onLeaveRoom: () => void;
+  onWordPronounced?: (word: string) => void;
+  onLeaveRoom: (openCompletion?: boolean) => void;
 }
 
 function ClubLiveStage({
@@ -125,6 +127,7 @@ function ClubLiveStage({
   role,
   isHost,
   onEventUpdated,
+  onWordPronounced,
   onLeaveRoom,
 }: ClubLiveStageProps) {
   const room = useRoomContext();
@@ -264,7 +267,7 @@ function ClubLiveStage({
       if (res.ok) {
         onEventUpdated({ visibility_status: "completed" });
         await room.disconnect();
-        onLeaveRoom();
+        onLeaveRoom(true);
       }
     } finally {
       setStatusLoading(null);
@@ -302,6 +305,7 @@ function ClubLiveStage({
 
   const handleWordClick = (rawWord: string) => {
     setActiveSpokenWord(rawWord);
+    onWordPronounced?.(rawWord);
     speakWord(rawWord, event.target_lang, () => setActiveSpokenWord(null));
   };
 
@@ -806,7 +810,7 @@ function ClubLiveStage({
                 try {
                   await room.disconnect();
                 } catch {}
-                onLeaveRoom();
+                onLeaveRoom(true);
               }}
               className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition cursor-pointer"
             >
@@ -847,6 +851,8 @@ export default function EventRoomPage() {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [sessionClickedWords, setSessionClickedWords] = useState<string[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
 
   // LiveKit bağlantı bilgileri
@@ -1008,6 +1014,7 @@ export default function EventRoomPage() {
         video={canPublishMedia}
         onDisconnected={() => {
           setInRoom(false);
+          setShowCompletionModal(true);
           void loadEventDetails();
         }}
         className="min-h-screen"
@@ -1020,8 +1027,14 @@ export default function EventRoomPage() {
           onEventUpdated={(patch) =>
             setEvent((prev) => (prev ? { ...prev, ...patch } : prev))
           }
-          onLeaveRoom={() => {
+          onWordPronounced={(w) =>
+            setSessionClickedWords((prev) =>
+              prev.includes(w) ? prev : [...prev, w]
+            )
+          }
+          onLeaveRoom={(openCompletion = true) => {
             setInRoom(false);
+            if (openCompletion) setShowCompletionModal(true);
             void loadEventDetails();
           }}
         />
@@ -1285,6 +1298,16 @@ export default function EventRoomPage() {
         onClose={() => setShowCheckoutModal(false)}
         mode="pro_plan"
         reasonMessage="Küresel dil kulüplerine katılmak ve canlı konuşma odasına girmek için PRO üyeliğe geçin."
+      />
+
+      {/* Oturum Sonu Karnesi, 5 Yıldızlı Puanlama & SM-2 Kelime Aktarım Modalı */}
+      <EventCompletionModal
+        isOpen={showCompletionModal}
+        onClose={() => setShowCompletionModal(false)}
+        event={event}
+        userId={currentUserId}
+        isHost={lkIsHost || isHost}
+        extraWords={sessionClickedWords}
       />
     </div>
   );

@@ -108,3 +108,50 @@ class EventLiveKitTokenRequest(BaseModel):
         if not clean or clean.lower() in ("none", "null", "undefined"):
             raise ValueError("Geçerli bir user_id zorunludur.")
         return clean
+
+
+class EventRateRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, description="Puan veren katılımcının kimliği")
+    rating: int = Field(..., ge=1, le=5, description="1 ile 5 arası organizatör yıldız puanı")
+
+    @field_validator("user_id")
+    @classmethod
+    def validate_user_id(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir user_id zorunludur.")
+        return clean
+
+
+class EventImportVocabRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, description="Kelimeleri destesine aktaracak kullanıcının kimliği")
+    deck_id: Optional[str] = Field(
+        default=None, description="Hedef deste kimliği (boşsa 'Kulüp: {event.title}' adıyla yeni deste açılır)"
+    )
+    words: List[Dict[str, Any]] = Field(
+        ..., min_length=1, description="Aktarılacak kelimeler ([{term, definition, example}])"
+    )
+
+    @field_validator("user_id")
+    @classmethod
+    def validate_user_id(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir user_id zorunludur.")
+        return clean
+
+
+class EventCheckoutRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, description="Bilet satın alacak katılımcının kimliği")
+    confirm_sandbox: bool = Field(
+        default=True,
+        description="Sandbox modunda ödemeyi test onayıyla event_attendees.payment_status='paid' olarak işler",
+    )
+
+    @field_validator("user_id")
+    @classmethod
+    def validate_user_id(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir user_id zorunludur.")
+        return clean
