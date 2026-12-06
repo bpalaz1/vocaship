@@ -26,6 +26,10 @@ import { useLanguage } from "../context/LanguageContext";
 import { useAppTheme } from "../context/ThemeContext";
 import EventCard from "./components/EventCard";
 import CreateEventModal from "./components/CreateEventModal";
+import ClassroomTimelineView from "../components/classroom/ClassroomTimelineView";
+import CreateClassModal from "../components/classroom/CreateClassModal";
+import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
+import ProUpgradeModal from "../components/classroom/ProUpgradeModal";
 import {
   CefrBand,
   EventItem,
@@ -109,8 +113,30 @@ export default function EventsDiscoverPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Modal Durumu (CreateEventModal kendi içinde PRO yetki kontrolü yapıp gerekirse CheckoutModal açar)
+  // Ana Görünüm Sekmesi: 'clubs' (Kulüpler Vitrini) | 'calendar' (Takvim & Arşiv)
+  const [activeTab, setActiveTab] = useState<"clubs" | "calendar">("clubs");
+  const [timelineRefreshKey, setTimelineRefreshKey] = useState<number>(0);
+  const [timelineTotalCount, setTimelineTotalCount] = useState<number | null>(null);
+
+  // PRO Yetki Kontrolü (Takvim boş saatinden Yeni Sınıf açarken kullanılır)
+  const isUserPro =
+    user?.role === "admin" ||
+    user?.planTier === "pro" ||
+    userProfile?.planTier === "pro" ||
+    userProfile?.plan_tier === "pro" ||
+    Boolean(user?.isPro) ||
+    (Boolean(userProfile?.is_pro) &&
+      userProfile?.plan_tier !== "free" &&
+      userProfile?.planTier !== "free");
+
+  // Modal Durumları (Kulüp Oluşturma & Takvimden Yeni Sınıf Oluşturma)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const [prefilledEventSlotIso, setPrefilledEventSlotIso] = useState<string | null>(null);
+  const [showCreateClassModal, setShowCreateClassModal] = useState<boolean>(false);
+  const [prefilledClassSlotIso, setPrefilledClassSlotIso] = useState<string | null>(null);
+  const [showPayoutModal, setShowPayoutModal] = useState<boolean>(false);
+  const [payoutRefreshKey, setPayoutRefreshKey] = useState<number>(0);
+  const [showProClassModal, setShowProClassModal] = useState<boolean>(false);
 
   const loadMyEvents = useCallback(async () => {
     if (!currentUserId) {
@@ -188,6 +214,7 @@ export default function EventsDiscoverPage() {
       const ok = await cancelManagedEvent(ev.id, currentUserId, token);
       if (ok) {
         await Promise.all([loadMyEvents(), loadDiscoverEvents()]);
+        setTimelineRefreshKey((k) => k + 1);
       }
     } finally {
       setCancellingId(null);
@@ -204,6 +231,7 @@ export default function EventsDiscoverPage() {
       );
       return;
     }
+    setPrefilledEventSlotIso(null);
     setIsCreateModalOpen(true);
   };
 
@@ -287,6 +315,7 @@ export default function EventsDiscoverPage() {
               onClick={() => {
                 void loadMyEvents();
                 void loadDiscoverEvents();
+                setTimelineRefreshKey((k) => k + 1);
               }}
               disabled={loading}
               title={t("events_refresh_list", "Listeyi Yenile")}
@@ -309,6 +338,121 @@ export default function EventsDiscoverPage() {
             </button>
           </div>
         </div>
+
+        {/* =================================================================== */}
+        {/* 1A. ANA GÖRÜNÜM SEKMELERİ: [ 🌍 Kulüpler | 📅 Takvim & Arşiv ]       */}
+        {/* =================================================================== */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            className={`inline-flex items-center p-1 rounded-2xl border text-xs font-bold flex-wrap ${
+              isDark
+                ? "bg-slate-900/90 border-slate-800 shadow-lg"
+                : "bg-[#f8fafc] border-slate-300 shadow-sm"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("clubs");
+                void loadMyEvents();
+                void loadDiscoverEvents();
+              }}
+              className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === "clubs"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : isDark
+                  ? "text-slate-400 hover:text-white"
+                  : "text-slate-600 hover:text-slate-950"
+              }`}
+            >
+              <span>🌍 {t("nav_clubs", "Kulüpler")}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                  activeTab === "clubs"
+                    ? "bg-white/20 text-white"
+                    : isDark
+                    ? "bg-slate-800 text-slate-300"
+                    : "bg-slate-200 text-slate-700"
+                }`}
+              >
+                {myEvents.length + filteredEvents.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("calendar");
+                setTimelineRefreshKey((k) => k + 1);
+              }}
+              className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === "calendar"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : isDark
+                  ? "text-slate-400 hover:text-white"
+                  : "text-slate-600 hover:text-slate-950"
+              }`}
+            >
+              <span>📅 {t("classroom_tab_calendar", "Takvim & Arşiv")}</span>
+              {timelineTotalCount !== null && (
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                    activeTab === "calendar"
+                      ? "bg-white/20 text-white"
+                      : isDark
+                      ? "bg-slate-800 text-slate-300"
+                      : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {timelineTotalCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {activeTab === "calendar" ? (
+          <div className="animate-in fade-in duration-200">
+            <ClassroomTimelineView
+              userId={currentUserId}
+              refreshTrigger={timelineRefreshKey}
+              onTimelineLoaded={({ activeCount, archiveCount }) => {
+                setTimelineTotalCount(activeCount + archiveCount);
+              }}
+              onCreateFromSlot={(isoUtcString) => {
+                if (!user && isGuest) {
+                  openRegistrationGate(
+                    t(
+                      "cls_reg_gate",
+                      "Sınıfa katılmak veya kendi sınıfını oluşturmak için ücretsiz hesabını oluştur."
+                    )
+                  );
+                  return;
+                }
+                setPrefilledClassSlotIso(isoUtcString);
+                if (!isUserPro) {
+                  setShowProClassModal(true);
+                } else {
+                  setShowCreateClassModal(true);
+                }
+              }}
+              onCreateEventFromSlot={(isoUtcString) => {
+                if (!user && isGuest) {
+                  openRegistrationGate(
+                    t(
+                      "events_reg_gate_create",
+                      "Yeni bir küresel dil kulübü açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
+                    )
+                  );
+                  return;
+                }
+                setPrefilledEventSlotIso(isoUtcString);
+                setIsCreateModalOpen(true);
+              }}
+            />
+          </div>
+        ) : (
+        <>
 
         {/* =================================================================== */}
         {/* 1B. 👑 YÖNETTİĞİM KULÜPLER (X / 3) ŞERİDİ                           */}
@@ -903,15 +1047,72 @@ export default function EventsDiscoverPage() {
             </section>
           </div>
         )}
+        </>
+        )}
       </div>
 
       {/* 3 Adımlı PRO Kulüp Oluşturma Sihirbazı (PRO değilse otomatik CheckoutModal açar) */}
       <CreateEventModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        initialDateTime={prefilledEventSlotIso}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setPrefilledEventSlotIso(null);
+        }}
         onEventCreated={() => {
           void loadMyEvents();
           void loadDiscoverEvents();
+          setTimelineRefreshKey((k) => k + 1);
+        }}
+      />
+
+      {/* Takvim Boş Saatinden Yeni Sınıf Açıldığında PRO Yükseltme Kapısı */}
+      <ProUpgradeModal
+        isOpen={showProClassModal}
+        onClose={() => {
+          setShowProClassModal(false);
+          setPrefilledClassSlotIso(null);
+        }}
+        reasonMessage={t(
+          "cls_pro_create_reason",
+          "Kendi sınıfınızı oluşturmak ve canlı ders başlatmak için PRO üyeliğe geçin."
+        )}
+        onUpgraded={() => {
+          setShowProClassModal(false);
+          setShowCreateClassModal(true);
+        }}
+      />
+
+      {/* Takvim Boş Saatinden Yeni Sınıf Oluşturma Modalı */}
+      <CreateClassModal
+        isOpen={showCreateClassModal}
+        onClose={() => {
+          setShowCreateClassModal(false);
+          setShowPayoutModal(false);
+          setPrefilledClassSlotIso(null);
+        }}
+        initialDateTime={prefilledClassSlotIso}
+        payoutRefreshKey={payoutRefreshKey}
+        onClassCreated={() => {
+          if (currentUserId && typeof window !== "undefined") {
+            try {
+              localStorage.removeItem(`vocaship_cache_${currentUserId}_classes`);
+              localStorage.removeItem(`vocaship_cache_${currentUserId}_timeline`);
+            } catch {}
+          }
+          setTimelineRefreshKey((k) => k + 1);
+        }}
+        onOpenPayoutModal={() => {
+          setShowPayoutModal(true);
+        }}
+      />
+
+      {/* Ücretli Sınıf Açılışı İçin Hakediş / IBAN Penceresi */}
+      <PayoutSetupModal
+        isOpen={showCreateClassModal && showPayoutModal}
+        onClose={() => setShowPayoutModal(false)}
+        onSaved={() => {
+          setPayoutRefreshKey((k) => k + 1);
         }}
       />
     </div>
