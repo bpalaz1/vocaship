@@ -210,3 +210,58 @@ export async function fetchDiscoverEvents(
     total: Number(data?.total ?? events.length),
   };
 }
+
+/**
+ * Organizatörün yönettiği aktif kulüpleri getirir (GET /api/v1/events/my-events).
+ */
+export async function fetchMyManagedEvents(userId: string): Promise<{
+  events: EventItem[];
+  count: number;
+  max_active: number;
+}> {
+  const cleanUid = String(userId || "").trim();
+  if (!cleanUid) {
+    return { events: [], count: 0, max_active: 3 };
+  }
+  const base = API_BASE.replace(/\/+$/, "");
+  const url = `${base}/api/v1/events/my-events?user_id=${encodeURIComponent(cleanUid)}`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  const rawList = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : [];
+  const normalized = rawList.map(normalizeEventItem);
+  return {
+    events: normalized,
+    count: Number(data?.count ?? normalized.length),
+    max_active: Number(data?.max_active ?? 3),
+  };
+}
+
+/**
+ * Organizatörün kendi kulübünü iptal edip kotadan düşürür (POST /api/v1/events/{id}/cancel).
+ */
+export async function cancelManagedEvent(
+  eventId: string,
+  userId: string,
+  authToken?: string | null
+): Promise<boolean> {
+  const base = API_BASE.replace(/\/+$/, "");
+  const res = await fetch(
+    `${base}/api/v1/events/${encodeURIComponent(eventId)}/cancel`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({ user_id: userId }),
+    }
+  );
+  return res.ok;
+}

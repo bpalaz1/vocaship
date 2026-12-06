@@ -434,7 +434,7 @@ export default function CreateEventModal({
         setErrorMsg(
           t(
             "ev_create_err_active_exists",
-            "Zaten aktif bir kulüp etkinliğiniz bulunuyor. Yeni bir kulüp açmadan önce mevcut etkinliğinizi tamamlayın."
+            "Aynı anda en fazla 3 aktif kulüp açabilirsiniz. Yeni bir kulüp açmak için mevcut kulüplerinizden birini tamamlayın veya iptal edin."
           )
         );
       } else if (res.status === 403 && rawDetail === "HOST_COOLDOWN_ACTIVE") {

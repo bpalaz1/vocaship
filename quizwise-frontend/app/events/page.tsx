@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Plus,
   Search,
@@ -9,8 +10,17 @@ import {
   X,
   RefreshCw,
   Compass,
+  Crown,
+  Lock,
+  Globe2,
+  Copy,
+  Check,
+  Trash2,
+  Rocket,
+  Calendar,
+  Loader2,
 } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
 import { useLanguage } from "../context/LanguageContext";
 import EventCard from "./components/EventCard";
@@ -19,14 +29,18 @@ import {
   CefrBand,
   EventItem,
   EventTimeFilter,
+  cancelManagedEvent,
   fetchDiscoverEvents,
+  fetchMyManagedEvents,
+  formatLocalEventDateTime,
   mapProfileLevelToCefrBand,
 } from "./types";
 
 export default function EventsDiscoverPage() {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const currentUserId = String(user?.id || userProfile?.id || "").trim();
 
   const clubTypeOptions: Array<{ value: "all" | "speaking" | "reading" | "writing"; label: string }> = [
     { value: "all", label: t("events_filter_all", "Tümü") },
@@ -99,7 +113,12 @@ export default function EventsDiscoverPage() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Vitrin Verileri
+  // Vitrin Verileri & Yönettiğim Kulüpler
+  const [myEvents, setMyEvents] = useState<EventItem[]>([]);
+  const [maxManagedQuota, setMaxManagedQuota] = useState<number>(3);
+  const [copiedManagedId, setCopiedManagedId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
   const [recommended, setRecommended] = useState<EventItem[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -107,6 +126,20 @@ export default function EventsDiscoverPage() {
 
   // Modal Durumu (CreateEventModal kendi içinde PRO yetki kontrolü yapıp gerekirse CheckoutModal açar)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+
+  const loadMyEvents = useCallback(async () => {
+    if (!currentUserId) {
+      setMyEvents([]);
+      return;
+    }
+    try {
+      const res = await fetchMyManagedEvents(currentUserId);
+      setMyEvents(res.events);
+      setMaxManagedQuota(res.max_active || 3);
+    } catch (err) {
+      console.warn("[EventsPage] Yönettiğim kulüpler alınamadı:", err);
+    }
+  }, [currentUserId]);
 
   const loadDiscoverEvents = useCallback(async () => {
     setLoading(true);
@@ -134,6 +167,47 @@ export default function EventsDiscoverPage() {
   useEffect(() => {
     void loadDiscoverEvents();
   }, [loadDiscoverEvents]);
+
+  useEffect(() => {
+    void loadMyEvents();
+  }, [loadMyEvents]);
+
+  const handleCopyManagedInvite = async (ev: EventItem) => {
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}/events/${encodeURIComponent(
+      ev.invite_slug || ev.id
+    )}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedManagedId(ev.id);
+      setTimeout(() => {
+        setCopiedManagedId((prev) => (prev === ev.id ? null : prev));
+      }, 2200);
+    } catch {}
+  };
+
+  const handleCancelManagedClub = async (ev: EventItem) => {
+    if (!currentUserId || cancellingId) return;
+    if (typeof window !== "undefined") {
+      const confirmed = window.confirm(
+        t(
+          "events_cancel_confirm",
+          "Bu kulübü iptal edip aktif kotanızdan düşürmek istiyor musunuz?"
+        )
+      );
+      if (!confirmed) return;
+    }
+    setCancellingId(ev.id);
+    try {
+      const token = getAuthToken();
+      const ok = await cancelManagedEvent(ev.id, currentUserId, token);
+      if (ok) {
+        await Promise.all([loadMyEvents(), loadDiscoverEvents()]);
+      }
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const handleOpenCreateClub = () => {
     if (!user && isGuest) {
@@ -197,7 +271,10 @@ export default function EventsDiscoverPage() {
           <div className="flex items-center gap-2.5 w-full md:w-auto justify-end shrink-0">
             <button
               type="button"
-              onClick={() => void loadDiscoverEvents()}
+              onClick={() => {
+                void loadMyEvents();
+                void loadDiscoverEvents();
+              }}
               disabled={loading}
               title={t("events_refresh_list", "Listeyi Yenile")}
               className="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer disabled:opacity-50"
@@ -215,6 +292,136 @@ export default function EventsDiscoverPage() {
             </button>
           </div>
         </div>
+
+        {/* =================================================================== */}
+        {/* 1B. 👑 YÖNETTİĞİM KULÜPLER (X / 3) ŞERİDİ                           */}
+        {/* =================================================================== */}
+        {myEvents.length > 0 && (
+          <section className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-indigo-950/55 via-slate-900/95 to-violet-950/40 border border-indigo-500/35 shadow-xl space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-300 shrink-0">
+                  <Crown className="w-4 h-4" />
+                </div>
+                <h2 className="text-sm sm:text-base font-black text-white tracking-tight">
+                  👑 {t("events_managed_title", "Yönettiğim Kulüpler")} ({myEvents.length} / {maxManagedQuota})
+                </h2>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-950/80 border border-indigo-500/30 text-[11px] font-mono font-bold text-indigo-300">
+                {myEvents.length}/{maxManagedQuota}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {myEvents.map((ev) => {
+                const isDraft = ev.visibility_status === "draft_invite_only";
+                const isLive = ev.visibility_status === "live";
+                const totalReg = Number(
+                  ev.total_attendees ??
+                    (Number(ev.speaker_count || 0) + Number(ev.listener_count || 0))
+                );
+                const localTime = formatLocalEventDateTime(ev.scheduled_at, language);
+                const roomHref = `/events/${encodeURIComponent(ev.invite_slug || ev.id)}`;
+                const isCopied = copiedManagedId === ev.id;
+                const isCancelling = cancellingId === ev.id;
+
+                return (
+                  <div
+                    key={`managed-${ev.id}`}
+                    className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800/90 hover:border-indigo-500/45 transition flex flex-col justify-between gap-3 shadow-md"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        {isLive ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black animate-pulse">
+                            🔴 {t("events_time_live", "Şu An Canlı")}
+                          </span>
+                        ) : isDraft ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold">
+                            <Lock className="w-3 h-3" />
+                            <span>
+                              {t("events_status_draft", "Davete Özel")} • {Math.min(totalReg, 2)}/2{" "}
+                              {t("events_status_registered_short", "Kayıt")}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">
+                            <Globe2 className="w-3 h-3" />
+                            <span>🌍 {t("events_status_public", "Vitrinde Yayında")}</span>
+                          </span>
+                        )}
+
+                        <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono font-bold text-slate-300">
+                          {ev.target_lang} • {ev.cefr_level}
+                        </span>
+                      </div>
+
+                      <h3 className="text-sm font-extrabold text-white line-clamp-1">
+                        {ev.title}
+                      </h3>
+
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                        <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                        <span>{localTime || t("events_soon", "Yakında")}</span>
+                        <span>•</span>
+                        <span>
+                          {ev.duration_minutes} {t("events_min_short", "dk")}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 3 Hızlı Aksiyon Butonu: Odaya Gir / Davet Linki / İptal Et */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+                      <Link
+                        href={roomHref}
+                        className="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black flex items-center justify-center gap-1 transition whitespace-nowrap"
+                      >
+                        <Rocket className="w-3.5 h-3.5" />
+                        <span>{t("events_btn_enter_room", "Odaya Gir")}</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyManagedInvite(ev)}
+                        className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                          isCopied
+                            ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                            : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
+                        }`}
+                      >
+                        {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>
+                          {isCopied
+                            ? t("ev_lobby_copied_short", "Kopyalandı!")
+                            : t("events_btn_invite_link", "Davet Linki")}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isCancelling}
+                        onClick={() => void handleCancelManagedClub(ev)}
+                        title={t("events_btn_cancel_club", "İptal Et")}
+                        className="py-2 px-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {isCancelling ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isCancelling
+                            ? t("events_cancelling", "İptal ediliyor...")
+                            : t("events_btn_cancel_club", "İptal Et")}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* =================================================================== */}
         {/* 2. TEK SATIRLIK AKILLI FİLTRE ÇUBUĞU                                */}
@@ -458,6 +665,7 @@ export default function EventsDiscoverPage() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onEventCreated={() => {
+          void loadMyEvents();
           void loadDiscoverEvents();
         }}
       />

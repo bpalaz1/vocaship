@@ -40,6 +40,7 @@ router = APIRouter()
 
 _ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "live")
 _PUBLIC_SHOWCASE_STATUSES = ("public_listed", "live")
+_MAX_ACTIVE_EVENTS_PER_HOST = 3
 _EVENT_PDF_DIR = (
     "/tmp/vocaship_event_pdfs"
     if os.name != "nt"
@@ -166,7 +167,7 @@ async def create_event(
             detail="HOST_COOLDOWN_ACTIVE",
         )
 
-    # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinliği var mı?
+    # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinlik kotasını kontrol et (maks. 3)
     try:
         host_events_res = (
             db.table("events")
@@ -174,12 +175,16 @@ async def create_event(
             .eq("host_id", payload.host_id)
             .execute()
         )
-        for ev in (host_events_res.data or []):
-            if str(ev.get("visibility_status") or "").strip().lower() in _ACTIVE_EVENT_STATUSES:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="ACTIVE_EVENT_EXISTS",
-                )
+        active_count = sum(
+            1
+            for ev in (host_events_res.data or [])
+            if str(ev.get("visibility_status") or "").strip().lower() in _ACTIVE_EVENT_STATUSES
+        )
+        if active_count >= _MAX_ACTIVE_EVENTS_PER_HOST:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Aynı anda en fazla 3 aktif kulüp açabilirsiniz. Yeni bir kulüp açmak için mevcut kulüplerinizden birini tamamlayın veya iptal edin.",
+            )
     except HTTPException:
         raise
     except Exception as exc:
@@ -342,6 +347,79 @@ def discover_events(
         "recommended": ranked[:4],
         "events": ranked,
         "total": len(ranked),
+    }
+
+
+# =========================================================================
+# 2B. ORGANİZATÖRÜN AKTİF KULÜPLERİ (GET /api/v1/events/my-events)
+# =========================================================================
+@router.get("/my-events", status_code=status.HTTP_200_OK)
+def get_my_managed_events(
+    user_id: str = Query(..., min_length=1, description="Organizatör kullanıcı kimliği"),
+    db: Any = Depends(get_db),
+):
+    """
+    Organizatörün kendi oluşturduğu ve halen aktif (draft_invite_only, public_listed, live)
+    durumdaki tüm kulüpleri created_at azalan sırayla ve speaker_count / listener_count
+    bilgileriyle döndürür.
+    """
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid or clean_uid.lower() in ("none", "null", "undefined"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Geçerli bir user_id parametresi zorunludur.",
+        )
+
+    try:
+        res = (
+            db.table("events")
+            .select("*")
+            .eq("host_id", clean_uid)
+            .execute()
+        )
+        rows = res.data or []
+    except Exception as exc:
+        logger.warning(f"[Events My-Events] Query failed for {clean_uid}: {exc}")
+        rows = []
+
+    active_rows = [
+        dict(row)
+        for row in rows
+        if str(row.get("visibility_status") or "").strip().lower() in _ACTIVE_EVENT_STATUSES
+    ]
+
+    # created_at azalan sırada sırala (en yeni en üstte)
+    active_rows.sort(
+        key=lambda r: str(r.get("created_at") or r.get("scheduled_at") or ""),
+        reverse=True,
+    )
+
+    host_info = fetch_host_summary(db, clean_uid)
+    enriched: List[Dict[str, Any]] = []
+    for ev in active_rows:
+        ev_id = str(ev.get("id") or "").strip()
+        stats = fetch_event_attendee_stats(db, ev_id) if ev_id else {
+            "speaker_count": 0,
+            "listener_count": 0,
+            "total_attendees": 0,
+        }
+        max_participants = int(ev.get("max_participants") or 12)
+        enriched.append({
+            **ev,
+            "host": host_info,
+            "host_name": host_info.get("full_name"),
+            "host_username": host_info.get("username"),
+            "host_rating": host_info.get("avg_host_rating", 0.0),
+            "speaker_count": stats["speaker_count"],
+            "listener_count": stats["listener_count"],
+            "total_attendees": stats["total_attendees"],
+            "spots_remaining": max(0, max_participants - stats["speaker_count"]),
+        })
+
+    return {
+        "events": enriched,
+        "count": len(enriched),
+        "max_active": _MAX_ACTIVE_EVENTS_PER_HOST,
     }
 
 
@@ -1116,3 +1194,70 @@ def get_event_board_pdf(event_id: str):
             "Access-Control-Allow-Origin": "*",
         },
     )
+
+
+# =========================================================================
+# 12. KULÜBÜ İPTAL ETME / KOTADAN DÜŞÜRME (POST /cancel & DELETE /{event_id})
+# =========================================================================
+def _cancel_host_event_impl(
+    event_id: str,
+    acting_user_id: Optional[str],
+    db: Any,
+) -> Dict[str, Any]:
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="EVENT_NOT_FOUND",
+        )
+
+    event_host_id = str(event_row.get("host_id") or "").strip()
+    clean_actor = str(acting_user_id or "").strip()
+    if clean_actor and event_host_id and clean_actor.lower() != event_host_id.lower():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="ONLY_HOST_CAN_CANCEL",
+        )
+
+    try:
+        _safe_update_row(db, "events", event_id, {"visibility_status": "expired"})
+    except Exception as exc:
+        logger.error(f"[Events Cancel] Update failed for {event_id}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Etkinlik iptal edilemedi: {exc}",
+        )
+
+    return {
+        "status": "cancelled",
+        "event_id": event_id,
+        "visibility_status": "expired",
+    }
+
+
+@router.post("/{event_id}/cancel", status_code=status.HTTP_200_OK)
+def cancel_event(
+    event_id: str,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    user_id: Optional[str] = Query(default=None),
+    db: Any = Depends(get_db),
+):
+    """
+    Organizatörün kendi açtığı kulübü iptal ederek visibility_status = 'expired'
+    yapmasını ve aktif 3 kulüp kotasını boşaltmasını sağlar.
+    """
+    body_actor = None
+    if isinstance(payload, dict):
+        body_actor = payload.get("user_id") or payload.get("host_id")
+    actor = body_actor or user_id
+    return _cancel_host_event_impl(event_id=event_id, acting_user_id=actor, db=db)
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_200_OK)
+def delete_or_cancel_event(
+    event_id: str,
+    user_id: Optional[str] = Query(default=None),
+    db: Any = Depends(get_db),
+):
+    """DELETE /api/v1/events/{event_id} ile kulübü iptal eder (visibility_status = 'expired')."""
+    return _cancel_host_event_impl(event_id=event_id, acting_user_id=user_id, db=db)
