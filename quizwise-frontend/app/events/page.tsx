@@ -363,6 +363,31 @@ export default function EventsDiscoverPage() {
                 const roomHref = `/events/${encodeURIComponent(ev.invite_slug || ev.id)}`;
                 const isCopied = copiedManagedId === ev.id;
                 const isCancelling = cancellingId === ev.id;
+                const isPaid = Number(ev.price || 0) > 0;
+                const clubBadgeMeta =
+                  ev.club_type === "reading"
+                    ? {
+                        emoji: "📖",
+                        label: t("events_type_reading", "Okuma Kulübü"),
+                        cls: isDark
+                          ? "bg-emerald-500/15 border-emerald-400/45 text-emerald-300"
+                          : "bg-emerald-100 border-emerald-300 text-emerald-900",
+                      }
+                    : ev.club_type === "writing"
+                    ? {
+                        emoji: "✍️",
+                        label: t("events_type_writing", "Yazma Kulübü"),
+                        cls: isDark
+                          ? "bg-amber-500/15 border-amber-400/45 text-amber-300"
+                          : "bg-amber-100 border-amber-300 text-amber-900",
+                      }
+                    : {
+                        emoji: "🎙️",
+                        label: t("events_type_speaking", "Konuşma Kulübü"),
+                        cls: isDark
+                          ? "bg-indigo-500/15 border-indigo-400/45 text-indigo-300"
+                          : "bg-indigo-100 border-indigo-300 text-indigo-900",
+                      };
 
                 return (
                   <div
@@ -374,6 +399,7 @@ export default function EventsDiscoverPage() {
                     }`}
                   >
                     <div className="space-y-2">
+                      {/* Üst Rozet Satırı: Durum + Dil/CEFR */}
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         {isLive ? (
                           <span
@@ -421,6 +447,40 @@ export default function EventsDiscoverPage() {
                         >
                           {ev.target_lang} • {ev.cefr_level}
                         </span>
+                      </div>
+
+                      {/* Kulüp Türü & Ücret Durumu Rozetleri */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${clubBadgeMeta.cls}`}
+                        >
+                          <span>{clubBadgeMeta.emoji}</span>
+                          <span>{clubBadgeMeta.label}</span>
+                        </span>
+
+                        {isPaid ? (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                              isDark
+                                ? "bg-amber-500/20 border-amber-400/55 text-amber-200"
+                                : "bg-amber-100 border-amber-400 text-amber-900"
+                            }`}
+                          >
+                            <span>
+                              💰 {ev.price} {ev.currency} • {t("events_badge_paid", "Ücretli")}
+                            </span>
+                          </span>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                              isDark
+                                ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-200"
+                                : "bg-emerald-100 border-emerald-400 text-emerald-900"
+                            }`}
+                          >
+                            <span>🟢 {t("events_badge_free", "Ücretsiz")}</span>
+                          </span>
+                        )}
                       </div>
 
                       <h3

@@ -66,6 +66,8 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     events_btn_enter_room: "Odaya Gir",
     events_btn_invite_link: "Davet Linki",
     events_btn_cancel_club: "İptal Et",
+    events_badge_free: "Ücretsiz",
+    events_badge_paid: "Ücretli",
     events_cancelling: "İptal ediliyor...",
     events_cancel_confirm: "Bu kulübü iptal edip aktif kotanızdan düşürmek istiyor musunuz?",
 
@@ -419,6 +421,8 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     events_btn_enter_room: "Enter Room",
     events_btn_invite_link: "Invite Link",
     events_btn_cancel_club: "Cancel",
+    events_badge_free: "Free",
+    events_badge_paid: "Paid",
     events_cancelling: "Cancelling...",
     events_cancel_confirm: "Are you sure you want to cancel this club and free up your active quota?",
 
@@ -772,6 +776,8 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     events_btn_enter_room: "Raum betreten",
     events_btn_invite_link: "Einladungslink",
     events_btn_cancel_club: "Abbrechen",
+    events_badge_free: "Kostenlos",
+    events_badge_paid: "Kostenpflichtig",
     events_cancelling: "Wird abgebrochen...",
     events_cancel_confirm: "Möchtest du diesen Club wirklich abbrechen und dein Kontingent freigeben?",
 
@@ -1125,6 +1131,8 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     events_btn_enter_room: "Entrar a la Sala",
     events_btn_invite_link: "Enlace de Invitación",
     events_btn_cancel_club: "Cancelar",
+    events_badge_free: "Gratis",
+    events_badge_paid: "De Pago",
     events_cancelling: "Cancelando...",
     events_cancel_confirm: "¿Deseas cancelar este club y liberar tu cupo activo?",
 
@@ -1478,6 +1486,8 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     events_btn_enter_room: "Entrer en Salle",
     events_btn_invite_link: "Lien d'Invitation",
     events_btn_cancel_club: "Annuler",
+    events_badge_free: "Gratuit",
+    events_badge_paid: "Payant",
     events_cancelling: "Annulation...",
     events_cancel_confirm: "Voulez-vous annuler ce club et libérer votre quota actif ?",
 
@@ -1831,6 +1841,8 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     events_btn_enter_room: "Entra in Stanza",
     events_btn_invite_link: "Link di Invito",
     events_btn_cancel_club: "Annulla",
+    events_badge_free: "Gratuito",
+    events_badge_paid: "A Pagamento",
     events_cancelling: "Annullamento...",
     events_cancel_confirm: "Vuoi annullare questo club e liberare la tua quota attiva?",
 
@@ -2184,6 +2196,8 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     events_btn_enter_room: "Войти в комнату",
     events_btn_invite_link: "Ссылка-приглашение",
     events_btn_cancel_club: "Отменить",
+    events_badge_free: "Бесплатно",
+    events_badge_paid: "Платно",
     events_cancelling: "Отмена...",
     events_cancel_confirm: "Отменить этот клуб и освободить активную квоту?",
 

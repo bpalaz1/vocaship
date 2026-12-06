@@ -43,24 +43,24 @@ const CLUB_TYPE_META: Record<
     emoji: "🎙️",
     labelKey: "events_type_speaking",
     fallback: "Konuşma Kulübü",
-    badgeDark: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
-    badgeLight: "bg-indigo-100 border-indigo-300 text-indigo-800",
+    badgeDark: "bg-indigo-500/20 border-indigo-400/50 text-indigo-200",
+    badgeLight: "bg-indigo-100 border-indigo-300 text-indigo-900",
     progressClass: "from-indigo-500 to-violet-500",
   },
   reading: {
     emoji: "📖",
     labelKey: "events_type_reading",
     fallback: "Okuma Kulübü",
-    badgeDark: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
-    badgeLight: "bg-emerald-100 border-emerald-300 text-emerald-800",
+    badgeDark: "bg-emerald-500/20 border-emerald-400/50 text-emerald-200",
+    badgeLight: "bg-emerald-100 border-emerald-300 text-emerald-900",
     progressClass: "from-emerald-500 to-teal-400",
   },
   writing: {
     emoji: "✍️",
     labelKey: "events_type_writing",
     fallback: "Yazma Kulübü",
-    badgeDark: "bg-amber-500/15 border-amber-400/40 text-amber-300",
-    badgeLight: "bg-amber-100 border-amber-300 text-amber-800",
+    badgeDark: "bg-amber-500/20 border-amber-400/50 text-amber-200",
+    badgeLight: "bg-amber-100 border-amber-300 text-amber-900",
     progressClass: "from-amber-500 to-orange-400",
   },
 };
@@ -91,10 +91,17 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const isSpeakerFull = speakers >= maxSpeakers;
   const ratingVal = Number(event.host_rating || 0);
   const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language);
-  const priceLabel =
-    Number(event.price || 0) <= 0
-      ? t("ev_create_free_tag", "Ücretsiz")
-      : `${event.price} ${event.currency}`;
+  const isPaid = Number(event.price || 0) > 0;
+  const priceLabel = isPaid
+    ? `💰 ${event.price} ${event.currency} • ${t("events_badge_paid", "Ücretli")}`
+    : `🟢 ${t("events_badge_free", "Ücretsiz")}`;
+  const priceBadgeClass = isPaid
+    ? isDark
+      ? "bg-amber-500/20 border-amber-400/55 text-amber-200"
+      : "bg-amber-100 border-amber-400 text-amber-900"
+    : isDark
+    ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-200"
+    : "bg-emerald-100 border-emerald-400 text-emerald-900";
 
   const detailHref = `/events/${encodeURIComponent(event.invite_slug || event.id)}`;
 
@@ -188,11 +195,17 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
                 isDark ? meta.badgeDark : meta.badgeLight
               }`}
             >
               {meta.emoji} {t(meta.labelKey, meta.fallback)}
+            </span>
+
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${priceBadgeClass}`}
+            >
+              {priceLabel}
             </span>
 
             <span
@@ -320,7 +333,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               </span>
             </span>
 
-            {isSpeakerFull ? (
+            {isSpeakerFull && (
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
                   isDark
@@ -330,20 +343,6 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               >
                 <Headphones className="w-3 h-3" />
                 <span>🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}</span>
-              </span>
-            ) : (
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                  Number(event.price || 0) <= 0
-                    ? isDark
-                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                    : isDark
-                    ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                    : "bg-amber-100 border-amber-300 text-amber-800"
-                }`}
-              >
-                {priceLabel}
               </span>
             )}
           </div>
@@ -358,24 +357,6 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               style={{ width: `${Math.max(4, fillPercent)}%` }}
             />
           </div>
-
-          {isSpeakerFull && (
-            <div className="flex justify-end">
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                  Number(event.price || 0) <= 0
-                    ? isDark
-                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                    : isDark
-                    ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                    : "bg-amber-100 border-amber-300 text-amber-800"
-                }`}
-              >
-                {priceLabel}
-              </span>
-            </div>
-          )}
         </div>
       </div>
 
