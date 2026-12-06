@@ -20,7 +20,6 @@ import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
 import { downloadSessionIcs } from "../../utils/calendarUtils";
-import CheckoutModal from "../../components/payments/CheckoutModal";
 import { EventItem, ClubType, formatLocalEventDateTime } from "../types";
 
 export interface EventCardProps {
@@ -63,21 +62,11 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const [copied, setCopied] = useState(false);
   const [addingCalendar, setAddingCalendar] = useState(false);
   const [addedToCalendar, setAddedToCalendar] = useState(false);
-  const [showProUpgrade, setShowProUpgrade] = useState(false);
   const [liveSpeakerCount, setLiveSpeakerCount] = useState<number>(
     Math.max(0, Number(event.speaker_count || 0))
   );
 
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
-  const isUserPro = Boolean(
-    user &&
-      (user.role === "admin" ||
-        user.planTier === "pro" ||
-        user.isPro ||
-        userProfile?.planTier === "pro" ||
-        userProfile?.plan_tier === "pro" ||
-        userProfile?.is_pro)
-  );
   const isEventHost = Boolean(
     currentUserId && event.host_id && currentUserId.toLowerCase() === event.host_id.toLowerCase()
   );
@@ -92,7 +81,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language);
   const priceLabel =
     Number(event.price || 0) <= 0
-      ? t("events_pro_included", "PRO Üyelere Dahil")
+      ? t("ev_create_free_tag", "Ücretsiz")
       : `${event.price} ${event.currency}`;
 
   const detailHref = `/events/${encodeURIComponent(event.invite_slug || event.id)}`;
@@ -125,10 +114,6 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
       );
       return;
     }
-    if (!isUserPro) {
-      setShowProUpgrade(true);
-      return;
-    }
     if (!currentUserId) return;
 
     setAddingCalendar(true);
@@ -147,10 +132,6 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             body: JSON.stringify({ user_id: currentUserId }),
           }
         );
-        if (res.status === 403) {
-          setShowProUpgrade(true);
-          return;
-        }
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (data && typeof data.speaker_count === "number") {
@@ -368,18 +349,6 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
           )}
         </div>
       </div>
-
-      {showProUpgrade && (
-        <CheckoutModal
-          isOpen={showProUpgrade}
-          onClose={() => setShowProUpgrade(false)}
-          mode="pro_plan"
-          reasonMessage={t(
-            "events_pro_gate_calendar",
-            "Küresel dil kulüplerine kayıt olmak ve takviminize eklemek için PRO üyeliğe geçin."
-          )}
-        />
-      )}
     </div>
   );
 }

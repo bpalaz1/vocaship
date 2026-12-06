@@ -496,19 +496,12 @@ def register_for_event(
     db: Any = Depends(get_db),
 ):
     """
-    PRO kullanıcıyı etkinliğe kaydeder:
-    - Ücretsiz üye ise 403 PRO_REQUIRED döner.
+    Kullanıcıyı (ücretsiz veya PRO) kulüp etkinliğine kaydeder:
+    - PRO zorunluluğu yalnızca yeni kulüp oluştururken aranır; katılımcılar ücretsiz katılabilir.
     - speaker_count < max_participants ise 'speaker', aksi halde 'listener' rolü atar.
     - Etkinlik 'draft_invite_only' durumundaysa ve toplam katılımcı >= 2 olduysa
-      visibility_status alanını otomatik 'public_listed' olarak günceller!
+      visibility_status alanını otomatik 'public_listed' olarak günceller.
     """
-    user_row = _get_user_by_id(db, payload.user_id)
-    if not user_row or not is_user_pro_or_admin(user_row):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="PRO_REQUIRED",
-        )
-
     event_row = _get_event_by_id(db, event_id)
     if not event_row:
         raise HTTPException(
@@ -721,7 +714,7 @@ def create_event_livekit_token(
 ):
     """
     Küresel kulüp canlı odası (vocaship-event-{event_id}) için LiveKit JWT token üretir:
-    1. Etkinliği ve kullanıcıyı kontrol eder; PRO değilse 403 PRO_REQUIRED döner.
+    1. Etkinliğin açık olduğunu doğrular (katılımcılar için PRO zorunluluğu aranmaz).
     2. Organizatör değilse event_attendees kaydını doğrular; yoksa kontenjana göre speaker/listener kaydeder.
     3. Organizatör veya speaker için can_publish=True, listener için can_publish=False izniyle token üretir.
     """
@@ -733,12 +726,7 @@ def create_event_livekit_token(
     if current_status in ("expired", "completed"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="EVENT_CLOSED")
 
-    user_row = _get_user_by_id(db, payload.user_id)
-    if not user_row or not is_user_pro_or_admin(user_row):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="PRO_REQUIRED",
-        )
+    user_row = _get_user_by_id(db, payload.user_id) or {}
 
     is_host = str(event_row.get("host_id") or "").strip() == payload.user_id
     max_participants = int(event_row.get("max_participants") or 12)

@@ -49,7 +49,6 @@ import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
-import CheckoutModal from "../../components/payments/CheckoutModal";
 import EventCompletionModal from "../components/EventCompletionModal";
 import EventSmartBoard from "../components/EventSmartBoard";
 import {
@@ -907,15 +906,6 @@ export default function EventRoomPage() {
   const { t, language } = useLanguage();
 
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
-  const isUserPro = Boolean(
-    user &&
-      (user.role === "admin" ||
-        user.planTier === "pro" ||
-        user.isPro ||
-        userProfile?.planTier === "pro" ||
-        userProfile?.plan_tier === "pro" ||
-        userProfile?.is_pro)
-  );
 
   const [event, setEvent] = useState<EventItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -925,7 +915,6 @@ export default function EventRoomPage() {
   const [inRoom, setInRoom] = useState(false);
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
-  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [sessionClickedWords, setSessionClickedWords] = useState<string[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -987,12 +976,8 @@ export default function EventRoomPage() {
 
     if (!user && isGuest) {
       openRegistrationGate(
-        t("ev_lobby_reg_gate", "Canlı dil kulüplerine katılmak için hesabını oluşturup PRO'ya geçebilirsin.")
+        t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
       );
-      return;
-    }
-    if (!isUserPro) {
-      setShowCheckoutModal(true);
       return;
     }
     if (!currentUserId) {
@@ -1005,7 +990,7 @@ export default function EventRoomPage() {
     const token = getAuthToken();
 
     try {
-      // 1. Organizatör değilse önce /register çağır (2 katılımcı vitrin eşiğini de tetikler)
+      // 1. Organizatör değilse önce /register çağır (ücretsiz kullanıcılar PRO olmadan doğrudan kayıt olur)
       if (!isHost) {
         const regRes = await fetch(
           `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/register`,
@@ -1018,10 +1003,6 @@ export default function EventRoomPage() {
             body: JSON.stringify({ user_id: currentUserId }),
           }
         );
-        if (regRes.status === 403) {
-          setShowCheckoutModal(true);
-          return;
-        }
         if (regRes.ok) {
           const regData = await regRes.json();
           setEvent((prev) =>
@@ -1050,11 +1031,6 @@ export default function EventRoomPage() {
           body: JSON.stringify({ user_id: currentUserId }),
         }
       );
-
-      if (lkRes.status === 403) {
-        setShowCheckoutModal(true);
-        return;
-      }
 
       if (!lkRes.ok) {
         const errBody = await lkRes.json().catch(() => ({}));
@@ -1386,17 +1362,6 @@ export default function EventRoomPage() {
           </Link>
         )}
       </main>
-
-      {/* PRO Yükseltme Modalı */}
-      <CheckoutModal
-        isOpen={showCheckoutModal}
-        onClose={() => setShowCheckoutModal(false)}
-        mode="pro_plan"
-        reasonMessage={t(
-          "ev_lobby_pro_reason",
-          "Küresel dil kulüplerine katılmak ve canlı konuşma odasına girmek için PRO üyeliğe geçin."
-        )}
-      />
 
       {/* Oturum Sonu Karnesi, 5 Yıldızlı Puanlama & SM-2 Kelime Aktarım Modalı */}
       <EventCompletionModal

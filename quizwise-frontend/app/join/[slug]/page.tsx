@@ -257,7 +257,7 @@ function InviteJoinPageContent() {
           setTimeout(() => {
             router.push(`/classroom?tab=calendar`);
           }, 1600);
-        } else if (data.requires_payment) {
+        } else if (data.requires_payment && !isFreeClass) {
           setShowPaymentCard(true);
         }
       } else {
