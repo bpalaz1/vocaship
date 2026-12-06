@@ -180,10 +180,10 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
 
   return (
     <div
-      className={`group relative rounded-3xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 ${
+      className={`group relative rounded-3xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 text-slate-100 ${
         featured
-          ? "bg-gradient-to-b from-indigo-950/55 via-slate-900/95 to-slate-900 border border-indigo-500/45 hover:border-indigo-400 shadow-xl shadow-indigo-950/40"
-          : "bg-slate-900/90 border border-slate-800/90 hover:border-slate-700 shadow-lg hover:shadow-xl"
+          ? "bg-gradient-to-b from-indigo-950/60 via-slate-900/90 to-slate-900/80 border border-indigo-500/45 hover:border-indigo-400 shadow-xl shadow-indigo-950/40"
+          : "bg-slate-900/80 border border-slate-800 hover:border-indigo-500/50 shadow-lg hover:shadow-xl"
       }`}
     >
       {/* Üst Rozetler: Kulüp Türü + CEFR + Hedef Dil + Canlı */}
@@ -214,7 +214,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         </div>
 
         {/* Başlık */}
-        <h3 className="text-base sm:text-[17px] font-extrabold text-white group-hover:text-indigo-200 transition line-clamp-2 leading-snug">
+        <h3 className="text-base sm:text-[17px] font-bold text-white group-hover:text-indigo-200 transition line-clamp-2 leading-snug">
           {event.title}
         </h3>
 

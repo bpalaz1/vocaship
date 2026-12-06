@@ -221,9 +221,21 @@ export default function EventsDiscoverPage() {
     setDebouncedSearch("");
   };
 
+  // Organizatörün kendi kulüpleri sadece "Yönettiğim Kulüpler" panelinde görünsün, vitrinlerde tekrar etmesin
+  const filteredRecommended = recommended.filter(
+    (ev) => !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase()
+  );
+  const filteredEvents = events.filter(
+    (ev) => !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase()
+  );
+
   return (
-    <div className="bg-[#0B0F19] min-h-screen text-slate-100 selection:bg-indigo-500 selection:text-white pb-16">
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
+    <div
+      data-theme-preserve="dark"
+      className="min-h-screen bg-[#0B0F19] text-slate-100 selection:bg-indigo-500 selection:text-white"
+    >
+      <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+        <main className="max-w-7xl mx-auto space-y-6">
         {/* =================================================================== */}
         {/* 1. ÜST BAŞLIK, YEREL SAAT DİLİMİ ROZETİ VE + YENİ KULÜP AÇ          */}
         {/* =================================================================== */}
@@ -311,7 +323,7 @@ export default function EventsDiscoverPage() {
                 return (
                   <div
                     key={`managed-${ev.id}`}
-                    className="p-4 rounded-2xl bg-slate-950/85 border border-slate-800/90 hover:border-indigo-500/45 transition flex flex-col justify-between gap-3 shadow-md"
+                    className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-indigo-500/50 text-slate-100 transition flex flex-col justify-between gap-3 shadow-md"
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -339,7 +351,7 @@ export default function EventsDiscoverPage() {
                         </span>
                       </div>
 
-                      <h3 className="text-sm font-extrabold text-white line-clamp-1">
+                      <h3 className="text-sm font-bold text-white line-clamp-1">
                         {ev.title}
                       </h3>
 
@@ -407,9 +419,9 @@ export default function EventsDiscoverPage() {
         )}
 
         {/* =================================================================== */}
-        {/* 2. TEK SATIRLIK AKILLI FİLTRE ÇUBUĞU                                */}
+        {/* 2. AKILLI FİLTRE ÇUBUĞU (KOYU CAM YÜZEY & TAŞMASIZ FLEX-WRAP)       */}
         {/* =================================================================== */}
-        <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl backdrop-blur-md flex flex-wrap xl:flex-nowrap items-center gap-2.5">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 shadow-xl backdrop-blur-md flex flex-wrap items-center gap-2.5">
           {/* Kulüp Türü Hapları */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 overflow-x-auto max-w-full">
             {clubTypeOptions.map((opt) => (
@@ -478,8 +490,8 @@ export default function EventsDiscoverPage() {
           </div>
 
           {/* Konu / Başlık Arama Inputu */}
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchInput}
@@ -538,7 +550,7 @@ export default function EventsDiscoverPage() {
         ) : (
           <div className="space-y-8">
             {/* BÖLÜM 1: ✨ SANA ÖZEL ÖNERİLENLER (EN FAZLA 4 KART) */}
-            {recommended.length > 0 && (
+            {filteredRecommended.length > 0 && (
               <section className="space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -555,7 +567,7 @@ export default function EventsDiscoverPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                  {recommended.map((ev) => (
+                  {filteredRecommended.map((ev) => (
                     <EventCard key={`rec-${ev.id}`} event={ev} featured />
                   ))}
                 </div>
@@ -570,7 +582,7 @@ export default function EventsDiscoverPage() {
                     📋 {t("events_all_active_title", "Tüm Aktif Kulüpler")}
                   </h2>
                   <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-mono font-bold text-slate-300">
-                    {events.length}
+                    {filteredEvents.length}
                   </span>
                 </div>
 
@@ -585,8 +597,8 @@ export default function EventsDiscoverPage() {
                 )}
               </div>
 
-              {events.length === 0 ? (
-                <div className="py-14 px-6 rounded-3xl bg-slate-900/85 border border-slate-800 text-center space-y-4 shadow-xl">
+              {filteredEvents.length === 0 ? (
+                <div className="py-14 px-6 rounded-3xl bg-slate-900/80 border border-slate-800 text-center space-y-4 shadow-xl">
                   <div className="w-16 h-16 mx-auto rounded-3xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
                     <Compass className="w-8 h-8" />
                   </div>
@@ -633,7 +645,7 @@ export default function EventsDiscoverPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {events.map((ev) => (
+                  {filteredEvents.map((ev) => (
                     <EventCard key={ev.id} event={ev} />
                   ))}
                 </div>
@@ -642,6 +654,7 @@ export default function EventsDiscoverPage() {
           </div>
         )}
       </main>
+      </div>
 
       {/* 3 Adımlı PRO Kulüp Oluşturma Sihirbazı (PRO değilse otomatik CheckoutModal açar) */}
       <CreateEventModal

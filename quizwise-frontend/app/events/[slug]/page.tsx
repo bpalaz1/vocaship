@@ -363,6 +363,7 @@ function ClubLiveStage({
   }, [cameraTracks]);
 
   return (
+    <div data-theme-preserve="dark" className="min-h-screen bg-[#0B0F19] text-slate-100">
     <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex flex-col">
       <RoomAudioRenderer />
 
@@ -893,6 +894,7 @@ function ClubLiveStage({
         </div>
       </footer>
     </div>
+    </div>
   );
 }
 
@@ -1164,8 +1166,9 @@ export default function EventRoomPage() {
   const localTimeStr = formatLocalEventDateTime(event.scheduled_at, language);
 
   return (
-    <div className="min-h-screen bg-[#0B0F19] text-slate-100 pb-16">
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6">
+    <div data-theme-preserve="dark" className="min-h-screen bg-[#0B0F19] text-slate-100">
+    <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-24 pb-16">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
         <Link
           href="/events"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition"
@@ -1404,6 +1407,7 @@ export default function EventRoomPage() {
         isHost={lkIsHost || isHost}
         extraWords={sessionClickedWords}
       />
+    </div>
     </div>
   );
 }
