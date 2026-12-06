@@ -14,6 +14,8 @@ import {
   X,
   Plus,
   Loader2,
+  Globe2,
+  GraduationCap,
 } from "lucide-react";
 import {
   getUserTimeZone,
@@ -22,19 +24,26 @@ import {
 } from "../../utils/calendarUtils";
 import type { TimelineSessionItem } from "./ClassroomTimelineView";
 
+export type GridRoleFilter = "all" | "teacher" | "student" | "event";
+
 export type GridRoleTaggedSession = TimelineSessionItem & {
-  role: "teacher" | "student";
+  role: "teacher" | "student" | "event";
   actual_duration_minutes?: number | null;
+  club_type?: string | null;
+  visibility_status?: string | null;
+  is_host?: boolean;
 };
 
 export interface WeeklyScheduleGridProps {
   activeSessions: GridRoleTaggedSession[];
   archiveSessions: GridRoleTaggedSession[];
-  roleFilter: "all" | "teacher" | "student";
-  onRoleFilterChange: (filter: "all" | "teacher" | "student") => void;
+  roleFilter: GridRoleFilter;
+  onRoleFilterChange: (filter: GridRoleFilter) => void;
   onTeacherStartOrEnter: (session: GridRoleTaggedSession) => void;
   onStudentJoin: (session: GridRoleTaggedSession) => void;
+  onOpenEvent?: (session: GridRoleTaggedSession) => void;
   onSelectEmptySlot: (isoUtcString: string) => void;
+  onCreateEventFromSlot?: (isoUtcString: string) => void;
   startingSessionId?: string | null;
 }
 
@@ -91,13 +100,19 @@ export default function WeeklyScheduleGrid({
   onRoleFilterChange,
   onTeacherStartOrEnter,
   onStudentJoin,
+  onOpenEvent,
   onSelectEmptySlot,
+  onCreateEventFromSlot,
   startingSessionId = null,
 }: WeeklyScheduleGridProps) {
   const [weekAnchorDate, setWeekAnchorDate] = useState<Date>(() => new Date());
   const [showCompleted, setShowCompleted] = useState<boolean>(true);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
   const [selectedSession, setSelectedSession] = useState<GridRoleTaggedSession | null>(null);
+  const [pendingSlotChoice, setPendingSlotChoice] = useState<{
+    slotIso: string;
+    slotLabel: string;
+  } | null>(null);
   const [conflictWarning, setConflictWarning] = useState<{
     slotIso: string;
     slotLabel: string;
@@ -213,15 +228,17 @@ export default function WeeklyScheduleGrid({
       return sStart < slotEnd && sEnd > slotStart;
     });
 
+    const slotDayStr = slotStart.toLocaleDateString("tr-TR", {
+      day: "numeric",
+      month: "short",
+      weekday: "short",
+    });
+    const slotLabel = `${slotDayStr} • ${String(hour).padStart(2, "0")}:00`;
+
     if (conflicting) {
-      const slotDayStr = slotStart.toLocaleDateString("tr-TR", {
-        day: "numeric",
-        month: "short",
-        weekday: "short",
-      });
       setConflictWarning({
         slotIso,
-        slotLabel: `${slotDayStr} • ${String(hour).padStart(2, "0")}:00`,
+        slotLabel,
         conflictingTitle: conflicting.class_name,
         conflictingTime: formatHourRange(
           conflicting.session_date_utc,
@@ -232,7 +249,11 @@ export default function WeeklyScheduleGrid({
       return;
     }
 
-    onSelectEmptySlot(slotIso);
+    if (onCreateEventFromSlot) {
+      setPendingSlotChoice({ slotIso, slotLabel });
+    } else {
+      onSelectEmptySlot(slotIso);
+    }
   };
 
   return (
@@ -287,11 +308,12 @@ export default function WeeklyScheduleGrid({
 
         {/* Sağ: Rol Filtreleri + Tamamlananları Göster */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {[
               { id: "all" as const, label: "Tümü" },
               { id: "teacher" as const, label: "🔵 Verdiğim" },
               { id: "student" as const, label: "🟢 Aldığım" },
+              { id: "event" as const, label: "🟣 Kulüpler / Events" },
             ].map((pill) => (
               <button
                 key={pill.id}
@@ -299,7 +321,9 @@ export default function WeeklyScheduleGrid({
                 onClick={() => onRoleFilterChange(pill.id)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                   roleFilter === pill.id
-                    ? "bg-indigo-600 border-indigo-500 text-white shadow-sm"
+                    ? pill.id === "event"
+                      ? "bg-violet-600 border-violet-500 text-white shadow-sm"
+                      : "bg-indigo-600 border-indigo-500 text-white shadow-sm"
                     : "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-800 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700"
                 }`}
               >
@@ -351,8 +375,13 @@ export default function WeeklyScheduleGrid({
               type="button"
               onClick={() => {
                 const targetIso = conflictWarning.slotIso;
+                const targetLabel = conflictWarning.slotLabel;
                 setConflictWarning(null);
-                onSelectEmptySlot(targetIso);
+                if (onCreateEventFromSlot) {
+                  setPendingSlotChoice({ slotIso: targetIso, slotLabel: targetLabel });
+                } else {
+                  onSelectEmptySlot(targetIso);
+                }
               }}
               className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer"
             >
@@ -473,6 +502,7 @@ export default function WeeklyScheduleGrid({
                               {cellSessions.map((sess) => {
                                 const isCompleted = sess.status === "completed";
                                 const isTeacher = sess.role === "teacher";
+                                const isEvent = sess.role === "event";
                                 const isLive = sess.status === "live";
                                 const localTimeStr = sess.session_date_utc
                                   ? new Date(sess.session_date_utc).toLocaleTimeString("tr-TR", {
@@ -483,6 +513,8 @@ export default function WeeklyScheduleGrid({
 
                                 const blockStyle = isCompleted
                                   ? "bg-slate-200/80 border-l-4 border-slate-500 text-slate-700 opacity-75 hover:opacity-100 dark:bg-slate-800/50 dark:border-slate-500 dark:text-slate-400 dark:opacity-65 dark:hover:opacity-90"
+                                  : isEvent
+                                  ? "bg-violet-100 border-l-4 border-violet-600 text-violet-950 hover:bg-violet-200/80 dark:bg-violet-500/20 dark:border-violet-500 dark:text-violet-100 dark:hover:bg-violet-500/30"
                                   : isTeacher
                                   ? "bg-sky-100 border-l-4 border-sky-600 text-sky-950 hover:bg-sky-200/80 dark:bg-sky-500/20 dark:border-sky-500 dark:text-sky-100 dark:hover:bg-sky-500/30"
                                   : "bg-emerald-100 border-l-4 border-emerald-600 text-emerald-950 hover:bg-emerald-200/80 dark:bg-emerald-500/20 dark:border-emerald-500 dark:text-emerald-100 dark:hover:bg-emerald-500/30";
@@ -499,11 +531,15 @@ export default function WeeklyScheduleGrid({
                                   >
                                     <div className="flex items-center justify-between gap-1 font-bold truncate">
                                       <span className="font-mono shrink-0">
-                                        {isCompleted ? "✅" : isLive ? "🔴" : ""} {localTimeStr}
+                                        {isCompleted ? "✅" : isLive ? "🔴" : isEvent ? "🟣" : ""} {localTimeStr}
                                       </span>
                                       {!isCompleted && (
                                         <span className="truncate opacity-80">
-                                          {isTeacher
+                                          {isEvent
+                                            ? sess.is_host
+                                              ? "Kulübüm"
+                                              : "Kulüp"
+                                            : isTeacher
                                             ? `${sess.attendees_count ?? sess.attendee_names?.length ?? 0} öğr`
                                             : "Ders"}
                                         </span>
@@ -550,12 +586,20 @@ export default function WeeklyScheduleGrid({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                      selectedSession.role === "teacher"
+                      selectedSession.role === "event"
+                        ? "bg-violet-100 border-violet-300 text-violet-900 dark:bg-violet-500/15 dark:border-violet-500/35 dark:text-violet-300"
+                        : selectedSession.role === "teacher"
                         ? "bg-sky-100 border-sky-300 text-sky-900 dark:bg-sky-500/15 dark:border-sky-500/30 dark:text-sky-300"
                         : "bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300"
                     }`}
                   >
-                    {selectedSession.role === "teacher" ? "🔵 Verdiğim Ders" : "🟢 Aldığım Ders"}
+                    {selectedSession.role === "event"
+                      ? selectedSession.is_host
+                        ? "🟣 Kulübüm (Organizatör)"
+                        : "🟣 Küresel Kulüp / Event"
+                      : selectedSession.role === "teacher"
+                      ? "🔵 Verdiğim Ders"
+                      : "🟢 Aldığım Ders"}
                   </span>
 
                   {selectedSession.status === "completed" ? (
@@ -609,7 +653,14 @@ export default function WeeklyScheduleGrid({
 
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                 <Users className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                {selectedSession.role === "teacher" ? (
+                {selectedSession.role === "event" ? (
+                  <span>
+                    {selectedSession.is_host
+                      ? "Organizatör sensin"
+                      : "Küresel Dil Kulübü Katılımcısı"}
+                    {selectedSession.invite_slug ? ` • Kod: ${selectedSession.invite_slug}` : ""}
+                  </span>
+                ) : selectedSession.role === "teacher" ? (
                   <span>
                     Katılımcılar:{" "}
                     {selectedSession.attendee_names && selectedSession.attendee_names.length > 0
@@ -624,7 +675,28 @@ export default function WeeklyScheduleGrid({
 
             {selectedSession.status !== "completed" && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                {selectedSession.role === "teacher" ? (
+                {selectedSession.role === "event" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedSession;
+                      setSelectedSession(null);
+                      if (onOpenEvent) {
+                        onOpenEvent(target);
+                      } else if (typeof window !== "undefined" && target.invite_slug) {
+                        window.location.href = `/events/${encodeURIComponent(target.invite_slug)}`;
+                      }
+                    }}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Globe2 className="w-3.5 h-3.5" />
+                    <span>
+                      {selectedSession.status === "live"
+                        ? "🔴 Canlı Kulüp Odasına Gir"
+                        : "🌍 Kulüp Odasına Git"}
+                    </span>
+                  </button>
+                ) : selectedSession.role === "teacher" ? (
                   <button
                     type="button"
                     disabled={startingSessionId === selectedSession.session_id}
@@ -666,9 +738,13 @@ export default function WeeklyScheduleGrid({
                   onClick={() => {
                     const joinUrl =
                       typeof window !== "undefined"
-                        ? `${window.location.origin}/classroom/board?classId=${encodeURIComponent(
-                            selectedSession.class_id
-                          )}&sessionId=${encodeURIComponent(selectedSession.session_id)}`
+                        ? selectedSession.role === "event" && selectedSession.invite_slug
+                          ? `${window.location.origin}/events/${encodeURIComponent(
+                              selectedSession.invite_slug
+                            )}`
+                          : `${window.location.origin}/classroom/board?classId=${encodeURIComponent(
+                              selectedSession.class_id
+                            )}&sessionId=${encodeURIComponent(selectedSession.session_id)}`
                         : "";
                     downloadSessionIcs({
                       title: selectedSession.class_name,
@@ -677,7 +753,11 @@ export default function WeeklyScheduleGrid({
                       durationMinutes: selectedSession.duration_minutes || 60,
                       joinUrl,
                       roleLabel:
-                        selectedSession.role === "teacher" ? "Verdiğim Ders" : "Aldığım Ders",
+                        selectedSession.role === "event"
+                          ? "Küresel Dil Kulübü"
+                          : selectedSession.role === "teacher"
+                          ? "Verdiğim Ders"
+                          : "Aldığım Ders",
                     });
                   }}
                   className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 text-xs font-bold cursor-pointer"
@@ -686,6 +766,86 @@ export default function WeeklyScheduleGrid({
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* BOŞ SAAT HÜCRESİNDEN HIZLI SEÇİM POPOVER'I (YENİ SINIF vs YENİ KULÜP / EVENT) */}
+      {pendingSlotChoice && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setPendingSlotChoice(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150"
+        >
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 p-5 shadow-2xl space-y-4 text-slate-900 dark:text-slate-100"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  Bu Saat İçin Ne Oluşturmak İstersiniz?
+                </h4>
+                <p className="text-xs text-indigo-600 dark:text-indigo-300 font-mono font-semibold mt-0.5">
+                  📅 {pendingSlotChoice.slotLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingSlotChoice(null)}
+                className="p-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 cursor-pointer"
+                aria-label="Kapat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const iso = pendingSlotChoice.slotIso;
+                  setPendingSlotChoice(null);
+                  onSelectEmptySlot(iso);
+                }}
+                className="w-full p-3.5 rounded-2xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 border border-sky-300 dark:border-sky-500/40 text-left flex items-center gap-3 transition cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-500/35 flex items-center justify-center text-sky-600 dark:text-sky-300 shrink-0">
+                  <GraduationCap className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-black text-slate-900 dark:text-white">
+                    🏫 Yeni Sınıf Aç
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Özel veya grup sınıfı planla
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const iso = pendingSlotChoice.slotIso;
+                  setPendingSlotChoice(null);
+                  onCreateEventFromSlot?.(iso);
+                }}
+                className="w-full p-3.5 rounded-2xl bg-violet-50 hover:bg-violet-100 dark:bg-violet-500/15 dark:hover:bg-violet-500/25 border border-violet-300 dark:border-violet-500/40 text-left flex items-center gap-3 transition cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/35 flex items-center justify-center text-violet-600 dark:text-violet-300 shrink-0">
+                  <Globe2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-black text-slate-900 dark:text-white">
+                    🌍 Yeni Kulüp / Event Aç
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Küresel konuşma, okuma veya yazma kulübü başlat
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
         </div>
       )}

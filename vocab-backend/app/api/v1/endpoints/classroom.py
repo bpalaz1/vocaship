@@ -774,16 +774,74 @@ def get_classroom_timeline(
     db: Client = Depends(get_db)
 ):
     """
-    Tekil kullanıcı için 4 net liste döndürür (otomatik AI özeti veya SM-2 ödevi YOK):
+    Tekil kullanıcı için 4 net sınıf listesi + küresel kulüp etkinlikleri (my_events) döndürür:
     1. teaching_active: eğitmen olduğu aktif (scheduled/live) dersler
     2. attending_active: katılımcı olduğu aktif (scheduled/live) dersler
     3. teaching_archive: eğitmen olduğu tamamlanmış (completed) dersler
     4. attending_archive: katılımcı olduğu tamamlanmış (completed) dersler
+    5. my_events: kullanıcının organizatörü veya katılımcısı olduğu aktif/tamamlanmış kulüp etkinlikleri
     """
     if not user_id or not user_id.strip():
         raise HTTPException(status_code=400, detail="user_id parametresi zorunludur.")
-    classroom_service.auto_expire_overdue_sessions(db=db)
-    return classroom_service.get_user_timeline(user_id=user_id.strip(), db=db)
+    clean_uid = user_id.strip()
+    read_db = get_write_db() or db
+    classroom_service.auto_expire_overdue_sessions(db=read_db)
+    timeline = classroom_service.get_user_timeline(user_id=clean_uid, db=read_db)
+
+    # Küresel Kulüp & Etkinlikleri (host_id == user_id veya event_attendees) topla
+    my_events_map: Dict[str, Dict[str, Any]] = {}
+    try:
+        hosted_res = read_db.table("events").select("*").eq("host_id", clean_uid).execute()
+        for ev in (hosted_res.data or []):
+            eid = str(ev.get("id") or "").strip()
+            if eid:
+                my_events_map[eid] = {**ev, "_is_host": True}
+    except Exception:
+        pass
+
+    try:
+        att_res = read_db.table("event_attendees").select("event_id").eq("user_id", clean_uid).execute()
+        attended_ids = {
+            str(r.get("event_id") or "").strip()
+            for r in (att_res.data or [])
+            if str(r.get("event_id") or "").strip()
+        }
+        for eid in attended_ids:
+            if eid in my_events_map:
+                continue
+            try:
+                ev_res = read_db.table("events").select("*").eq("id", eid).limit(1).execute()
+                if ev_res.data and len(ev_res.data) > 0:
+                    ev_row = ev_res.data[0]
+                    is_host_flag = str(ev_row.get("host_id") or "").strip() == clean_uid
+                    my_events_map[eid] = {**ev_row, "_is_host": is_host_flag}
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    my_events: List[Dict[str, Any]] = []
+    for eid, ev in my_events_map.items():
+        vis = str(ev.get("visibility_status") or "draft_invite_only").strip().lower()
+        if vis == "expired":
+            continue
+        my_events.append({
+            "id": eid,
+            "title": str(ev.get("title") or "Dil Kulübü"),
+            "club_type": str(ev.get("club_type") or "speaking"),
+            "scheduled_at": ev.get("scheduled_at"),
+            "duration_minutes": int(ev.get("duration_minutes") or 45),
+            "invite_slug": str(ev.get("invite_slug") or ""),
+            "visibility_status": vis,
+            "price": float(ev.get("price") or 0.0),
+            "currency": str(ev.get("currency") or "TRY"),
+            "is_host": bool(ev.get("_is_host")),
+        })
+
+    my_events.sort(key=lambda e: str(e.get("scheduled_at") or ""))
+    if isinstance(timeline, dict):
+        timeline["my_events"] = my_events
+    return timeline
 
 
 class StartLiveSessionPayload(BaseModel):

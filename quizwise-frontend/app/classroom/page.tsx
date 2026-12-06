@@ -30,6 +30,7 @@ import { API_BASE } from "../config";
 import ClassCard, { ClassroomItem } from "../components/classroom/ClassCard";
 import ClassPinModal from "../components/classroom/ClassPinModal";
 import CreateClassModal from "../components/classroom/CreateClassModal";
+import CreateEventModal from "../events/components/CreateEventModal";
 import ClassroomTimelineView from "../components/classroom/ClassroomTimelineView";
 import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
 import SendMaterialModal from "../components/classroom/SendMaterialModal";
@@ -122,6 +123,8 @@ function ClassroomContent() {
   const [payoutRefreshKey, setPayoutRefreshKey] = useState(0);
   const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
   const [prefilledSlotIso, setPrefilledSlotIso] = useState<string | null>(null);
+  const [showCreateEventModal, setShowCreateEventModal] = useState(false);
+  const [prefilledEventSlotIso, setPrefilledEventSlotIso] = useState<string | null>(null);
 
   const handleOpenCreateClass = () => {
     if (!user && isGuest) {
@@ -1151,6 +1154,16 @@ function ClassroomContent() {
                 setPrefilledSlotIso(isoUtcString);
                 handleOpenCreateClass();
               }}
+              onCreateEventFromSlot={(isoUtcString) => {
+                if (!user && isGuest) {
+                  openRegistrationGate(
+                    t("cls_reg_gate", "Sınıfa katılmak veya kendi kulübünü oluşturmak için ücretsiz hesabını oluştur.")
+                  );
+                  return;
+                }
+                setPrefilledEventSlotIso(isoUtcString);
+                setShowCreateEventModal(true);
+              }}
             />
           </div>
         )}
@@ -1238,6 +1251,20 @@ function ClassroomContent() {
         onClose={() => setShowPayoutModal(false)}
         onSaved={() => {
           setPayoutRefreshKey((k) => k + 1);
+        }}
+      />
+
+      {/* A-3) Takvim Boş Saat Slotu Üzerinden Küresel Kulüp / Event Açma Sihirbazı */}
+      <CreateEventModal
+        isOpen={showCreateEventModal}
+        initialDateTime={prefilledEventSlotIso}
+        onClose={() => {
+          setShowCreateEventModal(false);
+          setPrefilledEventSlotIso(null);
+        }}
+        onEventCreated={() => {
+          void fetchTimeline();
+          setTimelineRefreshKey((k) => k + 1);
         }}
       />
 

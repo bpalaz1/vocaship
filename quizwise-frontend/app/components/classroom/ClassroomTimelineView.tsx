@@ -18,7 +18,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { API_BASE } from "../../config";
-import WeeklyScheduleGrid, { GridRoleTaggedSession } from "./WeeklyScheduleGrid";
+import WeeklyScheduleGrid, {
+  GridRoleFilter,
+  GridRoleTaggedSession,
+} from "./WeeklyScheduleGrid";
 import {
   getUserTimeZone,
   formatLocalDateTime,
@@ -51,12 +54,13 @@ export interface TimelineSessionItem {
   attachment_url?: string | null;
 }
 
-type RoleTaggedSession = TimelineSessionItem & { role: "teacher" | "student" };
+type RoleTaggedSession = GridRoleTaggedSession;
 
 export interface ClassroomTimelineViewProps {
   userId?: string | null;
   refreshTrigger?: number;
   onCreateFromSlot?: (isoUtcString: string) => void;
+  onCreateEventFromSlot?: (isoUtcString: string) => void;
   onTimelineLoaded?: (counts: {
     activeCount: number;
     archiveCount: number;
@@ -121,18 +125,21 @@ export default function ClassroomTimelineView({
   userId,
   refreshTrigger = 0,
   onCreateFromSlot,
+  onCreateEventFromSlot,
   onTimelineLoaded,
 }: ClassroomTimelineViewProps) {
   const router = useRouter();
   const [subView, setSubView] = useState<"active" | "archive">("active");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [roleFilter, setRoleFilter] = useState<"all" | "teacher" | "student">("all");
+  const [roleFilter, setRoleFilter] = useState<GridRoleFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [teachingActive, setTeachingActive] = useState<TimelineSessionItem[]>([]);
   const [attendingActive, setAttendingActive] = useState<TimelineSessionItem[]>([]);
   const [teachingArchive, setTeachingArchive] = useState<TimelineSessionItem[]>([]);
   const [attendingArchive, setAttendingArchive] = useState<TimelineSessionItem[]>([]);
+  const [eventActive, setEventActive] = useState<GridRoleTaggedSession[]>([]);
+  const [eventArchive, setEventArchive] = useState<GridRoleTaggedSession[]>([]);
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [startingSessionId, setStartingSessionId] = useState<string | null>(null);
@@ -145,6 +152,8 @@ export default function ClassroomTimelineView({
       setAttendingActive([]);
       setTeachingArchive([]);
       setAttendingArchive([]);
+      setEventActive([]);
+      setEventArchive([]);
       onTimelineLoaded?.({ activeCount: 0, archiveCount: 0 });
       return;
     }
@@ -177,14 +186,43 @@ export default function ClassroomTimelineView({
               (s: any) => s.status === "completed" || s.status === "expired"
             );
 
+        const rawMyEvents: any[] = Array.isArray(data.my_events) ? data.my_events : [];
+        const mappedEvents: GridRoleTaggedSession[] = rawMyEvents
+          .filter((ev: any) => ev && ev.id && ev.visibility_status !== "expired")
+          .map((ev: any) => ({
+            session_id: `event-${ev.id}`,
+            class_id: String(ev.id),
+            class_name: String(ev.title || "Dil Kulübü"),
+            session_date_utc: ev.scheduled_at || null,
+            duration_minutes: Number(ev.duration_minutes || 45),
+            status:
+              ev.visibility_status === "live"
+                ? "live"
+                : ev.visibility_status === "completed"
+                ? "completed"
+                : "scheduled",
+            invite_slug: ev.invite_slug || null,
+            price: Number(ev.price || 0),
+            currency: ev.currency || "TRY",
+            role: "event" as const,
+            club_type: ev.club_type || "speaking",
+            visibility_status: ev.visibility_status || "draft_invite_only",
+            is_host: Boolean(ev.is_host),
+          }));
+
+        const evActive = mappedEvents.filter((e) => e.status !== "completed");
+        const evArch = mappedEvents.filter((e) => e.status === "completed");
+
         setTeachingActive(tActive);
         setAttendingActive(aActive);
         setTeachingArchive(tArch);
         setAttendingArchive(aArch);
+        setEventActive(evActive);
+        setEventArchive(evArch);
 
         onTimelineLoaded?.({
-          activeCount: tActive.length + aActive.length,
-          archiveCount: tArch.length + aArch.length,
+          activeCount: tActive.length + aActive.length + evActive.length,
+          archiveCount: tArch.length + aArch.length + evArch.length,
         });
       }
     } catch (err) {
@@ -202,6 +240,7 @@ export default function ClassroomTimelineView({
     const merged: GridRoleTaggedSession[] = [
       ...teachingActive.map((s) => ({ ...s, role: "teacher" as const })),
       ...attendingActive.map((s) => ({ ...s, role: "student" as const })),
+      ...eventActive,
     ];
     const q = searchQuery.trim().toLowerCase();
     if (!q) return merged;
@@ -211,12 +250,13 @@ export default function ClassroomTimelineView({
         item.teacher_name?.toLowerCase().includes(q) ||
         item.attendee_names?.some((n) => n.toLowerCase().includes(q))
     );
-  }, [teachingActive, attendingActive, searchQuery]);
+  }, [teachingActive, attendingActive, eventActive, searchQuery]);
 
   const activeItems = useMemo<RoleTaggedSession[]>(() => {
     const merged: RoleTaggedSession[] = [
       ...teachingActive.map((s) => ({ ...s, role: "teacher" as const })),
       ...attendingActive.map((s) => ({ ...s, role: "student" as const })),
+      ...eventActive,
     ];
 
     const q = searchQuery.trim().toLowerCase();
@@ -235,12 +275,13 @@ export default function ClassroomTimelineView({
       if (b.status === "live" && a.status !== "live") return 1;
       return String(a.session_date_utc || "").localeCompare(String(b.session_date_utc || ""));
     });
-  }, [teachingActive, attendingActive, roleFilter, searchQuery]);
+  }, [teachingActive, attendingActive, eventActive, roleFilter, searchQuery]);
 
   const archiveItems = useMemo<RoleTaggedSession[]>(() => {
     const merged: RoleTaggedSession[] = [
       ...teachingArchive.map((s) => ({ ...s, role: "teacher" as const })),
       ...attendingArchive.map((s) => ({ ...s, role: "student" as const })),
+      ...eventArchive,
     ];
 
     const q = searchQuery.trim().toLowerCase();
@@ -258,7 +299,7 @@ export default function ClassroomTimelineView({
         String(a.ended_at || a.session_date_utc || "")
       )
     );
-  }, [teachingArchive, attendingArchive, searchQuery]);
+  }, [teachingArchive, attendingArchive, eventArchive, searchQuery]);
 
   const handleTeacherStartOrEnter = async (session: RoleTaggedSession) => {
     const boardUrl = `/classroom/board?classId=${encodeURIComponent(
@@ -286,8 +327,8 @@ export default function ClassroomTimelineView({
     }
   };
 
-  const totalActiveCount = teachingActive.length + attendingActive.length;
-  const totalArchiveCount = teachingArchive.length + attendingArchive.length;
+  const totalActiveCount = teachingActive.length + attendingActive.length + eventActive.length;
+  const totalArchiveCount = teachingArchive.length + attendingArchive.length + eventArchive.length;
 
   return (
     <div className="rounded-3xl bg-white dark:bg-[#111827]/95 border border-slate-200 dark:border-slate-800/80 p-4 sm:p-5 shadow-xl space-y-4 text-slate-900 dark:text-slate-100">
@@ -375,6 +416,7 @@ export default function ClassroomTimelineView({
                 { id: "all" as const, label: `Tümü (${totalActiveCount})` },
                 { id: "teacher" as const, label: `🔵 Verdiğim Dersler (${teachingActive.length})` },
                 { id: "student" as const, label: `🟢 Aldığım Dersler (${attendingActive.length})` },
+                { id: "event" as const, label: `🟣 Kulüpler / Events (${eventActive.length})` },
               ].map((pill) => (
                 <button
                   key={pill.id}
@@ -447,7 +489,13 @@ export default function ClassroomTimelineView({
                 )}`
               );
             }}
+            onOpenEvent={(session) => {
+              router.push(
+                `/events/${encodeURIComponent(session.invite_slug || session.class_id)}`
+              );
+            }}
             onSelectEmptySlot={(iso) => onCreateFromSlot?.(iso)}
+            onCreateEventFromSlot={(iso) => onCreateEventFromSlot?.(iso)}
             startingSessionId={startingSessionId}
           />
         ) : activeItems.length === 0 ? (
@@ -464,28 +512,40 @@ export default function ClassroomTimelineView({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[62vh] overflow-y-auto pr-1">
             {activeItems.map((session) => {
               const isTeacher = session.role === "teacher";
+              const isEvent = session.role === "event";
               const isLive = session.status === "live";
+              const eventSlug = session.invite_slug || session.class_id;
               const joinUrl =
                 typeof window !== "undefined"
-                  ? `${window.location.origin}/classroom/board?classId=${encodeURIComponent(
-                      session.class_id
-                    )}&sessionId=${encodeURIComponent(session.session_id)}&className=${encodeURIComponent(
-                      session.class_name
-                    )}`
+                  ? isEvent
+                    ? `${window.location.origin}/events/${encodeURIComponent(eventSlug)}`
+                    : `${window.location.origin}/classroom/board?classId=${encodeURIComponent(
+                        session.class_id
+                      )}&sessionId=${encodeURIComponent(session.session_id)}&className=${encodeURIComponent(
+                        session.class_name
+                      )}`
                   : "";
 
               return (
                 <div
                   key={`${session.role}-${session.session_id}`}
                   className={`p-4 rounded-2xl border bg-slate-50 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800 hover:shadow-md transition space-y-3 ${
-                    isTeacher ? "border-l-4 border-l-sky-500" : "border-l-4 border-l-emerald-500"
+                    isEvent
+                      ? "border-l-4 border-l-violet-500"
+                      : isTeacher
+                      ? "border-l-4 border-l-sky-500"
+                      : "border-l-4 border-l-emerald-500"
                   }`}
                 >
                   {/* Üst Rozetler ve .ics Butonu */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {isTeacher ? (
+                        {isEvent ? (
+                          <span className="px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-800 dark:text-violet-300 text-[10px] font-bold">
+                            🟣 Kulüp / Event{session.is_host ? " (Organizatör)" : ""}
+                          </span>
+                        ) : isTeacher ? (
                           <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-300 text-[10px] font-bold">
                             🔵 Verdiğim Ders
                           </span>
@@ -496,7 +556,13 @@ export default function ClassroomTimelineView({
                         )}
 
                         <span className="px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold">
-                          {isTeacher ? getPaymentModelLabel(session) : getTicketStatusLabel(session)}
+                          {isEvent
+                            ? Number(session.price || 0) > 0
+                              ? `💰 ${session.price} ${session.currency || "TRY"}`
+                              : "🟢 Ücretsiz (PRO)"
+                            : isTeacher
+                            ? getPaymentModelLabel(session)
+                            : getTicketStatusLabel(session)}
                         </span>
 
                         {isLive && (
@@ -517,9 +583,15 @@ export default function ClassroomTimelineView({
                         downloadSessionIcs({
                           title: session.class_name,
                           scheduledAtUtc: session.session_date_utc || new Date().toISOString(),
-                          durationMinutes: session.duration_minutes || 60,
+                          durationMinutes: session.duration_minutes || (isEvent ? 45 : 60),
                           joinUrl,
-                          roleLabel: isTeacher ? "Verdiğim Ders" : "Aldığım Ders",
+                          roleLabel: isEvent
+                            ? session.is_host
+                              ? "Kulüp / Event (Organizatör)"
+                              : "Kulüp / Event (Katılımcı)"
+                            : isTeacher
+                            ? "Verdiğim Ders"
+                            : "Aldığım Ders",
                         })
                       }
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition cursor-pointer shrink-0"
@@ -537,7 +609,15 @@ export default function ClassroomTimelineView({
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400">
                       <Users className="w-3.5 h-3.5 shrink-0" />
-                      {isTeacher ? (
+                      {isEvent ? (
+                        <span>
+                          {session.club_type === "reading"
+                            ? "📖 Okuma Kulübü"
+                            : session.club_type === "writing"
+                            ? "✍️ Yazma Kulübü"
+                            : "🎙️ Konuşma Kulübü"}
+                        </span>
+                      ) : isTeacher ? (
                         <span>
                           {session.attendees_count ?? session.attendee_names?.length ?? 0} Kayıtlı Öğrenci
                         </span>
@@ -549,7 +629,19 @@ export default function ClassroomTimelineView({
 
                   {/* Aksiyon Butonu */}
                   <div>
-                    {isTeacher ? (
+                    {isEvent ? (
+                      <Link
+                        href={`/events/${encodeURIComponent(eventSlug)}`}
+                        className={`w-full py-2.5 px-3 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition active:scale-95 ${
+                          isLive
+                            ? "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500"
+                            : "bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500"
+                        }`}
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        <span>{isLive ? "🔴 Canlı Kulübe Gir" : "🌍 Kulüp Odasına Git"}</span>
+                      </Link>
+                    ) : isTeacher ? (
                       <button
                         type="button"
                         onClick={() => handleTeacherStartOrEnter(session)}
@@ -612,6 +704,7 @@ export default function ClassroomTimelineView({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[62vh] overflow-y-auto pr-1">
           {archiveItems.map((session) => {
             const isTeacher = session.role === "teacher";
+            const isEvent = session.role === "event";
             const isExpired = String(session.status || "").trim().toLowerCase() === "expired";
             const materialLink = session.material_url || session.attachment_url;
 
@@ -621,6 +714,8 @@ export default function ClassroomTimelineView({
                 className={`p-4 rounded-2xl border bg-slate-50 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800 space-y-2 ${
                   isExpired
                     ? "opacity-75 grayscale border-l-4 border-l-slate-500/70"
+                    : isEvent
+                    ? "border-l-4 border-l-violet-500/70"
                     : isTeacher
                     ? "border-l-4 border-l-sky-500/70"
                     : "border-l-4 border-l-emerald-500/70"
@@ -632,12 +727,12 @@ export default function ClassroomTimelineView({
                       {formatArchiveDateTimeRange(
                         session.session_date_utc,
                         session.ended_at,
-                        session.duration_minutes || 60
+                        session.duration_minutes || (isEvent ? 45 : 60)
                       )}
                     </span>
                     {!isExpired && (
                       <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-800 dark:text-indigo-300 text-[10px] font-bold">
-                        ⏱️ {session.actual_duration_minutes ?? session.duration_minutes ?? 60} dk sürdü
+                        ⏱️ {session.actual_duration_minutes ?? session.duration_minutes ?? (isEvent ? 45 : 60)} dk sürdü
                       </span>
                     )}
                   </div>
@@ -645,12 +740,14 @@ export default function ClassroomTimelineView({
                   <div className="flex items-center gap-1.5">
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        isTeacher
+                        isEvent
+                          ? "bg-violet-500/15 border-violet-500/30 text-violet-800 dark:text-violet-300"
+                          : isTeacher
                           ? "bg-sky-500/15 border-sky-500/30 text-sky-800 dark:text-sky-300"
                           : "bg-emerald-500/15 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
                       }`}
                     >
-                      {isTeacher ? "🔵 Verdiğim Ders" : "🟢 Aldığım Ders"}
+                      {isEvent ? "🟣 Kulüp / Event" : isTeacher ? "🔵 Verdiğim Ders" : "🟢 Aldığım Ders"}
                     </span>
                     {isExpired ? (
                       <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold inline-flex items-center gap-1">
@@ -670,7 +767,14 @@ export default function ClassroomTimelineView({
                 </h4>
 
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {isTeacher ? (
+                  {isEvent ? (
+                    <span>
+                      Küresel Dil Kulübü •{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {session.is_host ? "Organizatör" : "Katılımcı"}
+                      </span>
+                    </span>
+                  ) : isTeacher ? (
                     <span>
                       Katılımcılar:{" "}
                       <span className="font-semibold text-slate-800 dark:text-slate-200">

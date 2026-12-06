@@ -11,7 +11,15 @@ import {
   Headphones,
   ArrowRight,
   Calendar,
+  CalendarPlus,
+  Download,
+  Loader2,
 } from "lucide-react";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
+import { useProfile } from "../../context/ProfileContext";
+import { API_BASE } from "../../config";
+import { downloadSessionIcs } from "../../utils/calendarUtils";
+import CheckoutModal from "../../components/payments/CheckoutModal";
 import { EventItem, ClubType, formatLocalEventDateTime } from "../types";
 
 export interface EventCardProps {
@@ -44,12 +52,35 @@ const CLUB_TYPE_META: Record<
 };
 
 export default function EventCard({ event, featured = false }: EventCardProps) {
+  const { user, isGuest, openRegistrationGate } = useAuth();
+  const { userProfile } = useProfile();
+
   const [copied, setCopied] = useState(false);
+  const [addingCalendar, setAddingCalendar] = useState(false);
+  const [addedToCalendar, setAddedToCalendar] = useState(false);
+  const [showProUpgrade, setShowProUpgrade] = useState(false);
+  const [liveSpeakerCount, setLiveSpeakerCount] = useState<number>(
+    Math.max(0, Number(event.speaker_count || 0))
+  );
+
+  const currentUserId = String(user?.id || userProfile?.id || "").trim();
+  const isUserPro = Boolean(
+    user &&
+      (user.role === "admin" ||
+        user.planTier === "pro" ||
+        user.isPro ||
+        userProfile?.planTier === "pro" ||
+        userProfile?.plan_tier === "pro" ||
+        userProfile?.is_pro)
+  );
+  const isEventHost = Boolean(
+    currentUserId && event.host_id && currentUserId.toLowerCase() === event.host_id.toLowerCase()
+  );
 
   const meta = CLUB_TYPE_META[event.club_type] || CLUB_TYPE_META.speaking;
   const isLive = event.visibility_status === "live";
   const maxSpeakers = Math.max(1, Number(event.max_participants || 12));
-  const speakers = Math.max(0, Number(event.speaker_count || 0));
+  const speakers = liveSpeakerCount;
   const fillPercent = Math.min(100, Math.round((speakers / maxSpeakers) * 100));
   const isSpeakerFull = speakers >= maxSpeakers;
   const ratingVal = Number(event.host_rating || 0);
@@ -60,6 +91,70 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
       : `${event.price} ${event.currency}`;
 
   const detailHref = `/events/${encodeURIComponent(event.invite_slug || event.id)}`;
+
+  const handleDownloadIcs = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const joinUrl =
+      typeof window !== "undefined" ? `${window.location.origin}${detailHref}` : "";
+    downloadSessionIcs({
+      title: event.title,
+      scheduledAtUtc: event.scheduled_at,
+      durationMinutes: event.duration_minutes || 45,
+      joinUrl,
+      roleLabel: "Küresel Dil Kulübü",
+    });
+  };
+
+  const handleAddToCalendar = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (addingCalendar) return;
+
+    if (!user && isGuest) {
+      openRegistrationGate(
+        "Kulüp etkinliklerini haftalık takvimine eklemek için ücretsiz hesabını oluştur."
+      );
+      return;
+    }
+    if (!isUserPro) {
+      setShowProUpgrade(true);
+      return;
+    }
+    if (!currentUserId) return;
+
+    setAddingCalendar(true);
+    try {
+      if (!isEventHost) {
+        const cleanBase = API_BASE.replace(/\/+$/, "");
+        const token = getAuthToken();
+        const res = await fetch(
+          `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/register`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ user_id: currentUserId }),
+          }
+        );
+        if (res.status === 403) {
+          setShowProUpgrade(true);
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && typeof data.speaker_count === "number") {
+            setLiveSpeakerCount(data.speaker_count);
+          }
+        }
+      }
+      setAddedToCalendar(true);
+    } finally {
+      setAddingCalendar(false);
+    }
+  };
 
   const handleCopyInviteLink = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -199,30 +294,77 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         </div>
       </div>
 
-      {/* Alt Eylem Butonları: [ Detay / Katıl ] + [ 🔗 Davet Linki Kopyala ] */}
-      <div className="flex items-center gap-2 pt-2 border-t border-slate-800/80">
-        <Link
-          href={detailHref}
-          className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
-        >
-          <span>Detay / Katıl</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+      {/* Alt Eylem Butonları: [ Detay / Katıl ] + [ 📅 Takvimime Ekle / .ics ] + [ 🔗 ] */}
+      <div className="space-y-2 pt-2 border-t border-slate-800/80">
+        <div className="flex items-center gap-2">
+          <Link
+            href={detailHref}
+            className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
+          >
+            <span>Detay / Katıl</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
 
-        <button
-          type="button"
-          onClick={handleCopyInviteLink}
-          title={copied ? "Davet linki kopyalandı!" : "Davet linkini kopyala"}
-          aria-label="Davet linkini kopyala"
-          className={`p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center ${
-            copied
-              ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-              : "bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
-          }`}
-        >
-          {copied ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
-        </button>
+          <button
+            type="button"
+            onClick={handleCopyInviteLink}
+            title={copied ? "Davet linki kopyalandı!" : "Davet linkini kopyala"}
+            aria-label="Davet linkini kopyala"
+            className={`p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center ${
+              copied
+                ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                : "bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
+            }`}
+          >
+            {copied ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={addingCalendar}
+            onClick={(e) => void handleAddToCalendar(e)}
+            className={`flex-1 py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 ${
+              addedToCalendar
+                ? "bg-violet-500/20 border-violet-500/50 text-violet-200"
+                : "bg-slate-950/80 hover:bg-violet-950/50 border-slate-800 hover:border-violet-500/40 text-slate-200 hover:text-violet-200"
+            }`}
+          >
+            {addingCalendar ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : addedToCalendar ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <CalendarPlus className="w-3.5 h-3.5 text-violet-400" />
+            )}
+            <span>
+              {addedToCalendar ? "Takvimine Eklendi (🟣)" : "📅 Takvimime Ekle"}
+            </span>
+          </button>
+
+          {addedToCalendar && (
+            <button
+              type="button"
+              onClick={handleDownloadIcs}
+              title="Takvim (.ics) dosyasını indir"
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>.ics</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {showProUpgrade && (
+        <CheckoutModal
+          isOpen={showProUpgrade}
+          onClose={() => setShowProUpgrade(false)}
+          mode="pro_plan"
+          reasonMessage="Küresel dil kulüplerine kayıt olmak ve takviminize eklemek için PRO üyeliğe geçin."
+        />
+      )}
     </div>
   );
 }

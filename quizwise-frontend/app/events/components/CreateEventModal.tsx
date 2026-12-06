@@ -42,6 +42,7 @@ export interface CreateEventModalProps {
   isOpen: boolean;
   onClose: () => void;
   onEventCreated?: (createdEvent: EventItem) => void;
+  initialDateTime?: string | null;
 }
 
 interface TeacherClassOption {
@@ -109,6 +110,7 @@ export default function CreateEventModal({
   isOpen,
   onClose,
   onEventCreated,
+  initialDateTime = null,
 }: CreateEventModalProps) {
   const { user } = useAuth();
   const { userProfile } = useProfile();
@@ -143,9 +145,10 @@ export default function CreateEventModal({
   const [vocabInput, setVocabInput] = useState("");
   const [targetVocabulary, setTargetVocabulary] = useState<string[]>([]);
 
-  // Adım 3 — Katılım Modeli & Öğrenci Bulma Hunisi
-  const [price] = useState<number>(0);
-  const [currency] = useState<"TRY" | "USD">("TRY");
+  // Adım 3 — Katılım Modeli (Ücretsiz vs Serbest Bilet Ücreti) & Öğrenci Bulma Hunisi
+  const [isPaidTicket, setIsPaidTicket] = useState<boolean>(false);
+  const [ticketPrice, setTicketPrice] = useState<string>("50");
+  const [currency, setCurrency] = useState<"TRY" | "USD">("TRY");
   const [teacherClasses, setTeacherClasses] = useState<TeacherClassOption[]>([]);
   const [loadingClasses, setLoadingClasses] = useState(false);
   const [linkedClassId, setLinkedClassId] = useState<string>("");
@@ -164,7 +167,7 @@ export default function CreateEventModal({
     }
   }, []);
 
-  // Modal her açıldığında formu sıfırla
+  // Modal her açıldığında formu sıfırla (boş takvim slotundan gelindiyse tarih/saati otomatik doldur)
   useEffect(() => {
     if (!isOpen) return;
     setStep(1);
@@ -178,20 +181,40 @@ export default function CreateEventModal({
       userProfile?.cefrLevel;
     const mappedBand = mapProfileLevelToCefrBand(profileLevel);
     setCefrLevel(mappedBand === "ALL" ? "B1-B2" : mappedBand);
-    setLocalDate(getDefaultLocalDate());
-    setLocalTime("20:00");
+
+    let defaultDate = getDefaultLocalDate();
+    let defaultTime = "20:00";
+    if (initialDateTime) {
+      try {
+        const pre = new Date(initialDateTime);
+        if (!isNaN(pre.getTime())) {
+          const y = pre.getFullYear();
+          const m = String(pre.getMonth() + 1).padStart(2, "0");
+          const d = String(pre.getDate()).padStart(2, "0");
+          const hh = String(pre.getHours()).padStart(2, "0");
+          const mm = String(pre.getMinutes()).padStart(2, "0");
+          defaultDate = `${y}-${m}-${d}`;
+          defaultTime = `${hh}:${mm}`;
+        }
+      } catch {}
+    }
+    setLocalDate(defaultDate);
+    setLocalTime(defaultTime);
     setDurationMinutes(45);
     setMaxParticipants(12);
     setPrompts(["", "", ""]);
     setReadingText("");
     setVocabInput("");
     setTargetVocabulary([]);
+    setIsPaidTicket(false);
+    setTicketPrice("50");
+    setCurrency("TRY");
     setLinkedClassId("");
     setErrorMsg(null);
     setCreatedEvent(null);
     setCopiedLink(false);
     setIsSubmitting(false);
-  }, [isOpen, userProfile]);
+  }, [isOpen, userProfile, initialDateTime]);
 
   // Adım 3'te eğitmenin kendi açtığı sınıfları çek (Öğrenci Bulma Hunisi)
   useEffect(() => {
@@ -328,6 +351,12 @@ export default function CreateEventModal({
       return;
     }
 
+    const parsedTicketPrice = isPaidTicket ? Number(ticketPrice) : 0;
+    if (isPaidTicket && (!Number.isFinite(parsedTicketPrice) || parsedTicketPrice <= 0)) {
+      setErrorMsg("Lütfen ücretli bilet için 0'dan büyük geçerli bir tutar girin.");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -362,7 +391,7 @@ export default function CreateEventModal({
           discussion_prompts: filledPrompts,
           reading_text: readingText.trim() || null,
           target_vocabulary: mergedVocabNames.map((w) => ({ word: w })),
-          price,
+          price: isPaidTicket ? parsedTicketPrice : 0,
           currency,
           linked_class_id: linkedClassId || null,
         }),
@@ -853,44 +882,109 @@ export default function CreateEventModal({
           {/* =============================================================== */}
           {step === 3 && (
             <div className="space-y-5 animate-in fade-in duration-150">
-              {/* Katılım Ücreti Seçenekleri */}
-              <div className="space-y-2.5">
+              {/* Katılım Ücreti Seçenekleri (Ücretsiz vs Serbest Bilet Ücreti) */}
+              <div className="space-y-3">
                 <label className="text-xs font-bold text-slate-200 block">
-                  Katılım Modeli
+                  Katılım Ücreti
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Aktif Varsayılan: 0 TL / PRO Üyelere Dahil */}
-                  <div className="p-4 rounded-2xl border-2 border-emerald-500/60 bg-emerald-950/25 space-y-1.5">
+                  {/* Seçenek 1: Ücretsiz (PRO Üyelere Dahil) */}
+                  <button
+                    type="button"
+                    onClick={() => setIsPaidTicket(false)}
+                    className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer space-y-1.5 ${
+                      !isPaidTicket
+                        ? "border-emerald-500/70 bg-emerald-950/30 shadow-md"
+                        : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black text-emerald-300">
-                        0 TL / PRO Üyelere Dahil
+                        🟢 Ücretsiz (PRO Üyelere Dahil)
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                        Aktif
-                      </span>
+                      {!isPaidTicket && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                          Seçili
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Tüm PRO üyeler ek ücret ödemeden kulübünüze kayıt olabilir ve canlı oturuma katılabilir.
+                      Tüm PRO üyeler 0 TL ile ek ücret ödemeden kulübünüze kayıt olabilir.
                     </p>
-                  </div>
+                  </button>
 
-                  {/* Faz 2 Biletli Etkinlik (Lansman kuralı gereği kilitli rozetli) */}
-                  <div className="p-4 rounded-2xl border border-slate-800 bg-slate-950/60 opacity-75 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Biletli / Ücretli Kulüp</span>
+                  {/* Seçenek 2: Ücretli Bilet (Kendi Fiyatını Belirle) */}
+                  <button
+                    type="button"
+                    onClick={() => setIsPaidTicket(true)}
+                    className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer space-y-1.5 ${
+                      isPaidTicket
+                        ? "border-amber-500/75 bg-amber-950/25 shadow-md"
+                        : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-amber-300">
+                        💰 Ücretli Bilet (Kendi Fiyatını Belirle)
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35">
-                        2. Faz Pazaryeri Onayıyla Aktif
-                      </span>
+                      {isPaidTicket && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                          Seçili
+                        </span>
+                      )}
                     </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Lansman aşamasında tüm küresel kulüpler 0 TL / PRO Üyelere Dahil olarak yayınlanır.
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      İstediğiniz bilet tutarını (1 USD, 50 TL vb.) özgürce belirleyin.
                     </p>
-                  </div>
+                  </button>
                 </div>
+
+                {/* Ücretli Bilet Tutar & Para Birimi Alanı */}
+                {isPaidTicket && (
+                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-3 animate-in fade-in duration-150">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2 space-y-1">
+                        <label className="text-[11px] font-bold text-amber-200 block">
+                          Bilet Tutarı
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          step="any"
+                          value={ticketPrice}
+                          onChange={(e) => setTicketPrice(e.target.value)}
+                          placeholder="Örn: 5, 50, 100"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-amber-500/40 focus:border-amber-400 text-sm font-mono font-bold text-white focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-amber-200 block">
+                          Para Birimi
+                        </label>
+                        <select
+                          value={currency}
+                          onChange={(e) => setCurrency(e.target.value as "TRY" | "USD")}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-amber-500/40 focus:border-amber-400 text-xs font-bold text-white focus:outline-none cursor-pointer"
+                        >
+                          <option value="TRY">🇹🇷 TRY (TL)</option>
+                          <option value="USD">🇺🇸 USD ($)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-100/90 pt-1 border-t border-amber-500/20">
+                      <span>Tahsilatın %88&apos;i organizatöre, %12&apos;si platforma aktarılır.</span>
+                      {Number(ticketPrice) > 0 && (
+                        <span className="font-mono font-bold text-emerald-300">
+                          Net Hakediş: {(Number(ticketPrice) * 0.88).toFixed(2)}{" "}
+                          {currency === "TRY" ? "TL" : "USD"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Öğrenci Bulma Hunisi (linked_class_id) */}
