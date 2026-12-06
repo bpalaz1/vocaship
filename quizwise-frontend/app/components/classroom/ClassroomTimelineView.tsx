@@ -18,6 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { API_BASE } from "../../config";
+import { useLanguage } from "../../context/LanguageContext";
 import WeeklyScheduleGrid, {
   GridRoleFilter,
   GridRoleTaggedSession,
@@ -129,6 +130,7 @@ export default function ClassroomTimelineView({
   onTimelineLoaded,
 }: ClassroomTimelineViewProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [subView, setSubView] = useState<"active" | "archive">("active");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [roleFilter, setRoleFilter] = useState<GridRoleFilter>("all");
@@ -344,7 +346,7 @@ export default function ClassroomTimelineView({
                 : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <span>📅 Aktif Ders Takvimi</span>
+            <span>📅 {t("cal_tab_active_timeline", "Aktif Ders Takvimi")}</span>
             <span
               className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
                 subView === "active"
@@ -365,7 +367,7 @@ export default function ClassroomTimelineView({
                 : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <span>🗂️ Pasif Ders Arşivi</span>
+            <span>🗂️ {t("cal_tab_passive_archive", "Pasif Ders Arşivi")}</span>
             <span
               className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
                 subView === "archive"
@@ -388,7 +390,7 @@ export default function ClassroomTimelineView({
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Ders, eğitmen veya öğrenci ara..."
+              placeholder={t("cal_search_placeholder", "Ders, kulüp veya eğitmen ara...")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
@@ -400,7 +402,7 @@ export default function ClassroomTimelineView({
             onClick={loadTimeline}
             disabled={isLoading}
             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer"
-            title="Takvimi Yenile"
+            title={t("cal_refresh_title", "Takvimi Yenile")}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
           </button>
@@ -413,10 +415,10 @@ export default function ClassroomTimelineView({
           {viewMode === "list" ? (
             <div className="flex flex-wrap items-center gap-2">
               {[
-                { id: "all" as const, label: `Tümü (${totalActiveCount})` },
-                { id: "teacher" as const, label: `🔵 Verdiğim Dersler (${teachingActive.length})` },
-                { id: "student" as const, label: `🟢 Aldığım Dersler (${attendingActive.length})` },
-                { id: "event" as const, label: `🟣 Kulüpler / Events (${eventActive.length})` },
+                { id: "all" as const, label: `${t("cal_filter_all", "Tümü")} (${totalActiveCount})` },
+                { id: "teacher" as const, label: `🔵 ${t("cal_filter_teacher_full", "Verdiğim Dersler")} (${teachingActive.length})` },
+                { id: "student" as const, label: `🟢 ${t("cal_filter_student_full", "Aldığım Dersler")} (${attendingActive.length})` },
+                { id: "event" as const, label: `🟣 ${t("cal_filter_events", "Kulüpler / Etkinlikler")} (${eventActive.length})` },
               ].map((pill) => (
                 <button
                   key={pill.id}
@@ -434,7 +436,7 @@ export default function ClassroomTimelineView({
             </div>
           ) : (
             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              Boş bir saat hücresine tıklayarak o tarih ve saatle hemen yeni ders planlayabilirsiniz.
+              {t("cal_slot_hint", "Boş bir saat hücresine tıklayarak o tarih ve saatle hemen yeni ders veya kulüp planlayabilirsiniz.")}
             </div>
           )}
 
@@ -449,7 +451,7 @@ export default function ClassroomTimelineView({
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              📅 Haftalık Izgara
+              📅 {t("cal_view_weekly_grid", "Haftalık Izgara")}
             </button>
             <button
               type="button"
@@ -460,7 +462,7 @@ export default function ClassroomTimelineView({
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              📋 Liste
+              📋 {t("cal_view_list", "Liste")}
             </button>
           </div>
         </div>
@@ -470,7 +472,7 @@ export default function ClassroomTimelineView({
       {isLoading && totalActiveCount === 0 && totalArchiveCount === 0 ? (
         <div className="p-10 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-center gap-3 text-sm text-slate-600 dark:text-slate-300">
           <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
-          <span>Ders takvimi senkronize ediliyor...</span>
+          <span>{t("cal_syncing", "Ders takvimi senkronize ediliyor...")}</span>
         </div>
       ) : subView === "active" ? (
         viewMode === "grid" ? (
@@ -502,10 +504,10 @@ export default function ClassroomTimelineView({
           <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-center space-y-2">
             <Clock className="w-7 h-7 mx-auto text-slate-400 dark:text-slate-500" />
             <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-              Aktif Takvimde Planlı Ders Bulunmuyor
+              {t("cal_empty_active_title", "Aktif Takvimde Planlı Ders Bulunmuyor")}
             </p>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Yeni bir ders oluşturduğunuzda veya davet bağlantısıyla bir derse katıldığınızda burada yerel saatinizle görünecektir.
+              {t("cal_empty_active_desc", "Yeni bir ders veya kulüp oluşturduğunuzda ya da bir etkinliğe katıldığınızda burada yerel saatinizle görünecektir.")}
             </p>
           </div>
         ) : (
@@ -543,15 +545,15 @@ export default function ClassroomTimelineView({
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isEvent ? (
                           <span className="px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-violet-800 dark:text-violet-300 text-[10px] font-bold">
-                            🟣 Kulüp / Event{session.is_host ? " (Organizatör)" : ""}
+                            🟣 {session.is_host ? t("cal_badge_my_club", "Kulübüm (Organizatör)") : t("cal_badge_global_club", "Küresel Kulüp / Etkinlik")}
                           </span>
                         ) : isTeacher ? (
                           <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-300 text-[10px] font-bold">
-                            🔵 Verdiğim Ders
+                            🔵 {t("cal_badge_teaching", "Verdiğim Ders")}
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
-                            🟢 Aldığım Ders
+                            🟢 {t("cal_badge_attending", "Aldığım Ders")}
                           </span>
                         )}
 
@@ -559,7 +561,7 @@ export default function ClassroomTimelineView({
                           {isEvent
                             ? Number(session.price || 0) > 0
                               ? `💰 ${session.price} ${session.currency || "TRY"}`
-                              : "🟢 Ücretsiz (PRO)"
+                              : `🟢 ${t("cal_free_pro", "Ücretsiz (PRO)")}`
                             : isTeacher
                             ? getPaymentModelLabel(session)
                             : getTicketStatusLabel(session)}
@@ -567,7 +569,7 @@ export default function ClassroomTimelineView({
 
                         {isLive && (
                           <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-[10px] font-black animate-pulse">
-                            🔴 CANLI
+                            🔴 {t("ev_room_live_badge", "CANLI")}
                           </span>
                         )}
                       </div>
@@ -587,17 +589,17 @@ export default function ClassroomTimelineView({
                           joinUrl,
                           roleLabel: isEvent
                             ? session.is_host
-                              ? "Kulüp / Event (Organizatör)"
-                              : "Kulüp / Event (Katılımcı)"
+                              ? t("cal_badge_my_club", "Kulübüm (Organizatör)")
+                              : t("cal_badge_global_club", "Küresel Kulüp / Etkinlik")
                             : isTeacher
-                            ? "Verdiğim Ders"
-                            : "Aldığım Ders",
+                            ? t("cal_badge_teaching", "Verdiğim Ders")
+                            : t("cal_badge_attending", "Aldığım Ders"),
                         })
                       }
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition cursor-pointer shrink-0"
-                      title="Google / Apple / Outlook Takvimine Ekle"
+                      title={t("cal_add_ics_title", "Google / Apple / Outlook Takvimine Ekle")}
                     >
-                      <span>📅 .ics Ekle</span>
+                      <span>📅 {t("cal_add_ics", ".ics Ekle")}</span>
                     </button>
                   </div>
 
@@ -612,17 +614,21 @@ export default function ClassroomTimelineView({
                       {isEvent ? (
                         <span>
                           {session.club_type === "reading"
-                            ? "📖 Okuma Kulübü"
+                            ? `📖 ${t("events_type_reading", "Okuma Kulübü")}`
                             : session.club_type === "writing"
-                            ? "✍️ Yazma Kulübü"
-                            : "🎙️ Konuşma Kulübü"}
+                            ? `✍️ ${t("events_type_writing", "Yazma Kulübü")}`
+                            : `🎙️ ${t("events_type_speaking", "Konuşma Kulübü")}`}
                         </span>
                       ) : isTeacher ? (
                         <span>
-                          {session.attendees_count ?? session.attendee_names?.length ?? 0} Kayıtlı Öğrenci
+                          {session.attendees_count ?? session.attendee_names?.length ?? 0}{" "}
+                          {t("cal_registered_students", "Kayıtlı Öğrenci")}
                         </span>
                       ) : (
-                        <span>Eğitmen: {session.teacher_name || "Eğitmen"}</span>
+                        <span>
+                          {t("cal_teacher_label", "Eğitmen")}:{" "}
+                          {session.teacher_name || t("cal_teacher_label", "Eğitmen")}
+                        </span>
                       )}
                     </span>
                   </div>
@@ -639,7 +645,11 @@ export default function ClassroomTimelineView({
                         }`}
                       >
                         <Video className="w-3.5 h-3.5" />
-                        <span>{isLive ? "🔴 Canlı Kulübe Gir" : "🌍 Kulüp Odasına Git"}</span>
+                        <span>
+                          {isLive
+                            ? `🔴 ${t("cal_enter_live_club", "Canlı Kulüp Odasına Gir")}`
+                            : `🌍 ${t("cal_go_club_room", "Kulüp Odasına Git")}`}
+                        </span>
                       </Link>
                     ) : isTeacher ? (
                       <button
@@ -655,13 +665,15 @@ export default function ClassroomTimelineView({
                         {startingSessionId === session.session_id ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>Oda Başlatılıyor...</span>
+                            <span>{t("cal_starting_room", "Oda Başlatılıyor...")}</span>
                           </>
                         ) : (
                           <>
                             <Video className="w-3.5 h-3.5" />
                             <span>
-                              {isLive ? "🔴 Odaya Gir (Canlı)" : "🔴 Dersi Başlat / Odaya Gir"}
+                              {isLive
+                                ? `🔴 ${t("cal_enter_live_room", "Odaya Gir (Canlı)")}`
+                                : `🔴 ${t("cal_start_enter_lesson", "Dersi Başlat / Odaya Gir")}`}
                             </span>
                           </>
                         )}
@@ -680,7 +692,11 @@ export default function ClassroomTimelineView({
                         }`}
                       >
                         <Tv className="w-3.5 h-3.5" />
-                        <span>{isLive ? "🔴 Canlı Derse Katıl" : "🖥️ Derse Katıl"}</span>
+                        <span>
+                          {isLive
+                            ? `🔴 ${t("cal_join_live_lesson", "Canlı Derse Katıl")}`
+                            : `🖥️ ${t("cal_join_lesson", "Derse Katıl")}`}
+                        </span>
                       </Link>
                     )}
                   </div>
@@ -694,10 +710,10 @@ export default function ClassroomTimelineView({
         <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-center space-y-2">
           <Archive className="w-7 h-7 mx-auto text-slate-400 dark:text-slate-500" />
           <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            Pasif Ders Arşiviniz Henüz Boş
+            {t("cal_empty_archive_title", "Pasif Ders Arşiviniz Henüz Boş")}
           </p>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Tamamlanan ders oturumlarınız otomatik olarak salt okunur kayıt biçiminde buraya aktarılır.
+            {t("cal_empty_archive_desc", "Tamamlanan ders ve kulüp oturumlarınız otomatik olarak salt okunur kayıt biçiminde buraya aktarılır.")}
           </p>
         </div>
       ) : (
@@ -732,7 +748,8 @@ export default function ClassroomTimelineView({
                     </span>
                     {!isExpired && (
                       <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-800 dark:text-indigo-300 text-[10px] font-bold">
-                        ⏱️ {session.actual_duration_minutes ?? session.duration_minutes ?? (isEvent ? 45 : 60)} dk sürdü
+                        ⏱️ {session.actual_duration_minutes ?? session.duration_minutes ?? (isEvent ? 45 : 60)}{" "}
+                        {t("cal_lasted_min", "dk sürdü")}
                       </span>
                     )}
                   </div>
@@ -747,16 +764,20 @@ export default function ClassroomTimelineView({
                           : "bg-emerald-500/15 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
                       }`}
                     >
-                      {isEvent ? "🟣 Kulüp / Event" : isTeacher ? "🔵 Verdiğim Ders" : "🟢 Aldığım Ders"}
+                      {isEvent
+                        ? `🟣 ${t("cal_club_short", "Kulüp")}`
+                        : isTeacher
+                        ? `🔵 ${t("cal_badge_teaching", "Verdiğim Ders")}`
+                        : `🟢 ${t("cal_badge_attending", "Aldığım Ders")}`}
                     </span>
                     {isExpired ? (
                       <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold inline-flex items-center gap-1">
-                        <span>⌛ Süresi Geçti (Yapılmadı)</span>
+                        <span>⌛ {t("cal_expired_status", "Süresi Geçti (Yapılmadı)")}</span>
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold inline-flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                        <span>✅ Tamamlandı</span>
+                        <span>✅ {t("cal_completed_status", "Tamamlandı")}</span>
                       </span>
                     )}
                   </div>
@@ -768,26 +789,25 @@ export default function ClassroomTimelineView({
 
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   {isEvent ? (
-                    <span>
-                      Küresel Dil Kulübü •{" "}
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {session.is_host ? "Organizatör" : "Katılımcı"}
-                      </span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {session.is_host
+                        ? t("cal_global_club_role_host", "Küresel Dil Kulübü • Organizatör")
+                        : t("cal_global_club_role_attendee", "Küresel Dil Kulübü • Katılımcı")}
                     </span>
                   ) : isTeacher ? (
                     <span>
-                      Katılımcılar:{" "}
+                      {t("cal_participants_label", "Katılımcılar")}:{" "}
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
                         {session.attendee_names && session.attendee_names.length > 0
                           ? session.attendee_names.join(", ")
-                          : `${session.attendees_count || 0} Öğrenci`}
+                          : `${session.attendees_count || 0} ${t("cal_students_unit", "Öğrenci")}`}
                       </span>
                     </span>
                   ) : (
                     <span>
-                      Eğitmen:{" "}
+                      {t("cal_teacher_label", "Eğitmen")}:{" "}
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {session.teacher_name || "Eğitmen"}
+                        {session.teacher_name || t("cal_teacher_label", "Eğitmen")}
                       </span>
                     </span>
                   )}

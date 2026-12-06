@@ -22,7 +22,18 @@ import {
   formatLocalDateTime,
   downloadSessionIcs,
 } from "../../utils/calendarUtils";
+import { useLanguage } from "../../context/LanguageContext";
 import type { TimelineSessionItem } from "./ClassroomTimelineView";
+
+const LANG_TO_LOCALE: Record<string, string> = {
+  tr: "tr-TR",
+  en: "en-US",
+  de: "de-DE",
+  es: "es-ES",
+  fr: "fr-FR",
+  it: "it-IT",
+  ru: "ru-RU",
+};
 
 export type GridRoleFilter = "all" | "teacher" | "student" | "event";
 
@@ -79,7 +90,8 @@ function formatGmtOffset(): string {
 function formatHourRange(
   startIso?: string | null,
   endedIso?: string | null,
-  durationMin: number = 60
+  durationMin: number = 60,
+  locale: string = "tr-TR"
 ): string {
   if (!startIso) return "--:--";
   const sDate = new Date(startIso);
@@ -89,7 +101,7 @@ function formatHourRange(
       ? new Date(endedIso)
       : new Date(sDate.getTime() + durationMin * 60 * 1000);
   const fmt = (d: Date) =>
-    d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
   return `${fmt(sDate)} – ${fmt(eDate)}`;
 }
 
@@ -105,6 +117,8 @@ export default function WeeklyScheduleGrid({
   onCreateEventFromSlot,
   startingSessionId = null,
 }: WeeklyScheduleGridProps) {
+  const { t, language } = useLanguage();
+  const activeLocale = LANG_TO_LOCALE[language] || "en-US";
   const [weekAnchorDate, setWeekAnchorDate] = useState<Date>(() => new Date());
   const [showCompleted, setShowCompleted] = useState<boolean>(true);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
@@ -145,17 +159,17 @@ export default function WeeklyScheduleGrid({
     const last = weekDays[6];
     const sameMonth = first.getMonth() === last.getMonth();
     const sameYear = first.getFullYear() === last.getFullYear();
-    const firstPart = first.toLocaleDateString("tr-TR", {
+    const firstPart = first.toLocaleDateString(activeLocale, {
       day: "numeric",
       month: sameMonth ? undefined : "short",
     });
-    const lastPart = last.toLocaleDateString("tr-TR", {
+    const lastPart = last.toLocaleDateString(activeLocale, {
       day: "numeric",
       month: "short",
       year: "numeric",
     });
     if (!sameYear) {
-      const fy = first.toLocaleDateString("tr-TR", {
+      const fy = first.toLocaleDateString(activeLocale, {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -163,7 +177,7 @@ export default function WeeklyScheduleGrid({
       return `${fy} – ${lastPart}`;
     }
     return `${firstPart} – ${lastPart}`;
-  }, [weekDays]);
+  }, [weekDays, activeLocale]);
 
   const hours = useMemo(
     () =>
@@ -228,7 +242,7 @@ export default function WeeklyScheduleGrid({
       return sStart < slotEnd && sEnd > slotStart;
     });
 
-    const slotDayStr = slotStart.toLocaleDateString("tr-TR", {
+    const slotDayStr = slotStart.toLocaleDateString(activeLocale, {
       day: "numeric",
       month: "short",
       weekday: "short",
@@ -243,7 +257,8 @@ export default function WeeklyScheduleGrid({
         conflictingTime: formatHourRange(
           conflicting.session_date_utc,
           null,
-          conflicting.duration_minutes || 60
+          conflicting.duration_minutes || 60,
+          activeLocale
         ),
       });
       return;
@@ -267,7 +282,7 @@ export default function WeeklyScheduleGrid({
             onClick={() => setWeekAnchorDate(new Date())}
             className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white transition cursor-pointer"
           >
-            Bugün
+            {t("cal_today", "Bugün")}
           </button>
 
           <div className="flex items-center rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 overflow-hidden">
@@ -281,7 +296,7 @@ export default function WeeklyScheduleGrid({
                 })
               }
               className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
-              title="Önceki Hafta"
+              title={t("cal_prev_week", "Önceki Hafta")}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -295,7 +310,7 @@ export default function WeeklyScheduleGrid({
                 })
               }
               className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer border-l border-slate-300 dark:border-slate-800"
-              title="Sonraki Hafta"
+              title={t("cal_next_week", "Sonraki Hafta")}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -310,10 +325,10 @@ export default function WeeklyScheduleGrid({
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             {[
-              { id: "all" as const, label: "Tümü" },
-              { id: "teacher" as const, label: "🔵 Verdiğim" },
-              { id: "student" as const, label: "🟢 Aldığım" },
-              { id: "event" as const, label: "🟣 Kulüpler / Events" },
+              { id: "all" as const, label: t("cal_filter_all", "Tümü") },
+              { id: "teacher" as const, label: `🔵 ${t("cal_filter_teacher_short", "Verdiğim")}` },
+              { id: "student" as const, label: `🟢 ${t("cal_filter_student_short", "Aldığım")}` },
+              { id: "event" as const, label: `🟣 ${t("cal_filter_events", "Kulüpler / Etkinlikler")}` },
             ].map((pill) => (
               <button
                 key={pill.id}
@@ -342,7 +357,7 @@ export default function WeeklyScheduleGrid({
             }`}
           >
             <span>{showCompleted ? "☑️" : "⬜"}</span>
-            <span>Tamamlananları Göster</span>
+            <span>{t("cal_show_completed", "Tamamlananları Göster")}</span>
           </button>
         </div>
       </div>
@@ -354,11 +369,11 @@ export default function WeeklyScheduleGrid({
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div>
               <p className="font-extrabold text-amber-100">
-                Saat Çakışması Tespit Edildi ({conflictWarning.slotLabel})
+                {t("cal_conflict_title", "Saat Çakışması Tespit Edildi")} ({conflictWarning.slotLabel})
               </p>
               <p className="text-[11px] text-amber-200/85">
-                Bu saat aralığında aktif &ldquo;{conflictWarning.conflictingTitle}&rdquo; (
-                {conflictWarning.conflictingTime}) dersiniz bulunuyor. Başka bir saat seçebilir veya yine de devam edebilirsiniz.
+                &ldquo;{conflictWarning.conflictingTitle}&rdquo; ({conflictWarning.conflictingTime}) —{" "}
+                {t("cal_conflict_desc", "Bu saat aralığında aktif bir dersiniz bulunuyor. Başka bir saat seçebilir veya yine de devam edebilirsiniz.")}
               </p>
             </div>
           </div>
@@ -369,7 +384,7 @@ export default function WeeklyScheduleGrid({
               onClick={() => setConflictWarning(null)}
               className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:text-white text-[11px] font-bold cursor-pointer"
             >
-              Başka Saat Seç
+              {t("cal_choose_other_time", "Başka Saat Seç")}
             </button>
             <button
               type="button"
@@ -385,7 +400,7 @@ export default function WeeklyScheduleGrid({
               }}
               className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer"
             >
-              Yine de Oluştur
+              {t("cal_create_anyway", "Yine de Oluştur")}
             </button>
           </div>
         </div>
@@ -406,11 +421,11 @@ export default function WeeklyScheduleGrid({
             {weekDays.map((day) => {
               const key = toLocalDateKey(day);
               const isToday = key === todayKey;
-              const datePart = day.toLocaleDateString("tr-TR", {
+              const datePart = day.toLocaleDateString(activeLocale, {
                 day: "numeric",
                 month: "short",
               });
-              const weekdayPart = day.toLocaleDateString("tr-TR", {
+              const weekdayPart = day.toLocaleDateString(activeLocale, {
                 weekday: "short",
               });
               return (
@@ -431,7 +446,7 @@ export default function WeeklyScheduleGrid({
                   </div>
                   {isToday && (
                     <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded-full bg-indigo-200 dark:bg-indigo-500/25 text-[9px] font-bold text-indigo-900 dark:text-indigo-200">
-                      Bugün
+                      {t("cal_today", "Bugün")}
                     </span>
                   )}
                 </div>
@@ -486,10 +501,10 @@ export default function WeeklyScheduleGrid({
                         <div
                           key={cellKey}
                           onClick={() => handleCellClick(day, hour)}
-                          title={`${day.toLocaleDateString("tr-TR")} ${String(hour).padStart(
+                          title={`${day.toLocaleDateString(activeLocale)} ${String(hour).padStart(
                             2,
                             "0"
-                          )}:00 • Ders planlamak için tıklayın`}
+                          )}:00 • ${t("cal_click_to_schedule", "Ders veya kulüp planlamak için tıklayın")}`}
                           className="h-16 border-b border-slate-800/60 p-1 relative group/cell hover:bg-indigo-500/10 transition cursor-pointer overflow-y-auto"
                         >
                           {cellSessions.length === 0 ? (
@@ -505,9 +520,10 @@ export default function WeeklyScheduleGrid({
                                 const isEvent = sess.role === "event";
                                 const isLive = sess.status === "live";
                                 const localTimeStr = sess.session_date_utc
-                                  ? new Date(sess.session_date_utc).toLocaleTimeString("tr-TR", {
+                                  ? new Date(sess.session_date_utc).toLocaleTimeString(activeLocale, {
                                       hour: "2-digit",
                                       minute: "2-digit",
+                                      hour12: false,
                                     })
                                   : `${String(hour).padStart(2, "0")}:00`;
 
@@ -537,11 +553,11 @@ export default function WeeklyScheduleGrid({
                                         <span className="truncate opacity-80">
                                           {isEvent
                                             ? sess.is_host
-                                              ? "Kulübüm"
-                                              : "Kulüp"
+                                              ? t("cal_my_club", "Kulübüm")
+                                              : t("cal_club_short", "Kulüp")
                                             : isTeacher
-                                            ? `${sess.attendees_count ?? sess.attendee_names?.length ?? 0} öğr`
-                                            : "Ders"}
+                                            ? `${sess.attendees_count ?? sess.attendee_names?.length ?? 0} ${t("cal_student_abbr", "öğr")}`
+                                            : t("cal_lesson_short", "Ders")}
                                         </span>
                                       )}
                                     </div>
@@ -550,7 +566,7 @@ export default function WeeklyScheduleGrid({
                                     </div>
                                     {isCompleted && (
                                       <div className="text-[9px] text-slate-400 truncate">
-                                        Tamamlandı ({sess.actual_duration_minutes ?? sess.duration_minutes ?? 60} dk)
+                                        {t("cal_completed_dur", "Tamamlandı")} ({sess.actual_duration_minutes ?? sess.duration_minutes ?? 60} {t("events_min_short", "dk")})
                                       </div>
                                     )}
                                   </button>
@@ -595,21 +611,21 @@ export default function WeeklyScheduleGrid({
                   >
                     {selectedSession.role === "event"
                       ? selectedSession.is_host
-                        ? "🟣 Kulübüm (Organizatör)"
-                        : "🟣 Küresel Kulüp / Event"
+                        ? `🟣 ${t("cal_badge_my_club", "Kulübüm (Organizatör)")}`
+                        : `🟣 ${t("cal_badge_global_club", "Küresel Kulüp / Etkinlik")}`
                       : selectedSession.role === "teacher"
-                      ? "🔵 Verdiğim Ders"
-                      : "🟢 Aldığım Ders"}
+                      ? `🔵 ${t("cal_badge_teaching", "Verdiğim Ders")}`
+                      : `🟢 ${t("cal_badge_attending", "Aldığım Ders")}`}
                   </span>
 
                   {selectedSession.status === "completed" ? (
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 text-[10px] font-bold inline-flex items-center gap-1">
                       <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                      <span>Tamamlandı (Salt Okunur)</span>
+                      <span>{t("cal_badge_completed_ro", "Tamamlandı (Salt Okunur)")}</span>
                     </span>
                   ) : selectedSession.status === "live" ? (
                     <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 dark:bg-rose-500/20 dark:border-rose-500/40 dark:text-rose-300 text-[10px] font-black animate-pulse">
-                      🔴 CANLI
+                      🔴 {t("ev_room_live_badge", "CANLI")}
                     </span>
                   ) : null}
                 </div>
@@ -637,16 +653,18 @@ export default function WeeklyScheduleGrid({
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                 <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                 <span>
-                  Saat: {formatHourRange(
+                  {t("cal_time_label", "Saat")}:{" "}
+                  {formatHourRange(
                     selectedSession.session_date_utc,
                     selectedSession.ended_at,
-                    selectedSession.duration_minutes || 60
+                    selectedSession.duration_minutes || 60,
+                    activeLocale
                   )}{" "}
                   •{" "}
                   <strong>
                     {selectedSession.status === "completed"
-                      ? `${selectedSession.actual_duration_minutes ?? selectedSession.duration_minutes ?? 60} dk sürdü`
-                      : `${selectedSession.duration_minutes || 60} dk planlı`}
+                      ? `${selectedSession.actual_duration_minutes ?? selectedSession.duration_minutes ?? 60} ${t("cal_lasted_min", "dk sürdü")}`
+                      : `${selectedSession.duration_minutes || 60} ${t("cal_planned_min", "dk planlı")}`}
                   </strong>
                 </span>
               </div>
@@ -656,19 +674,24 @@ export default function WeeklyScheduleGrid({
                 {selectedSession.role === "event" ? (
                   <span>
                     {selectedSession.is_host
-                      ? "Organizatör sensin"
-                      : "Küresel Dil Kulübü Katılımcısı"}
-                    {selectedSession.invite_slug ? ` • Kod: ${selectedSession.invite_slug}` : ""}
+                      ? t("cal_you_are_host", "Organizatör sensin")
+                      : t("cal_global_club_attendee", "Küresel Dil Kulübü Katılımcısı")}
+                    {selectedSession.invite_slug
+                      ? ` • ${t("cal_code_label", "Kod")}: ${selectedSession.invite_slug}`
+                      : ""}
                   </span>
                 ) : selectedSession.role === "teacher" ? (
                   <span>
-                    Katılımcılar:{" "}
+                    {t("cal_participants_label", "Katılımcılar")}:{" "}
                     {selectedSession.attendee_names && selectedSession.attendee_names.length > 0
                       ? selectedSession.attendee_names.join(", ")
-                      : `${selectedSession.attendees_count ?? 0} Öğrenci`}
+                      : `${selectedSession.attendees_count ?? 0} ${t("cal_students_unit", "Öğrenci")}`}
                   </span>
                 ) : (
-                  <span>Eğitmen: {selectedSession.teacher_name || "Eğitmen"}</span>
+                  <span>
+                    {t("cal_teacher_label", "Eğitmen")}:{" "}
+                    {selectedSession.teacher_name || t("cal_teacher_label", "Eğitmen")}
+                  </span>
                 )}
               </div>
             </div>
@@ -692,8 +715,8 @@ export default function WeeklyScheduleGrid({
                     <Globe2 className="w-3.5 h-3.5" />
                     <span>
                       {selectedSession.status === "live"
-                        ? "🔴 Canlı Kulüp Odasına Gir"
-                        : "🌍 Kulüp Odasına Git"}
+                        ? `🔴 ${t("cal_enter_live_club", "Canlı Kulüp Odasına Gir")}`
+                        : `🌍 ${t("cal_go_club_room", "Kulüp Odasına Git")}`}
                     </span>
                   </button>
                 ) : selectedSession.role === "teacher" ? (
@@ -714,8 +737,8 @@ export default function WeeklyScheduleGrid({
                     )}
                     <span>
                       {selectedSession.status === "live"
-                        ? "🔴 Odaya Gir (Canlı)"
-                        : "Dersi Başlat / Odaya Gir"}
+                        ? `🔴 ${t("cal_enter_live_room", "Odaya Gir (Canlı)")}`
+                        : t("cal_start_enter_lesson", "Dersi Başlat / Odaya Gir")}
                     </span>
                   </button>
                 ) : (
@@ -729,7 +752,11 @@ export default function WeeklyScheduleGrid({
                     className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Tv className="w-3.5 h-3.5" />
-                    <span>{selectedSession.status === "live" ? "🔴 Canlı Derse Katıl" : "Derse Katıl"}</span>
+                    <span>
+                      {selectedSession.status === "live"
+                        ? `🔴 ${t("cal_join_live_lesson", "Canlı Derse Katıl")}`
+                        : t("cal_join_lesson", "Derse Katıl")}
+                    </span>
                   </button>
                 )}
 
@@ -754,15 +781,15 @@ export default function WeeklyScheduleGrid({
                       joinUrl,
                       roleLabel:
                         selectedSession.role === "event"
-                          ? "Küresel Dil Kulübü"
+                          ? t("events_page_title", "Küresel Dil Kulübü")
                           : selectedSession.role === "teacher"
-                          ? "Verdiğim Ders"
-                          : "Aldığım Ders",
+                          ? t("cal_badge_teaching", "Verdiğim Ders")
+                          : t("cal_badge_attending", "Aldığım Ders"),
                     });
                   }}
                   className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 text-xs font-bold cursor-pointer"
                 >
-                  📅 .ics İndir
+                  📅 {t("cal_download_ics", ".ics İndir")}
                 </button>
               </div>
             )}
@@ -785,7 +812,7 @@ export default function WeeklyScheduleGrid({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                  Bu Saat İçin Ne Oluşturmak İstersiniz?
+                  {t("cal_slot_choice_title", "Bu Saat İçin Ne Oluşturmak İstersiniz?")}
                 </h4>
                 <p className="text-xs text-indigo-600 dark:text-indigo-300 font-mono font-semibold mt-0.5">
                   📅 {pendingSlotChoice.slotLabel}
@@ -795,7 +822,7 @@ export default function WeeklyScheduleGrid({
                 type="button"
                 onClick={() => setPendingSlotChoice(null)}
                 className="p-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 cursor-pointer"
-                aria-label="Kapat"
+                aria-label={t("ev_close", "Kapat")}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -816,10 +843,10 @@ export default function WeeklyScheduleGrid({
                 </div>
                 <div>
                   <div className="text-xs font-black text-slate-900 dark:text-white">
-                    🏫 Yeni Sınıf Aç
+                    🏫 {t("cal_slot_new_class", "Yeni Sınıf Aç")}
                   </div>
                   <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Özel veya grup sınıfı planla
+                    {t("cal_slot_new_class_desc", "Özel veya grup sınıfı planla")}
                   </div>
                 </div>
               </button>
@@ -838,10 +865,10 @@ export default function WeeklyScheduleGrid({
                 </div>
                 <div>
                   <div className="text-xs font-black text-slate-900 dark:text-white">
-                    🌍 Yeni Kulüp / Event Aç
+                    🌍 {t("cal_slot_new_club", "Yeni Kulüp / Etkinlik Aç")}
                   </div>
                   <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Küresel konuşma, okuma veya yazma kulübü başlat
+                    {t("cal_slot_new_club_desc", "Küresel konuşma, okuma veya yazma kulübü başlat")}
                   </div>
                 </div>
               </button>

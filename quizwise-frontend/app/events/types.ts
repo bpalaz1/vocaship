@@ -111,21 +111,32 @@ export function normalizeEventItem(raw: any): EventItem {
   };
 }
 
+const UI_LANG_TO_LOCALE: Record<string, string> = {
+  tr: "tr-TR",
+  en: "en-US",
+  de: "de-DE",
+  es: "es-ES",
+  fr: "fr-FR",
+  it: "it-IT",
+  ru: "ru-RU",
+};
+
 /**
- * UTC ISO tarihini kullanıcının kendi tarayıcı saat dilimine çevirir ("14 Ara • 20:30").
+ * UTC ISO tarihini kullanıcının kendi tarayıcı saat dilimine ve seçili arayüz diline çevirir.
  */
-export function formatLocalEventDateTime(isoUtc?: string | null): string {
+export function formatLocalEventDateTime(isoUtc?: string | null, lang: string = "tr"): string {
   if (!isoUtc) return "";
   try {
     const dt = new Date(isoUtc);
     if (isNaN(dt.getTime())) return "";
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const datePart = new Intl.DateTimeFormat("tr-TR", {
+    const locale = UI_LANG_TO_LOCALE[lang] || "en-US";
+    const datePart = new Intl.DateTimeFormat(locale, {
       day: "numeric",
       month: "short",
       timeZone: tz,
     }).format(dt);
-    const timePart = new Intl.DateTimeFormat("tr-TR", {
+    const timePart = new Intl.DateTimeFormat(locale, {
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,

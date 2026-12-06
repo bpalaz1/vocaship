@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
 import CheckoutModal from "../../components/payments/CheckoutModal";
 import EventCompletionModal from "../components/EventCompletionModal";
@@ -58,17 +59,26 @@ import {
   normalizeEventItem,
 } from "../types";
 
-const CLUB_BADGES: Record<ClubType, { label: string; badgeClass: string }> = {
+const CLUB_BADGES: Record<
+  ClubType,
+  { emoji: string; labelKey: string; fallback: string; badgeClass: string }
+> = {
   speaking: {
-    label: "🎙️ Konuşma Kulübü",
+    emoji: "🎙️",
+    labelKey: "events_type_speaking",
+    fallback: "Konuşma Kulübü",
     badgeClass: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
   },
   reading: {
-    label: "📖 Okuma Kulübü",
+    emoji: "📖",
+    labelKey: "events_type_reading",
+    fallback: "Okuma Kulübü",
     badgeClass: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
   },
   writing: {
-    label: "✍️ Yazma Kulübü",
+    emoji: "✍️",
+    labelKey: "events_type_writing",
+    fallback: "Yazma Kulübü",
     badgeClass: "bg-amber-500/15 border-amber-400/40 text-amber-300",
   },
 };
@@ -131,6 +141,7 @@ function ClubLiveStage({
   onWordPronounced,
   onLeaveRoom,
 }: ClubLiveStageProps) {
+  const { t } = useLanguage();
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
   const participants = useParticipants();
@@ -191,16 +202,16 @@ function ClubLiveStage({
           setIsBoardActive(nextActive);
           showToast(
             nextActive
-              ? "🎨 Organizatör Akıllı Tahta modunu açtı."
-              : "📋 Organizatör standart kulüp sahnesine döndü."
+              ? `🎨 ${t("ev_room_board_opened", "Organizatör Akıllı Tahta modunu açtı.")}`
+              : `📋 ${t("ev_room_board_closed", "Organizatör standart kulüp sahnesine döndü.")}`
           );
         } else if (msg.type === "REQUEST_EVENT_BOARD_SYNC" && isHost && isBoardActive) {
           void publishRoomCommand({ type: "TOGGLE_EVENT_BOARD", active: true });
         } else if (msg.type === "HOST_MUTE" && msg.targetIdentity === userId) {
           void localParticipant?.setMicrophoneEnabled(false);
-          showToast("Organizatör mikrofonunuzu sessize aldı.");
+          showToast(t("ev_room_host_muted_you", "Organizatör mikrofonunuzu sessize aldı."));
         } else if (msg.type === "HOST_KICK" && msg.targetIdentity === userId) {
-          showToast("Organizatör sizi odadan çıkardı.");
+          showToast(t("ev_room_host_kicked_you", "Organizatör sizi odadan çıkardı."));
           void room.disconnect();
           onLeaveRoom();
         }
@@ -210,7 +221,7 @@ function ClubLiveStage({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, showToast, isHost, isBoardActive, publishRoomCommand]);
+  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, showToast, isHost, isBoardActive, publishRoomCommand, t]);
 
   // Geç katılan katılımcı odaya girdiğinde aktif tahta durumunu organizatörden iste
   useEffect(() => {
@@ -242,7 +253,7 @@ function ClubLiveStage({
     try {
       await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
     } catch {
-      showToast("Mikrofon erişimi sağlanamadı. Tarayıcı izinlerini kontrol edin.");
+      showToast(t("ev_room_mic_err", "Mikrofon erişimi sağlanamadı. Tarayıcı izinlerini kontrol edin."));
     }
   };
 
@@ -251,7 +262,7 @@ function ClubLiveStage({
     try {
       await localParticipant.setCameraEnabled(!isCameraEnabled);
     } catch {
-      showToast("Kamera erişimi sağlanamadı. Tarayıcı izinlerini kontrol edin.");
+      showToast(t("ev_room_cam_err", "Kamera erişimi sağlanamadı. Tarayıcı izinlerini kontrol edin."));
     }
   };
 
@@ -271,7 +282,7 @@ function ClubLiveStage({
       });
       if (res.ok) {
         onEventUpdated({ visibility_status: "live" });
-        showToast("🔴 Kulüp canlı yayına alındı!");
+        showToast(`🔴 ${t("ev_room_went_live", "Kulüp canlı yayına alındı!")}`);
       }
     } finally {
       setStatusLoading(null);
@@ -321,9 +332,9 @@ function ClubLiveStage({
         setReportReason("");
         if (data?.removed_from_discover) {
           onEventUpdated({ visibility_status: "expired" });
-          showToast("Şikayetiniz alındı. Etkinlik vitrinden kaldırıldı.");
+          showToast(t("ev_room_report_removed", "Şikayetiniz alındı. Etkinlik vitrinden kaldırıldı."));
         } else {
-          showToast("Şikayetiniz moderasyon ekibine iletildi.");
+          showToast(t("ev_room_report_sent", "Şikayetiniz moderasyon ekibine iletildi."));
         }
       }
     } finally {
@@ -360,21 +371,25 @@ function ClubLiveStage({
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${clubBadge.badgeClass}`}>
-              {clubBadge.label}
+              {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
             </span>
             <h1 className="text-sm sm:text-base font-black text-white truncate">
               {event.title}
             </h1>
             {event.visibility_status === "live" && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black animate-pulse shrink-0">
-                🔴 CANLI
+                🔴 {t("ev_room_live_badge", "CANLI")}
               </span>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-bold text-slate-300">
-              {isHost ? "👑 Organizatör" : role === "speaker" ? "🎙️ Konuşmacı" : "🎧 Dinleyici"}
+              {isHost
+                ? `👑 ${t("ev_room_role_host", "Organizatör")}`
+                : role === "speaker"
+                ? `🎙️ ${t("ev_room_role_speaker", "Konuşmacı")}`
+                : `🎧 ${t("ev_room_role_listener", "Dinleyici")}`}
             </span>
 
             {isHost && (
@@ -387,7 +402,11 @@ function ClubLiveStage({
                     : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
                 }`}
               >
-                <span>{isBoardActive ? "🎨 Akıllı Tahtayı Kapat" : "🎨 Akıllı Tahtayı Aç"}</span>
+                <span>
+                  {isBoardActive
+                    ? `🎨 ${t("ev_room_close_board", "Akıllı Tahtayı Kapat")}`
+                    : `🎨 ${t("ev_room_open_board", "Akıllı Tahtayı Aç")}`}
+                </span>
               </button>
             )}
 
@@ -403,7 +422,7 @@ function ClubLiveStage({
                 ) : (
                   <Play className="w-3.5 h-3.5 fill-current" />
                 )}
-                <span>▶️ Kulübü Canlıya Al</span>
+                <span>▶️ {t("ev_room_go_live", "Kulübü Canlıya Al")}</span>
               </button>
             )}
 
@@ -419,7 +438,7 @@ function ClubLiveStage({
                 ) : (
                   <Square className="w-3.5 h-3.5 fill-current" />
                 )}
-                <span>⏹️ Oturumu Bitir</span>
+                <span>⏹️ {t("ev_room_end_session", "Oturumu Bitir")}</span>
               </button>
             )}
           </div>
@@ -455,11 +474,11 @@ function ClubLiveStage({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-300 text-xs font-bold">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Tartışma Kartı</span>
+                  <span>{t("ev_room_prompt_card", "Tartışma Kartı")}</span>
                 </span>
                 {prompts.length > 0 && (
                   <span className="text-xs font-mono font-bold text-slate-400">
-                    Soru {promptIndex + 1} / {prompts.length}
+                    {t("ev_room_question_label", "Soru")} {promptIndex + 1} / {prompts.length}
                   </span>
                 )}
               </div>
@@ -471,7 +490,7 @@ function ClubLiveStage({
                   </p>
                 ) : (
                   <p className="text-base text-slate-400">
-                    Bu oturum için tartışma sorusu eklenmemiş.
+                    {t("ev_room_no_prompts", "Bu oturum için tartışma sorusu eklenmemiş.")}
                   </p>
                 )}
               </div>
@@ -484,7 +503,7 @@ function ClubLiveStage({
                   className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
                 >
                   <ChevronLeft className="w-4 h-4" />
-                  <span>◀ Önceki Soru</span>
+                  <span>◀ {t("ev_room_prev_question", "Önceki Soru")}</span>
                 </button>
 
                 <button
@@ -493,7 +512,7 @@ function ClubLiveStage({
                   onClick={() => handleChangePrompt(promptIndex + 1)}
                   className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <span>Sonraki Soru ▶</span>
+                  <span>{t("ev_room_next_question", "Sonraki Soru")} ▶</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
@@ -504,11 +523,11 @@ function ClubLiveStage({
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2 text-emerald-300 text-xs font-black uppercase tracking-wider">
                   <BookOpen className="w-4 h-4" />
-                  <span>Ortak Çalışma Metni</span>
+                  <span>{t("ev_room_shared_text", "Ortak Çalışma Metni")}</span>
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
                   <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Telaffuz için herhangi bir kelimeye tıkla</span>
+                  <span>{t("ev_room_click_pronounce", "Telaffuz için herhangi bir kelimeye tıkla")}</span>
                 </span>
               </div>
 
@@ -525,7 +544,7 @@ function ClubLiveStage({
                           <span
                             key={tIdx}
                             onClick={() => handleWordClick(token)}
-                            title="Telaffuzu dinle"
+                            title={t("ev_room_listen_pronunciation", "Telaffuzu dinle")}
                             className={`inline-block rounded-md px-0.5 transition cursor-pointer ${
                               isSpeakingThis
                                 ? "bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400"
@@ -541,7 +560,7 @@ function ClubLiveStage({
                 </div>
               ) : (
                 <p className="text-sm text-slate-400 italic">
-                  Bu kulüp için paylaşılan okuma metni bulunmuyor.
+                  {t("ev_room_no_reading_text", "Bu kulüp için paylaşılan okuma metni bulunmuyor.")}
                 </p>
               )}
 
@@ -550,7 +569,7 @@ function ClubLiveStage({
                 <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-indigo-300">
-                      💬 Tartışma Sorusu ({promptIndex + 1}/{prompts.length})
+                      💬 {t("ev_room_discussion_question", "Tartışma Sorusu")} ({promptIndex + 1}/{prompts.length})
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -559,7 +578,7 @@ function ClubLiveStage({
                         onClick={() => handleChangePrompt(promptIndex - 1)}
                         className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] font-bold text-white cursor-pointer"
                       >
-                        ◀ Önceki
+                        ◀ {t("ev_room_prev", "Önceki")}
                       </button>
                       <button
                         type="button"
@@ -567,7 +586,7 @@ function ClubLiveStage({
                         onClick={() => handleChangePrompt(promptIndex + 1)}
                         className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-[11px] font-bold text-white cursor-pointer"
                       >
-                        Sonraki ▶
+                        {t("ev_room_next", "Sonraki")} ▶
                       </button>
                     </div>
                   </div>
@@ -583,10 +602,10 @@ function ClubLiveStage({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
                   <Volume2 className="w-3.5 h-3.5" />
-                  <span>Hedef Kelimeler (Telaffuz için tıkla)</span>
+                  <span>{t("ev_room_target_words_hdr", "Hedef Kelimeler (Telaffuz için tıkla)")}</span>
                 </span>
                 <span className="text-[10px] font-mono text-slate-500">
-                  {vocabList.length} kelime
+                  {vocabList.length} {t("ev_room_words_unit", "kelime")}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -617,10 +636,10 @@ function ClubLiveStage({
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Canlı Katılımcılar</span>
+                <span>{t("ev_room_live_participants", "Canlı Katılımcılar")}</span>
               </h2>
               <span className="text-[11px] font-mono font-bold text-slate-400">
-                {participants.length} kişi
+                {participants.length} {t("ev_create_people_unit", "Kişi")}
               </span>
             </div>
 
@@ -664,8 +683,8 @@ function ClubLiveStage({
                       <span className="text-[10px] font-bold text-white truncate flex items-center gap-1">
                         {isParticipantHost && <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />}
                         <span className="truncate">
-                          {p.name || "Katılımcı"}
-                          {isSelf ? " (Sen)" : ""}
+                          {p.name || t("ev_room_participant", "Katılımcı")}
+                          {isSelf ? ` (${t("ev_room_you", "Sen")})` : ""}
                         </span>
                       </span>
                       {!p.isMicrophoneEnabled && (
@@ -681,7 +700,7 @@ function ClubLiveStage({
             {isHost && participants.filter((p) => p.identity !== userId).length > 0 && (
               <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Organizatör Kontrolleri
+                  {t("ev_room_host_controls", "Organizatör Kontrolleri")}
                 </span>
                 <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
                   {participants
@@ -697,13 +716,15 @@ function ClubLiveStage({
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            title="Sessize Al"
+                            title={t("ev_room_mute_user", "Sessize Al")}
                             onClick={() => {
                               void publishRoomCommand({
                                 type: "HOST_MUTE",
                                 targetIdentity: p.identity,
                               });
-                              showToast(`${p.name || "Katılımcı"} sessize alındı.`);
+                              showToast(
+                                `${p.name || t("ev_room_participant", "Katılımcı")} ${t("ev_room_muted_toast", "sessize alındı.")}`
+                              );
                             }}
                             className="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 transition cursor-pointer"
                           >
@@ -711,13 +732,15 @@ function ClubLiveStage({
                           </button>
                           <button
                             type="button"
-                            title="Odadan Çıkar"
+                            title={t("ev_room_kick_user", "Odadan Çıkar")}
                             onClick={() => {
                               void publishRoomCommand({
                                 type: "HOST_KICK",
                                 targetIdentity: p.identity,
                               });
-                              showToast(`${p.name || "Katılımcı"} odadan çıkarıldı.`);
+                              showToast(
+                                `${p.name || t("ev_room_participant", "Katılımcı")} ${t("ev_room_kicked_toast", "odadan çıkarıldı.")}`
+                              );
                             }}
                             className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 transition cursor-pointer"
                           >
@@ -742,15 +765,15 @@ function ClubLiveStage({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-indigo-300">
                   <School className="w-4 h-4" />
-                  <span>🏫 Eğitmenin Özel Sınıfı</span>
+                  <span>🏫 {t("ev_room_teacher_private_class", "Eğitmenin Özel Sınıfı")}</span>
                 </span>
                 <ArrowUpRight className="w-4 h-4 text-indigo-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </div>
               <p className="text-sm font-black text-white leading-snug">
-                {event.linked_class_title || "Özel Sınıf"}
+                {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")}
               </p>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Düzenli derslere katılmak için incele →
+                {t("ev_room_explore_regular_lessons", "Düzenli derslere katılmak için incele →")}
               </p>
             </Link>
           )}
@@ -764,7 +787,7 @@ function ClubLiveStage({
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-white flex items-center gap-2">
                 <Flag className="w-4 h-4 text-rose-400" />
-                <span>Etkinliği Şikayet Et</span>
+                <span>{t("ev_room_report_title", "Etkinliği Şikayet Et")}</span>
               </h3>
               <button
                 type="button"
@@ -778,7 +801,7 @@ function ClubLiveStage({
               rows={3}
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}
-              placeholder="Şikayet nedeninizi kısaca yazın (spam, uygunsuz davranış vb.)..."
+              placeholder={t("ev_room_report_placeholder", "Şikayet nedeninizi kısaca yazın (spam, uygunsuz davranış vb.)...")}
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-rose-500 text-xs text-white placeholder-slate-500 focus:outline-none"
             />
             <div className="flex justify-end gap-2">
@@ -787,7 +810,7 @@ function ClubLiveStage({
                 onClick={() => setReportOpen(false)}
                 className="px-3.5 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer"
               >
-                Vazgeç
+                {t("ev_room_report_cancel", "Vazgeç")}
               </button>
               <button
                 type="button"
@@ -796,7 +819,7 @@ function ClubLiveStage({
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {reportSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Şikayeti Gönder</span>
+                <span>{t("ev_room_report_submit", "Şikayeti Gönder")}</span>
               </button>
             </div>
           </div>
@@ -819,7 +842,7 @@ function ClubLiveStage({
                   }`}
                 >
                   {isMicrophoneEnabled ? <Mic className="w-4 h-4 text-emerald-400" /> : <MicOff className="w-4 h-4 text-rose-400" />}
-                  <span>{isMicrophoneEnabled ? "Mikrofon Açık" : "Mikrofon Kapalı"}</span>
+                  <span>{isMicrophoneEnabled ? t("ev_room_mic_on", "Mikrofon Açık") : t("ev_room_mic_off", "Mikrofon Kapalı")}</span>
                 </button>
 
                 <button
@@ -832,13 +855,13 @@ function ClubLiveStage({
                   }`}
                 >
                   {isCameraEnabled ? <Video className="w-4 h-4 text-emerald-400" /> : <VideoOff className="w-4 h-4 text-slate-400" />}
-                  <span>{isCameraEnabled ? "Kamera Açık" : "Kamera Kapalı"}</span>
+                  <span>{isCameraEnabled ? t("ev_room_cam_on", "Kamera Açık") : t("ev_room_cam_off", "Kamera Kapalı")}</span>
                 </button>
               </>
             ) : (
               <div className="px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-xs font-bold flex items-center gap-2">
                 <Headphones className="w-4 h-4" />
-                <span>Dinleyici Modu (Konuşmacı kontenjanı dolu)</span>
+                <span>{t("ev_room_listener_full_notice", "Dinleyici Modu (Konuşmacı kontenjanı dolu)")}</span>
               </div>
             )}
           </div>
@@ -850,7 +873,7 @@ function ClubLiveStage({
               className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
             >
               <Flag className="w-3.5 h-3.5" />
-              <span>🚩 Şikayet Et</span>
+              <span>🚩 {t("ev_room_btn_report", "Şikayet Et")}</span>
             </button>
 
             <button
@@ -864,7 +887,7 @@ function ClubLiveStage({
               className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
-              <span>🚪 Odadan Ayrıl</span>
+              <span>🚪 {t("ev_room_btn_leave", "Odadan Ayrıl")}</span>
             </button>
           </div>
         </div>
@@ -879,6 +902,7 @@ export default function EventRoomPage() {
 
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
+  const { t, language } = useLanguage();
 
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
   const isUserPro = Boolean(
@@ -921,7 +945,7 @@ export default function EventRoomPage() {
         { cache: "no-store" }
       );
       if (res.status === 404) {
-        setNotFoundError("Bu davet koduna ait bir kulüp etkinliği bulunamadı.");
+        setNotFoundError(t("ev_lobby_not_found_desc", "Bu davet koduna ait bir kulüp etkinliği bulunamadı."));
         setEvent(null);
         return;
       }
@@ -931,12 +955,12 @@ export default function EventRoomPage() {
       const data = await res.json();
       setEvent(normalizeEventItem(data));
     } catch {
-      setNotFoundError("Etkinlik bilgileri yüklenemedi. Lütfen tekrar deneyin.");
+      setNotFoundError(t("ev_lobby_load_err", "Etkinlik bilgileri yüklenemedi. Lütfen tekrar deneyin."));
       setEvent(null);
     } finally {
       setLoading(false);
     }
-  }, [slug]);
+  }, [slug, t]);
 
   useEffect(() => {
     void loadEventDetails();
@@ -960,7 +984,9 @@ export default function EventRoomPage() {
     setJoinError(null);
 
     if (!user && isGuest) {
-      openRegistrationGate("Canlı dil kulüplerine katılmak için hesabını oluşturup PRO'ya geçebilirsin.");
+      openRegistrationGate(
+        t("ev_lobby_reg_gate", "Canlı dil kulüplerine katılmak için hesabını oluşturup PRO'ya geçebilirsin.")
+      );
       return;
     }
     if (!isUserPro) {
@@ -968,7 +994,7 @@ export default function EventRoomPage() {
       return;
     }
     if (!currentUserId) {
-      setJoinError("Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın.");
+      setJoinError(t("ev_create_err_no_user", "Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın."));
       return;
     }
 
@@ -1098,7 +1124,9 @@ export default function EventRoomPage() {
     return (
       <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex flex-col items-center justify-center gap-3 p-6">
         <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
-        <p className="text-xs text-slate-400 font-semibold">Kulüp lobisi yükleniyor...</p>
+        <p className="text-xs text-slate-400 font-semibold">
+          {t("ev_lobby_loading", "Kulüp lobisi yükleniyor...")}
+        </p>
       </div>
     );
   }
@@ -1108,16 +1136,18 @@ export default function EventRoomPage() {
       <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-8 text-center space-y-4 shadow-2xl">
           <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
-          <h1 className="text-lg font-black text-white">Kulüp Bulunamadı</h1>
+          <h1 className="text-lg font-black text-white">
+            {t("ev_lobby_not_found_title", "Kulüp Bulunamadı")}
+          </h1>
           <p className="text-xs text-slate-400 leading-relaxed">
-            {notFoundError || "Bu davet bağlantısı geçersiz veya süresi dolmuş olabilir."}
+            {notFoundError || t("ev_lobby_not_found_desc", "Bu davet bağlantısı geçersiz veya süresi dolmuş olabilir.")}
           </p>
           <Link
             href="/events"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Küresel Kulüplere Dön</span>
+            <span>{t("ev_lobby_back_clubs", "Küresel Kulüplere Dön")}</span>
           </Link>
         </div>
       </div>
@@ -1131,7 +1161,7 @@ export default function EventRoomPage() {
   const fillPercent = Math.min(100, Math.round((speakerCount / maxSpeakers) * 100));
   const isSpeakerFull = speakerCount >= maxSpeakers;
   const isClosed = event.visibility_status === "expired" || event.visibility_status === "completed";
-  const localTimeStr = formatLocalEventDateTime(event.scheduled_at);
+  const localTimeStr = formatLocalEventDateTime(event.scheduled_at, language);
 
   return (
     <div className="min-h-screen bg-[#0B0F19] text-slate-100 pb-16">
@@ -1141,7 +1171,7 @@ export default function EventRoomPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Küresel Dil Kulüplerine Dön</span>
+          <span>{t("ev_lobby_back_global", "Küresel Dil Kulüplerine Dön")}</span>
         </Link>
 
         {/* ORGANİZATÖR İÇİN 2 KATILIMCI VİTRİN EŞİĞİ BANNER'I */}
@@ -1151,11 +1181,15 @@ export default function EventRoomPage() {
               <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300">
                 <Lock className="w-4 h-4" />
                 <span>
-                  Şu An Davete Özel • Kayıtlı Katılımcı: {Math.min(totalAttendees, 2)} / 2
+                  {t("ev_lobby_invite_only_status", "Şu An Davete Özel • Kayıtlı Katılımcı:")}{" "}
+                  {Math.min(totalAttendees, 2)} / 2
                 </span>
               </div>
               <p className="text-xs text-amber-100/80 leading-relaxed">
-                Davet linkini paylaşarak en az 2 katılımcı topladığında kulübün otomatik olarak genel vitrinde yayınlanır.
+                {t(
+                  "ev_lobby_invite_only_desc",
+                  "Davet linkini paylaşarak en az 2 katılımcı topladığında kulübün otomatik olarak genel vitrinde yayınlanır."
+                )}
               </p>
             </div>
             <button
@@ -1164,7 +1198,11 @@ export default function EventRoomPage() {
               className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
             >
               {copiedInvite ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedInvite ? "Kopyalandı!" : "📋 Davet Linkini Kopyala"}</span>
+              <span>
+                {copiedInvite
+                  ? t("ev_lobby_copied_short", "Kopyalandı!")
+                  : `📋 ${t("ev_create_copy_link", "Davet Linkini Kopyala")}`}
+              </span>
             </button>
           </div>
         )}
@@ -1175,7 +1213,7 @@ export default function EventRoomPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`px-3 py-1 rounded-full text-xs font-bold border ${clubBadge.badgeClass}`}>
-                {clubBadge.label}
+                {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
               </span>
               <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-slate-800 border border-slate-700 text-slate-200">
                 {event.cefr_level}
@@ -1185,7 +1223,7 @@ export default function EventRoomPage() {
               </span>
               {event.visibility_status === "live" && (
                 <span className="px-2.5 py-1 rounded-full text-xs font-black bg-rose-500/20 border border-rose-500/50 text-rose-300 animate-pulse">
-                  🔴 ŞU AN CANLI
+                  🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}
                 </span>
               )}
             </div>
@@ -1196,7 +1234,7 @@ export default function EventRoomPage() {
               className="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
             >
               {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedInvite ? "Link Kopyalandı" : event.invite_slug}</span>
+              <span>{copiedInvite ? t("ev_lobby_link_copied", "Link Kopyalandı") : event.invite_slug}</span>
             </button>
           </div>
 
@@ -1209,16 +1247,18 @@ export default function EventRoomPage() {
             <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                 <Calendar className="w-4 h-4 text-indigo-400" />
-                <span>{localTimeStr || "Yakında"}</span>
+                <span>{localTimeStr || t("events_soon", "Yakında")}</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-slate-400">
                 <Clock className="w-4 h-4 text-slate-500" />
-                <span>{event.duration_minutes} dakika</span>
+                <span>
+                  {event.duration_minutes} {t("ev_lobby_minutes_full", "dakika")}
+                </span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold">
                 <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
                 <span>
-                  {event.host_name || event.host_username || "Organizatör"} • ★{" "}
+                  {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")} • ★{" "}
                   {Number(event.host_rating || 0).toFixed(1)}
                 </span>
               </span>
@@ -1231,19 +1271,19 @@ export default function EventRoomPage() {
               <span className="font-bold text-slate-200 flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-indigo-400" />
                 <span>
-                  {speakerCount} / {maxSpeakers} Konuşmacı
+                  {speakerCount} / {maxSpeakers} {t("events_speakers_label", "Konuşmacı")}
                   {Number(event.listener_count || 0) > 0
-                    ? ` • ${event.listener_count} Dinleyici`
+                    ? ` • ${event.listener_count} ${t("ev_lobby_listeners_unit", "Dinleyici")}`
                     : ""}
                 </span>
               </span>
               {isSpeakerFull ? (
                 <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[11px] font-bold">
-                  🎧 Dinleyici Modu Açık
+                  🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
                 </span>
               ) : (
                 <span className="text-emerald-300 font-bold text-[11px]">
-                  {maxSpeakers - speakerCount} konuşmacı yeri açık
+                  {maxSpeakers - speakerCount} {t("ev_lobby_spots_open", "konuşmacı yeri açık")}
                 </span>
               )}
             </div>
@@ -1259,7 +1299,7 @@ export default function EventRoomPage() {
           {Array.isArray(event.discussion_prompts) && event.discussion_prompts.length > 0 && (
             <div className="space-y-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Oturum Tartışma Soruları ({event.discussion_prompts.length})
+                {t("ev_lobby_prompts_preview", "Oturum Tartışma Soruları")} ({event.discussion_prompts.length})
               </h2>
               <ul className="space-y-2">
                 {event.discussion_prompts.map((q, i) => (
@@ -1290,8 +1330,8 @@ export default function EventRoomPage() {
             {isClosed ? (
               <div className="flex-1 py-3.5 px-5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-300 text-sm font-bold text-center">
                 {event.visibility_status === "completed"
-                  ? "Bu kulüp oturumu tamamlandı."
-                  : "Bu kulüp etkinliğinin süresi doldu."}
+                  ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
+                  : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
               </div>
             ) : (
               <button
@@ -1303,17 +1343,17 @@ export default function EventRoomPage() {
                 {joining ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Canlı Odaya Bağlanılıyor...</span>
+                    <span>{t("ev_lobby_connecting", "Canlı Odaya Bağlanılıyor...")}</span>
                   </>
                 ) : !isHost && isSpeakerFull ? (
                   <>
                     <Headphones className="w-4 h-4" />
-                    <span>🎧 Dinleyici Olarak Katıl</span>
+                    <span>🎧 {t("ev_lobby_join_listener", "Dinleyici Olarak Katıl")}</span>
                   </>
                 ) : (
                   <>
                     <Mic className="w-4 h-4" />
-                    <span>🎙️ Kulübe Katıl</span>
+                    <span>🎙️ {t("ev_lobby_join_club", "Kulübe Katıl")}</span>
                   </>
                 )}
               </button>
@@ -1330,10 +1370,13 @@ export default function EventRoomPage() {
             <div className="space-y-1">
               <span className="text-xs font-black text-indigo-300 flex items-center gap-1.5">
                 <School className="w-4 h-4" />
-                <span>🏫 Eğitmenin Özel Sınıfı: {event.linked_class_title || "Özel Sınıf"}</span>
+                <span>
+                  🏫 {t("ev_room_teacher_private_class", "Eğitmenin Özel Sınıfı")}:{" "}
+                  {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")}
+                </span>
               </span>
               <p className="text-xs text-slate-300">
-                Düzenli derslere katılmak için eğitmeninin özel sınıfını tek tıkla incele.
+                {t("ev_lobby_funnel_desc", "Düzenli derslere katılmak için eğitmeninin özel sınıfını tek tıkla incele.")}
               </p>
             </div>
             <ArrowUpRight className="w-5 h-5 text-indigo-300 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
@@ -1346,7 +1389,10 @@ export default function EventRoomPage() {
         isOpen={showCheckoutModal}
         onClose={() => setShowCheckoutModal(false)}
         mode="pro_plan"
-        reasonMessage="Küresel dil kulüplerine katılmak ve canlı konuşma odasına girmek için PRO üyeliğe geçin."
+        reasonMessage={t(
+          "ev_lobby_pro_reason",
+          "Küresel dil kulüplerine katılmak ve canlı konuşma odasına girmek için PRO üyeliğe geçin."
+        )}
       />
 
       {/* Oturum Sonu Karnesi, 5 Yıldızlı Puanlama & SM-2 Kelime Aktarım Modalı */}

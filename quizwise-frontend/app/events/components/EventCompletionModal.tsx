@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { getAuthToken } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { EventItem } from "../types";
 
 export interface EventCompletionModalProps {
@@ -47,6 +48,7 @@ export default function EventCompletionModal({
   isHost,
   extraWords = [],
 }: EventCompletionModalProps) {
+  const { t } = useLanguage();
   // 1. 5 Yıldızlı Organizatör Puanlama
   const [selectedRating, setSelectedRating] = useState<number>(5);
   const [hoveredRating, setHoveredRating] = useState<number>(0);
@@ -177,10 +179,10 @@ export default function EventCompletionModal({
           setUpdatedHostRating(data.new_host_rating);
         }
       } else {
-        setRatingError("Puan kaydedilemedi. Lütfen tekrar deneyin.");
+        setRatingError(t("ev_done_rate_err", "Puan kaydedilemedi. Lütfen tekrar deneyin."));
       }
     } catch {
-      setRatingError("Sunucuya bağlanılamadı.");
+      setRatingError(t("ev_create_err_network", "Sunucuya bağlanılamadı."));
     } finally {
       setRatingSubmitting(false);
     }
@@ -216,10 +218,10 @@ export default function EventCompletionModal({
         });
       } else {
         const err = await res.json().catch(() => ({}));
-        setImportError(err?.detail || "Kelimeler aktarılamadı.");
+        setImportError(err?.detail || t("ev_done_import_err", "Kelimeler aktarılamadı."));
       }
     } catch {
-      setImportError("Sunucuya bağlanılamadı.");
+      setImportError(t("ev_create_err_network", "Sunucuya bağlanılamadı."));
     } finally {
       setImportingVocab(false);
     }
@@ -246,7 +248,7 @@ export default function EventCompletionModal({
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black text-white truncate">
-                Oturum Sonu Karnesi 🎉
+                {t("ev_done_title", "Oturum Sonu Karnesi")} 🎉
               </h2>
               <p className="text-[11px] text-slate-400 truncate">{event.title}</p>
             </div>
@@ -256,7 +258,7 @@ export default function EventCompletionModal({
             type="button"
             onClick={onClose}
             className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
-            aria-label="Kapat"
+            aria-label={t("ev_close", "Kapat")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -272,10 +274,10 @@ export default function EventCompletionModal({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
                   <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                  <span>Organizatörü Değerlendir</span>
+                  <span>{t("ev_done_rate_host", "Organizatörü Değerlendir")}</span>
                 </h3>
                 <span className="text-[11px] text-slate-400 truncate">
-                  {event.host_name || event.host_username || "Organizatör"}
+                  {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")}
                 </span>
               </div>
 
@@ -283,7 +285,7 @@ export default function EventCompletionModal({
                 <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Değerlendirmeniz için teşekkürler!</span>
+                    <span>{t("ev_done_rate_thanks", "Değerlendirmeniz için teşekkürler!")}</span>
                   </span>
                   {updatedHostRating !== null && (
                     <span className="font-mono font-black text-amber-300 shrink-0">
@@ -302,7 +304,7 @@ export default function EventCompletionModal({
                         onMouseLeave={() => setHoveredRating(0)}
                         onClick={() => setSelectedRating(star)}
                         className="p-1 transition-transform hover:scale-110 active:scale-95 cursor-pointer"
-                        aria-label={`${star} Yıldız`}
+                        aria-label={`${star} ★`}
                       >
                         <Star
                           className={`w-7 h-7 transition-colors ${
@@ -326,7 +328,7 @@ export default function EventCompletionModal({
                     ) : (
                       <Star className="w-3.5 h-3.5 fill-current" />
                     )}
-                    <span>⭐ Puanı Gönder</span>
+                    <span>⭐ {t("ev_done_submit_rating", "Puanı Gönder")}</span>
                   </button>
                 </div>
               )}
@@ -344,21 +346,24 @@ export default function EventCompletionModal({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
                 <BookOpen className="w-4 h-4 text-cyan-400" />
-                <span>İşlenen Kelimeleri Akıllı Tekrar Desteme Aktar</span>
+                <span>{t("ev_done_import_title", "İşlenen Kelimeleri Akıllı Tekrar Desteme Aktar")}</span>
               </h3>
-              <span className="text-[10px] font-mono text-slate-500">İsteğe Bağlı</span>
+              <span className="text-[10px] font-mono text-slate-500">
+                {t("ev_create_optional", "İsteğe Bağlı")}
+              </span>
             </div>
 
             {selectableWords.length === 0 ? (
               <p className="text-xs text-slate-400 leading-relaxed">
-                Bu oturumda ekli hedef kelime bulunmuyor.
+                {t("ev_done_no_words", "Bu oturumda ekli hedef kelime bulunmuyor.")}
               </p>
             ) : importedResult ? (
               <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
-                    {importedResult.imported_count} kelime SM-2 Akıllı Tekrar destene eklendi!
+                    {importedResult.imported_count}{" "}
+                    {t("ev_done_imported_msg", "kelime SM-2 Akıllı Tekrar destene eklendi!")}
                   </span>
                 </span>
                 {importedResult.deck_id && (
@@ -366,7 +371,7 @@ export default function EventCompletionModal({
                     href={`/study/${encodeURIComponent(importedResult.deck_id)}`}
                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black shrink-0 transition"
                   >
-                    Desteyi Çalış →
+                    {t("ev_done_study_deck", "Desteyi Çalış →")}
                   </Link>
                 )}
               </div>
@@ -407,11 +412,14 @@ export default function EventCompletionModal({
                     className="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-500 text-xs font-semibold text-white focus:outline-none cursor-pointer"
                   >
                     <option value="">
-                      ✨ Yeni Kulüp Destesi Oluştur (Kulüp: {event.title})
+                      ✨ {t("ev_done_create_new_deck", "Yeni Kulüp Destesi Oluştur")} ({event.title})
                     </option>
                     {userDecks.map((d) => (
                       <option key={d.id} value={d.id}>
-                        📚 {d.title} {typeof d.card_count === "number" ? `(${d.card_count} kart)` : ""}
+                        📚 {d.title}{" "}
+                        {typeof d.card_count === "number"
+                          ? `(${d.card_count} ${t("ev_done_cards_unit", "kart")})`
+                          : ""}
                       </option>
                     ))}
                   </select>
@@ -428,7 +436,7 @@ export default function EventCompletionModal({
                       <Download className="w-4 h-4" />
                     )}
                     <span>
-                      📥 Seçilenleri Desteme Ekle ({selectedWordsList.length})
+                      📥 {t("ev_done_add_selected_words", "Seçilenleri Desteme Ekle")} ({selectedWordsList.length})
                     </span>
                   </button>
                 </div>
@@ -451,10 +459,11 @@ export default function EventCompletionModal({
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-1.5 text-xs font-black text-indigo-300">
                   <School className="w-4 h-4 shrink-0" />
-                  <span>🏫 Bu eğitmenle düzenli derslere devam etmek ister misin?</span>
+                  <span>🏫 {t("ev_done_funnel_cta", "Bu eğitmenle düzenli derslere devam etmek ister misin?")}</span>
                 </div>
                 <p className="text-xs text-slate-200 font-semibold truncate">
-                  {event.linked_class_title || "Özel Sınıf"} sınıfını incele
+                  {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")} •{" "}
+                  {t("ev_done_inspect_class", "sınıfını incele")}
                 </p>
               </div>
               <ArrowUpRight className="w-5 h-5 text-indigo-300 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
@@ -469,7 +478,7 @@ export default function EventCompletionModal({
             onClick={onClose}
             className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
           >
-            Kapat
+            {t("ev_close", "Kapat")}
           </button>
 
           <Link
@@ -477,7 +486,7 @@ export default function EventCompletionModal({
             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md shadow-indigo-600/25 transition"
           >
             <Globe2 className="w-4 h-4" />
-            <span>🌍 Kulüpler Vitrinine Dön</span>
+            <span>🌍 {t("ev_done_back_discover", "Kulüpler Vitrinine Dön")}</span>
           </Link>
         </div>
       </div>

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
 import CheckoutModal from "../../components/payments/CheckoutModal";
 import {
@@ -53,46 +54,54 @@ interface TeacherClassOption {
   currency: string;
 }
 
-const CLUB_CARDS: Array<{
+const CLUB_CARDS_META: Array<{
   type: ClubType;
   emoji: string;
-  title: string;
-  desc: string;
+  titleKey: string;
+  titleFallback: string;
+  descKey: string;
+  descFallback: string;
   activeBorder: string;
   activeBg: string;
 }> = [
   {
     type: "speaking",
     emoji: "🎙️",
-    title: "Konuşma Kulübü",
-    desc: "Canlı sohbet, tartışma soruları ve akıcılık pratiği",
+    titleKey: "events_type_speaking",
+    titleFallback: "Konuşma Kulübü",
+    descKey: "ev_create_speaking_desc",
+    descFallback: "Canlı sohbet, tartışma soruları ve akıcılık pratiği",
     activeBorder: "border-indigo-400",
     activeBg: "bg-indigo-500/15",
   },
   {
     type: "reading",
     emoji: "📖",
-    title: "Okuma Kulübü",
-    desc: "Ortak metin analizi, kelime keşfi ve yorumlama",
+    titleKey: "events_type_reading",
+    titleFallback: "Okuma Kulübü",
+    descKey: "ev_create_reading_desc",
+    descFallback: "Ortak metin analizi, kelime keşfi ve yorumlama",
     activeBorder: "border-emerald-400",
     activeBg: "bg-emerald-500/15",
   },
   {
     type: "writing",
     emoji: "✍️",
-    title: "Yazma Kulübü",
-    desc: "Kısa metin inceleme, kompozisyon ve geri bildirim",
+    titleKey: "events_type_writing",
+    titleFallback: "Yazma Kulübü",
+    descKey: "ev_create_writing_desc",
+    descFallback: "Kısa metin inceleme, kompozisyon ve geri bildirim",
     activeBorder: "border-amber-400",
     activeBg: "bg-amber-500/15",
   },
 ];
 
-const TARGET_LANGUAGES = [
-  { code: "EN", label: "🇬🇧 İngilizce (EN)" },
-  { code: "DE", label: "🇩🇪 Almanca (DE)" },
-  { code: "ES", label: "🇪🇸 İspanyolca (ES)" },
-  { code: "FR", label: "🇫🇷 Fransızca (FR)" },
-  { code: "TR", label: "🇹🇷 Türkçe (TR)" },
+const TARGET_LANGUAGES_META = [
+  { code: "EN", flag: "🇬🇧", key: "ev_lang_en", fallback: "İngilizce (EN)" },
+  { code: "DE", flag: "🇩🇪", key: "ev_lang_de", fallback: "Almanca (DE)" },
+  { code: "ES", flag: "🇪🇸", key: "ev_lang_es", fallback: "İspanyolca (ES)" },
+  { code: "FR", flag: "🇫🇷", key: "ev_lang_fr", fallback: "Fransızca (FR)" },
+  { code: "TR", flag: "🇹🇷", key: "ev_lang_tr", fallback: "Türkçe (TR)" },
 ];
 
 const CEFR_BANDS: CefrBand[] = ["A1-A2", "B1-B2", "C1-C2", "ALL"];
@@ -114,6 +123,7 @@ export default function CreateEventModal({
 }: CreateEventModalProps) {
   const { user } = useAuth();
   const { userProfile } = useProfile();
+  const { t } = useLanguage();
 
   const hostId = String(user?.id || userProfile?.id || "").trim();
   const isUserPro = Boolean(
@@ -271,7 +281,10 @@ export default function CreateEventModal({
         isOpen={true}
         onClose={onClose}
         mode="pro_plan"
-        reasonMessage="Küresel dil kulübü açmak ve canlı oturum yönetmek için PRO üyeliğe geçin."
+        reasonMessage={t(
+          "ev_create_pro_reason",
+          "Küresel dil kulübü açmak ve canlı oturum yönetmek için PRO üyeliğe geçin."
+        )}
       />
     );
   }
@@ -343,17 +356,17 @@ export default function CreateEventModal({
   const handleCreateEvent = async () => {
     if (isSubmitting) return;
     if (!hostId) {
-      setErrorMsg("Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın.");
+      setErrorMsg(t("ev_create_err_no_user", "Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın."));
       return;
     }
     if (!scheduledUtcIso) {
-      setErrorMsg("Lütfen geçerli bir tarih ve yerel saat seçin.");
+      setErrorMsg(t("ev_create_err_datetime", "Lütfen geçerli bir tarih ve yerel saat seçin."));
       return;
     }
 
     const parsedTicketPrice = isPaidTicket ? Number(ticketPrice) : 0;
     if (isPaidTicket && (!Number.isFinite(parsedTicketPrice) || parsedTicketPrice <= 0)) {
-      setErrorMsg("Lütfen ücretli bilet için 0'dan büyük geçerli bir tutar girin.");
+      setErrorMsg(t("ev_create_err_price", "Lütfen ücretli bilet için 0'dan büyük geçerli bir tutar girin."));
       return;
     }
 
@@ -419,23 +432,29 @@ export default function CreateEventModal({
 
       if (res.status === 409 || rawDetail === "ACTIVE_EVENT_EXISTS") {
         setErrorMsg(
-          "Zaten aktif bir kulüp etkinliğiniz bulunuyor. Yeni bir kulüp açmadan önce mevcut etkinliğinizi tamamlayın."
+          t(
+            "ev_create_err_active_exists",
+            "Zaten aktif bir kulüp etkinliğiniz bulunuyor. Yeni bir kulüp açmadan önce mevcut etkinliğinizi tamamlayın."
+          )
         );
       } else if (res.status === 403 && rawDetail === "HOST_COOLDOWN_ACTIVE") {
         setErrorMsg(
-          "Başlatılmadan süresi dolan bir etkinlik nedeniyle 7 günlük organizatör bekleme süreniz aktif. Süre dolduğunda yeniden kulüp açabilirsiniz."
+          t(
+            "ev_create_err_cooldown",
+            "Başlatılmadan süresi dolan bir etkinlik nedeniyle 7 günlük organizatör bekleme süreniz aktif."
+          )
         );
       } else if (res.status === 403 && rawDetail === "PRO_REQUIRED") {
-        setErrorMsg("Yeni bir dil kulübü açabilmek için PRO üyelik gereklidir.");
+        setErrorMsg(t("ev_create_err_pro", "Yeni bir dil kulübü açabilmek için PRO üyelik gereklidir."));
       } else if (res.status === 400 && rawDetail) {
-        setErrorMsg(`İçerik denetimi uyarısı: ${rawDetail}`);
+        setErrorMsg(`${t("ev_create_err_moderation", "İçerik denetimi uyarısı:")} ${rawDetail}`);
       } else {
         setErrorMsg(
-          rawDetail || `Etkinlik oluşturulamadı (HTTP ${res.status}). Lütfen tekrar deneyin.`
+          rawDetail || t("ev_create_err_generic", "Etkinlik oluşturulamadı. Lütfen tekrar deneyin.")
         );
       }
     } catch {
-      setErrorMsg("Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.");
+      setErrorMsg(t("ev_create_err_network", "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin."));
     } finally {
       setIsSubmitting(false);
     }
@@ -488,13 +507,15 @@ export default function CreateEventModal({
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black text-white truncate">
-                {step === 4 ? "Kulübünüz Hazır! 🎉" : "Yeni Dil Kulübü Oluştur"}
+                {step === 4
+                  ? `${t("ev_create_title_ready", "Kulübünüz Hazır!")} 🎉`
+                  : t("ev_create_title", "Yeni Dil Kulübü Oluştur")}
               </h2>
               <p className="text-[11px] text-slate-400">
-                {step === 1 && "Adım 1/3 • Format, Seviye ve Yerel Zaman"}
-                {step === 2 && "Adım 2/3 • Zorunlu Pedagojik Materyal"}
-                {step === 3 && "Adım 3/3 • Katılım Modeli ve Sınıf Hunisi"}
-                {step === 4 && "Davet Linki & 2 Katılımcı Vitrin Eşiği"}
+                {step === 1 && t("ev_create_step1_sub", "Adım 1/3 • Format, Seviye ve Yerel Zaman")}
+                {step === 2 && t("ev_create_step2_sub", "Adım 2/3 • Zorunlu Pedagojik Materyal")}
+                {step === 3 && t("ev_create_step3_sub", "Adım 3/3 • Katılım Modeli ve Sınıf Hunisi")}
+                {step === 4 && t("ev_create_step4_sub", "Davet Linki & 2 Katılımcı Vitrin Eşiği")}
               </p>
             </div>
           </div>
@@ -503,7 +524,7 @@ export default function CreateEventModal({
             type="button"
             onClick={onClose}
             className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
-            aria-label="Kapat"
+            aria-label={t("ev_close", "Kapat")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -543,7 +564,7 @@ export default function CreateEventModal({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-200">
-                    Kulüp Başlığı <span className="text-rose-400">*</span>
+                    {t("ev_create_club_title_label", "Kulüp Başlığı")} <span className="text-rose-400">*</span>
                   </label>
                   <span className="text-[10px] font-mono text-slate-500">
                     {title.trim().length}/120
@@ -554,12 +575,12 @@ export default function CreateEventModal({
                   maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Örn: AI & Future of Work — B2 Konuşma Kulübü"
+                  placeholder={t("ev_create_club_title_placeholder", "Örn: AI & Future of Work — B2 Konuşma Kulübü")}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-sm text-white placeholder-slate-500 focus:outline-none transition"
                 />
                 {title.trim().length > 0 && title.trim().length < 5 && (
                   <p className="text-[11px] text-amber-400">
-                    Başlık en az 5 karakter olmalıdır.
+                    {t("ev_create_club_title_min_err", "Başlık en az 5 karakter olmalıdır.")}
                   </p>
                 )}
               </div>
@@ -567,10 +588,10 @@ export default function CreateEventModal({
               {/* Kulüp Türü (3 Büyük Kart) */}
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-200 block">
-                  Kulüp Türü <span className="text-rose-400">*</span>
+                  {t("ev_create_club_type_label", "Kulüp Türü")} <span className="text-rose-400">*</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {CLUB_CARDS.map((card) => {
+                  {CLUB_CARDS_META.map((card) => {
                     const selected = clubType === card.type;
                     return (
                       <button
@@ -584,8 +605,12 @@ export default function CreateEventModal({
                         }`}
                       >
                         <div className="text-2xl leading-none">{card.emoji}</div>
-                        <div className="text-xs font-black text-white">{card.title}</div>
-                        <p className="text-[11px] text-slate-400 leading-snug">{card.desc}</p>
+                        <div className="text-xs font-black text-white">
+                          {t(card.titleKey, card.titleFallback)}
+                        </div>
+                        <p className="text-[11px] text-slate-400 leading-snug">
+                          {t(card.descKey, card.descFallback)}
+                        </p>
                       </button>
                     );
                   })}
@@ -595,15 +620,17 @@ export default function CreateEventModal({
               {/* Hedef Dil & CEFR Seviye Bandı */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-200 block">Hedef Dil</label>
+                  <label className="text-xs font-bold text-slate-200 block">
+                    {t("ev_create_target_lang_label", "Hedef Dil")}
+                  </label>
                   <select
                     value={targetLang}
                     onChange={(e) => setTargetLang(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white focus:outline-none cursor-pointer"
                   >
-                    {TARGET_LANGUAGES.map((l) => (
+                    {TARGET_LANGUAGES_META.map((l) => (
                       <option key={l.code} value={l.code}>
-                        {l.label}
+                        {l.flag} {t(l.key, l.fallback)}
                       </option>
                     ))}
                   </select>
@@ -611,7 +638,7 @@ export default function CreateEventModal({
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-200 block">
-                    CEFR Seviye Bandı
+                    {t("ev_create_cefr_label", "CEFR Seviye Bandı")}
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
                     {CEFR_BANDS.map((band) => (
@@ -625,7 +652,7 @@ export default function CreateEventModal({
                             : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
                         }`}
                       >
-                        {band}
+                        {band === "ALL" ? t("events_filter_all", "Tümü") : band}
                       </button>
                     ))}
                   </div>
@@ -637,10 +664,10 @@ export default function CreateEventModal({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Tarih ve Yerel Saat</span>
+                    <span>{t("ev_create_datetime_label", "Tarih ve Yerel Saat")}</span>
                   </label>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-emerald-300">
-                    Saat Diliminiz: {userTimeZone}
+                    {t("ev_create_your_tz", "Saat Diliminiz")}: {userTimeZone}
                   </span>
                 </div>
 
@@ -659,7 +686,7 @@ export default function CreateEventModal({
                   />
                 </div>
                 <p className="text-[10px] text-slate-500 font-mono">
-                  Sunucuya otomatik UTC olarak kaydedilir:{" "}
+                  {t("ev_create_utc_note", "Sunucuya otomatik UTC olarak kaydedilir:")}{" "}
                   <span className="text-slate-300">{scheduledUtcIso || "—"}</span>
                 </p>
               </div>
@@ -669,7 +696,7 @@ export default function CreateEventModal({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Oturum Süresi</span>
+                    <span>{t("ev_create_duration_label", "Oturum Süresi")}</span>
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {([45, 60] as const).map((mins) => (
@@ -683,7 +710,7 @@ export default function CreateEventModal({
                             : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
                         }`}
                       >
-                        {mins} dk
+                        {mins} {t("events_min_short", "dk")}
                       </button>
                     ))}
                   </div>
@@ -693,10 +720,10 @@ export default function CreateEventModal({
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-indigo-400" />
-                      <span>Konuşmacı Kontenjanı</span>
+                      <span>{t("ev_create_capacity_label", "Konuşmacı Kontenjanı")}</span>
                     </label>
                     <span className="text-xs font-mono font-black text-indigo-300">
-                      {maxParticipants} Kişi
+                      {maxParticipants} {t("ev_create_people_unit", "Kişi")}
                     </span>
                   </div>
                   <input
@@ -708,9 +735,9 @@ export default function CreateEventModal({
                     className="w-full accent-indigo-500 cursor-pointer"
                   />
                   <div className="flex justify-between text-[10px] font-mono text-slate-500">
-                    <span>4 Kişi</span>
-                    <span>12 (Önerilen)</span>
-                    <span>15 Kişi</span>
+                    <span>4 {t("ev_create_people_unit", "Kişi")}</span>
+                    <span>{t("ev_create_recommended_cap", "12 (Önerilen)")}</span>
+                    <span>15 {t("ev_create_people_unit", "Kişi")}</span>
                   </div>
                 </div>
               </div>
@@ -728,7 +755,7 @@ export default function CreateEventModal({
                   <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                     <span>
-                      Tartışma Soruları <span className="text-rose-400">*</span>
+                      {t("ev_create_prompts_label", "Tartışma Soruları")} <span className="text-rose-400">*</span>
                     </span>
                   </label>
                   <span
@@ -738,7 +765,7 @@ export default function CreateEventModal({
                         : "bg-amber-500/15 border-amber-500/40 text-amber-300"
                     }`}
                   >
-                    {filledPrompts.length}/3 Zorunlu Soru
+                    {filledPrompts.length}/3 {t("ev_create_prompts_required", "Zorunlu Soru")}
                   </span>
                 </div>
 
@@ -754,10 +781,10 @@ export default function CreateEventModal({
                         onChange={(e) => handlePromptChange(idx, e.target.value)}
                         placeholder={
                           idx === 0
-                            ? "Örn: What daily habit helped you improve your language skills most?"
+                            ? "What daily habit helped you improve your language skills most?"
                             : idx === 1
-                            ? "Örn: Do you prefer learning through stories or live discussions?"
-                            : "Örn: Which real-life scenario feels most challenging in this language?"
+                            ? "Do you prefer learning through stories or live discussions?"
+                            : "Which real-life scenario feels most challenging in this language?"
                         }
                         className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition"
                       />
@@ -766,7 +793,7 @@ export default function CreateEventModal({
                           type="button"
                           onClick={() => handleRemovePromptField(idx)}
                           className="p-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 transition cursor-pointer shrink-0"
-                          aria-label="Soruyu sil"
+                          aria-label={t("ev_create_remove_prompt", "Soruyu sil")}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -782,7 +809,7 @@ export default function CreateEventModal({
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Ek Tartışma Sorusu Ekle</span>
+                    <span>{t("ev_create_add_prompt", "Ek Tartışma Sorusu Ekle")}</span>
                   </button>
                 )}
               </div>
@@ -792,7 +819,7 @@ export default function CreateEventModal({
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Ortak Metin / İnceleme Parçası</span>
+                    <span>{t("ev_create_reading_text_label", "Ortak Metin / İnceleme Parçası")}</span>
                     {isReadingTextRequired && <span className="text-rose-400">*</span>}
                   </label>
                   <span
@@ -802,7 +829,9 @@ export default function CreateEventModal({
                         : "bg-slate-800 border-slate-700 text-slate-400"
                     }`}
                   >
-                    {isReadingTextRequired ? "Okuma/Yazma için Zorunlu" : "İsteğe Bağlı"}
+                    {isReadingTextRequired
+                      ? t("ev_create_required_rw", "Okuma/Yazma için Zorunlu")
+                      : t("ev_create_optional", "İsteğe Bağlı")}
                   </span>
                 </div>
                 <textarea
@@ -811,8 +840,14 @@ export default function CreateEventModal({
                   onChange={(e) => setReadingText(e.target.value)}
                   placeholder={
                     isReadingTextRequired
-                      ? "Oturumda birlikte okunacak veya incelenecek kısa makale / paragrafı buraya yapıştırın..."
-                      : "İsterseniz konuşma öncesi katılımcıların okuyacağı kısa bir giriş metni ekleyin..."
+                      ? t(
+                          "ev_create_reading_placeholder_req",
+                          "Oturumda birlikte okunacak veya incelenecek kısa makale / paragrafı buraya yapıştırın..."
+                        )
+                      : t(
+                          "ev_create_reading_placeholder_opt",
+                          "İsterseniz konuşma öncesi katılımcıların okuyacağı kısa bir giriş metni ekleyin..."
+                        )
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition resize-y"
                 />
@@ -823,10 +858,10 @@ export default function CreateEventModal({
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <Tag className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Hedef Kelimeler (Opsiyonel)</span>
+                    <span>{t("ev_create_target_vocab_label", "Hedef Kelimeler (Opsiyonel)")}</span>
                   </label>
                   <span className="text-[10px] text-slate-500">
-                    Oturum sonunda SM-2 destesine aktarılır
+                    {t("ev_create_vocab_sm2_hint", "Oturum sonunda SM-2 destesine aktarılır")}
                   </span>
                 </div>
 
@@ -841,7 +876,7 @@ export default function CreateEventModal({
                         handleAddVocab();
                       }
                     }}
-                    placeholder="Virgülle ayırarak yazın (örn: resilient, paradigm, fluent)"
+                    placeholder={t("ev_create_vocab_placeholder", "Virgülle ayırarak yazın (örn: resilient, paradigm, fluent)")}
                     className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none"
                   />
                   <button
@@ -849,7 +884,7 @@ export default function CreateEventModal({
                     onClick={handleAddVocab}
                     className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition cursor-pointer shrink-0"
                   >
-                    + Ekle
+                    {t("ev_create_btn_add", "+ Ekle")}
                   </button>
                 </div>
 
@@ -865,7 +900,7 @@ export default function CreateEventModal({
                           type="button"
                           onClick={() => handleRemoveVocab(word)}
                           className="text-cyan-300/70 hover:text-white cursor-pointer"
-                          aria-label={`${word} kelimesini kaldır`}
+                          aria-label={word}
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -885,7 +920,7 @@ export default function CreateEventModal({
               {/* Katılım Ücreti Seçenekleri (Ücretsiz vs Serbest Bilet Ücreti) */}
               <div className="space-y-3">
                 <label className="text-xs font-bold text-slate-200 block">
-                  Katılım Ücreti
+                  {t("ev_create_fee_label", "Katılım Ücreti")}
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -901,16 +936,16 @@ export default function CreateEventModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black text-emerald-300">
-                        🟢 Ücretsiz (PRO Üyelere Dahil)
+                        🟢 {t("ev_create_free_title", "Ücretsiz (PRO Üyelere Dahil)")}
                       </span>
                       {!isPaidTicket && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                          Seçili
+                          {t("ev_create_selected", "Seçili")}
                         </span>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Tüm PRO üyeler 0 TL ile ek ücret ödemeden kulübünüze kayıt olabilir.
+                      {t("ev_create_free_desc", "Tüm PRO üyeler ek ücret ödemeden kulübünüze kayıt olabilir.")}
                     </p>
                   </button>
 
@@ -926,16 +961,16 @@ export default function CreateEventModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black text-amber-300">
-                        💰 Ücretli Bilet (Kendi Fiyatını Belirle)
+                        💰 {t("ev_create_paid_title", "Ücretli Bilet (Kendi Fiyatını Belirle)")}
                       </span>
                       {isPaidTicket && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                          Seçili
+                          {t("ev_create_selected", "Seçili")}
                         </span>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-300 leading-relaxed">
-                      İstediğiniz bilet tutarını (1 USD, 50 TL vb.) özgürce belirleyin.
+                      {t("ev_create_paid_desc", "İstediğiniz bilet tutarını (1 USD, 50 TL vb.) özgürce belirleyin.")}
                     </p>
                   </button>
                 </div>
@@ -946,7 +981,7 @@ export default function CreateEventModal({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="sm:col-span-2 space-y-1">
                         <label className="text-[11px] font-bold text-amber-200 block">
-                          Bilet Tutarı
+                          {t("ev_create_ticket_amount", "Bilet Tutarı")}
                         </label>
                         <input
                           type="number"
@@ -954,14 +989,14 @@ export default function CreateEventModal({
                           step="any"
                           value={ticketPrice}
                           onChange={(e) => setTicketPrice(e.target.value)}
-                          placeholder="Örn: 5, 50, 100"
+                          placeholder="5, 50, 100"
                           className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-amber-500/40 focus:border-amber-400 text-sm font-mono font-bold text-white focus:outline-none"
                         />
                       </div>
 
                       <div className="space-y-1">
                         <label className="text-[11px] font-bold text-amber-200 block">
-                          Para Birimi
+                          {t("ev_create_currency", "Para Birimi")}
                         </label>
                         <select
                           value={currency}
@@ -975,10 +1010,10 @@ export default function CreateEventModal({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-100/90 pt-1 border-t border-amber-500/20">
-                      <span>Tahsilatın %88&apos;i organizatöre, %12&apos;si platforma aktarılır.</span>
+                      <span>{t("ev_create_split_note", "Tahsilatın %88'i organizatöre, %12'si platforma aktarılır.")}</span>
                       {Number(ticketPrice) > 0 && (
                         <span className="font-mono font-bold text-emerald-300">
-                          Net Hakediş: {(Number(ticketPrice) * 0.88).toFixed(2)}{" "}
+                          {t("ev_create_net_payout", "Net Hakediş")}: {(Number(ticketPrice) * 0.88).toFixed(2)}{" "}
                           {currency === "TRY" ? "TL" : "USD"}
                         </span>
                       )}
@@ -995,10 +1030,10 @@ export default function CreateEventModal({
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-xs font-black text-white">
-                      Öğrenci Bulma Hunisi (İsteğe Bağlı)
+                      {t("ev_create_funnel_title", "Öğrenci Bulma Hunisi (İsteğe Bağlı)")}
                     </h4>
                     <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-                      Bu kulüpten memnun kalan katılımcılara önerilecek kendi özel sınıfımı bağla
+                      {t("ev_create_funnel_desc", "Bu kulüpten memnun kalan katılımcılara önerilecek kendi özel sınıfımı bağla")}
                     </p>
                   </div>
                 </div>
@@ -1006,11 +1041,11 @@ export default function CreateEventModal({
                 {loadingClasses ? (
                   <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-                    <span>Sınıflarınız yükleniyor...</span>
+                    <span>{t("ev_create_loading_classes", "Sınıflarınız yükleniyor...")}</span>
                   </div>
                 ) : teacherClasses.length === 0 ? (
                   <p className="text-[11px] text-slate-500 italic">
-                    Henüz /classroom altında kendi açtığınız aktif bir sınıf bulunmuyor. İsterseniz sınıf bağlamadan devam edebilirsiniz.
+                    {t("ev_create_no_classes", "Henüz kendi açtığınız aktif bir sınıf bulunmuyor. Sınıf bağlamadan devam edebilirsiniz.")}
                   </p>
                 ) : (
                   <select
@@ -1018,11 +1053,13 @@ export default function CreateEventModal({
                     onChange={(e) => setLinkedClassId(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-xs font-semibold text-white focus:outline-none cursor-pointer"
                   >
-                    <option value="">Bağlı sınıf yok (İsteğe bağlı)</option>
+                    <option value="">{t("ev_create_no_linked_class", "Bağlı sınıf yok (İsteğe bağlı)")}</option>
                     {teacherClasses.map((cls) => (
                       <option key={cls.id} value={cls.id}>
                         {cls.name} {cls.code ? `(${cls.code})` : ""}{" "}
-                        {cls.price > 0 ? `• ${cls.price} ${cls.currency === "TRY" ? "TL" : cls.currency}` : "• Ücretsiz"}
+                        {cls.price > 0
+                          ? `• ${cls.price} ${cls.currency === "TRY" ? "TL" : cls.currency}`
+                          : `• ${t("ev_create_free_tag", "Ücretsiz")}`}
                       </option>
                     ))}
                   </select>
@@ -1033,17 +1070,24 @@ export default function CreateEventModal({
               <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300 space-y-1.5">
                 <div className="font-bold text-white truncate">{title.trim()}</div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                  <span>{CLUB_CARDS.find((c) => c.type === clubType)?.emoji} {CLUB_CARDS.find((c) => c.type === clubType)?.title}</span>
+                  {(() => {
+                    const card = CLUB_CARDS_META.find((c) => c.type === clubType);
+                    return (
+                      <span>
+                        {card?.emoji} {card ? t(card.titleKey, card.titleFallback) : ""}
+                      </span>
+                    );
+                  })()}
                   <span>•</span>
                   <span>{targetLang}</span>
                   <span>•</span>
                   <span>{cefrLevel}</span>
                   <span>•</span>
-                  <span>{durationMinutes} dk</span>
+                  <span>{durationMinutes} {t("events_min_short", "dk")}</span>
                   <span>•</span>
-                  <span>{maxParticipants} Konuşmacı</span>
+                  <span>{maxParticipants} {t("events_speakers_label", "Konuşmacı")}</span>
                   <span>•</span>
-                  <span>{filledPrompts.length} Soru</span>
+                  <span>{filledPrompts.length} {t("ev_create_questions_unit", "Soru")}</span>
                 </div>
               </div>
             </div>
@@ -1056,7 +1100,7 @@ export default function CreateEventModal({
             <div className="space-y-5 text-center animate-in zoom-in-95 duration-200 py-2">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black">
                 <Lock className="w-3.5 h-3.5" />
-                <span>🔒 Şu An Davete Özel (Vitrine Çıkış Eşiği: 0 / 2 Katılımcı)</span>
+                <span>🔒 {t("ev_create_invite_only_badge", "Şu An Davete Özel (Vitrine Çıkış Eşiği: 0 / 2 Katılımcı)")}</span>
               </div>
 
               <div className="max-w-lg mx-auto space-y-2">
@@ -1064,7 +1108,10 @@ export default function CreateEventModal({
                   {createdEvent.title}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Etkinlik çöplüğünü önlemek için kulübünüz genel vitrinde yayınlanmadan önce davet linkinizle en az 2 katılımcının kayıt olması gerekir.
+                  {t(
+                    "ev_create_threshold_desc",
+                    "Etkinlik çöplüğünü önlemek için kulübünüz genel vitrinde yayınlanmadan önce davet linkinizle en az 2 katılımcının kayıt olması gerekir."
+                  )}
                 </p>
               </div>
 
@@ -1072,7 +1119,7 @@ export default function CreateEventModal({
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-left">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold text-slate-400 uppercase tracking-wider">
-                    Özel Kulüp Davet Linkiniz
+                    {t("ev_create_invite_link_hdr", "Özel Kulüp Davet Linkiniz")}
                   </span>
                   <span className="font-mono font-black text-indigo-300 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30">
                     {createdEvent.invite_slug}
@@ -1095,7 +1142,9 @@ export default function CreateEventModal({
                   >
                     {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                     <span>
-                      {copiedLink ? "Davet Linki Kopyalandı!" : "📋 Davet Linkini Kopyala"}
+                      {copiedLink
+                        ? t("ev_create_link_copied", "Davet Linki Kopyalandı!")
+                        : `📋 ${t("ev_create_copy_link", "Davet Linkini Kopyala")}`}
                     </span>
                   </button>
 
@@ -1106,7 +1155,7 @@ export default function CreateEventModal({
                     className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition"
                   >
                     <Share2 className="w-4 h-4" />
-                    <span>WhatsApp ile Paylaş</span>
+                    <span>{t("ev_create_share_wa", "WhatsApp ile Paylaş")}</span>
                   </a>
                 </div>
               </div>
@@ -1117,7 +1166,7 @@ export default function CreateEventModal({
                   onClick={onClose}
                   className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
                 >
-                  <span>Kulüp Sayfasını Aç</span>
+                  <span>{t("ev_create_open_club_page", "Kulüp Sayfasını Aç")}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </Link>
 
@@ -1126,7 +1175,7 @@ export default function CreateEventModal({
                   onClick={onClose}
                   className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer"
                 >
-                  Vitrine Dön
+                  {t("ev_create_back_to_discover", "Vitrine Dön")}
                 </button>
               </div>
             </div>
@@ -1147,7 +1196,7 @@ export default function CreateEventModal({
                 className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Geri</span>
+                <span>{t("ev_create_btn_back", "Geri")}</span>
               </button>
             ) : (
               <button
@@ -1155,7 +1204,7 @@ export default function CreateEventModal({
                 onClick={onClose}
                 className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-bold transition cursor-pointer"
               >
-                İptal
+                {t("ev_create_btn_cancel", "İptal")}
               </button>
             )}
 
@@ -1169,7 +1218,7 @@ export default function CreateEventModal({
                 }}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer disabled:cursor-not-allowed"
               >
-                <span>İleri: Pedagojik Materyal</span>
+                <span>{t("ev_create_btn_next_material", "İleri: Pedagojik Materyal")}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -1184,7 +1233,7 @@ export default function CreateEventModal({
                 }}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer disabled:cursor-not-allowed"
               >
-                <span>İleri: Katılım & Yayın</span>
+                <span>{t("ev_create_btn_next_publish", "İleri: Katılım & Yayın")}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -1199,12 +1248,12 @@ export default function CreateEventModal({
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Denetleniyor & Oluşturuluyor...</span>
+                    <span>{t("ev_create_btn_submitting", "Denetleniyor & Oluşturuluyor...")}</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    <span>Kulübü Oluştur & Davet Linki Al</span>
+                    <span>{t("ev_create_btn_submit", "Kulübü Oluştur & Davet Linki Al")}</span>
                   </>
                 )}
               </button>

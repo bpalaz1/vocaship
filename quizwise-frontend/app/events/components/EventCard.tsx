@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
 import { downloadSessionIcs } from "../../utils/calendarUtils";
 import CheckoutModal from "../../components/payments/CheckoutModal";
@@ -29,24 +30,27 @@ export interface EventCardProps {
 
 const CLUB_TYPE_META: Record<
   ClubType,
-  { label: string; badgeClass: string; progressClass: string }
+  { emoji: string; labelKey: string; fallback: string; badgeClass: string; progressClass: string }
 > = {
   speaking: {
-    label: "🎙️ Konuşma Kulübü",
-    badgeClass:
-      "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
+    emoji: "🎙️",
+    labelKey: "events_type_speaking",
+    fallback: "Konuşma Kulübü",
+    badgeClass: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
     progressClass: "from-indigo-500 to-violet-500",
   },
   reading: {
-    label: "📖 Okuma Kulübü",
-    badgeClass:
-      "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    emoji: "📖",
+    labelKey: "events_type_reading",
+    fallback: "Okuma Kulübü",
+    badgeClass: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
     progressClass: "from-emerald-500 to-teal-400",
   },
   writing: {
-    label: "✍️ Yazma Kulübü",
-    badgeClass:
-      "bg-amber-500/15 border-amber-400/40 text-amber-300",
+    emoji: "✍️",
+    labelKey: "events_type_writing",
+    fallback: "Yazma Kulübü",
+    badgeClass: "bg-amber-500/15 border-amber-400/40 text-amber-300",
     progressClass: "from-amber-500 to-orange-400",
   },
 };
@@ -54,6 +58,7 @@ const CLUB_TYPE_META: Record<
 export default function EventCard({ event, featured = false }: EventCardProps) {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
+  const { t, language } = useLanguage();
 
   const [copied, setCopied] = useState(false);
   const [addingCalendar, setAddingCalendar] = useState(false);
@@ -84,10 +89,10 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const fillPercent = Math.min(100, Math.round((speakers / maxSpeakers) * 100));
   const isSpeakerFull = speakers >= maxSpeakers;
   const ratingVal = Number(event.host_rating || 0);
-  const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at);
+  const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language);
   const priceLabel =
     Number(event.price || 0) <= 0
-      ? "PRO Üyelere Dahil"
+      ? t("events_pro_included", "PRO Üyelere Dahil")
       : `${event.price} ${event.currency}`;
 
   const detailHref = `/events/${encodeURIComponent(event.invite_slug || event.id)}`;
@@ -102,7 +107,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
       scheduledAtUtc: event.scheduled_at,
       durationMinutes: event.duration_minutes || 45,
       joinUrl,
-      roleLabel: "Küresel Dil Kulübü",
+      roleLabel: t("events_page_title", "Küresel Dil Kulübü"),
     });
   };
 
@@ -113,7 +118,10 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
 
     if (!user && isGuest) {
       openRegistrationGate(
-        "Kulüp etkinliklerini haftalık takvimine eklemek için ücretsiz hesabını oluştur."
+        t(
+          "events_reg_gate_calendar",
+          "Kulüp etkinliklerini haftalık takvimine eklemek için ücretsiz hesabını oluştur."
+        )
       );
       return;
     }
@@ -185,7 +193,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             <span
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
             >
-              {meta.label}
+              {meta.emoji} {t(meta.labelKey, meta.fallback)}
             </span>
 
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-800/90 border border-slate-700 text-slate-200">
@@ -200,7 +208,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
           {isLive && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black tracking-wide animate-pulse">
               <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-              <span>🔴 ŞU AN CANLI</span>
+              <span>🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}</span>
             </span>
           )}
         </div>
@@ -214,12 +222,14 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 font-medium">
           <span className="inline-flex items-center gap-1.5 text-slate-200">
             <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            <span>{formattedLocalTime || "Yakında"}</span>
+            <span>{formattedLocalTime || t("events_soon", "Yakında")}</span>
           </span>
           <span className="text-slate-600">•</span>
           <span className="inline-flex items-center gap-1 text-slate-400">
             <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span>{event.duration_minutes} dk</span>
+            <span>
+              {event.duration_minutes} {t("events_min_short", "dk")}
+            </span>
           </span>
         </div>
       </div>
@@ -233,7 +243,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               {(event.host_name || "V").slice(0, 1)}
             </div>
             <span className="text-slate-200 font-semibold truncate">
-              {event.host_name || event.host_username || "VocaShip Organizatörü"}
+              {event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü")}
             </span>
           </div>
 
@@ -249,14 +259,14 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             <span className="inline-flex items-center gap-1 font-bold text-slate-300">
               <Users className="w-3.5 h-3.5 text-slate-400" />
               <span>
-                {speakers}/{maxSpeakers} Konuşmacı
+                {speakers}/{maxSpeakers} {t("events_speakers_label", "Konuşmacı")}
               </span>
             </span>
 
             {isSpeakerFull ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold">
                 <Headphones className="w-3 h-3" />
-                <span>🎧 Dinleyici Modu Açık</span>
+                <span>🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}</span>
               </span>
             ) : (
               <span
@@ -301,15 +311,15 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             href={detailHref}
             className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
           >
-            <span>Detay / Katıl</span>
+            <span>{t("events_btn_join", "Katıl")}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
 
           <button
             type="button"
             onClick={handleCopyInviteLink}
-            title={copied ? "Davet linki kopyalandı!" : "Davet linkini kopyala"}
-            aria-label="Davet linkini kopyala"
+            title={copied ? t("events_invite_copied", "Davet linki kopyalandı!") : t("events_copy_invite_link", "Davet linkini kopyala")}
+            aria-label={t("events_copy_invite_link", "Davet linkini kopyala")}
             className={`p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center ${
               copied
                 ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
@@ -339,7 +349,9 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               <CalendarPlus className="w-3.5 h-3.5 text-violet-400" />
             )}
             <span>
-              {addedToCalendar ? "Takvimine Eklendi (🟣)" : "📅 Takvimime Ekle"}
+              {addedToCalendar
+                ? `${t("events_added_to_calendar", "Takvimine Eklendi")} (🟣)`
+                : `📅 ${t("events_btn_add_calendar", "Takvimime Ekle")}`}
             </span>
           </button>
 
@@ -347,7 +359,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             <button
               type="button"
               onClick={handleDownloadIcs}
-              title="Takvim (.ics) dosyasını indir"
+              title={t("events_download_ics_title", "Takvim (.ics) dosyasını indir")}
               className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
@@ -362,7 +374,10 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
           isOpen={showProUpgrade}
           onClose={() => setShowProUpgrade(false)}
           mode="pro_plan"
-          reasonMessage="Küresel dil kulüplerine kayıt olmak ve takviminize eklemek için PRO üyeliğe geçin."
+          reasonMessage={t(
+            "events_pro_gate_calendar",
+            "Küresel dil kulüplerine kayıt olmak ve takviminize eklemek için PRO üyeliğe geçin."
+          )}
         />
       )}
     </div>

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
+import { useLanguage } from "../context/LanguageContext";
 import EventCard from "./components/EventCard";
 import CreateEventModal from "./components/CreateEventModal";
 import {
@@ -22,39 +23,40 @@ import {
   mapProfileLevelToCefrBand,
 } from "./types";
 
-const CLUB_TYPE_OPTIONS: Array<{ value: "all" | "speaking" | "reading" | "writing"; label: string }> = [
-  { value: "all", label: "Tümü" },
-  { value: "speaking", label: "🎙️ Konuşma" },
-  { value: "reading", label: "📖 Okuma" },
-  { value: "writing", label: "✍️ Yazma" },
-];
-
-const TARGET_LANG_OPTIONS = [
-  { value: "ALL", label: "Tüm Diller" },
-  { value: "EN", label: "🇬🇧 EN" },
-  { value: "DE", label: "🇩🇪 DE" },
-  { value: "ES", label: "🇪🇸 ES" },
-  { value: "FR", label: "🇫🇷 FR" },
-  { value: "TR", label: "🇹🇷 TR" },
-];
-
-const CEFR_OPTIONS: Array<{ value: CefrBand; label: string }> = [
-  { value: "ALL", label: "Tüm Seviyeler" },
-  { value: "A1-A2", label: "A1-A2" },
-  { value: "B1-B2", label: "B1-B2" },
-  { value: "C1-C2", label: "C1-C2" },
-];
-
-const TIME_FILTER_OPTIONS: Array<{ value: EventTimeFilter; label: string }> = [
-  { value: "all", label: "Tümü" },
-  { value: "live", label: "🔴 Şu An Canlı" },
-  { value: "today", label: "🔥 Bugün" },
-  { value: "week", label: "Bu Hafta" },
-];
-
 export default function EventsDiscoverPage() {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
+  const { t } = useLanguage();
+
+  const clubTypeOptions: Array<{ value: "all" | "speaking" | "reading" | "writing"; label: string }> = [
+    { value: "all", label: t("events_filter_all", "Tümü") },
+    { value: "speaking", label: `🎙️ ${t("events_type_speaking_short", "Konuşma")}` },
+    { value: "reading", label: `📖 ${t("events_type_reading_short", "Okuma")}` },
+    { value: "writing", label: `✍️ ${t("events_type_writing_short", "Yazma")}` },
+  ];
+
+  const targetLangOptions = [
+    { value: "ALL", label: t("events_all_languages", "Tüm Diller") },
+    { value: "EN", label: "🇬🇧 EN" },
+    { value: "DE", label: "🇩🇪 DE" },
+    { value: "ES", label: "🇪🇸 ES" },
+    { value: "FR", label: "🇫🇷 FR" },
+    { value: "TR", label: "🇹🇷 TR" },
+  ];
+
+  const cefrOptions: Array<{ value: CefrBand; label: string }> = [
+    { value: "ALL", label: t("events_all_levels", "Tüm Seviyeler") },
+    { value: "A1-A2", label: "A1-A2" },
+    { value: "B1-B2", label: "B1-B2" },
+    { value: "C1-C2", label: "C1-C2" },
+  ];
+
+  const timeFilterOptions: Array<{ value: EventTimeFilter; label: string }> = [
+    { value: "all", label: t("events_filter_all", "Tümü") },
+    { value: "live", label: `🔴 ${t("events_time_live", "Şu An Canlı")}` },
+    { value: "today", label: `🔥 ${t("events_time_today", "Bugün")}` },
+    { value: "week", label: t("events_time_week", "Bu Hafta") },
+  ];
 
   // Kullanıcının yerel saat dilimi
   const [userTimeZone, setUserTimeZone] = useState<string>("UTC");
@@ -121,13 +123,13 @@ export default function EventsDiscoverPage() {
       setEvents(data.events);
     } catch (err) {
       console.warn("[EventsPage] Keşif verisi alınamadı:", err);
-      setErrorMsg("Kulüpler şu an yüklenemedi. Lütfen birazdan tekrar deneyin.");
+      setErrorMsg(t("events_load_error", "Kulüpler şu an yüklenemedi. Lütfen birazdan tekrar deneyin."));
       setRecommended([]);
       setEvents([]);
     } finally {
       setLoading(false);
     }
-  }, [targetLang, cefrLevel, clubType, timeFilter, debouncedSearch]);
+  }, [targetLang, cefrLevel, clubType, timeFilter, debouncedSearch, t]);
 
   useEffect(() => {
     void loadDiscoverEvents();
@@ -136,7 +138,10 @@ export default function EventsDiscoverPage() {
   const handleOpenCreateClub = () => {
     if (!user && isGuest) {
       openRegistrationGate(
-        "Yeni bir küresel dil kulübü açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
+        t(
+          "events_reg_gate_create",
+          "Yeni bir küresel dil kulübü açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
+        )
       );
       return;
     }
@@ -172,7 +177,7 @@ export default function EventsDiscoverPage() {
                 <span className="w-10 h-10 rounded-2xl bg-indigo-600/20 border border-indigo-500/35 flex items-center justify-center text-xl shadow-inner shrink-0">
                   🌍
                 </span>
-                <span>Küresel Dil Kulüpleri</span>
+                <span>{t("events_page_title", "Küresel Dil Kulüpleri")}</span>
               </h1>
 
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-mono font-semibold text-slate-300">
@@ -182,7 +187,10 @@ export default function EventsDiscoverPage() {
             </div>
 
             <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
-              Dünyanın dört bir yanından PRO üyelerle seviyenize uygun konuşma, okuma ve yazma kulüplerine katılın; tüm saatler yerel saat diliminize göre otomatik gösterilir.
+              {t(
+                "events_page_subtitle",
+                "Dünyanın dört bir yanından PRO üyelerle seviyenize uygun konuşma, okuma ve yazma kulüplerine katılın; tüm saatler yerel saat diliminize göre otomatik gösterilir."
+              )}
             </p>
           </div>
 
@@ -191,7 +199,7 @@ export default function EventsDiscoverPage() {
               type="button"
               onClick={() => void loadDiscoverEvents()}
               disabled={loading}
-              title="Listeyi Yenile"
+              title={t("events_refresh_list", "Listeyi Yenile")}
               className="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-indigo-400" : ""}`} />
@@ -203,7 +211,7 @@ export default function EventsDiscoverPage() {
               className="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Yeni Kulüp Aç</span>
+              <span>{t("events_btn_create", "+ Yeni Kulüp Aç")}</span>
             </button>
           </div>
         </div>
@@ -214,7 +222,7 @@ export default function EventsDiscoverPage() {
         <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl backdrop-blur-md flex flex-wrap xl:flex-nowrap items-center gap-2.5">
           {/* Kulüp Türü Hapları */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 overflow-x-auto max-w-full">
-            {CLUB_TYPE_OPTIONS.map((opt) => (
+            {clubTypeOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
@@ -233,12 +241,12 @@ export default function EventsDiscoverPage() {
           {/* Hedef Dil & CEFR Seçicileri */}
           <div className="flex items-center gap-2 shrink-0">
             <select
-              aria-label="Hedef Dil"
+              aria-label={t("events_target_lang_label", "Hedef Dil")}
               value={targetLang}
               onChange={(e) => setTargetLang(e.target.value)}
               className="px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
             >
-              {TARGET_LANG_OPTIONS.map((lang) => (
+              {targetLangOptions.map((lang) => (
                 <option key={lang.value} value={lang.value}>
                   {lang.label}
                 </option>
@@ -246,12 +254,12 @@ export default function EventsDiscoverPage() {
             </select>
 
             <select
-              aria-label="CEFR Seviyesi"
+              aria-label={t("events_cefr_label", "CEFR Seviyesi")}
               value={cefrLevel}
               onChange={(e) => setCefrLevel(e.target.value as CefrBand)}
               className="px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
             >
-              {CEFR_OPTIONS.map((lvl) => (
+              {cefrOptions.map((lvl) => (
                 <option key={lvl.value} value={lvl.value}>
                   {lvl.label}
                 </option>
@@ -261,7 +269,7 @@ export default function EventsDiscoverPage() {
 
           {/* Zaman Filtre Hapları */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 overflow-x-auto max-w-full">
-            {TIME_FILTER_OPTIONS.map((tf) => (
+            {timeFilterOptions.map((tf) => (
               <button
                 key={tf.value}
                 type="button"
@@ -286,7 +294,7 @@ export default function EventsDiscoverPage() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Konu, başlık veya organizatör ara..."
+              placeholder={t("events_search_placeholder", "Konu, başlık veya organizatör ara...")}
               className="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition"
             />
             {searchInput && (
@@ -294,7 +302,7 @@ export default function EventsDiscoverPage() {
                 type="button"
                 onClick={() => setSearchInput("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
-                aria-label="Aramayı temizle"
+                aria-label={t("events_clear_search", "Aramayı temizle")}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -311,7 +319,7 @@ export default function EventsDiscoverPage() {
               onClick={() => void loadDiscoverEvents()}
               className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 text-xs font-bold cursor-pointer shrink-0"
             >
-              Tekrar Dene
+              {t("events_retry", "Tekrar Dene")}
             </button>
           </div>
         )}
@@ -348,11 +356,11 @@ export default function EventsDiscoverPage() {
                       <Sparkles className="w-4 h-4" />
                     </div>
                     <h2 className="text-base sm:text-lg font-black text-white tracking-tight">
-                      ✨ Sana Özel Önerilenler
+                      ✨ {t("events_recommended_title", "Sana Özel Önerilenler")}
                     </h2>
                   </div>
                   <span className="text-[11px] font-mono text-slate-400">
-                    Kalite & Seviye Eşleşmesi
+                    {t("events_recommended_badge", "Kalite & Seviye Eşleşmesi")}
                   </span>
                 </div>
 
@@ -369,7 +377,7 @@ export default function EventsDiscoverPage() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h2 className="text-base sm:text-lg font-black text-white tracking-tight">
-                    📋 Tüm Aktif Kulüpler
+                    📋 {t("events_all_active_title", "Tüm Aktif Kulüpler")}
                   </h2>
                   <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-mono font-bold text-slate-300">
                     {events.length}
@@ -382,7 +390,7 @@ export default function EventsDiscoverPage() {
                     onClick={resetFilters}
                     className="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
                   >
-                    Filtreleri Temizle
+                    {t("events_clear_filters", "Filtreleri Temizle")}
                   </button>
                 )}
               </div>
@@ -396,13 +404,19 @@ export default function EventsDiscoverPage() {
                   <div className="max-w-md mx-auto space-y-1.5">
                     <h3 className="text-lg font-black text-white">
                       {hasActiveFilters
-                        ? "Seçilen filtrelere uygun aktif kulüp bulunamadı"
-                        : "Henüz vitrinde aktif bir kulüp yok"}
+                        ? t("events_empty_filtered_title", "Seçilen filtrelere uygun aktif kulüp bulunamadı")
+                        : t("events_empty_title", "Henüz vitrinde aktif bir kulüp yok")}
                     </h3>
                     <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
                       {hasActiveFilters
-                        ? "Farklı bir seviye, dil veya zaman filtresi deneyebilir ya da kendi dil kulübünü hemen başlatabilirsin."
-                        : "Topluluğa öncülük et — 3 tartışma sorusu belirleyip davet linkini paylaş, 2 katılımcıya ulaştığında kulübün vitrinde yerini alsın!"}
+                        ? t(
+                            "events_empty_filtered_desc",
+                            "Farklı bir seviye, dil veya zaman filtresi deneyebilir ya da kendi dil kulübünü hemen başlatabilirsin."
+                          )
+                        : t(
+                            "events_empty_desc",
+                            "Topluluğa öncülük et — 3 tartışma sorusu belirleyip davet linkini paylaş, 2 katılımcıya ulaştığında kulübün vitrinde yerini alsın!"
+                          )}
                     </p>
                   </div>
 
@@ -413,7 +427,7 @@ export default function EventsDiscoverPage() {
                         onClick={resetFilters}
                         className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
                       >
-                        Tüm Kulüpleri Göster
+                        {t("events_show_all_btn", "Tüm Kulüpleri Göster")}
                       </button>
                     )}
 
@@ -423,7 +437,7 @@ export default function EventsDiscoverPage() {
                       className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>İlk kulübü sen aç</span>
+                      <span>{t("events_create_first_btn", "İlk kulübü sen aç")}</span>
                     </button>
                   </div>
                 </div>

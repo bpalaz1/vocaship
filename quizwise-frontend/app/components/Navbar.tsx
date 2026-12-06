@@ -83,45 +83,45 @@ export default function Navbar() {
     };
   }, [isUserDropdownOpen]);
 
-  // 5 Temel Menü Bağlantısı
+  // 7 Temel Menü Bağlantısı (Tüm 7 Dille %100 Senkronize)
   const navLinks = [
     {
-      name: t("nav_library", "Kelime Havuzu"),
+      name: t("nav_word_pool", "Kelime Havuzu"),
       href: "/",
       icon: Layers,
       emoji: "📚",
       isActive: pathname === "/" || pathname.startsWith("/study"),
     },
     {
-      name: t("nav_reading", "Okuma Odası"),
+      name: t("nav_reading_room", "Okuma Odası"),
       href: "/reading",
       icon: BookOpen,
       emoji: "📖",
       isActive: pathname.startsWith("/reading"),
     },
     {
-      name: t("nav_speaking", "Konuşma Salonu"),
+      name: t("nav_speaking_studio", "Konuşma Stüdyosu"),
       href: "/speaking",
       icon: Mic,
       emoji: "🎙️",
       isActive: pathname.startsWith("/speaking"),
     },
     {
-      name: t("nav_writing", "Writing"),
+      name: t("nav_writing_studio", "Yazma Stüdyosu"),
       href: "/writing",
       icon: PenTool,
       emoji: "✍️",
       isActive: pathname.startsWith("/writing"),
     },
     {
-      name: t("nav_games", "Oyun Arenası"),
+      name: t("nav_game_arena", "Oyun Arenası"),
       href: "/games",
       icon: Gamepad2,
       emoji: "🎮",
       isActive: pathname.startsWith("/games"),
     },
     {
-      name: t("nav_classroom", "Sınıflarım"),
+      name: t("nav_classrooms", "Sınıflarım"),
       href: "/classroom",
       icon: GraduationCap,
       emoji: "🎓",
