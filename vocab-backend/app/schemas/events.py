@@ -96,3 +96,15 @@ class EventActionRequest(BaseModel):
     host_id: Optional[str] = Field(
         default=None, description="Opsiyonel organizatör kimlik doğrulaması"
     )
+
+
+class EventLiveKitTokenRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, description="Canlı kulüp odasına bağlanacak kullanıcının kimliği")
+
+    @field_validator("user_id")
+    @classmethod
+    def validate_user_id(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir user_id zorunludur.")
+        return clean

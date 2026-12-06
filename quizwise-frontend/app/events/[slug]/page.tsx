@@ -1,0 +1,1291 @@
+"use client";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  LiveKitRoom,
+  RoomAudioRenderer,
+  VideoTrack,
+  useTracks,
+  useParticipants,
+  useLocalParticipant,
+  useRoomContext,
+  isTrackReference,
+} from "@livekit/components-react";
+import { RoomEvent, Track } from "livekit-client";
+import {
+  ArrowLeft,
+  Calendar,
+  Clock,
+  Star,
+  Users,
+  Lock,
+  Copy,
+  Check,
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  Headphones,
+  Flag,
+  LogOut,
+  Play,
+  Square,
+  ChevronLeft,
+  ChevronRight,
+  Volume2,
+  BookOpen,
+  Sparkles,
+  Loader2,
+  AlertTriangle,
+  School,
+  ArrowUpRight,
+  UserX,
+  Crown,
+  X,
+} from "lucide-react";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
+import { useProfile } from "../../context/ProfileContext";
+import { API_BASE } from "../../config";
+import CheckoutModal from "../../components/payments/CheckoutModal";
+import {
+  EventItem,
+  ClubType,
+  formatLocalEventDateTime,
+  normalizeEventItem,
+} from "../types";
+
+const CLUB_BADGES: Record<ClubType, { label: string; badgeClass: string }> = {
+  speaking: {
+    label: "🎙️ Konuşma Kulübü",
+    badgeClass: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
+  },
+  reading: {
+    label: "📖 Okuma Kulübü",
+    badgeClass: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+  },
+  writing: {
+    label: "✍️ Yazma Kulübü",
+    badgeClass: "bg-amber-500/15 border-amber-400/40 text-amber-300",
+  },
+};
+
+function mapTargetLangToSpeechLocale(targetLang?: string): string {
+  const code = String(targetLang || "EN").trim().toUpperCase();
+  switch (code) {
+    case "DE":
+      return "de-DE";
+    case "ES":
+      return "es-ES";
+    case "FR":
+      return "fr-FR";
+    case "TR":
+      return "tr-TR";
+    default:
+      return "en-US";
+  }
+}
+
+function speakWord(word: string, targetLang?: string, onDone?: () => void) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onDone?.();
+    return;
+  }
+  const clean = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").trim();
+  if (!clean) {
+    onDone?.();
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = mapTargetLangToSpeechLocale(targetLang);
+    utter.rate = 0.9;
+    utter.onend = () => onDone?.();
+    utter.onerror = () => onDone?.();
+    window.speechSynthesis.speak(utter);
+  } catch {
+    onDone?.();
+  }
+}
+
+interface ClubLiveStageProps {
+  event: EventItem;
+  userId: string;
+  role: "speaker" | "listener";
+  isHost: boolean;
+  onEventUpdated: (patch: Partial<EventItem>) => void;
+  onLeaveRoom: () => void;
+}
+
+function ClubLiveStage({
+  event,
+  userId,
+  role,
+  isHost,
+  onEventUpdated,
+  onLeaveRoom,
+}: ClubLiveStageProps) {
+  const room = useRoomContext();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
+  const participants = useParticipants();
+  const cameraTracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }]);
+
+  const canPublish = isHost || role === "speaker";
+  const prompts = useMemo(
+    () => (Array.isArray(event.discussion_prompts) ? event.discussion_prompts : []),
+    [event.discussion_prompts]
+  );
+  const vocabList = useMemo(() => {
+    const raw = Array.isArray(event.target_vocabulary) ? event.target_vocabulary : [];
+    return raw
+      .map((item) => (typeof item === "string" ? item : String(item?.word || "")))
+      .map((w) => w.trim())
+      .filter(Boolean);
+  }, [event.target_vocabulary]);
+
+  const [promptIndex, setPromptIndex] = useState(0);
+  const [activeSpokenWord, setActiveSpokenWord] = useState<string | null>(null);
+  const [statusLoading, setStatusLoading] = useState<"start" | "complete" | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [roomToast, setRoomToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setRoomToast(msg);
+    setTimeout(() => {
+      setRoomToast((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  }, []);
+
+  // DataChannel dinleyicisi: soru senkronizasyonu & organizatör moderasyon komutları (mute / kick)
+  useEffect(() => {
+    if (!room) return;
+    const handleData = (payload: Uint8Array) => {
+      try {
+        const text = new TextDecoder().decode(payload);
+        const msg = JSON.parse(text);
+        if (!msg || typeof msg !== "object") return;
+
+        if (msg.type === "PROMPT_INDEX" && typeof msg.index === "number") {
+          setPromptIndex(Math.max(0, Math.min(Math.max(0, prompts.length - 1), msg.index)));
+        } else if (msg.type === "HOST_MUTE" && msg.targetIdentity === userId) {
+          void localParticipant?.setMicrophoneEnabled(false);
+          showToast("Organizatör mikrofonunuzu sessize aldı.");
+        } else if (msg.type === "HOST_KICK" && msg.targetIdentity === userId) {
+          showToast("Organizatör sizi odadan çıkardı.");
+          void room.disconnect();
+          onLeaveRoom();
+        }
+      } catch {}
+    };
+    room.on(RoomEvent.DataReceived, handleData);
+    return () => {
+      room.off(RoomEvent.DataReceived, handleData);
+    };
+  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, showToast]);
+
+  const publishRoomCommand = useCallback(
+    async (dataObj: Record<string, any>) => {
+      try {
+        const encoded = new TextEncoder().encode(JSON.stringify(dataObj));
+        await room.localParticipant.publishData(encoded, { reliable: true });
+      } catch {}
+    },
+    [room]
+  );
+
+  const handleChangePrompt = (nextIdx: number) => {
+    if (prompts.length === 0) return;
+    const clamped = Math.max(0, Math.min(prompts.length - 1, nextIdx));
+    setPromptIndex(clamped);
+    if (isHost) {
+      void publishRoomCommand({ type: "PROMPT_INDEX", index: clamped });
+    }
+  };
+
+  const handleToggleMic = async () => {
+    if (!canPublish) return;
+    try {
+      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+    } catch {
+      showToast("Mikrofon erişimi sağlanamadı. Tarayıcı izinlerini kontrol edin.");
+    }
+  };
+
+  const handleToggleCamera = async () => {
+    if (!canPublish) return;
+    try {
+      await localParticipant.setCameraEnabled(!isCameraEnabled);
+    } catch {
+      showToast("Kamera erişimi sağlanamadı. Tarayıcı izinlerini kontrol edin.");
+    }
+  };
+
+  const handleStartEvent = async () => {
+    if (!isHost || statusLoading) return;
+    setStatusLoading("start");
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const token = getAuthToken();
+      const res = await fetch(`${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/start`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ host_id: userId }),
+      });
+      if (res.ok) {
+        onEventUpdated({ visibility_status: "live" });
+        showToast("🔴 Kulüp canlı yayına alındı!");
+      }
+    } finally {
+      setStatusLoading(null);
+    }
+  };
+
+  const handleCompleteEvent = async () => {
+    if (!isHost || statusLoading) return;
+    setStatusLoading("complete");
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const token = getAuthToken();
+      const res = await fetch(`${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/complete`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ host_id: userId }),
+      });
+      if (res.ok) {
+        onEventUpdated({ visibility_status: "completed" });
+        await room.disconnect();
+        onLeaveRoom();
+      }
+    } finally {
+      setStatusLoading(null);
+    }
+  };
+
+  const handleSubmitReport = async () => {
+    if (reportSubmitting) return;
+    setReportSubmitting(true);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const res = await fetch(`${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userId,
+          reason: reportReason.trim() || "Uygunsuz içerik veya davranış",
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setReportOpen(false);
+        setReportReason("");
+        if (data?.removed_from_discover) {
+          onEventUpdated({ visibility_status: "expired" });
+          showToast("Şikayetiniz alındı. Etkinlik vitrinden kaldırıldı.");
+        } else {
+          showToast("Şikayetiniz moderasyon ekibine iletildi.");
+        }
+      }
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
+  const handleWordClick = (rawWord: string) => {
+    setActiveSpokenWord(rawWord);
+    speakWord(rawWord, event.target_lang, () => setActiveSpokenWord(null));
+  };
+
+  const clubBadge = CLUB_BADGES[event.club_type] || CLUB_BADGES.speaking;
+  const isReadingOrWriting = event.club_type === "reading" || event.club_type === "writing";
+
+  // Kamera track'lerini participant identity ile eşle
+  const trackByIdentity = useMemo(() => {
+    const map = new Map<string, (typeof cameraTracks)[number]>();
+    for (const tr of cameraTracks) {
+      if (isTrackReference(tr) && tr.participant?.identity) {
+        map.set(tr.participant.identity, tr);
+      }
+    }
+    return map;
+  }, [cameraTracks]);
+
+  return (
+    <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex flex-col">
+      <RoomAudioRenderer />
+
+      {/* ÜST CANLI ODA BARI */}
+      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0B0F19]/95 backdrop-blur-md px-4 sm:px-6 py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${clubBadge.badgeClass}`}>
+              {clubBadge.label}
+            </span>
+            <h1 className="text-sm sm:text-base font-black text-white truncate">
+              {event.title}
+            </h1>
+            {event.visibility_status === "live" && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black animate-pulse shrink-0">
+                🔴 CANLI
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-bold text-slate-300">
+              {isHost ? "👑 Organizatör" : role === "speaker" ? "🎙️ Konuşmacı" : "🎧 Dinleyici"}
+            </span>
+
+            {isHost && event.visibility_status !== "live" && (
+              <button
+                type="button"
+                disabled={statusLoading !== null}
+                onClick={() => void handleStartEvent()}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-50"
+              >
+                {statusLoading === "start" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                )}
+                <span>▶️ Kulübü Canlıya Al</span>
+              </button>
+            )}
+
+            {isHost && (
+              <button
+                type="button"
+                disabled={statusLoading !== null}
+                onClick={() => void handleCompleteEvent()}
+                className="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              >
+                {statusLoading === "complete" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                )}
+                <span>⏹️ Oturumu Bitir</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* BİLDİRİM TOAST */}
+      {roomToast && (
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
+          <div className="px-4 py-2.5 rounded-2xl bg-indigo-950/90 border border-indigo-500/40 text-indigo-200 text-xs font-bold flex items-center justify-between">
+            <span>{roomToast}</span>
+            <button type="button" onClick={() => setRoomToast(null)} className="text-indigo-300 hover:text-white cursor-pointer">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ANA 2 SÜTUNLU CANLI SAHNE */}
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* SOL / MERKEZ SAHNE (KULÜP MODUNA GÖRE DİNAMİK) */}
+        <section className="lg:col-span-8 flex flex-col gap-5">
+          {!isReadingOrWriting ? (
+            /* KONUŞMA KULÜBÜ SAHNESİ: TARTIŞMA SORULARI KARTI */
+            <div className="flex-1 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 border border-indigo-500/30 p-6 sm:p-8 shadow-2xl flex flex-col justify-between gap-6 min-h-[340px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-300 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Tartışma Kartı</span>
+                </span>
+                {prompts.length > 0 && (
+                  <span className="text-xs font-mono font-bold text-slate-400">
+                    Soru {promptIndex + 1} / {prompts.length}
+                  </span>
+                )}
+              </div>
+
+              <div className="py-4">
+                {prompts.length > 0 ? (
+                  <p className="text-xl sm:text-2xl md:text-3xl font-black text-white leading-snug tracking-tight">
+                    &ldquo;{prompts[promptIndex]}&rdquo;
+                  </p>
+                ) : (
+                  <p className="text-base text-slate-400">
+                    Bu oturum için tartışma sorusu eklenmemiş.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800/80">
+                <button
+                  type="button"
+                  disabled={promptIndex <= 0}
+                  onClick={() => handleChangePrompt(promptIndex - 1)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>◀ Önceki Soru</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={promptIndex >= prompts.length - 1}
+                  onClick={() => handleChangePrompt(promptIndex + 1)}
+                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <span>Sonraki Soru ▶</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* OKUMA / YAZMA KULÜBÜ SAHNESİ: TIKLANABİLİR TELAFUZLU ORTAK METİN */
+            <div className="rounded-3xl bg-slate-900/95 border border-emerald-500/30 p-6 sm:p-8 shadow-2xl space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <div className="flex items-center gap-2 text-emerald-300 text-xs font-black uppercase tracking-wider">
+                  <BookOpen className="w-4 h-4" />
+                  <span>Ortak Çalışma Metni</span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Telaffuz için herhangi bir kelimeye tıkla</span>
+                </span>
+              </div>
+
+              {event.reading_text ? (
+                <div className="text-base sm:text-lg leading-loose text-slate-100 font-normal space-y-4">
+                  {event.reading_text.split(/\n+/).map((paragraph, pIdx) => (
+                    <p key={pIdx} className="leading-8">
+                      {paragraph.split(/(\s+)/).map((token, tIdx) => {
+                        if (/^\s+$/.test(token)) {
+                          return <React.Fragment key={tIdx}>{token}</React.Fragment>;
+                        }
+                        const isSpeakingThis = activeSpokenWord === token;
+                        return (
+                          <span
+                            key={tIdx}
+                            onClick={() => handleWordClick(token)}
+                            title="Telaffuzu dinle"
+                            className={`inline-block rounded-md px-0.5 transition cursor-pointer ${
+                              isSpeakingThis
+                                ? "bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400"
+                                : "hover:bg-indigo-500/25 hover:text-indigo-200"
+                            }`}
+                          >
+                            {token}
+                          </span>
+                        );
+                      })}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400 italic">
+                  Bu kulüp için paylaşılan okuma metni bulunmuyor.
+                </p>
+              )}
+
+              {/* Okuma/Yazma Kulübünde Tartışma Soruları Kompakt Şeridi */}
+              {prompts.length > 0 && (
+                <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-indigo-300">
+                      💬 Tartışma Sorusu ({promptIndex + 1}/{prompts.length})
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={promptIndex <= 0}
+                        onClick={() => handleChangePrompt(promptIndex - 1)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] font-bold text-white cursor-pointer"
+                      >
+                        ◀ Önceki
+                      </button>
+                      <button
+                        type="button"
+                        disabled={promptIndex >= prompts.length - 1}
+                        onClick={() => handleChangePrompt(promptIndex + 1)}
+                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-[11px] font-bold text-white cursor-pointer"
+                      >
+                        Sonraki ▶
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-sm font-bold text-white">{prompts[promptIndex]}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* HEDEF KELİMELER ALT ŞERİDİ (SM-2 HEDEF KELİME ROZETLERİ) */}
+          {vocabList.length > 0 && (
+            <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Hedef Kelimeler (Telaffuz için tıkla)</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-500">
+                  {vocabList.length} kelime
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {vocabList.map((word) => (
+                  <button
+                    key={word}
+                    type="button"
+                    onClick={() => handleWordClick(word)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                      activeSpokenWord === word
+                        ? "bg-emerald-500/25 border-emerald-400 text-emerald-200"
+                        : "bg-slate-950/80 border-slate-800 hover:border-cyan-500/50 text-cyan-200"
+                    }`}
+                  >
+                    <Volume2 className="w-3 h-3 text-cyan-400" />
+                    <span>{word}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* SAĞ SÜTUN: KAMERA GALERİSİ (GRID-COLS-2), MODERASYON & ÖĞRENCİ BULMA HUNİSİ */}
+        <aside className="lg:col-span-4 flex flex-col gap-4">
+          {/* Canlı Kamera Galerisi */}
+          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Canlı Katılımcılar</span>
+              </h2>
+              <span className="text-[11px] font-mono font-bold text-slate-400">
+                {participants.length} kişi
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {participants.map((p) => {
+                const trackRef = trackByIdentity.get(p.identity);
+                const speaking = p.isSpeaking;
+                const isSelf = p.identity === localParticipant?.identity;
+                const isParticipantHost = p.identity === event.host_id;
+
+                return (
+                  <div
+                    key={p.identity}
+                    className={`relative aspect-video rounded-2xl bg-slate-950 overflow-hidden border-2 transition-all ${
+                      speaking
+                        ? "border-emerald-400 ring-2 ring-emerald-400/40 shadow-lg shadow-emerald-500/25"
+                        : "border-slate-800"
+                    }`}
+                  >
+                    {trackRef && isTrackReference(trackRef) ? (
+                      <VideoTrack
+                        trackRef={trackRef}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-slate-900 to-slate-950">
+                        <div
+                          className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black ${
+                            speaking
+                              ? "bg-emerald-500/25 text-emerald-300 border border-emerald-400"
+                              : "bg-slate-800 text-indigo-300 border border-slate-700"
+                          }`}
+                        >
+                          {(p.name || p.identity || "K").slice(0, 1).toUpperCase()}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* İsim & Durum Rozeti */}
+                    <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-sm">
+                      <span className="text-[10px] font-bold text-white truncate flex items-center gap-1">
+                        {isParticipantHost && <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />}
+                        <span className="truncate">
+                          {p.name || "Katılımcı"}
+                          {isSelf ? " (Sen)" : ""}
+                        </span>
+                      </span>
+                      {!p.isMicrophoneEnabled && (
+                        <MicOff className="w-3 h-3 text-rose-400 shrink-0" />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Organizatör Katılımcı Moderasyonu (Sessize Al / Çıkar) */}
+            {isHost && participants.filter((p) => p.identity !== userId).length > 0 && (
+              <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Organizatör Kontrolleri
+                </span>
+                <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                  {participants
+                    .filter((p) => p.identity !== userId)
+                    .map((p) => (
+                      <div
+                        key={`ctrl-${p.identity}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs"
+                      >
+                        <span className="text-slate-200 font-semibold truncate">
+                          {p.name || p.identity}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            title="Sessize Al"
+                            onClick={() => {
+                              void publishRoomCommand({
+                                type: "HOST_MUTE",
+                                targetIdentity: p.identity,
+                              });
+                              showToast(`${p.name || "Katılımcı"} sessize alındı.`);
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 transition cursor-pointer"
+                          >
+                            <MicOff className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Odadan Çıkar"
+                            onClick={() => {
+                              void publishRoomCommand({
+                                type: "HOST_KICK",
+                                targetIdentity: p.identity,
+                              });
+                              showToast(`${p.name || "Katılımcı"} odadan çıkarıldı.`);
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 transition cursor-pointer"
+                          >
+                            <UserX className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* ÖĞRENCİ BULMA HUNİSİ KARTI (linked_class_slug varsa) */}
+          {event.linked_class_slug && (
+            <Link
+              href={`/join/${encodeURIComponent(event.linked_class_slug)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group p-4 rounded-3xl bg-gradient-to-br from-indigo-950/80 via-slate-900 to-violet-950/60 border border-indigo-500/45 hover:border-indigo-400 shadow-xl transition space-y-2.5 block"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-indigo-300">
+                  <School className="w-4 h-4" />
+                  <span>🏫 Eğitmenin Özel Sınıfı</span>
+                </span>
+                <ArrowUpRight className="w-4 h-4 text-indigo-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </div>
+              <p className="text-sm font-black text-white leading-snug">
+                {event.linked_class_title || "Özel Sınıf"}
+              </p>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Düzenli derslere katılmak için incele →
+              </p>
+            </Link>
+          )}
+        </aside>
+      </main>
+
+      {/* ŞİKAYET MODAL ŞERİDİ */}
+      {reportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-rose-500/40 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <Flag className="w-4 h-4 text-rose-400" />
+                <span>Etkinliği Şikayet Et</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              rows={3}
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Şikayet nedeninizi kısaca yazın (spam, uygunsuz davranış vb.)..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-rose-500 text-xs text-white placeholder-slate-500 focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                disabled={reportSubmitting}
+                onClick={() => void handleSubmitReport()}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {reportSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Şikayeti Gönder</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ALT KONTROL BARI */}
+      <footer className="sticky bottom-0 z-30 border-t border-slate-800/90 bg-[#0B0F19]/95 backdrop-blur-md px-4 py-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-2.5">
+          <div className="flex items-center gap-2">
+            {canPublish ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleMic()}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 border transition cursor-pointer ${
+                    isMicrophoneEnabled
+                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                      : "bg-rose-500/20 hover:bg-rose-500/30 border-rose-500/50 text-rose-200"
+                  }`}
+                >
+                  {isMicrophoneEnabled ? <Mic className="w-4 h-4 text-emerald-400" /> : <MicOff className="w-4 h-4 text-rose-400" />}
+                  <span>{isMicrophoneEnabled ? "Mikrofon Açık" : "Mikrofon Kapalı"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleToggleCamera()}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 border transition cursor-pointer ${
+                    isCameraEnabled
+                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                      : "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300"
+                  }`}
+                >
+                  {isCameraEnabled ? <Video className="w-4 h-4 text-emerald-400" /> : <VideoOff className="w-4 h-4 text-slate-400" />}
+                  <span>{isCameraEnabled ? "Kamera Açık" : "Kamera Kapalı"}</span>
+                </button>
+              </>
+            ) : (
+              <div className="px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-xs font-bold flex items-center gap-2">
+                <Headphones className="w-4 h-4" />
+                <span>Dinleyici Modu (Konuşmacı kontenjanı dolu)</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span>🚩 Şikayet Et</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await room.disconnect();
+                } catch {}
+                onLeaveRoom();
+              }}
+              className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>🚪 Odadan Ayrıl</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export default function EventRoomPage() {
+  const params = useParams();
+  const slug = String(params?.slug || "").trim();
+
+  const { user, isGuest, openRegistrationGate } = useAuth();
+  const { userProfile } = useProfile();
+
+  const currentUserId = String(user?.id || userProfile?.id || "").trim();
+  const isUserPro = Boolean(
+    user &&
+      (user.role === "admin" ||
+        user.planTier === "pro" ||
+        user.isPro ||
+        userProfile?.planTier === "pro" ||
+        userProfile?.plan_tier === "pro" ||
+        userProfile?.is_pro)
+  );
+
+  const [event, setEvent] = useState<EventItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFoundError, setNotFoundError] = useState<string | null>(null);
+
+  // Lobi -> Canlı Oda geçiş state'leri
+  const [inRoom, setInRoom] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  // LiveKit bağlantı bilgileri
+  const [lkToken, setLkToken] = useState<string>("");
+  const [lkServerUrl, setLkServerUrl] = useState<string>("");
+  const [lkRole, setLkRole] = useState<"speaker" | "listener">("speaker");
+  const [lkIsHost, setLkIsHost] = useState<boolean>(false);
+
+  const loadEventDetails = useCallback(async () => {
+    if (!slug) return;
+    setLoading(true);
+    setNotFoundError(null);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const res = await fetch(
+        `${cleanBase}/api/v1/events/invite/${encodeURIComponent(slug)}`,
+        { cache: "no-store" }
+      );
+      if (res.status === 404) {
+        setNotFoundError("Bu davet koduna ait bir kulüp etkinliği bulunamadı.");
+        setEvent(null);
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      setEvent(normalizeEventItem(data));
+    } catch {
+      setNotFoundError("Etkinlik bilgileri yüklenemedi. Lütfen tekrar deneyin.");
+      setEvent(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    void loadEventDetails();
+  }, [loadEventDetails]);
+
+  const isHost = Boolean(
+    event && currentUserId && event.host_id.toLowerCase() === currentUserId.toLowerCase()
+  );
+
+  const handleCopyInviteLink = async () => {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2000);
+    } catch {}
+  };
+
+  const handleJoinClub = async () => {
+    if (!event) return;
+    setJoinError(null);
+
+    if (!user && isGuest) {
+      openRegistrationGate("Canlı dil kulüplerine katılmak için hesabını oluşturup PRO'ya geçebilirsin.");
+      return;
+    }
+    if (!isUserPro) {
+      setShowCheckoutModal(true);
+      return;
+    }
+    if (!currentUserId) {
+      setJoinError("Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın.");
+      return;
+    }
+
+    setJoining(true);
+    const cleanBase = API_BASE.replace(/\/+$/, "");
+    const token = getAuthToken();
+
+    try {
+      // 1. Organizatör değilse önce /register çağır (2 katılımcı vitrin eşiğini de tetikler)
+      if (!isHost) {
+        const regRes = await fetch(
+          `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/register`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ user_id: currentUserId }),
+          }
+        );
+        if (regRes.status === 403) {
+          setShowCheckoutModal(true);
+          return;
+        }
+        if (regRes.ok) {
+          const regData = await regRes.json();
+          setEvent((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  speaker_count: Number(regData.speaker_count ?? prev.speaker_count),
+                  listener_count: Number(regData.listener_count ?? prev.listener_count),
+                  total_attendees: Number(regData.total_attendees ?? prev.total_attendees ?? 0),
+                  visibility_status: regData.visibility_status || prev.visibility_status,
+                }
+              : prev
+          );
+        }
+      }
+
+      // 2. LiveKit Oda Token'ı al
+      const lkRes = await fetch(
+        `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/livekit-token`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ user_id: currentUserId }),
+        }
+      );
+
+      if (lkRes.status === 403) {
+        setShowCheckoutModal(true);
+        return;
+      }
+
+      if (!lkRes.ok) {
+        const errBody = await lkRes.json().catch(() => ({}));
+        setJoinError(
+          errBody?.detail || `Canlı oda bağlantısı kurulamadı (HTTP ${lkRes.status}).`
+        );
+        return;
+      }
+
+      const lkData = await lkRes.json();
+      setLkToken(String(lkData.token || ""));
+      setLkServerUrl(String(lkData.server_url || ""));
+      setLkRole(lkData.role === "listener" ? "listener" : "speaker");
+      setLkIsHost(Boolean(lkData.is_host || isHost));
+      setInRoom(true);
+    } catch {
+      setJoinError("Sunucuya bağlanırken bir hata oluştu. Lütfen tekrar deneyin.");
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  // =========================================================================
+  // AŞAMA B: LIVEKIT CANLI KULÜP ODASI (inRoom === true)
+  // =========================================================================
+  if (inRoom && event && lkToken && lkServerUrl) {
+    const canPublishMedia = lkIsHost || lkRole === "speaker";
+    return (
+      <LiveKitRoom
+        token={lkToken}
+        serverUrl={lkServerUrl}
+        connect={true}
+        audio={canPublishMedia}
+        video={canPublishMedia}
+        onDisconnected={() => {
+          setInRoom(false);
+          void loadEventDetails();
+        }}
+        className="min-h-screen"
+      >
+        <ClubLiveStage
+          event={event}
+          userId={currentUserId}
+          role={lkRole}
+          isHost={lkIsHost}
+          onEventUpdated={(patch) =>
+            setEvent((prev) => (prev ? { ...prev, ...patch } : prev))
+          }
+          onLeaveRoom={() => {
+            setInRoom(false);
+            void loadEventDetails();
+          }}
+        />
+      </LiveKitRoom>
+    );
+  }
+
+  // =========================================================================
+  // AŞAMA A: LOBİ GÖRÜNÜMÜ (inRoom === false)
+  // =========================================================================
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex flex-col items-center justify-center gap-3 p-6">
+        <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
+        <p className="text-xs text-slate-400 font-semibold">Kulüp lobisi yükleniyor...</p>
+      </div>
+    );
+  }
+
+  if (notFoundError || !event) {
+    return (
+      <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-8 text-center space-y-4 shadow-2xl">
+          <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
+          <h1 className="text-lg font-black text-white">Kulüp Bulunamadı</h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            {notFoundError || "Bu davet bağlantısı geçersiz veya süresi dolmuş olabilir."}
+          </p>
+          <Link
+            href="/events"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Küresel Kulüplere Dön</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const clubBadge = CLUB_BADGES[event.club_type] || CLUB_BADGES.speaking;
+  const maxSpeakers = Math.max(1, Number(event.max_participants || 12));
+  const speakerCount = Math.max(0, Number(event.speaker_count || 0));
+  const totalAttendees = Number(event.total_attendees ?? speakerCount + Number(event.listener_count || 0));
+  const fillPercent = Math.min(100, Math.round((speakerCount / maxSpeakers) * 100));
+  const isSpeakerFull = speakerCount >= maxSpeakers;
+  const isClosed = event.visibility_status === "expired" || event.visibility_status === "completed";
+  const localTimeStr = formatLocalEventDateTime(event.scheduled_at);
+
+  return (
+    <div className="min-h-screen bg-[#0B0F19] text-slate-100 pb-16">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6">
+        <Link
+          href="/events"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Küresel Dil Kulüplerine Dön</span>
+        </Link>
+
+        {/* ORGANİZATÖR İÇİN 2 KATILIMCI VİTRİN EŞİĞİ BANNER'I */}
+        {isHost && event.visibility_status === "draft_invite_only" && (
+          <div className="p-4 sm:p-5 rounded-3xl bg-amber-500/10 border border-amber-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300">
+                <Lock className="w-4 h-4" />
+                <span>
+                  Şu An Davete Özel • Kayıtlı Katılımcı: {Math.min(totalAttendees, 2)} / 2
+                </span>
+              </div>
+              <p className="text-xs text-amber-100/80 leading-relaxed">
+                Davet linkini paylaşarak en az 2 katılımcı topladığında kulübün otomatik olarak genel vitrinde yayınlanır.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyInviteLink()}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
+            >
+              {copiedInvite ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedInvite ? "Kopyalandı!" : "📋 Davet Linkini Kopyala"}</span>
+            </button>
+          </div>
+        )}
+
+        {/* ANA LOBİ KARTI */}
+        <div className="rounded-3xl bg-slate-900/95 border border-slate-800 p-6 sm:p-8 shadow-2xl space-y-6">
+          {/* Üst Rozetler */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${clubBadge.badgeClass}`}>
+                {clubBadge.label}
+              </span>
+              <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-slate-800 border border-slate-700 text-slate-200">
+                {event.cefr_level}
+              </span>
+              <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-slate-950 border border-slate-800 text-slate-300">
+                {event.target_lang}
+              </span>
+              {event.visibility_status === "live" && (
+                <span className="px-2.5 py-1 rounded-full text-xs font-black bg-rose-500/20 border border-rose-500/50 text-rose-300 animate-pulse">
+                  🔴 ŞU AN CANLI
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyInviteLink()}
+              className="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+            >
+              {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedInvite ? "Link Kopyalandı" : event.invite_slug}</span>
+            </button>
+          </div>
+
+          {/* Başlık & Zaman */}
+          <div className="space-y-3">
+            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              {event.title}
+            </h1>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-300">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                <Calendar className="w-4 h-4 text-indigo-400" />
+                <span>{localTimeStr || "Yakında"}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <Clock className="w-4 h-4 text-slate-500" />
+                <span>{event.duration_minutes} dakika</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold">
+                <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                <span>
+                  {event.host_name || event.host_username || "Organizatör"} • ★{" "}
+                  {Number(event.host_rating || 0).toFixed(1)}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          {/* Katılımcı Doluluğu */}
+          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-indigo-400" />
+                <span>
+                  {speakerCount} / {maxSpeakers} Konuşmacı
+                  {Number(event.listener_count || 0) > 0
+                    ? ` • ${event.listener_count} Dinleyici`
+                    : ""}
+                </span>
+              </span>
+              {isSpeakerFull ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[11px] font-bold">
+                  🎧 Dinleyici Modu Açık
+                </span>
+              ) : (
+                <span className="text-emerald-300 font-bold text-[11px]">
+                  {maxSpeakers - speakerCount} konuşmacı yeri açık
+                </span>
+              )}
+            </div>
+            <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
+                style={{ width: `${Math.max(5, fillPercent)}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Tartışma Soruları Önizleme */}
+          {Array.isArray(event.discussion_prompts) && event.discussion_prompts.length > 0 && (
+            <div className="space-y-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Oturum Tartışma Soruları ({event.discussion_prompts.length})
+              </h2>
+              <ul className="space-y-2">
+                {event.discussion_prompts.map((q, i) => (
+                  <li
+                    key={i}
+                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/90 text-xs sm:text-sm text-slate-200 flex items-start gap-2.5"
+                  >
+                    <span className="text-indigo-400 font-mono font-black shrink-0">
+                      0{i + 1}.
+                    </span>
+                    <span>{q}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Hata Mesajı */}
+          {joinError && (
+            <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>{joinError}</span>
+            </div>
+          )}
+
+          {/* KATILIM BUTONU */}
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {isClosed ? (
+              <div className="flex-1 py-3.5 px-5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-300 text-sm font-bold text-center">
+                {event.visibility_status === "completed"
+                  ? "Bu kulüp oturumu tamamlandı."
+                  : "Bu kulüp etkinliğinin süresi doldu."}
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={joining}
+                onClick={() => void handleJoinClub()}
+                className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/30 transition active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+              >
+                {joining ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Canlı Odaya Bağlanılıyor...</span>
+                  </>
+                ) : !isHost && isSpeakerFull ? (
+                  <>
+                    <Headphones className="w-4 h-4" />
+                    <span>🎧 Dinleyici Olarak Katıl</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-4 h-4" />
+                    <span>🎙️ Kulübe Katıl</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* ÖĞRENCİ BULMA HUNİSİ KARTI (LOBİDE DE GÖRÜNÜR) */}
+        {event.linked_class_slug && (
+          <Link
+            href={`/join/${encodeURIComponent(event.linked_class_slug)}`}
+            className="group p-5 rounded-3xl bg-gradient-to-r from-indigo-950/75 via-slate-900 to-violet-950/60 border border-indigo-500/40 hover:border-indigo-400 shadow-xl flex items-center justify-between gap-4 transition"
+          >
+            <div className="space-y-1">
+              <span className="text-xs font-black text-indigo-300 flex items-center gap-1.5">
+                <School className="w-4 h-4" />
+                <span>🏫 Eğitmenin Özel Sınıfı: {event.linked_class_title || "Özel Sınıf"}</span>
+              </span>
+              <p className="text-xs text-slate-300">
+                Düzenli derslere katılmak için eğitmeninin özel sınıfını tek tıkla incele.
+              </p>
+            </div>
+            <ArrowUpRight className="w-5 h-5 text-indigo-300 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          </Link>
+        )}
+      </main>
+
+      {/* PRO Yükseltme Modalı */}
+      <CheckoutModal
+        isOpen={showCheckoutModal}
+        onClose={() => setShowCheckoutModal(false)}
+        mode="pro_plan"
+        reasonMessage="Küresel dil kulüplerine katılmak ve canlı konuşma odasına girmek için PRO üyeliğe geçin."
+      />
+    </div>
+  );
+}

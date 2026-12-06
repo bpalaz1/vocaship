@@ -27,10 +27,15 @@ export interface EventItem {
   listener_count: number;
   invite_slug: string;
   discussion_prompts?: string[];
+  reading_text?: string | null;
+  target_vocabulary?: Array<{ word: string; meaning?: string } | string>;
   price: number;
   currency: "TRY" | "USD";
   visibility_status: EventVisibilityStatus;
   linked_class_id?: string | null;
+  linked_class_title?: string | null;
+  linked_class_slug?: string | null;
+  total_attendees?: number;
 }
 
 export interface DiscoverEventsParams {
@@ -91,10 +96,18 @@ export function normalizeEventItem(raw: any): EventItem {
     listener_count: Number(raw?.listener_count ?? 0),
     invite_slug: String(raw?.invite_slug || ""),
     discussion_prompts: Array.isArray(raw?.discussion_prompts) ? raw.discussion_prompts : [],
+    reading_text: raw?.reading_text ?? null,
+    target_vocabulary: Array.isArray(raw?.target_vocabulary) ? raw.target_vocabulary : [],
     price: Number(raw?.price ?? 0),
     currency,
     visibility_status,
     linked_class_id: raw?.linked_class_id ?? null,
+    linked_class_title: raw?.linked_class_title ?? raw?.linked_class?.name ?? null,
+    linked_class_slug: raw?.linked_class_slug ?? raw?.linked_class?.invite_slug ?? null,
+    total_attendees: Number(
+      raw?.total_attendees ??
+        (Number(raw?.speaker_count ?? 0) + Number(raw?.listener_count ?? 0))
+    ),
   };
 }
 

@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,7 @@ from app.core.database import get_db
 from app.schemas.events import (
     EventActionRequest,
     EventCreateRequest,
+    EventLiveKitTokenRequest,
     EventRegisterRequest,
     EventReportRequest,
 )
@@ -371,11 +373,16 @@ def get_event_by_invite_slug(
     return {
         **event_row,
         "host": host_info,
+        "host_name": host_info.get("full_name"),
+        "host_username": host_info.get("username"),
+        "host_rating": host_info.get("avg_host_rating", 0.0),
         "speaker_count": stats["speaker_count"],
         "listener_count": stats["listener_count"],
         "total_attendees": stats["total_attendees"],
         "spots_remaining": max(0, max_participants - stats["speaker_count"]),
         "linked_class": linked_class,
+        "linked_class_title": linked_class.get("name") if linked_class else None,
+        "linked_class_slug": linked_class.get("invite_slug") if linked_class else None,
     }
 
 
@@ -599,4 +606,110 @@ def report_event(
         "report_count": new_report_count,
         "visibility_status": new_status,
         "removed_from_discover": removed_from_discover,
+    }
+
+
+# =========================================================================
+# 7. LIVEKIT CANLI KULÜP ODASI TOKEN (POST /api/v1/events/{event_id}/livekit-token)
+# =========================================================================
+@router.post("/{event_id}/livekit-token", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/livekit-token/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def create_event_livekit_token(
+    event_id: str,
+    payload: EventLiveKitTokenRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Küresel kulüp canlı odası (vocaship-event-{event_id}) için LiveKit JWT token üretir:
+    1. Etkinliği ve kullanıcıyı kontrol eder; PRO değilse 403 PRO_REQUIRED döner.
+    2. Organizatör değilse event_attendees kaydını doğrular; yoksa kontenjana göre speaker/listener kaydeder.
+    3. Organizatör veya speaker için can_publish=True, listener için can_publish=False izniyle token üretir.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    current_status = str(event_row.get("visibility_status") or "draft_invite_only").strip().lower()
+    if current_status in ("expired", "completed"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="EVENT_CLOSED")
+
+    user_row = _get_user_by_id(db, payload.user_id)
+    if not user_row or not is_user_pro_or_admin(user_row):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="PRO_REQUIRED",
+        )
+
+    is_host = str(event_row.get("host_id") or "").strip() == payload.user_id
+    max_participants = int(event_row.get("max_participants") or 12)
+
+    if is_host:
+        effective_role = "speaker"
+    else:
+        stats_before = fetch_event_attendee_stats(db, event_id)
+        existing_roles: Dict[str, str] = stats_before["attendee_roles"]
+        if payload.user_id in existing_roles:
+            effective_role = existing_roles[payload.user_id]
+        else:
+            effective_role = (
+                "speaker" if stats_before["speaker_count"] < max_participants else "listener"
+            )
+            attendee_record = {
+                "id": str(uuid.uuid4()),
+                "event_id": event_id,
+                "user_id": payload.user_id,
+                "role": effective_role,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            try:
+                _safe_insert_row(db, "event_attendees", attendee_record)
+            except Exception as exc:
+                logger.warning(f"[Events LiveKit] Auto-register warning for {event_id}: {exc}")
+
+            stats_after = fetch_event_attendee_stats(db, event_id)
+            total_attendees = max(stats_after["total_attendees"], stats_before["total_attendees"] + 1)
+            if current_status == "draft_invite_only" and total_attendees >= 2:
+                try:
+                    _safe_update_row(db, "events", event_id, {"visibility_status": "public_listed"})
+                except Exception:
+                    pass
+
+    livekit_url = (os.getenv("LIVEKIT_URL") or "").strip()
+    api_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
+    api_secret = (os.getenv("LIVEKIT_API_SECRET") or "").strip()
+    if not livekit_url or not api_key or not api_secret:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="LiveKit sunucu yapılandırması eksik (LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET).",
+        )
+
+    from livekit import api as livekit_api
+
+    room_name = f"vocaship-event-{event_id}"
+    can_publish = bool(is_host or effective_role == "speaker")
+    display_name = str(
+        user_row.get("full_name") or user_row.get("username") or "Katılımcı"
+    ).strip()
+
+    grant = livekit_api.VideoGrants(
+        room_join=True,
+        room=room_name,
+        can_publish=can_publish,
+        can_subscribe=True,
+        can_publish_data=True,
+    )
+    jwt_token = (
+        livekit_api.AccessToken(api_key, api_secret)
+        .with_identity(payload.user_id)
+        .with_name(display_name)
+        .with_grants(grant)
+        .to_jwt()
+    )
+
+    return {
+        "token": jwt_token,
+        "server_url": livekit_url,
+        "room_name": room_name,
+        "role": effective_role,
+        "is_host": is_host,
     }
