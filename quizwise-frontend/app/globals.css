@@ -55,7 +55,7 @@ html[data-theme="light"] nav.bg-slate-900 {
 
 /* Açık Mod: Parlama yapmayan soft taş grisi zemin (5 ana sayfa dahil) */
 html[data-theme="light"] body,
-html[data-theme="light"] main,
+html[data-theme="light"] main:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
 html[data-theme="light"] :is(div, section, main):not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):is(
   .bg-\[\#0B0F19\],
   .bg-slate-950,

@@ -234,8 +234,8 @@ export default function EventsDiscoverPage() {
       data-theme-preserve="dark"
       className="min-h-screen bg-[#0B0F19] text-slate-100 selection:bg-indigo-500 selection:text-white"
     >
-      <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-24 pb-16 px-4 sm:px-6 lg:px-8">
-        <main className="max-w-7xl mx-auto space-y-6">
+      <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-6 pb-12 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto space-y-6">
         {/* =================================================================== */}
         {/* 1. ÜST BAŞLIK, YEREL SAAT DİLİMİ ROZETİ VE + YENİ KULÜP AÇ          */}
         {/* =================================================================== */}
@@ -323,7 +323,7 @@ export default function EventsDiscoverPage() {
                 return (
                   <div
                     key={`managed-${ev.id}`}
-                    className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-indigo-500/50 text-slate-100 transition flex flex-col justify-between gap-3 shadow-md"
+                    className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 text-slate-100 transition flex flex-col justify-between gap-3 shadow-md"
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -598,7 +598,7 @@ export default function EventsDiscoverPage() {
               </div>
 
               {filteredEvents.length === 0 ? (
-                <div className="py-14 px-6 rounded-3xl bg-slate-900/80 border border-slate-800 text-center space-y-4 shadow-xl">
+                <div className="py-14 px-6 rounded-3xl bg-slate-900/90 border border-slate-800 text-center space-y-4 shadow-xl">
                   <div className="w-16 h-16 mx-auto rounded-3xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
                     <Compass className="w-8 h-8" />
                   </div>
@@ -653,7 +653,7 @@ export default function EventsDiscoverPage() {
             </section>
           </div>
         )}
-      </main>
+        </div>
       </div>
 
       {/* 3 Adımlı PRO Kulüp Oluşturma Sihirbazı (PRO değilse otomatik CheckoutModal açar) */}

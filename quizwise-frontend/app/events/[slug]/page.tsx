@@ -1167,7 +1167,7 @@ export default function EventRoomPage() {
 
   return (
     <div data-theme-preserve="dark" className="min-h-screen bg-[#0B0F19] text-slate-100">
-    <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-24 pb-16">
+    <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-6 pb-12">
       <main className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
         <Link
           href="/events"
