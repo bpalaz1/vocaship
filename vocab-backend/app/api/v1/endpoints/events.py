@@ -1,0 +1,602 @@
+import logging
+import re
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+
+from app.core.database import get_db
+from app.schemas.events import (
+    EventActionRequest,
+    EventCreateRequest,
+    EventRegisterRequest,
+    EventReportRequest,
+)
+from app.services.event_service import (
+    enrich_and_rank_events,
+    fetch_event_attendee_stats,
+    fetch_host_summary,
+    fetch_linked_class_summary,
+    generate_invite_slug,
+    is_user_pro_or_admin,
+    moderate_event_content,
+    parse_iso_utc,
+    run_stale_events_cleanup,
+)
+
+logger = logging.getLogger("vocaship.events.api")
+
+router = APIRouter()
+
+_ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "live")
+_PUBLIC_SHOWCASE_STATUSES = ("public_listed", "live")
+
+
+def _extract_missing_column(err_text: str) -> Optional[str]:
+    """Supabase/PostgREST hata metninden eksik sütun adını yakalar."""
+    m = re.search(r"Could not find the '([^']+)' column", err_text)
+    if m:
+        return m.group(1)
+    m2 = re.search(r'column "([^"]+)" of relation "[^"]+" does not exist', err_text)
+    if m2:
+        return m2.group(1)
+    return None
+
+
+def _safe_insert_row(db: Any, table_name: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Veritabanı şemasında eksik opsiyonel sütun varsa ayıklayarak güvenli insert yapar."""
+    candidate = dict(payload)
+    last_err: Optional[Exception] = None
+    for _ in range(10):
+        try:
+            res = db.table(table_name).insert(candidate).execute()
+            if res.data and len(res.data) > 0:
+                return dict(res.data[0])
+            return candidate
+        except Exception as exc:
+            last_err = exc
+            missing_col = _extract_missing_column(str(exc))
+            if missing_col and missing_col in candidate:
+                candidate.pop(missing_col, None)
+                continue
+            raise
+    if last_err:
+        raise last_err
+    return candidate
+
+
+def _safe_update_row(db: Any, table_name: str, row_id: str, updates: Dict[str, Any]) -> Dict[str, Any]:
+    """Eksik opsiyonel sütunları ayıklayarak güvenli update yapar."""
+    candidate = dict(updates)
+    last_err: Optional[Exception] = None
+    for _ in range(8):
+        if not candidate:
+            return {}
+        try:
+            res = db.table(table_name).update(candidate).eq("id", row_id).execute()
+            if res.data and len(res.data) > 0:
+                return dict(res.data[0])
+            return candidate
+        except Exception as exc:
+            last_err = exc
+            missing_col = _extract_missing_column(str(exc))
+            if missing_col and missing_col in candidate:
+                candidate.pop(missing_col, None)
+                continue
+            raise
+    if last_err:
+        raise last_err
+    return candidate
+
+
+def _get_user_by_id(db: Any, user_id: str) -> Optional[Dict[str, Any]]:
+    try:
+        res = db.table("users").select("*").eq("id", user_id).limit(1).execute()
+        if res.data and len(res.data) > 0:
+            return dict(res.data[0])
+    except Exception as exc:
+        logger.warning(f"[Events] User lookup failed for {user_id}: {exc}")
+    return None
+
+
+def _get_event_by_id(db: Any, event_id: str) -> Optional[Dict[str, Any]]:
+    try:
+        res = db.table("events").select("*").eq("id", event_id).limit(1).execute()
+        if res.data and len(res.data) > 0:
+            return dict(res.data[0])
+    except Exception as exc:
+        logger.warning(f"[Events] Event lookup failed for {event_id}: {exc}")
+    return None
+
+
+# =========================================================================
+# 1. ETKİNLİK OLUŞTURMA (POST /api/v1/events)
+# =========================================================================
+@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("/", status_code=status.HTTP_201_CREATED, include_in_schema=False)
+async def create_event(
+    payload: EventCreateRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Yeni bir küresel kulüp etkinliği oluşturur:
+    1. host_id PRO veya admin değilse 403 PRO_REQUIRED
+    2. event_cooldown_until gelecekteyse 403 HOST_COOLDOWN_ACTIVE
+    3. Aynı host_id için aktif etkinlik varsa 409 ACTIVE_EVENT_EXISTS
+    4. Gemini Flash AI içerik moderasyonu (moderate_event_content)
+    5. draft_invite_only ve benzersiz CLB-XXXXX invite_slug ile kaydeder
+    """
+    host_row = _get_user_by_id(db, payload.host_id)
+    if not host_row or not is_user_pro_or_admin(host_row):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="PRO_REQUIRED",
+        )
+
+    now_utc = datetime.now(timezone.utc)
+    cooldown_dt = parse_iso_utc(host_row.get("event_cooldown_until"))
+    if cooldown_dt is not None and cooldown_dt > now_utc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="HOST_COOLDOWN_ACTIVE",
+        )
+
+    # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinliği var mı?
+    try:
+        host_events_res = (
+            db.table("events")
+            .select("id, visibility_status")
+            .eq("host_id", payload.host_id)
+            .execute()
+        )
+        for ev in (host_events_res.data or []):
+            if str(ev.get("visibility_status") or "").strip().lower() in _ACTIVE_EVENT_STATUSES:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="ACTIVE_EVENT_EXISTS",
+                )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning(f"[Events] Active event check warning for host {payload.host_id}: {exc}")
+
+    # AI + Yerel İçerik Moderasyonu
+    try:
+        await moderate_event_content(
+            title=payload.title,
+            prompts=payload.discussion_prompts,
+            reading_text=payload.reading_text,
+        )
+    except ValueError as mod_err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(mod_err),
+        )
+
+    event_id = str(uuid.uuid4())
+    invite_slug = generate_invite_slug(db)
+    event_record: Dict[str, Any] = {
+        "id": event_id,
+        "host_id": payload.host_id,
+        "title": payload.title,
+        "club_type": payload.club_type,
+        "target_lang": payload.target_lang,
+        "cefr_level": payload.cefr_level,
+        "scheduled_at": payload.scheduled_at.isoformat(),
+        "duration_minutes": payload.duration_minutes,
+        "max_participants": payload.max_participants,
+        "discussion_prompts": payload.discussion_prompts,
+        "reading_text": payload.reading_text,
+        "target_vocabulary": payload.target_vocabulary,
+        "price": float(payload.price),
+        "currency": payload.currency,
+        "linked_class_id": payload.linked_class_id,
+        "invite_slug": invite_slug,
+        "visibility_status": "draft_invite_only",
+        "report_count": 0,
+        "created_at": now_utc.isoformat(),
+    }
+
+    try:
+        created = _safe_insert_row(db, "events", event_record)
+    except Exception as exc:
+        logger.error(f"[Events] Insert error: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Etkinlik kaydedilemedi: {exc}",
+        )
+
+    created.setdefault("invite_slug", invite_slug)
+    created.setdefault("visibility_status", "draft_invite_only")
+    created.setdefault("speaker_count", 0)
+    created.setdefault("listener_count", 0)
+    created.setdefault("total_attendees", 0)
+    created["host"] = fetch_host_summary(db, payload.host_id)
+    return created
+
+
+# =========================================================================
+# 2. AKILLI VİTRİN & EŞLEŞTİRME (GET /api/v1/events/discover)
+# =========================================================================
+@router.get("/discover", status_code=status.HTTP_200_OK)
+def discover_events(
+    target_lang: Optional[str] = Query(None, description="Hedef dil filtresi (örn: EN, DE)"),
+    cefr_level: Optional[str] = Query(None, description="CEFR seviyesi (A1-A2, B1-B2, C1-C2, ALL)"),
+    club_type: Optional[str] = Query(None, description="Kulüp türü (speaking, reading, writing)"),
+    time_filter: str = Query("all", description="Zaman filtresi: live | today | week | all"),
+    search: Optional[str] = Query(None, description="Başlık, konu, metin veya organizatör araması"),
+    db: Any = Depends(get_db),
+):
+    """
+    Akıllı Kulüp Vitrini:
+    - Önce süresi 15+ dk geçmiş başlanmamış etkinlikleri temizler ve organizatörlere cooldown uygular.
+    - Yalnızca 'public_listed' ve 'live' durumundaki etkinlikleri getirir.
+    - Kalite skoru (avg_host_rating * 2 + speaker_count) ve yaklaşan saate göre sıralar.
+    - İlk 4 etkinliği 'recommended', tüm eşleşenleri 'events' olarak döndürür.
+    """
+    run_stale_events_cleanup(db)
+
+    raw_events: List[Dict[str, Any]] = []
+    for st in _PUBLIC_SHOWCASE_STATUSES:
+        try:
+            res = db.table("events").select("*").eq("visibility_status", st).execute()
+            raw_events.extend(res.data or [])
+        except Exception as exc:
+            logger.warning(f"[Events Discover] Query warning for status {st}: {exc}")
+
+    # Çift kayıtları ayıkla
+    deduped: Dict[str, Dict[str, Any]] = {}
+    for ev in raw_events:
+        eid = str(ev.get("id") or "").strip()
+        if eid:
+            deduped[eid] = ev
+    events_list = list(deduped.values())
+
+    # Filtre hazırlığı
+    now_utc = datetime.now(timezone.utc)
+    clean_lang = (target_lang or "").strip().upper()
+    clean_level = (cefr_level or "").strip().upper()
+    clean_type = (club_type or "").strip().lower()
+    clean_time = (time_filter or "all").strip().lower()
+    clean_search = (search or "").strip().lower()
+
+    pre_filtered: List[Dict[str, Any]] = []
+    for ev in events_list:
+        ev_status = str(ev.get("visibility_status") or "").strip().lower()
+        if ev_status not in _PUBLIC_SHOWCASE_STATUSES:
+            continue
+
+        if clean_lang and clean_lang != "ALL":
+            if str(ev.get("target_lang") or "").strip().upper() != clean_lang:
+                continue
+
+        if clean_level and clean_level != "ALL":
+            ev_lvl = str(ev.get("cefr_level") or "").strip().upper()
+            if ev_lvl != clean_level and ev_lvl != "ALL":
+                continue
+
+        if clean_type and clean_type != "all":
+            if str(ev.get("club_type") or "").strip().lower() != clean_type:
+                continue
+
+        sched_dt = parse_iso_utc(ev.get("scheduled_at"))
+        if clean_time == "live":
+            if ev_status != "live":
+                continue
+        elif clean_time == "today":
+            if ev_status != "live":
+                if not sched_dt or sched_dt.date() != now_utc.date():
+                    continue
+        elif clean_time == "week":
+            if ev_status != "live":
+                if not sched_dt or sched_dt < (now_utc - timedelta(minutes=15)) or sched_dt > (now_utc + timedelta(days=7)):
+                    continue
+
+        pre_filtered.append(ev)
+
+    ranked = enrich_and_rank_events(db, pre_filtered)
+
+    if clean_search:
+        searched: List[Dict[str, Any]] = []
+        for item in ranked:
+            prompts_text = " ".join(str(p) for p in (item.get("discussion_prompts") or []))
+            host_obj = item.get("host") or {}
+            haystack = " ".join([
+                str(item.get("title") or ""),
+                prompts_text,
+                str(item.get("reading_text") or ""),
+                str(item.get("invite_slug") or ""),
+                str(host_obj.get("full_name") or ""),
+                str(host_obj.get("username") or ""),
+            ]).lower()
+            if clean_search in haystack:
+                searched.append(item)
+        ranked = searched
+
+    return {
+        "recommended": ranked[:4],
+        "events": ranked,
+        "total": len(ranked),
+    }
+
+
+# =========================================================================
+# 3. DAVET LİNKİYLE ETKİNLİK DETAYI (GET /api/v1/events/invite/{slug})
+# =========================================================================
+@router.get("/invite/{slug}", status_code=status.HTTP_200_OK)
+def get_event_by_invite_slug(
+    slug: str,
+    db: Any = Depends(get_db),
+):
+    """
+    Davet kodu (örn: CLB-84K2M) ile etkinlik detayını, organizatör bilgisini,
+    katılımcı sayılarını ve bağlı özel sınıf (linked_class_id) özetini döndürür.
+    Etkinlik henüz 'draft_invite_only' durumundayken bile erişilebilirdir.
+    """
+    clean_slug = str(slug or "").strip().upper()
+    if not clean_slug:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Geçersiz davet kodu.")
+
+    event_row: Optional[Dict[str, Any]] = None
+    try:
+        res = db.table("events").select("*").eq("invite_slug", clean_slug).limit(1).execute()
+        if res.data and len(res.data) > 0:
+            event_row = dict(res.data[0])
+    except Exception as exc:
+        logger.debug(f"[Events Invite] Exact slug lookup warning: {exc}")
+
+    if event_row is None:
+        try:
+            all_res = db.table("events").select("*").execute()
+            for row in (all_res.data or []):
+                if str(row.get("invite_slug") or "").strip().upper() == clean_slug:
+                    event_row = dict(row)
+                    break
+        except Exception:
+            pass
+
+    if not event_row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="EVENT_NOT_FOUND",
+        )
+
+    ev_id = str(event_row.get("id") or "")
+    host_info = fetch_host_summary(db, str(event_row.get("host_id") or ""))
+    stats = fetch_event_attendee_stats(db, ev_id)
+    max_participants = int(event_row.get("max_participants") or 12)
+    linked_class = fetch_linked_class_summary(db, event_row.get("linked_class_id"))
+
+    return {
+        **event_row,
+        "host": host_info,
+        "speaker_count": stats["speaker_count"],
+        "listener_count": stats["listener_count"],
+        "total_attendees": stats["total_attendees"],
+        "spots_remaining": max(0, max_participants - stats["speaker_count"]),
+        "linked_class": linked_class,
+    }
+
+
+# =========================================================================
+# 4. ETKİNLİĞE KAYIT & 2 KATILIMCI VİTRİN EŞİĞİ (POST /api/v1/events/{event_id}/register)
+# =========================================================================
+@router.post("/{event_id}/register", status_code=status.HTTP_200_OK)
+def register_for_event(
+    event_id: str,
+    payload: EventRegisterRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    PRO kullanıcıyı etkinliğe kaydeder:
+    - Ücretsiz üye ise 403 PRO_REQUIRED döner.
+    - speaker_count < max_participants ise 'speaker', aksi halde 'listener' rolü atar.
+    - Etkinlik 'draft_invite_only' durumundaysa ve toplam katılımcı >= 2 olduysa
+      visibility_status alanını otomatik 'public_listed' olarak günceller!
+    """
+    user_row = _get_user_by_id(db, payload.user_id)
+    if not user_row or not is_user_pro_or_admin(user_row):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="PRO_REQUIRED",
+        )
+
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="EVENT_NOT_FOUND",
+        )
+
+    current_status = str(event_row.get("visibility_status") or "draft_invite_only").strip().lower()
+    if current_status in ("expired", "completed"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="EVENT_CLOSED",
+        )
+
+    stats_before = fetch_event_attendee_stats(db, event_id)
+    existing_roles: Dict[str, str] = stats_before["attendee_roles"]
+    max_participants = int(event_row.get("max_participants") or 12)
+
+    already_registered = payload.user_id in existing_roles
+    if already_registered:
+        assigned_role = existing_roles[payload.user_id]
+    else:
+        assigned_role = "speaker" if stats_before["speaker_count"] < max_participants else "listener"
+        attendee_record = {
+            "id": str(uuid.uuid4()),
+            "event_id": event_id,
+            "user_id": payload.user_id,
+            "role": assigned_role,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            _safe_insert_row(db, "event_attendees", attendee_record)
+        except Exception as exc:
+            logger.error(f"[Events Register] Attendee insert error: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Etkinlik kaydı tamamlanamadı: {exc}",
+            )
+
+    # Güncel katılımcı sayısını tekrar hesapla
+    stats_after = fetch_event_attendee_stats(db, event_id)
+    total_attendees = stats_after["total_attendees"]
+    if not already_registered and total_attendees <= stats_before["total_attendees"]:
+        total_attendees = stats_before["total_attendees"] + 1
+
+    new_visibility_status = current_status
+    promoted_to_public = False
+
+    # KRİTİK VİTRİN KURALI: draft_invite_only + toplam gerçek katılımcı >= 2 -> public_listed
+    if current_status == "draft_invite_only" and total_attendees >= 2:
+        try:
+            _safe_update_row(db, "events", event_id, {"visibility_status": "public_listed"})
+            new_visibility_status = "public_listed"
+            promoted_to_public = True
+        except Exception as exc:
+            logger.warning(f"[Events Register] Auto-publish warning for {event_id}: {exc}")
+
+    return {
+        "status": "already_registered" if already_registered else "registered",
+        "event_id": event_id,
+        "user_id": payload.user_id,
+        "role": assigned_role,
+        "speaker_count": stats_after["speaker_count"],
+        "listener_count": stats_after["listener_count"],
+        "total_attendees": total_attendees,
+        "visibility_status": new_visibility_status,
+        "promoted_to_public": promoted_to_public,
+    }
+
+
+# =========================================================================
+# 5. OTURUMU BAŞLATMA & TAMAMLAMA (POST /start & /complete)
+# =========================================================================
+@router.post("/{event_id}/start", status_code=status.HTTP_200_OK)
+def start_event(
+    event_id: str,
+    payload: Optional[EventActionRequest] = Body(default=None),
+    db: Any = Depends(get_db),
+):
+    """Organizatör etkinliği başlattığında durumu 'live' olarak günceller."""
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    if payload and payload.host_id:
+        if str(event_row.get("host_id") or "").strip() != payload.host_id.strip():
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HOST_ONLY")
+
+    current_status = str(event_row.get("visibility_status") or "").strip().lower()
+    if current_status in ("expired", "completed"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="EVENT_CLOSED")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    _safe_update_row(
+        db,
+        "events",
+        event_id,
+        {"visibility_status": "live", "started_at": now_iso},
+    )
+
+    return {
+        "event_id": event_id,
+        "visibility_status": "live",
+        "started_at": now_iso,
+        "message": "Etkinlik canlı olarak başlatıldı.",
+    }
+
+
+@router.post("/{event_id}/complete", status_code=status.HTTP_200_OK)
+def complete_event(
+    event_id: str,
+    payload: Optional[EventActionRequest] = Body(default=None),
+    db: Any = Depends(get_db),
+):
+    """Organizatör etkinliği tamamladığında durumu 'completed' yapar ve completed_events_count sayacını 1 artırır."""
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    if payload and payload.host_id:
+        if str(event_row.get("host_id") or "").strip() != payload.host_id.strip():
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HOST_ONLY")
+
+    was_already_completed = str(event_row.get("visibility_status") or "").strip().lower() == "completed"
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    _safe_update_row(
+        db,
+        "events",
+        event_id,
+        {"visibility_status": "completed", "completed_at": now_iso},
+    )
+
+    host_id = str(event_row.get("host_id") or "").strip()
+    new_completed_count: Optional[int] = None
+    if host_id and not was_already_completed:
+        host_row = _get_user_by_id(db, host_id)
+        if host_row:
+            new_completed_count = int(host_row.get("completed_events_count") or 0) + 1
+            try:
+                _safe_update_row(
+                    db,
+                    "users",
+                    host_id,
+                    {"completed_events_count": new_completed_count},
+                )
+            except Exception as exc:
+                logger.warning(f"[Events Complete] Could not increment completed_events_count for {host_id}: {exc}")
+
+    return {
+        "event_id": event_id,
+        "visibility_status": "completed",
+        "completed_at": now_iso,
+        "completed_events_count": new_completed_count,
+        "message": "Etkinlik başarıyla tamamlandı.",
+    }
+
+
+# =========================================================================
+# 6. ŞİKAYET & OTOMATİK VİTRİNDEN KALDIRMA (POST /api/v1/events/{event_id}/report)
+# =========================================================================
+@router.post("/{event_id}/report", status_code=status.HTTP_200_OK)
+def report_event(
+    event_id: str,
+    payload: EventReportRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Etkinliğin report_count sayacını 1 artırır.
+    report_count >= 3 olursa visibility_status = 'expired' yaparak vitrinden anında kaldırır.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    current_count = int(event_row.get("report_count") or 0)
+    new_report_count = current_count + 1
+    current_status = str(event_row.get("visibility_status") or "draft_invite_only").strip().lower()
+
+    updates: Dict[str, Any] = {"report_count": new_report_count}
+    removed_from_discover = False
+    new_status = current_status
+
+    if new_report_count >= 3:
+        updates["visibility_status"] = "expired"
+        new_status = "expired"
+        removed_from_discover = True
+
+    _safe_update_row(db, "events", event_id, updates)
+
+    return {
+        "event_id": event_id,
+        "reported_by": payload.user_id,
+        "reason": payload.reason,
+        "report_count": new_report_count,
+        "visibility_status": new_status,
+        "removed_from_discover": removed_from_discover,
+    }

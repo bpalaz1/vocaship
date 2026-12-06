@@ -1,0 +1,346 @@
+import asyncio
+import logging
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+from app.services.ai_service import async_call_gemini_with_fallback
+
+logger = logging.getLogger("vocaship.events")
+
+# Davet kodu karakter seti (karışabilecek 0/O ve 1/I hariç)
+_SLUG_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+# Hızlı yerel güvenlik ve spam/reklam filtresi
+_EVENT_MODERATION_BLOCKLIST = re.compile(
+    r"("
+    r"\b(orospu|piç|siktir|amına|göt|yarrak|fuck|shit|bitch|porn|xxx|sex\s*cam|escort|"
+    r"kumar|bahis|betting|crypto\s*giveaway|bedava\s*para|kolay\s*para|dolandır|ponzi|scam)\b|"
+    r"(https?://)?(t\.me/|telegram\.me/|wa\.me/|chat\.whatsapp\.com/|discord\.gg/|bit\.ly/|tinyurl\.com/)"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def parse_iso_utc(raw_value: Any) -> Optional[datetime]:
+    """ISO 8601 tarih string'ini veya datetime nesnesini timezone-aware UTC'ye çevirir."""
+    if not raw_value:
+        return None
+    if isinstance(raw_value, datetime):
+        return raw_value.replace(tzinfo=timezone.utc) if raw_value.tzinfo is None else raw_value.astimezone(timezone.utc)
+    try:
+        text = str(raw_value).strip()
+        if not text:
+            return None
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        dt = datetime.fromisoformat(text)
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def is_user_pro_or_admin(user_row: Optional[Dict[str, Any]]) -> bool:
+    """Kullanıcının PRO veya admin yetkisine sahip olup olmadığını denetler."""
+    if not isinstance(user_row, dict):
+        return False
+    if user_row.get("is_pro") is True:
+        return True
+    role = str(user_row.get("role") or "").strip().lower()
+    if role == "admin":
+        return True
+    return False
+
+
+async def moderate_event_content(
+    title: str,
+    prompts: List[str],
+    reading_text: Optional[str] = None,
+) -> bool:
+    """
+    Mevcut Gemini Flash servisiyle etkinlik başlığı, tartışma soruları ve okuma metninde
+    küfür, uygunsuz içerik, dolandırıcılık veya dış reklam/spam olup olmadığını 2 saniyede denetler.
+    Uygunsuzsa ValueError fırlatır; Gemini API geçici olarak yanıt vermezse sistemi kilitlemeden güvenli geçiş sağlar.
+    """
+    prompt_parts = [str(p).strip() for p in (prompts or []) if str(p or "").strip()]
+    combined_parts = [str(title or "").strip(), *prompt_parts]
+    if reading_text and str(reading_text).strip():
+        combined_parts.append(str(reading_text).strip())
+
+    combined = "\n".join(p for p in combined_parts if p)
+    if not combined:
+        return True
+
+    # 1. Anlık yerel kural filtresi (küfür, dolandırıcılık, dış spam linkleri)
+    if _EVENT_MODERATION_BLOCKLIST.search(combined):
+        raise ValueError(
+            "Etkinlik içeriğinde topluluk kurallarına aykırı ifade, reklam/spam veya uygunsuz bağlantı tespit edildi."
+        )
+
+    # 2. Gemini Flash AI içerik denetimi (2 saniye katı zaman aşımı, fail-open)
+    ai_prompt = (
+        "You are a strict community safety moderator for an educational language learning club platform.\n"
+        "Inspect the following club event (title, discussion prompts, and optional reading text) for:\n"
+        "- profanity, hate speech, slurs, harassment\n"
+        "- inappropriate, adult, or sexual content\n"
+        "- scams, fraud, financial schemes, gambling, or crypto giveaways\n"
+        "- external advertisements, promotional spam, or unsolicited external group links\n\n"
+        f"Event Content:\n{combined[:2000]}\n\n"
+        'Return ONLY valid JSON: {"safe": true} or {"safe": false, "reason": "short Turkish explanation"}.'
+    )
+
+    try:
+        result = await asyncio.wait_for(
+            async_call_gemini_with_fallback(ai_prompt, temperature=0.0),
+            timeout=2.0,
+        )
+        if isinstance(result, dict) and result.get("safe") is False:
+            reason = str(result.get("reason") or "").strip()
+            raise ValueError(
+                reason
+                or "Etkinlik içeriği AI güvenlik filtresinden geçemedi. Lütfen başlık ve soruları düzenleyin."
+            )
+    except ValueError:
+        raise
+    except Exception as exc:
+        # Gemini API geçici olarak yanıt vermezse veya 2 sn aşılırsa sistemi kilitleme
+        logger.warning(f"[Events Moderation] Gemini timeout/error bypassed safely: {exc}")
+
+    return True
+
+
+def generate_invite_slug(db: Any = None) -> str:
+    """CLB- önekiyle 5 karakterli benzersiz davet kodu üretir (Örn: CLB-84K2M)."""
+    for _ in range(12):
+        code = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(5))
+        slug = f"CLB-{code}"
+        if db is None:
+            return slug
+        try:
+            existing = (
+                db.table("events")
+                .select("id")
+                .eq("invite_slug", slug)
+                .limit(1)
+                .execute()
+            )
+            if not (existing.data and len(existing.data) > 0):
+                return slug
+        except Exception:
+            return slug
+    # Son çare olarak 5 karakterli rastgele kod döndür
+    return f"CLB-{''.join(secrets.choice(_SLUG_ALPHABET) for _ in range(5))}"
+
+
+def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
+    """
+    visibility_status değeri 'draft_invite_only' veya 'public_listed' olan ve
+    scheduled_at < NOW() - 15 dakika olan etkinlikleri 'expired' durumuna çeker.
+    Bu etkinliklerin host_id kayıtlarına users tablosunda 7 günlük event_cooldown_until cezası uygular.
+    """
+    now_utc = datetime.now(timezone.utc)
+    cutoff_utc = now_utc - timedelta(minutes=15)
+    cooldown_until_iso = (now_utc + timedelta(days=7)).isoformat()
+
+    expired_event_ids: List[str] = []
+    penalized_host_ids: List[str] = []
+
+    try:
+        candidates: List[Dict[str, Any]] = []
+        for status_val in ("draft_invite_only", "public_listed"):
+            try:
+                res = (
+                    db.table("events")
+                    .select("id, host_id, scheduled_at, visibility_status")
+                    .eq("visibility_status", status_val)
+                    .execute()
+                )
+                candidates.extend(res.data or [])
+            except Exception as inner_exc:
+                logger.debug(f"[Events Cleanup] Query failed for {status_val}: {inner_exc}")
+
+        for ev in candidates:
+            ev_id = str(ev.get("id") or "").strip()
+            host_id = str(ev.get("host_id") or "").strip()
+            sched_dt = parse_iso_utc(ev.get("scheduled_at"))
+            if not ev_id or sched_dt is None:
+                continue
+            if sched_dt < cutoff_utc:
+                try:
+                    db.table("events").update({"visibility_status": "expired"}).eq("id", ev_id).execute()
+                    expired_event_ids.append(ev_id)
+                except Exception as upd_exc:
+                    logger.warning(f"[Events Cleanup] Could not expire event {ev_id}: {upd_exc}")
+                    continue
+
+                if host_id:
+                    try:
+                        db.table("users").update(
+                            {"event_cooldown_until": cooldown_until_iso}
+                        ).eq("id", host_id).execute()
+                        if host_id not in penalized_host_ids:
+                            penalized_host_ids.append(host_id)
+                    except Exception as cd_exc:
+                        logger.warning(f"[Events Cleanup] Could not apply cooldown to host {host_id}: {cd_exc}")
+    except Exception as exc:
+        logger.warning(f"[Events Cleanup] General cleanup error: {exc}")
+
+    return {
+        "expired_count": len(expired_event_ids),
+        "expired_event_ids": expired_event_ids,
+        "penalized_host_ids": penalized_host_ids,
+    }
+
+
+def fetch_event_attendee_stats(db: Any, event_id: str) -> Dict[str, Any]:
+    """Tek bir etkinliğin konuşmacı/dinleyici sayıları ve katılımcı listesini döner."""
+    rows: List[Dict[str, Any]] = []
+    try:
+        res = db.table("event_attendees").select("*").eq("event_id", event_id).execute()
+        rows = res.data or []
+    except Exception as exc:
+        logger.debug(f"[Events] Attendee query warning for {event_id}: {exc}")
+
+    seen_users: Dict[str, str] = {}
+    for row in rows:
+        uid = str(row.get("user_id") or "").strip()
+        if not uid:
+            continue
+        role = str(row.get("role") or "speaker").strip().lower()
+        if role not in ("speaker", "listener"):
+            role = "speaker"
+        seen_users[uid] = role
+
+    speaker_count = sum(1 for r in seen_users.values() if r == "speaker")
+    listener_count = sum(1 for r in seen_users.values() if r == "listener")
+    return {
+        "speaker_count": speaker_count,
+        "listener_count": listener_count,
+        "total_attendees": len(seen_users),
+        "attendee_roles": seen_users,
+    }
+
+
+def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
+    """Organizatörün vitrin özetini (full_name, username, avg_host_rating) döner."""
+    clean_hid = str(host_id or "").strip()
+    fallback = {
+        "id": clean_hid,
+        "full_name": "VocaShip Organizatörü",
+        "username": "",
+        "avg_host_rating": 0.0,
+        "avatar_url": None,
+        "completed_events_count": 0,
+    }
+    if not clean_hid:
+        return fallback
+
+    try:
+        res = db.table("users").select("*").eq("id", clean_hid).limit(1).execute()
+        if res.data:
+            u = res.data[0]
+            return {
+                "id": clean_hid,
+                "full_name": str(u.get("full_name") or u.get("username") or "VocaShip Organizatörü"),
+                "username": str(u.get("username") or ""),
+                "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
+                "avatar_url": u.get("avatar_url"),
+                "completed_events_count": int(u.get("completed_events_count") or 0),
+            }
+    except Exception as exc:
+        logger.debug(f"[Events] Host lookup warning for {clean_hid}: {exc}")
+    return fallback
+
+
+def fetch_linked_class_summary(db: Any, linked_class_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Etkinliğe bağlı özel sınıf (linked_class_id) özet bilgisini döner."""
+    clean_cid = str(linked_class_id or "").strip()
+    if not clean_cid:
+        return None
+    try:
+        res = db.table("classes").select("*").eq("id", clean_cid).limit(1).execute()
+        if res.data:
+            cls = res.data[0]
+            return {
+                "id": str(cls.get("id") or clean_cid),
+                "name": str(cls.get("name") or "Özel Sınıf"),
+                "invite_slug": cls.get("invite_slug") or cls.get("code"),
+                "price": float(cls.get("price") or 0.0),
+                "monthly_price": float(cls.get("monthly_price") or 0.0),
+                "currency": str(cls.get("currency") or "TRY"),
+                "billing_model": str(cls.get("billing_model") or "free"),
+                "schedule_type": str(cls.get("schedule_type") or "one_time"),
+                "teacher_id": cls.get("teacher_id"),
+            }
+    except Exception as exc:
+        logger.debug(f"[Events] Linked class lookup warning for {clean_cid}: {exc}")
+    return None
+
+
+def enrich_and_rank_events(
+    db: Any,
+    event_rows: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """
+    Etkinlik listesini katılımcı sayıları (speaker_count, listener_count) ve host bilgileriyle
+    (full_name, username, avg_host_rating) zenginleştirip kalite skoru (avg_host_rating * 2 + speaker_count)
+    ve yaklaşan başlangıç saatine göre sıralar.
+    """
+    if not event_rows:
+        return []
+
+    # 1. Host önbelleği oluştur
+    host_cache: Dict[str, Dict[str, Any]] = {}
+    unique_host_ids = {
+        str(ev.get("host_id") or "").strip()
+        for ev in event_rows
+        if str(ev.get("host_id") or "").strip()
+    }
+    for hid in unique_host_ids:
+        host_cache[hid] = fetch_host_summary(db, hid)
+
+    # 2. Her etkinlik için katılımcı istatistikleri + kalite skoru hesapla
+    enriched_with_keys: List[Tuple[Tuple[float, float], Dict[str, Any]]] = []
+    far_future_ts = datetime(2099, 1, 1, tzinfo=timezone.utc).timestamp()
+
+    for ev in event_rows:
+        ev_id = str(ev.get("id") or "").strip()
+        hid = str(ev.get("host_id") or "").strip()
+        host_info = host_cache.get(hid) or fetch_host_summary(db, hid)
+        stats = fetch_event_attendee_stats(db, ev_id) if ev_id else {
+            "speaker_count": 0,
+            "listener_count": 0,
+            "total_attendees": 0,
+        }
+
+        avg_rating = float(host_info.get("avg_host_rating") or 0.0)
+        speaker_count = int(stats["speaker_count"])
+        listener_count = int(stats["listener_count"])
+        total_attendees = int(stats["total_attendees"])
+        max_participants = int(ev.get("max_participants") or 12)
+        quality_score = round(avg_rating * 2.0 + speaker_count, 3)
+
+        sched_dt = parse_iso_utc(ev.get("scheduled_at"))
+        sort_ts = sched_dt.timestamp() if sched_dt else far_future_ts
+
+        item = {
+            **ev,
+            "speaker_count": speaker_count,
+            "listener_count": listener_count,
+            "total_attendees": total_attendees,
+            "spots_remaining": max(0, max_participants - speaker_count),
+            "quality_score": quality_score,
+            "host": {
+                "id": host_info["id"],
+                "full_name": host_info["full_name"],
+                "username": host_info["username"],
+                "avg_host_rating": avg_rating,
+                "avatar_url": host_info.get("avatar_url"),
+            },
+        }
+        # Kalite skoru yüksek olanlar önce, eşitlikte yaklaşan saat önce
+        enriched_with_keys.append(((-quality_score, sort_ts), item))
+
+    enriched_with_keys.sort(key=lambda pair: pair[0])
+    return [item for _, item in enriched_with_keys]

@@ -1,0 +1,98 @@
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, Field, field_validator
+
+
+class EventCreateRequest(BaseModel):
+    host_id: str = Field(..., min_length=1, description="Etkinliği oluşturan PRO kullanıcının kimliği")
+    title: str = Field(..., min_length=5, max_length=120, description="Kulüp / etkinlik başlığı (5-120 karakter)")
+    club_type: Literal["speaking", "reading", "writing"] = Field(
+        ..., description="Kulüp türü: speaking, reading veya writing"
+    )
+    target_lang: str = Field(default="EN", min_length=2, max_length=16, description="Hedef dil kodu (örn: EN, DE, ES)")
+    cefr_level: Literal["A1-A2", "B1-B2", "C1-C2", "ALL"] = Field(
+        ..., description="CEFR seviye aralığı"
+    )
+    scheduled_at: datetime = Field(..., description="ISO 8601 UTC planlanan başlangıç zamanı")
+    duration_minutes: int = Field(default=45, ge=20, le=120, description="Etkinlik süresi (20-120 dakika)")
+    max_participants: int = Field(default=12, ge=2, le=20, description="Maksimum konuşmacı kapasitesi (2-20)")
+    discussion_prompts: List[str] = Field(
+        ..., min_length=3, description="En az 3 tartışma / etkinlik sorusu"
+    )
+    reading_text: Optional[str] = Field(default=None, description="Opsiyonel okuma metni")
+    target_vocabulary: List[Dict[str, Any]] = Field(
+        default_factory=list, description="Opsiyonel hedef kelime listesi"
+    )
+    price: float = Field(default=0.0, ge=0.0, description="Etkinlik ücreti (varsayılan 0)")
+    currency: Literal["TRY", "USD"] = Field(default="TRY", description="Para birimi: TRY veya USD")
+    linked_class_id: Optional[str] = Field(
+        default=None, description="Varsa bağlantılı özel sınıf kimliği"
+    )
+
+    @field_validator("host_id")
+    @classmethod
+    def validate_host_id(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir host_id zorunludur.")
+        return clean
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        clean = value.strip()
+        if len(clean) < 5 or len(clean) > 120:
+            raise ValueError("Etkinlik başlığı 5 ile 120 karakter arasında olmalıdır.")
+        return clean
+
+    @field_validator("target_lang")
+    @classmethod
+    def validate_target_lang(cls, value: str) -> str:
+        clean = (value or "EN").strip().upper()
+        return clean or "EN"
+
+    @field_validator("scheduled_at")
+    @classmethod
+    def normalize_scheduled_at_utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    @field_validator("discussion_prompts")
+    @classmethod
+    def validate_discussion_prompts(cls, prompts: List[str]) -> List[str]:
+        cleaned = [str(p).strip() for p in (prompts or []) if str(p or "").strip()]
+        if len(cleaned) < 3:
+            raise ValueError("En az 3 geçerli tartışma sorusu (discussion_prompts) girilmelidir.")
+        return cleaned
+
+
+class EventRegisterRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, description="Kayıt olacak kullanıcının kimliği")
+
+    @field_validator("user_id")
+    @classmethod
+    def validate_user_id(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir user_id zorunludur.")
+        return clean
+
+
+class EventReportRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, description="Şikayeti bildiren kullanıcının kimliği")
+    reason: Optional[str] = Field(default=None, max_length=500, description="Opsiyonel şikayet nedeni")
+
+    @field_validator("user_id")
+    @classmethod
+    def validate_user_id(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir user_id zorunludur.")
+        return clean
+
+
+class EventActionRequest(BaseModel):
+    host_id: Optional[str] = Field(
+        default=None, description="Opsiyonel organizatör kimlik doğrulaması"
+    )

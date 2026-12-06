@@ -23,6 +23,7 @@ from app.api.v1.endpoints.tts import router as tts_router
 from app.api.v1.endpoints.payments import router as payments_router
 from app.api.v1.endpoints.writing import router as writing_router
 from app.api.v1.endpoints.admin import router as admin_router
+from app.api.v1.endpoints.events import router as events_router
 
 router = APIRouter()
 
@@ -40,6 +41,7 @@ router.include_router(folders_router, prefix="/folders", tags=["Folders"])
 router.include_router(share_router, tags=["Share & Classroom Code"])
 router.include_router(gamification_router, prefix="/gamification", tags=["Gamification & XP"])
 router.include_router(classroom_router, prefix="/classroom", tags=["Classroom & Teacher"])
+router.include_router(events_router, prefix="/events", tags=["Events & Clubs"])
 router.include_router(avatar_router, prefix="/avatar", tags=["Avatar Studio"])
 router.include_router(translate_router, prefix="/translate", tags=["Live Translator"])
 router.include_router(writing_router, prefix="/writing", tags=["Writing Studio"])
