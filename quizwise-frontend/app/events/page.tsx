@@ -33,7 +33,6 @@ import {
   fetchDiscoverEvents,
   fetchMyManagedEvents,
   formatLocalEventDateTime,
-  mapProfileLevelToCefrBand,
 } from "./types";
 
 export default function EventsDiscoverPage() {
@@ -81,29 +80,13 @@ export default function EventsDiscoverPage() {
     } catch {}
   }, []);
 
-  // Akıllı Filtre Durumları
+  // Akıllı Filtre Durumları (CEFR varsayılan olarak her zaman ALL / Tüm Seviyeler başlar)
   const [clubType, setClubType] = useState<"all" | "speaking" | "reading" | "writing">("all");
   const [targetLang, setTargetLang] = useState<string>("ALL");
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("ALL");
-  const [cefrInitialized, setCefrInitialized] = useState<boolean>(false);
   const [timeFilter, setTimeFilter] = useState<EventTimeFilter>("all");
   const [searchInput, setSearchInput] = useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = useState<string>("");
-
-  // Kullanıcı profilindeki seviye varsa varsayılan CEFR bandını otomatik seç
-  useEffect(() => {
-    if (cefrInitialized) return;
-    const rawLevel =
-      userProfile?.target_level ||
-      userProfile?.targetLevel ||
-      userProfile?.study_level ||
-      userProfile?.cefrLevel ||
-      userProfile?.level;
-    if (rawLevel) {
-      setCefrLevel(mapProfileLevelToCefrBand(rawLevel));
-      setCefrInitialized(true);
-    }
-  }, [userProfile, cefrInitialized]);
 
   // Arama girdisi debounce (250ms)
   useEffect(() => {

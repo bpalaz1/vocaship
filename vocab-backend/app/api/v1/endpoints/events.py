@@ -222,7 +222,7 @@ async def create_event(
         "currency": payload.currency,
         "linked_class_id": payload.linked_class_id,
         "invite_slug": invite_slug,
-        "visibility_status": "draft_invite_only",
+        "visibility_status": "public_listed",
         "report_count": 0,
         "created_at": now_utc.isoformat(),
     }
@@ -237,7 +237,7 @@ async def create_event(
         )
 
     created.setdefault("invite_slug", invite_slug)
-    created.setdefault("visibility_status", "draft_invite_only")
+    created.setdefault("visibility_status", "public_listed")
     created.setdefault("speaker_count", 0)
     created.setdefault("listener_count", 0)
     created.setdefault("total_attendees", 0)

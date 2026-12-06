@@ -1098,21 +1098,30 @@ export default function CreateEventModal({
           {/* =============================================================== */}
           {step === 4 && createdEvent && (
             <div className="space-y-5 text-center animate-in zoom-in-95 duration-200 py-2">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black">
-                <Lock className="w-3.5 h-3.5" />
-                <span>🔒 {t("ev_create_invite_only_badge", "Şu An Davete Özel (Vitrine Çıkış Eşiği: 0 / 2 Katılımcı)")}</span>
-              </div>
+              {createdEvent.visibility_status === "draft_invite_only" ? (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>🔒 {t("ev_create_invite_only_badge", "Şu An Davete Özel (Vitrine Çıkış Eşiği: 0 / 2 Katılımcı)")}</span>
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black">
+                  <Globe2 className="w-3.5 h-3.5" />
+                  <span>🌍 {t("events_status_public", "Vitrinde Yayında")}</span>
+                </div>
+              )}
 
               <div className="max-w-lg mx-auto space-y-2">
                 <h3 className="text-lg sm:text-xl font-black text-white">
                   {createdEvent.title}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  {t(
-                    "ev_create_threshold_desc",
-                    "Etkinlik çöplüğünü önlemek için kulübünüz genel vitrinde yayınlanmadan önce davet linkinizle en az 2 katılımcının kayıt olması gerekir."
-                  )}
-                </p>
+                {createdEvent.visibility_status === "draft_invite_only" && (
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    {t(
+                      "ev_create_threshold_desc",
+                      "Etkinlik çöplüğünü önlemek için kulübünüz genel vitrinde yayınlanmadan önce davet linkinizle en az 2 katılımcının kayıt olması gerekir."
+                    )}
+                  </p>
+                )}
               </div>
 
               {/* Davet Linki Kutusu */}
