@@ -29,6 +29,7 @@ import {
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
 import CheckoutModal from "../../components/payments/CheckoutModal";
 import {
@@ -124,6 +125,7 @@ export default function CreateEventModal({
   const { user } = useAuth();
   const { userProfile } = useProfile();
   const { t } = useLanguage();
+  const { isDark } = useAppTheme();
 
   const hostId = String(user?.id || userProfile?.id || "").trim();
   const isUserPro = Boolean(
@@ -484,34 +486,58 @@ export default function CreateEventModal({
       )}`
     : "#";
 
+  const inputCls = isDark
+    ? "bg-slate-950 border-slate-800 focus:border-indigo-500 text-white placeholder-slate-500"
+    : "bg-slate-50 border-slate-300 focus:border-indigo-500 text-slate-900 placeholder-slate-400";
+  const labelCls = isDark ? "text-slate-200" : "text-slate-800";
+  const subBoxCls = isDark
+    ? "bg-slate-950/75 border-slate-800"
+    : "bg-slate-50 border-slate-300";
+
   return (
     <div
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto"
+        className={`w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto ${
+          isDark
+            ? "bg-slate-900 border-slate-800 text-slate-100"
+            : "bg-white border-slate-300 text-slate-900"
+        }`}
       >
         {/* ÜST BAŞLIK & ADIM GÖSTERGESİ */}
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+        <div
+          className={`px-5 sm:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0 ${
+            isDark
+              ? "border-slate-800 bg-slate-950/70"
+              : "border-slate-200 bg-slate-50"
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0">
+            <div
+              className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+                isDark
+                  ? "bg-indigo-500/20 border-indigo-500/35 text-indigo-300"
+                  : "bg-indigo-100 border-indigo-300 text-indigo-700"
+              }`}
+            >
               {step === 4 ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                <CheckCircle2 className={`w-5 h-5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
               ) : (
                 <Globe2 className="w-5 h-5" />
               )}
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-black text-white truncate">
+              <h2 className={`text-base sm:text-lg font-black truncate ${isDark ? "text-white" : "text-slate-900"}`}>
                 {step === 4
                   ? `${t("ev_create_title_ready", "Kulübünüz Hazır!")} 🎉`
                   : t("ev_create_title", "Yeni Dil Kulübü Oluştur")}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className={`text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                 {step === 1 && t("ev_create_step1_sub", "Adım 1/3 • Format, Seviye ve Yerel Zaman")}
                 {step === 2 && t("ev_create_step2_sub", "Adım 2/3 • Zorunlu Pedagojik Materyal")}
                 {step === 3 && t("ev_create_step3_sub", "Adım 3/3 • Katılım Modeli ve Sınıf Hunisi")}
@@ -523,7 +549,11 @@ export default function CreateEventModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
+            className={`p-2 rounded-xl transition cursor-pointer shrink-0 ${
+              isDark
+                ? "bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
+                : "bg-slate-200 hover:bg-slate-300 text-slate-600 hover:text-slate-900"
+            }`}
             aria-label={t("ev_close", "Kapat")}
           >
             <X className="w-4 h-4" />
@@ -532,13 +562,17 @@ export default function CreateEventModal({
 
         {/* 3 ADIMLIK İLERLEME ÇUBUĞU */}
         {step < 4 && (
-          <div className="px-6 pt-3 pb-1 bg-slate-950/40 shrink-0">
+          <div className={`px-6 pt-3 pb-1 shrink-0 ${isDark ? "bg-slate-950/40" : "bg-slate-50/60"}`}>
             <div className="grid grid-cols-3 gap-2">
               {[1, 2, 3].map((s) => (
                 <div
                   key={s}
                   className={`h-1.5 rounded-full transition-all ${
-                    s <= step ? "bg-gradient-to-r from-indigo-500 to-violet-500" : "bg-slate-800"
+                    s <= step
+                      ? "bg-gradient-to-r from-indigo-500 to-violet-500"
+                      : isDark
+                      ? "bg-slate-800"
+                      : "bg-slate-200"
                   }`}
                 />
               ))}
@@ -563,8 +597,8 @@ export default function CreateEventModal({
               {/* Kulüp Başlığı */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-200">
-                    {t("ev_create_club_title_label", "Kulüp Başlığı")} <span className="text-rose-400">*</span>
+                  <label className={`text-xs font-bold ${labelCls}`}>
+                    {t("ev_create_club_title_label", "Kulüp Başlığı")} <span className="text-rose-500">*</span>
                   </label>
                   <span className="text-[10px] font-mono text-slate-500">
                     {title.trim().length}/120
@@ -576,10 +610,10 @@ export default function CreateEventModal({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={t("ev_create_club_title_placeholder", "Örn: AI & Future of Work — B2 Konuşma Kulübü")}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-sm text-white placeholder-slate-500 focus:outline-none transition"
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none transition ${inputCls}`}
                 />
                 {title.trim().length > 0 && title.trim().length < 5 && (
-                  <p className="text-[11px] text-amber-400">
+                  <p className="text-[11px] text-amber-500">
                     {t("ev_create_club_title_min_err", "Başlık en az 5 karakter olmalıdır.")}
                   </p>
                 )}
@@ -587,8 +621,8 @@ export default function CreateEventModal({
 
               {/* Kulüp Türü (3 Büyük Kart) */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-200 block">
-                  {t("ev_create_club_type_label", "Kulüp Türü")} <span className="text-rose-400">*</span>
+                <label className={`text-xs font-bold block ${labelCls}`}>
+                  {t("ev_create_club_type_label", "Kulüp Türü")} <span className="text-rose-500">*</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {CLUB_CARDS_META.map((card) => {
@@ -601,14 +635,16 @@ export default function CreateEventModal({
                         className={`p-3.5 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
                           selected
                             ? `${card.activeBorder} ${card.activeBg} shadow-md`
-                            : "border-slate-800 bg-slate-950/70 hover:border-slate-700"
+                            : isDark
+                            ? "border-slate-800 bg-slate-950/70 hover:border-slate-700"
+                            : "border-slate-300 bg-slate-50 hover:border-slate-400"
                         }`}
                       >
                         <div className="text-2xl leading-none">{card.emoji}</div>
-                        <div className="text-xs font-black text-white">
+                        <div className={`text-xs font-black ${isDark ? "text-white" : "text-slate-900"}`}>
                           {t(card.titleKey, card.titleFallback)}
                         </div>
-                        <p className="text-[11px] text-slate-400 leading-snug">
+                        <p className={`text-[11px] leading-snug ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                           {t(card.descKey, card.descFallback)}
                         </p>
                       </button>
@@ -620,13 +656,13 @@ export default function CreateEventModal({
               {/* Hedef Dil & CEFR Seviye Bandı */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-200 block">
+                  <label className={`text-xs font-bold block ${labelCls}`}>
                     {t("ev_create_target_lang_label", "Hedef Dil")}
                   </label>
                   <select
                     value={targetLang}
                     onChange={(e) => setTargetLang(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white focus:outline-none cursor-pointer"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer ${inputCls}`}
                   >
                     {TARGET_LANGUAGES_META.map((l) => (
                       <option key={l.code} value={l.code}>
@@ -637,7 +673,7 @@ export default function CreateEventModal({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-200 block">
+                  <label className={`text-xs font-bold block ${labelCls}`}>
                     {t("ev_create_cefr_label", "CEFR Seviye Bandı")}
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -649,7 +685,9 @@ export default function CreateEventModal({
                         className={`py-2.5 rounded-xl text-[11px] font-mono font-bold border transition cursor-pointer ${
                           cefrLevel === band
                             ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
-                            : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                            : isDark
+                            ? "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                            : "bg-slate-50 border-slate-300 text-slate-700 hover:text-slate-950"
                         }`}
                       >
                         {band === "ALL" ? t("events_filter_all", "Tümü") : band}
@@ -660,13 +698,19 @@ export default function CreateEventModal({
               </div>
 
               {/* Tarih ve Yerel Saat Seçici */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+              <div className={`p-3.5 rounded-2xl border space-y-3 ${subBoxCls}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                    <Calendar className="w-3.5 h-3.5 text-indigo-500" />
                     <span>{t("ev_create_datetime_label", "Tarih ve Yerel Saat")}</span>
                   </label>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-emerald-300">
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+                      isDark
+                        ? "bg-slate-900 border-slate-700 text-emerald-300"
+                        : "bg-emerald-50 border-emerald-300 text-emerald-800"
+                    }`}
+                  >
                     {t("ev_create_your_tz", "Saat Diliminiz")}: {userTimeZone}
                   </span>
                 </div>
@@ -676,26 +720,26 @@ export default function CreateEventModal({
                     type="date"
                     value={localDate}
                     onChange={(e) => setLocalDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-xs font-mono text-white focus:outline-none"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono focus:outline-none ${inputCls}`}
                   />
                   <input
                     type="time"
                     value={localTime}
                     onChange={(e) => setLocalTime(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-xs font-mono text-white focus:outline-none"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono focus:outline-none ${inputCls}`}
                   />
                 </div>
                 <p className="text-[10px] text-slate-500 font-mono">
                   {t("ev_create_utc_note", "Sunucuya otomatik UTC olarak kaydedilir:")}{" "}
-                  <span className="text-slate-300">{scheduledUtcIso || "—"}</span>
+                  <span className={isDark ? "text-slate-300" : "text-slate-700"}>{scheduledUtcIso || "—"}</span>
                 </p>
               </div>
 
               {/* Süre & Maksimum Konuşmacı Kontenjanı */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                    <Clock className="w-3.5 h-3.5 text-indigo-500" />
                     <span>{t("ev_create_duration_label", "Oturum Süresi")}</span>
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -707,7 +751,9 @@ export default function CreateEventModal({
                         className={`py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                           durationMinutes === mins
                             ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
-                            : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                            : isDark
+                            ? "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                            : "bg-slate-50 border-slate-300 text-slate-700 hover:text-slate-950"
                         }`}
                       >
                         {mins} {t("events_min_short", "dk")}
@@ -718,11 +764,11 @@ export default function CreateEventModal({
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-indigo-400" />
+                    <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                      <Users className="w-3.5 h-3.5 text-indigo-500" />
                       <span>{t("ev_create_capacity_label", "Konuşmacı Kontenjanı")}</span>
                     </label>
-                    <span className="text-xs font-mono font-black text-indigo-300">
+                    <span className={`text-xs font-mono font-black ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
                       {maxParticipants} {t("ev_create_people_unit", "Kişi")}
                     </span>
                   </div>
@@ -752,17 +798,21 @@ export default function CreateEventModal({
               {/* Zorunlu En Az 3 Tartışma Sorusu */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     <span>
-                      {t("ev_create_prompts_label", "Tartışma Soruları")} <span className="text-rose-400">*</span>
+                      {t("ev_create_prompts_label", "Tartışma Soruları")} <span className="text-rose-500">*</span>
                     </span>
                   </label>
                   <span
                     className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                       filledPrompts.length >= 3
-                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                        : "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                        ? isDark
+                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                          : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                        : isDark
+                        ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                        : "bg-amber-100 border-amber-300 text-amber-800"
                     }`}
                   >
                     {filledPrompts.length}/3 {t("ev_create_prompts_required", "Zorunlu Soru")}
@@ -786,13 +836,17 @@ export default function CreateEventModal({
                             ? "Do you prefer learning through stories or live discussions?"
                             : "Which real-life scenario feels most challenging in this language?"
                         }
-                        className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition"
+                        className={`flex-1 px-3.5 py-2 rounded-xl border text-xs focus:outline-none transition ${inputCls}`}
                       />
                       {prompts.length > 3 && (
                         <button
                           type="button"
                           onClick={() => handleRemovePromptField(idx)}
-                          className="p-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 transition cursor-pointer shrink-0"
+                          className={`p-2 rounded-xl transition cursor-pointer shrink-0 ${
+                            isDark
+                              ? "bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300"
+                              : "bg-slate-200 hover:bg-rose-100 text-slate-600 hover:text-rose-700"
+                          }`}
                           aria-label={t("ev_create_remove_prompt", "Soruyu sil")}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -806,7 +860,9 @@ export default function CreateEventModal({
                   <button
                     type="button"
                     onClick={handleAddPromptField}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 text-xs font-bold transition cursor-pointer ${
+                      isDark ? "text-indigo-400 hover:text-indigo-300" : "text-indigo-700 hover:text-indigo-900"
+                    }`}
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{t("ev_create_add_prompt", "Ek Tartışma Sorusu Ekle")}</span>
@@ -817,16 +873,20 @@ export default function CreateEventModal({
               {/* Ortak Okuma / İnceleme Metni */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-500" />
                     <span>{t("ev_create_reading_text_label", "Ortak Metin / İnceleme Parçası")}</span>
-                    {isReadingTextRequired && <span className="text-rose-400">*</span>}
+                    {isReadingTextRequired && <span className="text-rose-500">*</span>}
                   </label>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                       isReadingTextRequired
-                        ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
-                        : "bg-slate-800 border-slate-700 text-slate-400"
+                        ? isDark
+                          ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                          : "bg-rose-100 border-rose-300 text-rose-800"
+                        : isDark
+                        ? "bg-slate-800 border-slate-700 text-slate-400"
+                        : "bg-slate-100 border-slate-300 text-slate-600"
                     }`}
                   >
                     {isReadingTextRequired
@@ -849,15 +909,15 @@ export default function CreateEventModal({
                           "İsterseniz konuşma öncesi katılımcıların okuyacağı kısa bir giriş metni ekleyin..."
                         )
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition resize-y"
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none transition resize-y ${inputCls}`}
                 />
               </div>
 
               {/* Hedef Kelimeler (Opsiyonel -> SM-2 Destesine Aktarılacak) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5 text-cyan-400" />
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                    <Tag className="w-3.5 h-3.5 text-cyan-500" />
                     <span>{t("ev_create_target_vocab_label", "Hedef Kelimeler (Opsiyonel)")}</span>
                   </label>
                   <span className="text-[10px] text-slate-500">
@@ -877,12 +937,16 @@ export default function CreateEventModal({
                       }
                     }}
                     placeholder={t("ev_create_vocab_placeholder", "Virgülle ayırarak yazın (örn: resilient, paradigm, fluent)")}
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none"
+                    className={`flex-1 px-3.5 py-2 rounded-xl border text-xs focus:outline-none ${inputCls}`}
                   />
                   <button
                     type="button"
                     onClick={handleAddVocab}
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition cursor-pointer shrink-0"
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer shrink-0 ${
+                      isDark
+                        ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                    }`}
                   >
                     {t("ev_create_btn_add", "+ Ekle")}
                   </button>
@@ -893,13 +957,17 @@ export default function CreateEventModal({
                     {targetVocabulary.map((word) => (
                       <span
                         key={word}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-[11px] font-semibold"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                          isDark
+                            ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-200"
+                            : "bg-cyan-50 border-cyan-300 text-cyan-900"
+                        }`}
                       >
                         <span>{word}</span>
                         <button
                           type="button"
                           onClick={() => handleRemoveVocab(word)}
-                          className="text-cyan-300/70 hover:text-white cursor-pointer"
+                          className="opacity-70 hover:opacity-100 cursor-pointer"
                           aria-label={word}
                         >
                           <X className="w-3 h-3" />
@@ -919,57 +987,77 @@ export default function CreateEventModal({
             <div className="space-y-5 animate-in fade-in duration-150">
               {/* Katılım Ücreti Seçenekleri (Ücretsiz vs Serbest Bilet Ücreti) */}
               <div className="space-y-3">
-                <label className="text-xs font-bold text-slate-200 block">
+                <label className={`text-xs font-bold block ${labelCls}`}>
                   {t("ev_create_fee_label", "Katılım Ücreti")}
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Seçenek 1: Ücretsiz (PRO Üyelere Dahil) */}
+                  {/* Seçenek 1: Ücretsiz */}
                   <button
                     type="button"
                     onClick={() => setIsPaidTicket(false)}
                     className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer space-y-1.5 ${
                       !isPaidTicket
-                        ? "border-emerald-500/70 bg-emerald-950/30 shadow-md"
-                        : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                        ? isDark
+                          ? "border-emerald-500/70 bg-emerald-950/30 shadow-md"
+                          : "border-emerald-500 bg-emerald-50 shadow-sm"
+                        : isDark
+                        ? "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                        : "border-slate-300 bg-slate-50 hover:border-slate-400"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black text-emerald-300">
+                      <span className={`text-xs font-black ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
                         🟢 {t("ev_create_free_title", "Ücretsiz (PRO Üyelere Dahil)")}
                       </span>
                       {!isPaidTicket && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            isDark
+                              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                              : "bg-emerald-100 text-emerald-800 border-emerald-300"
+                          }`}
+                        >
                           {t("ev_create_selected", "Seçili")}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                    <p className={`text-[11px] leading-relaxed ${isDark ? "text-slate-300" : "text-slate-600"}`}>
                       {t("ev_create_free_desc", "Tüm PRO üyeler ek ücret ödemeden kulübünüze kayıt olabilir.")}
                     </p>
                   </button>
 
-                  {/* Seçenek 2: Ücretli Bilet (Kendi Fiyatını Belirle) */}
+                  {/* Seçenek 2: Ücretli Bilet */}
                   <button
                     type="button"
                     onClick={() => setIsPaidTicket(true)}
                     className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer space-y-1.5 ${
                       isPaidTicket
-                        ? "border-amber-500/75 bg-amber-950/25 shadow-md"
-                        : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                        ? isDark
+                          ? "border-amber-500/75 bg-amber-950/25 shadow-md"
+                          : "border-amber-500 bg-amber-50 shadow-sm"
+                        : isDark
+                        ? "border-slate-800 bg-slate-950/60 hover:border-slate-700"
+                        : "border-slate-300 bg-slate-50 hover:border-slate-400"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black text-amber-300">
+                      <span className={`text-xs font-black ${isDark ? "text-amber-300" : "text-amber-800"}`}>
                         💰 {t("ev_create_paid_title", "Ücretli Bilet (Kendi Fiyatını Belirle)")}
                       </span>
                       {isPaidTicket && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            isDark
+                              ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                              : "bg-amber-100 text-amber-800 border-amber-300"
+                          }`}
+                        >
                           {t("ev_create_selected", "Seçili")}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                    <p className={`text-[11px] leading-relaxed ${isDark ? "text-slate-300" : "text-slate-600"}`}>
                       {t("ev_create_paid_desc", "İstediğiniz bilet tutarını (1 USD, 50 TL vb.) özgürce belirleyin.")}
                     </p>
                   </button>
@@ -977,10 +1065,16 @@ export default function CreateEventModal({
 
                 {/* Ücretli Bilet Tutar & Para Birimi Alanı */}
                 {isPaidTicket && (
-                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-3 animate-in fade-in duration-150">
+                  <div
+                    className={`p-4 rounded-2xl border space-y-3 animate-in fade-in duration-150 ${
+                      isDark
+                        ? "bg-amber-500/10 border-amber-500/35"
+                        : "bg-amber-50 border-amber-300"
+                    }`}
+                  >
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="sm:col-span-2 space-y-1">
-                        <label className="text-[11px] font-bold text-amber-200 block">
+                        <label className={`text-[11px] font-bold block ${isDark ? "text-amber-200" : "text-amber-900"}`}>
                           {t("ev_create_ticket_amount", "Bilet Tutarı")}
                         </label>
                         <input
@@ -990,18 +1084,18 @@ export default function CreateEventModal({
                           value={ticketPrice}
                           onChange={(e) => setTicketPrice(e.target.value)}
                           placeholder="5, 50, 100"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-amber-500/40 focus:border-amber-400 text-sm font-mono font-bold text-white focus:outline-none"
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-bold focus:outline-none ${inputCls}`}
                         />
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-amber-200 block">
+                        <label className={`text-[11px] font-bold block ${isDark ? "text-amber-200" : "text-amber-900"}`}>
                           {t("ev_create_currency", "Para Birimi")}
                         </label>
                         <select
                           value={currency}
                           onChange={(e) => setCurrency(e.target.value as "TRY" | "USD")}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-amber-500/40 focus:border-amber-400 text-xs font-bold text-white focus:outline-none cursor-pointer"
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer ${inputCls}`}
                         >
                           <option value="TRY">🇹🇷 TRY (TL)</option>
                           <option value="USD">🇺🇸 USD ($)</option>
@@ -1009,10 +1103,16 @@ export default function CreateEventModal({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-100/90 pt-1 border-t border-amber-500/20">
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t ${
+                        isDark
+                          ? "text-amber-100/90 border-amber-500/20"
+                          : "text-amber-900 border-amber-200"
+                      }`}
+                    >
                       <span>{t("ev_create_split_note", "Tahsilatın %88'i organizatöre, %12'si platforma aktarılır.")}</span>
                       {Number(ticketPrice) > 0 && (
-                        <span className="font-mono font-bold text-emerald-300">
+                        <span className={`font-mono font-bold ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>
                           {t("ev_create_net_payout", "Net Hakediş")}: {(Number(ticketPrice) * 0.88).toFixed(2)}{" "}
                           {currency === "TRY" ? "TL" : "USD"}
                         </span>
@@ -1023,24 +1123,36 @@ export default function CreateEventModal({
               </div>
 
               {/* Öğrenci Bulma Hunisi (linked_class_id) */}
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-indigo-500/30 space-y-3">
+              <div
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  isDark
+                    ? "bg-slate-950/80 border-indigo-500/30"
+                    : "bg-indigo-50/60 border-indigo-200"
+                }`}
+              >
                 <div className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0 mt-0.5">
+                  <div
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
+                      isDark
+                        ? "bg-indigo-500/20 border-indigo-500/35 text-indigo-300"
+                        : "bg-indigo-100 border-indigo-300 text-indigo-700"
+                    }`}
+                  >
                     <GraduationCap className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <h4 className="text-xs font-black text-white">
+                    <h4 className={`text-xs font-black ${isDark ? "text-white" : "text-slate-900"}`}>
                       {t("ev_create_funnel_title", "Öğrenci Bulma Hunisi (İsteğe Bağlı)")}
                     </h4>
-                    <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                    <p className={`text-[11px] leading-snug mt-0.5 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                       {t("ev_create_funnel_desc", "Bu kulüpten memnun kalan katılımcılara önerilecek kendi özel sınıfımı bağla")}
                     </p>
                   </div>
                 </div>
 
                 {loadingClasses ? (
-                  <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+                  <div className={`flex items-center gap-2 text-xs py-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
                     <span>{t("ev_create_loading_classes", "Sınıflarınız yükleniyor...")}</span>
                   </div>
                 ) : teacherClasses.length === 0 ? (
@@ -1051,7 +1163,7 @@ export default function CreateEventModal({
                   <select
                     value={linkedClassId}
                     onChange={(e) => setLinkedClassId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-indigo-500 text-xs font-semibold text-white focus:outline-none cursor-pointer"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none cursor-pointer ${inputCls}`}
                   >
                     <option value="">{t("ev_create_no_linked_class", "Bağlı sınıf yok (İsteğe bağlı)")}</option>
                     {teacherClasses.map((cls) => (
@@ -1067,9 +1179,9 @@ export default function CreateEventModal({
               </div>
 
               {/* Kısa Özet Kutusu */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300 space-y-1.5">
-                <div className="font-bold text-white truncate">{title.trim()}</div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+              <div className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${subBoxCls}`}>
+                <div className={`font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>{title.trim()}</div>
+                <div className={`flex flex-wrap items-center gap-2 text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {(() => {
                     const card = CLUB_CARDS_META.find((c) => c.type === clubType);
                     return (
@@ -1094,28 +1206,40 @@ export default function CreateEventModal({
           )}
 
           {/* =============================================================== */}
-          {/* 4. EKRAN: BAŞARI, DAVET LİNKİ & 2 KATILIMCI VİTRİN EŞİĞİ        */}
+          {/* 4. EKRAN: BAŞARI & DAVET LİNKİ                                  */}
           {/* =============================================================== */}
           {step === 4 && createdEvent && (
             <div className="space-y-5 text-center animate-in zoom-in-95 duration-200 py-2">
               {createdEvent.visibility_status === "draft_invite_only" ? (
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black">
+                <div
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-black ${
+                    isDark
+                      ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                      : "bg-amber-100 border-amber-300 text-amber-800"
+                  }`}
+                >
                   <Lock className="w-3.5 h-3.5" />
                   <span>🔒 {t("ev_create_invite_only_badge", "Şu An Davete Özel (Vitrine Çıkış Eşiği: 0 / 2 Katılımcı)")}</span>
                 </div>
               ) : (
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black">
+                <div
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-black ${
+                    isDark
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                  }`}
+                >
                   <Globe2 className="w-3.5 h-3.5" />
                   <span>🌍 {t("events_status_public", "Vitrinde Yayında")}</span>
                 </div>
               )}
 
               <div className="max-w-lg mx-auto space-y-2">
-                <h3 className="text-lg sm:text-xl font-black text-white">
+                <h3 className={`text-lg sm:text-xl font-black ${isDark ? "text-white" : "text-slate-900"}`}>
                   {createdEvent.title}
                 </h3>
                 {createdEvent.visibility_status === "draft_invite_only" && (
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  <p className={`text-xs sm:text-sm leading-relaxed ${isDark ? "text-slate-300" : "text-slate-600"}`}>
                     {t(
                       "ev_create_threshold_desc",
                       "Etkinlik çöplüğünü önlemek için kulübünüz genel vitrinde yayınlanmadan önce davet linkinizle en az 2 katılımcının kayıt olması gerekir."
@@ -1125,17 +1249,29 @@ export default function CreateEventModal({
               </div>
 
               {/* Davet Linki Kutusu */}
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-left">
+              <div className={`p-4 rounded-2xl border space-y-3 text-left ${subBoxCls}`}>
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-slate-400 uppercase tracking-wider">
+                  <span className={`font-bold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                     {t("ev_create_invite_link_hdr", "Özel Kulüp Davet Linkiniz")}
                   </span>
-                  <span className="font-mono font-black text-indigo-300 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30">
+                  <span
+                    className={`font-mono font-black px-2 py-0.5 rounded-md border ${
+                      isDark
+                        ? "text-indigo-300 bg-indigo-500/15 border-indigo-500/30"
+                        : "text-indigo-700 bg-indigo-100 border-indigo-300"
+                    }`}
+                  >
                     {createdEvent.invite_slug}
                   </span>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 font-mono text-xs text-slate-200 break-all select-all">
+                <div
+                  className={`p-2.5 rounded-xl border font-mono text-xs break-all select-all ${
+                    isDark
+                      ? "bg-slate-900 border-slate-800 text-slate-200"
+                      : "bg-white border-slate-300 text-slate-800"
+                  }`}
+                >
                   {inviteUrl}
                 </div>
 
@@ -1145,7 +1281,9 @@ export default function CreateEventModal({
                     onClick={handleCopyInvite}
                     className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer ${
                       copiedLink
-                        ? "bg-emerald-500/20 border border-emerald-500/50 text-emerald-300"
+                        ? isDark
+                          ? "bg-emerald-500/20 border border-emerald-500/50 text-emerald-300"
+                          : "bg-emerald-100 border border-emerald-400 text-emerald-800"
                         : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/25"
                     }`}
                   >
@@ -1173,7 +1311,11 @@ export default function CreateEventModal({
                 <Link
                   href={`/events/${encodeURIComponent(createdEvent.invite_slug || createdEvent.id)}`}
                   onClick={onClose}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+                  className={`w-full sm:w-auto px-5 py-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition ${
+                    isDark
+                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                      : "bg-slate-900 hover:bg-slate-800 border-slate-900 text-white"
+                  }`}
                 >
                   <span>{t("ev_create_open_club_page", "Kulüp Sayfasını Aç")}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1182,7 +1324,11 @@ export default function CreateEventModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer"
+                  className={`w-full sm:w-auto px-5 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    isDark
+                      ? "bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
+                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800"
+                  }`}
                 >
                   {t("ev_create_back_to_discover", "Vitrine Dön")}
                 </button>
@@ -1193,7 +1339,13 @@ export default function CreateEventModal({
 
         {/* ALT AKSİYON ÇUBUĞU (ADIM 1-3) */}
         {step < 4 && (
-          <div className="px-5 sm:px-6 py-4 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
+          <div
+            className={`px-5 sm:px-6 py-4 border-t flex items-center justify-between gap-3 shrink-0 ${
+              isDark
+                ? "border-slate-800 bg-slate-950/70"
+                : "border-slate-200 bg-slate-50"
+            }`}
+          >
             {step > 1 ? (
               <button
                 type="button"
@@ -1202,7 +1354,11 @@ export default function CreateEventModal({
                   setErrorMsg(null);
                   setStep((prev) => (prev === 3 ? 2 : 1));
                 }}
-                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
+                  isDark
+                    ? "bg-slate-800 hover:bg-slate-700 text-slate-200"
+                    : "bg-slate-200 hover:bg-slate-300 text-slate-800"
+                }`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{t("ev_create_btn_back", "Geri")}</span>
@@ -1211,7 +1367,11 @@ export default function CreateEventModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs font-bold transition cursor-pointer"
+                className={`px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  isDark
+                    ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-400 hover:text-white"
+                    : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
+                }`}
               >
                 {t("ev_create_btn_cancel", "İptal")}
               </button>

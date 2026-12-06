@@ -23,6 +23,7 @@ import {
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
 import { useLanguage } from "../context/LanguageContext";
+import { useAppTheme } from "../context/ThemeContext";
 import EventCard from "./components/EventCard";
 import CreateEventModal from "./components/CreateEventModal";
 import {
@@ -39,6 +40,7 @@ export default function EventsDiscoverPage() {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
   const { t, language } = useLanguage();
+  const { isDark } = useAppTheme();
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
 
   const clubTypeOptions: Array<{ value: "all" | "speaking" | "reading" | "writing"; label: string }> = [
@@ -231,31 +233,47 @@ export default function EventsDiscoverPage() {
 
   return (
     <div
-      data-theme-preserve="dark"
-      className="min-h-screen bg-[#0B0F19] text-slate-100 selection:bg-indigo-500 selection:text-white"
+      className={`min-h-screen transition-colors pt-6 pb-12 px-4 sm:px-6 lg:px-8 selection:bg-indigo-500 selection:text-white ${
+        isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+      }`}
     >
-      <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-6 pb-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-7xl mx-auto space-y-6">
         {/* =================================================================== */}
         {/* 1. ÜST BAŞLIK, YEREL SAAT DİLİMİ ROZETİ VE + YENİ KULÜP AÇ          */}
         {/* =================================================================== */}
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-1">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-2xl bg-indigo-600/20 border border-indigo-500/35 flex items-center justify-center text-xl shadow-inner shrink-0">
+              <h1
+                className={`text-2xl sm:text-3xl font-black tracking-tight flex items-center gap-2.5 ${
+                  isDark ? "text-white" : "text-slate-900"
+                }`}
+              >
+                <span
+                  className={`w-10 h-10 rounded-2xl border flex items-center justify-center text-xl shadow-inner shrink-0 ${
+                    isDark
+                      ? "bg-indigo-600/20 border-indigo-500/35"
+                      : "bg-indigo-100 border-indigo-300"
+                  }`}
+                >
                   🌍
                 </span>
                 <span>{t("events_page_title", "Küresel Dil Kulüpleri")}</span>
               </h1>
 
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-mono font-semibold text-slate-300">
-                <Clock className="w-3.5 h-3.5 text-emerald-400" />
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono font-semibold ${
+                  isDark
+                    ? "bg-slate-900 border-slate-800 text-slate-300"
+                    : "bg-[#f8fafc] border-slate-300 text-slate-700 shadow-xs"
+                }`}
+              >
+                <Clock className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                 <span>{userTimeZone}</span>
               </span>
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
+            <p className={`text-xs sm:text-sm max-w-2xl ${isDark ? "text-slate-400" : "text-slate-600"}`}>
               {t(
                 "events_page_subtitle",
                 "Dünyanın dört bir yanından PRO üyelerle seviyenize uygun konuşma, okuma ve yazma kulüplerine katılın; tüm saatler yerel saat diliminize göre otomatik gösterilir."
@@ -272,9 +290,13 @@ export default function EventsDiscoverPage() {
               }}
               disabled={loading}
               title={t("events_refresh_list", "Listeyi Yenile")}
-              className="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer disabled:opacity-50"
+              className={`p-2.5 rounded-xl border transition cursor-pointer disabled:opacity-50 ${
+                isDark
+                  ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
+                  : "bg-[#f8fafc] hover:bg-white border-slate-300 text-slate-700 hover:text-slate-900 shadow-xs"
+              }`}
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-indigo-400" : ""}`} />
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-indigo-500" : ""}`} />
             </button>
 
             <button
@@ -292,17 +314,39 @@ export default function EventsDiscoverPage() {
         {/* 1B. 👑 YÖNETTİĞİM KULÜPLER (X / 3) ŞERİDİ                           */}
         {/* =================================================================== */}
         {myEvents.length > 0 && (
-          <section className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-indigo-950/55 via-slate-900/95 to-violet-950/40 border border-indigo-500/35 shadow-xl space-y-3.5">
+          <section
+            className={`p-4 sm:p-5 rounded-3xl border space-y-3.5 transition-colors ${
+              isDark
+                ? "bg-gradient-to-br from-indigo-950/55 via-slate-900/95 to-violet-950/40 border-indigo-500/35 shadow-xl"
+                : "bg-[#f8fafc] border-indigo-300/80 shadow-sm"
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-300 shrink-0">
+                <div
+                  className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
+                    isDark
+                      ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                      : "bg-amber-100 border-amber-300 text-amber-700"
+                  }`}
+                >
                   <Crown className="w-4 h-4" />
                 </div>
-                <h2 className="text-sm sm:text-base font-black text-white tracking-tight">
+                <h2
+                  className={`text-sm sm:text-base font-black tracking-tight ${
+                    isDark ? "text-white" : "text-slate-900"
+                  }`}
+                >
                   👑 {t("events_managed_title", "Yönettiğim Kulüpler")} ({myEvents.length} / {maxManagedQuota})
                 </h2>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-950/80 border border-indigo-500/30 text-[11px] font-mono font-bold text-indigo-300">
+              <span
+                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-mono font-bold ${
+                  isDark
+                    ? "bg-slate-950/80 border-indigo-500/30 text-indigo-300"
+                    : "bg-indigo-50 border-indigo-200 text-indigo-700"
+                }`}
+              >
                 {myEvents.length}/{maxManagedQuota}
               </span>
             </div>
@@ -323,16 +367,32 @@ export default function EventsDiscoverPage() {
                 return (
                   <div
                     key={`managed-${ev.id}`}
-                    className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 text-slate-100 transition flex flex-col justify-between gap-3 shadow-md"
+                    className={`p-4 rounded-2xl border transition flex flex-col justify-between gap-3 ${
+                      isDark
+                        ? "bg-slate-900/90 border-slate-800 hover:border-indigo-500/50 text-slate-100 shadow-md"
+                        : "bg-white border-slate-300 hover:border-indigo-400 text-slate-900 shadow-xs"
+                    }`}
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         {isLive ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black animate-pulse">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black animate-pulse ${
+                              isDark
+                                ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
+                                : "bg-rose-100 border-rose-300 text-rose-700"
+                            }`}
+                          >
                             🔴 {t("events_time_live", "Şu An Canlı")}
                           </span>
                         ) : isDraft ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                              isDark
+                                ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                                : "bg-amber-100 border-amber-300 text-amber-800"
+                            }`}
+                          >
                             <Lock className="w-3 h-3" />
                             <span>
                               {t("events_status_draft", "Davete Özel")} • {Math.min(totalReg, 2)}/2{" "}
@@ -340,23 +400,47 @@ export default function EventsDiscoverPage() {
                             </span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                              isDark
+                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                                : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                            }`}
+                          >
                             <Globe2 className="w-3 h-3" />
                             <span>🌍 {t("events_status_public", "Vitrinde Yayında")}</span>
                           </span>
                         )}
 
-                        <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono font-bold text-slate-300">
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${
+                            isDark
+                              ? "bg-slate-950 border-slate-800 text-slate-300"
+                              : "bg-slate-100 border-slate-300 text-slate-700"
+                          }`}
+                        >
                           {ev.target_lang} • {ev.cefr_level}
                         </span>
                       </div>
 
-                      <h3 className="text-sm font-bold text-white line-clamp-1">
+                      <h3
+                        className={`text-sm font-bold line-clamp-1 ${
+                          isDark ? "text-white" : "text-slate-900"
+                        }`}
+                      >
                         {ev.title}
                       </h3>
 
-                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                        <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                      <div
+                        className={`flex items-center gap-2 text-[11px] ${
+                          isDark ? "text-slate-400" : "text-slate-600"
+                        }`}
+                      >
+                        <Calendar
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isDark ? "text-indigo-400" : "text-indigo-600"
+                          }`}
+                        />
                         <span>{localTime || t("events_soon", "Yakında")}</span>
                         <span>•</span>
                         <span>
@@ -366,7 +450,11 @@ export default function EventsDiscoverPage() {
                     </div>
 
                     {/* 3 Hızlı Aksiyon Butonu: Odaya Gir / Davet Linki / İptal Et */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+                    <div
+                      className={`flex flex-wrap items-center gap-1.5 pt-2 border-t ${
+                        isDark ? "border-slate-800/80" : "border-slate-200"
+                      }`}
+                    >
                       <Link
                         href={roomHref}
                         className="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black flex items-center justify-center gap-1 transition whitespace-nowrap"
@@ -380,8 +468,12 @@ export default function EventsDiscoverPage() {
                         onClick={() => void handleCopyManagedInvite(ev)}
                         className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                           isCopied
-                            ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                            : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
+                            ? isDark
+                              ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                              : "bg-emerald-100 border-emerald-400 text-emerald-800"
+                            : isDark
+                            ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                            : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
                         }`}
                       >
                         {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -397,7 +489,11 @@ export default function EventsDiscoverPage() {
                         disabled={isCancelling}
                         onClick={() => void handleCancelManagedClub(ev)}
                         title={t("events_btn_cancel_club", "İptal Et")}
-                        className="py-2 px-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                          isDark
+                            ? "bg-rose-500/10 hover:bg-rose-500/25 border-rose-500/35 text-rose-300"
+                            : "bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700"
+                        }`}
                       >
                         {isCancelling ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -419,11 +515,23 @@ export default function EventsDiscoverPage() {
         )}
 
         {/* =================================================================== */}
-        {/* 2. AKILLI FİLTRE ÇUBUĞU (KOYU CAM YÜZEY & TAŞMASIZ FLEX-WRAP)       */}
+        {/* 2. AKILLI FİLTRE ÇUBUĞU (DUAL-TONE & TAŞMASIZ FLEX-WRAP)            */}
         {/* =================================================================== */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 shadow-xl backdrop-blur-md flex flex-wrap items-center gap-2.5">
+        <div
+          className={`border rounded-2xl p-3 flex flex-wrap items-center gap-2.5 transition-colors ${
+            isDark
+              ? "bg-slate-900/90 border-slate-800 text-slate-200 shadow-xl backdrop-blur-md"
+              : "bg-[#f8fafc] border-slate-300 text-slate-800 shadow-sm"
+          }`}
+        >
           {/* Kulüp Türü Hapları */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 overflow-x-auto max-w-full">
+          <div
+            className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
+              isDark
+                ? "bg-slate-950/90 border-slate-800"
+                : "bg-slate-200/70 border-slate-300"
+            }`}
+          >
             {clubTypeOptions.map((opt) => (
               <button
                 key={opt.value}
@@ -432,7 +540,9 @@ export default function EventsDiscoverPage() {
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                   clubType === opt.value
                     ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                    : isDark
+                    ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                    : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
                 }`}
               >
                 {opt.label}
@@ -446,7 +556,11 @@ export default function EventsDiscoverPage() {
               aria-label={t("events_target_lang_label", "Hedef Dil")}
               value={targetLang}
               onChange={(e) => setTargetLang(e.target.value)}
-              className="px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                isDark
+                  ? "bg-slate-950 border-slate-800 text-slate-200"
+                  : "bg-white border-slate-300 text-slate-900"
+              }`}
             >
               {targetLangOptions.map((lang) => (
                 <option key={lang.value} value={lang.value}>
@@ -459,7 +573,11 @@ export default function EventsDiscoverPage() {
               aria-label={t("events_cefr_label", "CEFR Seviyesi")}
               value={cefrLevel}
               onChange={(e) => setCefrLevel(e.target.value as CefrBand)}
-              className="px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                isDark
+                  ? "bg-slate-950 border-slate-800 text-slate-200"
+                  : "bg-white border-slate-300 text-slate-900"
+              }`}
             >
               {cefrOptions.map((lvl) => (
                 <option key={lvl.value} value={lvl.value}>
@@ -470,7 +588,13 @@ export default function EventsDiscoverPage() {
           </div>
 
           {/* Zaman Filtre Hapları */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800 overflow-x-auto max-w-full">
+          <div
+            className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
+              isDark
+                ? "bg-slate-950/90 border-slate-800"
+                : "bg-slate-200/70 border-slate-300"
+            }`}
+          >
             {timeFilterOptions.map((tf) => (
               <button
                 key={tf.value}
@@ -480,8 +604,10 @@ export default function EventsDiscoverPage() {
                   timeFilter === tf.value
                     ? tf.value === "live"
                       ? "bg-rose-600 text-white shadow-sm"
-                      : "bg-slate-700 text-white shadow-sm"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                      : "bg-indigo-600 text-white shadow-sm"
+                    : isDark
+                    ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                    : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
                 }`}
               >
                 {tf.label}
@@ -491,19 +617,29 @@ export default function EventsDiscoverPage() {
 
           {/* Konu / Başlık Arama Inputu */}
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search
+              className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                isDark ? "text-slate-400" : "text-slate-500"
+              }`}
+            />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t("events_search_placeholder", "Konu, başlık veya organizatör ara...")}
-              className="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition"
+              className={`w-full pl-8 pr-8 py-2 rounded-xl border focus:border-indigo-500 text-xs focus:outline-none transition ${
+                isDark
+                  ? "bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500"
+                  : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+              }`}
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+                className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                  isDark ? "text-slate-500 hover:text-white" : "text-slate-400 hover:text-slate-900"
+                }`}
                 aria-label={t("events_clear_search", "Aramayı temizle")}
               >
                 <X className="w-3.5 h-3.5" />
@@ -514,12 +650,22 @@ export default function EventsDiscoverPage() {
 
         {/* Hata Bildirimi */}
         {errorMsg && (
-          <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
+          <div
+            className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 ${
+              isDark
+                ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
+                : "bg-rose-50 border-rose-300 text-rose-800"
+            }`}
+          >
             <span>{errorMsg}</span>
             <button
               type="button"
               onClick={() => void loadDiscoverEvents()}
-              className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 text-xs font-bold cursor-pointer shrink-0"
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer shrink-0 ${
+                isDark
+                  ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-100"
+                  : "bg-rose-200 hover:bg-rose-300 text-rose-900"
+              }`}
             >
               {t("events_retry", "Tekrar Dene")}
             </button>
@@ -535,14 +681,16 @@ export default function EventsDiscoverPage() {
               {[1, 2, 3].map((idx) => (
                 <div
                   key={idx}
-                  className="h-64 rounded-3xl bg-slate-900/80 border border-slate-800 animate-pulse p-5 flex flex-col justify-between"
+                  className={`h-64 rounded-3xl border animate-pulse p-5 flex flex-col justify-between ${
+                    isDark ? "bg-slate-900/80 border-slate-800" : "bg-[#f8fafc] border-slate-300"
+                  }`}
                 >
                   <div className="space-y-3">
-                    <div className="h-5 w-32 bg-slate-800 rounded-full" />
-                    <div className="h-6 w-3/4 bg-slate-800 rounded-xl" />
-                    <div className="h-4 w-1/2 bg-slate-800 rounded-lg" />
+                    <div className={`h-5 w-32 rounded-full ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+                    <div className={`h-6 w-3/4 rounded-xl ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+                    <div className={`h-4 w-1/2 rounded-lg ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
                   </div>
-                  <div className="h-10 w-full bg-slate-800 rounded-xl" />
+                  <div className={`h-10 w-full rounded-xl ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
                 </div>
               ))}
             </div>
@@ -554,14 +702,24 @@ export default function EventsDiscoverPage() {
               <section className="space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-300">
+                    <div
+                      className={`w-7 h-7 rounded-xl border flex items-center justify-center ${
+                        isDark
+                          ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                          : "bg-amber-100 border-amber-300 text-amber-700"
+                      }`}
+                    >
                       <Sparkles className="w-4 h-4" />
                     </div>
-                    <h2 className="text-base sm:text-lg font-black text-white tracking-tight">
+                    <h2
+                      className={`text-base sm:text-lg font-black tracking-tight ${
+                        isDark ? "text-white" : "text-slate-900"
+                      }`}
+                    >
                       ✨ {t("events_recommended_title", "Sana Özel Önerilenler")}
                     </h2>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-400">
+                  <span className={`text-[11px] font-mono ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                     {t("events_recommended_badge", "Kalite & Seviye Eşleşmesi")}
                   </span>
                 </div>
@@ -578,10 +736,20 @@ export default function EventsDiscoverPage() {
             <section className="space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-black text-white tracking-tight">
+                  <h2
+                    className={`text-base sm:text-lg font-black tracking-tight ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
                     📋 {t("events_all_active_title", "Tüm Aktif Kulüpler")}
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-mono font-bold text-slate-300">
+                  <span
+                    className={`px-2 py-0.5 rounded-full border text-[11px] font-mono font-bold ${
+                      isDark
+                        ? "bg-slate-800 border-slate-700 text-slate-300"
+                        : "bg-white border-slate-300 text-slate-700"
+                    }`}
+                  >
                     {filteredEvents.length}
                   </span>
                 </div>
@@ -590,7 +758,9 @@ export default function EventsDiscoverPage() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
+                    className={`text-xs font-bold transition cursor-pointer ${
+                      isDark ? "text-indigo-400 hover:text-indigo-300" : "text-indigo-700 hover:text-indigo-900"
+                    }`}
                   >
                     {t("events_clear_filters", "Filtreleri Temizle")}
                   </button>
@@ -598,18 +768,34 @@ export default function EventsDiscoverPage() {
               </div>
 
               {filteredEvents.length === 0 ? (
-                <div className="py-14 px-6 rounded-3xl bg-slate-900/90 border border-slate-800 text-center space-y-4 shadow-xl">
-                  <div className="w-16 h-16 mx-auto rounded-3xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                <div
+                  className={`py-14 px-6 rounded-3xl border text-center space-y-4 ${
+                    isDark
+                      ? "bg-slate-900/90 border-slate-800 shadow-xl"
+                      : "bg-[#f8fafc] border-slate-300 shadow-sm"
+                  }`}
+                >
+                  <div
+                    className={`w-16 h-16 mx-auto rounded-3xl border flex items-center justify-center ${
+                      isDark
+                        ? "bg-indigo-500/15 border-indigo-500/30 text-indigo-400"
+                        : "bg-indigo-100 border-indigo-300 text-indigo-600"
+                    }`}
+                  >
                     <Compass className="w-8 h-8" />
                   </div>
 
                   <div className="max-w-md mx-auto space-y-1.5">
-                    <h3 className="text-lg font-black text-white">
+                    <h3 className={`text-lg font-black ${isDark ? "text-white" : "text-slate-900"}`}>
                       {hasActiveFilters
                         ? t("events_empty_filtered_title", "Seçilen filtrelere uygun aktif kulüp bulunamadı")
                         : t("events_empty_title", "Henüz vitrinde aktif bir kulüp yok")}
                     </h3>
-                    <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                    <p
+                      className={`text-xs sm:text-sm leading-relaxed ${
+                        isDark ? "text-slate-400" : "text-slate-600"
+                      }`}
+                    >
                       {hasActiveFilters
                         ? t(
                             "events_empty_filtered_desc",
@@ -627,7 +813,11 @@ export default function EventsDiscoverPage() {
                       <button
                         type="button"
                         onClick={resetFilters}
-                        className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
+                        className={`px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          isDark
+                            ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                            : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                        }`}
                       >
                         {t("events_show_all_btn", "Tüm Kulüpleri Göster")}
                       </button>
@@ -653,7 +843,6 @@ export default function EventsDiscoverPage() {
             </section>
           </div>
         )}
-        </div>
       </div>
 
       {/* 3 Adımlı PRO Kulüp Oluşturma Sihirbazı (PRO değilse otomatik CheckoutModal açar) */}

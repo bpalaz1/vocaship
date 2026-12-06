@@ -17,6 +17,7 @@ import {
 import { API_BASE } from "../../config";
 import { getAuthToken } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAppTheme } from "../../context/ThemeContext";
 import { EventItem } from "../types";
 
 export interface EventCompletionModalProps {
@@ -49,6 +50,7 @@ export default function EventCompletionModal({
   extraWords = [],
 }: EventCompletionModalProps) {
   const { t } = useLanguage();
+  const { isDark } = useAppTheme();
   // 1. 5 Yıldızlı Organizatör Puanlama
   const [selectedRating, setSelectedRating] = useState<number>(5);
   const [hoveredRating, setHoveredRating] = useState<number>(0);
@@ -234,30 +236,48 @@ export default function EventCompletionModal({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto"
+        className={`w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto ${
+          isDark
+            ? "bg-slate-900 border-slate-800 text-slate-100"
+            : "bg-white border-slate-300 text-slate-900"
+        }`}
       >
         {/* ÜST BAŞLIK */}
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-800 bg-slate-950/75 flex items-center justify-between gap-3 shrink-0">
+        <div
+          className={`px-5 sm:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0 ${
+            isDark ? "border-slate-800 bg-slate-950/75" : "border-slate-200 bg-slate-50"
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/35 flex items-center justify-center text-emerald-400 shrink-0">
+            <div
+              className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+                isDark
+                  ? "bg-emerald-500/20 border-emerald-500/35 text-emerald-400"
+                  : "bg-emerald-100 border-emerald-300 text-emerald-700"
+              }`}
+            >
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-black text-white truncate">
+              <h2 className={`text-base sm:text-lg font-black truncate ${isDark ? "text-white" : "text-slate-900"}`}>
                 {t("ev_done_title", "Oturum Sonu Karnesi")} 🎉
               </h2>
-              <p className="text-[11px] text-slate-400 truncate">{event.title}</p>
+              <p className={`text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>{event.title}</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
+            className={`p-2 rounded-xl transition cursor-pointer shrink-0 ${
+              isDark
+                ? "bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
+                : "bg-slate-200 hover:bg-slate-300 text-slate-600 hover:text-slate-900"
+            }`}
             aria-label={t("ev_close", "Kapat")}
           >
             <X className="w-4 h-4" />
@@ -266,29 +286,39 @@ export default function EventCompletionModal({
 
         {/* GÖVDE */}
         <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
-          {/* =============================================================== */}
-          {/* 1. BÖLÜM: 5 YILDIZLI ORGANİZATÖR DEĞERLENDİRMESİ (KATILIMCILAR) */}
-          {/* =============================================================== */}
+          {/* 1. BÖLÜM: 5 YILDIZLI ORGANİZATÖR DEĞERLENDİRMESİ */}
           {!isHost && (
-            <section className="p-4 rounded-2xl bg-slate-950/80 border border-amber-500/30 space-y-3">
+            <section
+              className={`p-4 rounded-2xl border space-y-3 ${
+                isDark
+                  ? "bg-slate-950/80 border-amber-500/30"
+                  : "bg-amber-50/70 border-amber-300"
+              }`}
+            >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
-                  <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                <h3 className={`text-xs sm:text-sm font-black flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
+                  <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
                   <span>{t("ev_done_rate_host", "Organizatörü Değerlendir")}</span>
                 </h3>
-                <span className="text-[11px] text-slate-400 truncate">
+                <span className={`text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")}
                 </span>
               </div>
 
               {ratingSubmitted ? (
-                <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-between gap-2">
+                <div
+                  className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                    isDark
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-300 text-emerald-900"
+                  }`}
+                >
                   <span className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span>{t("ev_done_rate_thanks", "Değerlendirmeniz için teşekkürler!")}</span>
                   </span>
                   {updatedHostRating !== null && (
-                    <span className="font-mono font-black text-amber-300 shrink-0">
+                    <span className={`font-mono font-black shrink-0 ${isDark ? "text-amber-300" : "text-amber-700"}`}>
                       ★ {updatedHostRating.toFixed(2)}
                     </span>
                   )}
@@ -310,7 +340,9 @@ export default function EventCompletionModal({
                           className={`w-7 h-7 transition-colors ${
                             star <= displayStars
                               ? "text-amber-400 fill-amber-400 drop-shadow"
-                              : "text-slate-600"
+                              : isDark
+                              ? "text-slate-600"
+                              : "text-slate-300"
                           }`}
                         />
                       </button>
@@ -334,18 +366,20 @@ export default function EventCompletionModal({
               )}
 
               {ratingError && (
-                <p className="text-[11px] text-rose-400 font-semibold">{ratingError}</p>
+                <p className="text-[11px] text-rose-500 font-semibold">{ratingError}</p>
               )}
             </section>
           )}
 
-          {/* =============================================================== */}
-          {/* 2. BÖLÜM: İŞLENEN KELİMELERİ AKILLI TEKRAR DESTEME AKTAR        */}
-          {/* =============================================================== */}
-          <section className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+          {/* 2. BÖLÜM: İŞLENEN KELİMELERİ AKILLI TEKRAR DESTEME AKTAR */}
+          <section
+            className={`p-4 rounded-2xl border space-y-3 ${
+              isDark ? "bg-slate-950/80 border-slate-800" : "bg-slate-50 border-slate-300"
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-cyan-400" />
+              <h3 className={`text-xs sm:text-sm font-black flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
+                <BookOpen className="w-4 h-4 text-cyan-500" />
                 <span>{t("ev_done_import_title", "İşlenen Kelimeleri Akıllı Tekrar Desteme Aktar")}</span>
               </h3>
               <span className="text-[10px] font-mono text-slate-500">
@@ -354,13 +388,19 @@ export default function EventCompletionModal({
             </div>
 
             {selectableWords.length === 0 ? (
-              <p className="text-xs text-slate-400 leading-relaxed">
+              <p className={`text-xs leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                 {t("ev_done_no_words", "Bu oturumda ekli hedef kelime bulunmuyor.")}
               </p>
             ) : importedResult ? (
-              <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+              <div
+                className={`p-3.5 rounded-xl border text-xs font-bold flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 ${
+                  isDark
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+                    : "bg-emerald-100 border-emerald-300 text-emerald-900"
+                }`}
+              >
                 <span className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                   <span>
                     {importedResult.imported_count}{" "}
                     {t("ev_done_imported_msg", "kelime SM-2 Akıllı Tekrar destene eklendi!")}
@@ -385,8 +425,12 @@ export default function EventCompletionModal({
                         key={w.term}
                         className={`flex items-center gap-2.5 p-2 rounded-xl border text-xs cursor-pointer transition ${
                           isChecked
-                            ? "bg-cyan-950/35 border-cyan-500/40 text-white"
-                            : "bg-slate-900/70 border-slate-800 text-slate-400"
+                            ? isDark
+                              ? "bg-cyan-950/35 border-cyan-500/40 text-white"
+                              : "bg-cyan-50 border-cyan-400 text-slate-900"
+                            : isDark
+                            ? "bg-slate-900/70 border-slate-800 text-slate-400"
+                            : "bg-white border-slate-300 text-slate-600"
                         }`}
                       >
                         <input
@@ -395,9 +439,9 @@ export default function EventCompletionModal({
                           onChange={() => handleToggleWord(w.term)}
                           className="accent-cyan-500 w-4 h-4 rounded cursor-pointer shrink-0"
                         />
-                        <span className="font-bold text-slate-100">{w.term}</span>
+                        <span className={`font-bold ${isDark ? "text-slate-100" : "text-slate-900"}`}>{w.term}</span>
                         {w.definition && (
-                          <span className="text-slate-400 truncate">— {w.definition}</span>
+                          <span className={`truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>— {w.definition}</span>
                         )}
                       </label>
                     );
@@ -409,7 +453,11 @@ export default function EventCompletionModal({
                     aria-label="Hedef Deste Seçimi"
                     value={selectedDeckId}
                     onChange={(e) => setSelectedDeckId(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-500 text-xs font-semibold text-white focus:outline-none cursor-pointer"
+                    className={`w-full px-3 py-2.5 rounded-xl border focus:border-cyan-500 text-xs font-semibold focus:outline-none cursor-pointer ${
+                      isDark
+                        ? "bg-slate-950 border-slate-800 text-white"
+                        : "bg-white border-slate-300 text-slate-900"
+                    }`}
                   >
                     <option value="">
                       ✨ {t("ev_done_create_new_deck", "Yeni Kulüp Destesi Oluştur")} ({event.title})
@@ -428,7 +476,7 @@ export default function EventCompletionModal({
                     type="button"
                     disabled={importingVocab || selectedWordsList.length === 0 || !userId}
                     onClick={() => void handleImportVocabulary()}
-                    className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md shadow-cyan-600/20 transition cursor-pointer disabled:cursor-not-allowed"
+                    className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md shadow-cyan-600/20 transition cursor-pointer disabled:cursor-not-allowed"
                   >
                     {importingVocab ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -442,41 +490,51 @@ export default function EventCompletionModal({
                 </div>
 
                 {importError && (
-                  <p className="text-[11px] text-rose-400 font-semibold">{importError}</p>
+                  <p className="text-[11px] text-rose-500 font-semibold">{importError}</p>
                 )}
               </>
             )}
           </section>
 
-          {/* =============================================================== */}
-          {/* 3. BÖLÜM: ÖĞRENCİ BULMA HUNİSİ (LEAD MAGNET KAPANIŞ KARTI)      */}
-          {/* =============================================================== */}
+          {/* 3. BÖLÜM: ÖĞRENCİ BULMA HUNİSİ */}
           {event.linked_class_slug && (
             <Link
               href={`/join/${encodeURIComponent(event.linked_class_slug)}`}
-              className="group p-4 rounded-2xl bg-gradient-to-r from-indigo-950/85 via-slate-900 to-violet-950/70 border border-indigo-500/45 hover:border-indigo-400 flex items-center justify-between gap-3 transition shadow-lg"
+              className={`group p-4 rounded-2xl border flex items-center justify-between gap-3 transition shadow-sm ${
+                isDark
+                  ? "bg-gradient-to-r from-indigo-950/85 via-slate-900 to-violet-950/70 border-indigo-500/45 hover:border-indigo-400"
+                  : "bg-indigo-50 border-indigo-300 hover:border-indigo-500"
+              }`}
             >
               <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-black text-indigo-300">
+                <div className={`flex items-center gap-1.5 text-xs font-black ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
                   <School className="w-4 h-4 shrink-0" />
                   <span>🏫 {t("ev_done_funnel_cta", "Bu eğitmenle düzenli derslere devam etmek ister misin?")}</span>
                 </div>
-                <p className="text-xs text-slate-200 font-semibold truncate">
+                <p className={`text-xs font-semibold truncate ${isDark ? "text-slate-200" : "text-slate-700"}`}>
                   {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")} •{" "}
                   {t("ev_done_inspect_class", "sınıfını incele")}
                 </p>
               </div>
-              <ArrowUpRight className="w-5 h-5 text-indigo-300 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              <ArrowUpRight className={`w-5 h-5 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${isDark ? "text-indigo-300" : "text-indigo-700"}`} />
             </Link>
           )}
         </div>
 
         {/* ALT BUTON: 🌍 KULÜPLER VİTRİNİNE DÖN */}
-        <div className="px-5 sm:px-6 py-4 border-t border-slate-800 bg-slate-950/75 flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
+        <div
+          className={`px-5 sm:px-6 py-4 border-t flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0 ${
+            isDark ? "border-slate-800 bg-slate-950/75" : "border-slate-200 bg-slate-50"
+          }`}
+        >
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
+            className={`w-full sm:w-auto px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+              isDark
+                ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+            }`}
           >
             {t("ev_close", "Kapat")}
           </button>

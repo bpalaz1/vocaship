@@ -18,6 +18,7 @@ import {
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
 import { downloadSessionIcs } from "../../utils/calendarUtils";
 import { EventItem, ClubType, formatLocalEventDateTime } from "../types";
@@ -29,27 +30,37 @@ export interface EventCardProps {
 
 const CLUB_TYPE_META: Record<
   ClubType,
-  { emoji: string; labelKey: string; fallback: string; badgeClass: string; progressClass: string }
+  {
+    emoji: string;
+    labelKey: string;
+    fallback: string;
+    badgeDark: string;
+    badgeLight: string;
+    progressClass: string;
+  }
 > = {
   speaking: {
     emoji: "🎙️",
     labelKey: "events_type_speaking",
     fallback: "Konuşma Kulübü",
-    badgeClass: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
+    badgeDark: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
+    badgeLight: "bg-indigo-100 border-indigo-300 text-indigo-800",
     progressClass: "from-indigo-500 to-violet-500",
   },
   reading: {
     emoji: "📖",
     labelKey: "events_type_reading",
     fallback: "Okuma Kulübü",
-    badgeClass: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    badgeDark: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    badgeLight: "bg-emerald-100 border-emerald-300 text-emerald-800",
     progressClass: "from-emerald-500 to-teal-400",
   },
   writing: {
     emoji: "✍️",
     labelKey: "events_type_writing",
     fallback: "Yazma Kulübü",
-    badgeClass: "bg-amber-500/15 border-amber-400/40 text-amber-300",
+    badgeDark: "bg-amber-500/15 border-amber-400/40 text-amber-300",
+    badgeLight: "bg-amber-100 border-amber-300 text-amber-800",
     progressClass: "from-amber-500 to-orange-400",
   },
 };
@@ -58,6 +69,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
   const { t, language } = useLanguage();
+  const { isDark } = useAppTheme();
 
   const [copied, setCopied] = useState(false);
   const [addingCalendar, setAddingCalendar] = useState(false);
@@ -161,10 +173,14 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
 
   return (
     <div
-      className={`group relative rounded-3xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 text-slate-100 ${
-        featured
-          ? "bg-gradient-to-b from-indigo-950/60 via-slate-900/90 to-slate-900/80 border border-indigo-500/45 hover:border-indigo-400 shadow-xl shadow-indigo-950/40"
-          : "bg-slate-900/80 border border-slate-800 hover:border-indigo-500/50 shadow-lg hover:shadow-xl"
+      className={`group relative rounded-3xl p-5 flex flex-col justify-between gap-4 transition-all duration-200 border ${
+        isDark
+          ? featured
+            ? "bg-gradient-to-b from-indigo-950/60 via-slate-900/90 to-slate-900/90 border-indigo-500/45 hover:border-indigo-400 text-slate-100 shadow-xl shadow-indigo-950/40"
+            : "bg-slate-900/90 border-slate-800 hover:border-indigo-500/50 text-slate-100 shadow-lg hover:shadow-xl"
+          : featured
+          ? "bg-[#f8fafc] border-indigo-400 hover:border-indigo-500 text-slate-900 shadow-md ring-1 ring-indigo-200"
+          : "bg-[#f8fafc] border-slate-300 hover:border-indigo-400 text-slate-900 shadow-sm hover:shadow-md"
       }`}
     >
       {/* Üst Rozetler: Kulüp Türü + CEFR + Hedef Dil + Canlı */}
@@ -172,41 +188,81 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                isDark ? meta.badgeDark : meta.badgeLight
+              }`}
             >
               {meta.emoji} {t(meta.labelKey, meta.fallback)}
             </span>
 
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-800/90 border border-slate-700 text-slate-200">
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                isDark
+                  ? "bg-slate-800/90 border-slate-700 text-slate-200"
+                  : "bg-slate-200/80 border-slate-300 text-slate-800"
+              }`}
+            >
               {event.cefr_level}
             </span>
 
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-950/90 border border-slate-800 text-slate-300">
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                isDark
+                  ? "bg-slate-950/90 border-slate-800 text-slate-300"
+                  : "bg-white border-slate-300 text-slate-700"
+              }`}
+            >
               {event.target_lang}
             </span>
           </div>
 
           {isLive && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black tracking-wide animate-pulse">
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-black tracking-wide animate-pulse ${
+                isDark
+                  ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
+                  : "bg-rose-100 border-rose-300 text-rose-700"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
               <span>🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}</span>
             </span>
           )}
         </div>
 
         {/* Başlık */}
-        <h3 className="text-base sm:text-[17px] font-bold text-white group-hover:text-indigo-200 transition line-clamp-2 leading-snug">
+        <h3
+          className={`text-base sm:text-[17px] font-bold transition line-clamp-2 leading-snug ${
+            isDark
+              ? "text-white group-hover:text-indigo-200"
+              : "text-slate-900 group-hover:text-indigo-700"
+          }`}
+        >
           {event.title}
         </h3>
 
         {/* Yerel Tarih / Saat & Süre */}
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 font-medium">
-          <span className="inline-flex items-center gap-1.5 text-slate-200">
-            <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+        <div
+          className={`flex flex-wrap items-center gap-3 text-xs font-medium ${
+            isDark ? "text-slate-300" : "text-slate-700"
+          }`}
+        >
+          <span
+            className={`inline-flex items-center gap-1.5 ${
+              isDark ? "text-slate-200" : "text-slate-800"
+            }`}
+          >
+            <Calendar
+              className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-indigo-400" : "text-indigo-600"}`}
+            />
             <span>{formattedLocalTime || t("events_soon", "Yakında")}</span>
           </span>
-          <span className="text-slate-600">•</span>
-          <span className="inline-flex items-center gap-1 text-slate-400">
+          <span className={isDark ? "text-slate-600" : "text-slate-400"}>•</span>
+          <span
+            className={`inline-flex items-center gap-1 ${
+              isDark ? "text-slate-400" : "text-slate-600"
+            }`}
+          >
             <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>
               {event.duration_minutes} {t("events_min_short", "dk")}
@@ -220,16 +276,32 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         {/* Organizatör & Puan */}
         <div className="flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-[11px] font-black text-indigo-300 shrink-0 uppercase">
+            <div
+              className={`w-7 h-7 rounded-xl border flex items-center justify-center text-[11px] font-black shrink-0 uppercase ${
+                isDark
+                  ? "bg-slate-800 border-slate-700 text-indigo-300"
+                  : "bg-indigo-100 border-indigo-200 text-indigo-700"
+              }`}
+            >
               {(event.host_name || "V").slice(0, 1)}
             </div>
-            <span className="text-slate-200 font-semibold truncate">
+            <span
+              className={`font-semibold truncate ${
+                isDark ? "text-slate-200" : "text-slate-900"
+              }`}
+            >
               {event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü")}
             </span>
           </div>
 
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono font-bold text-[11px] shrink-0">
-            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[11px] shrink-0 ${
+              isDark
+                ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                : "bg-amber-100 border-amber-300 text-amber-800"
+            }`}
+          >
+            <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
             <span>★ {ratingVal.toFixed(1)}</span>
           </span>
         </div>
@@ -237,15 +309,25 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         {/* Doluluk İlerleme Çubuğu */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1 font-bold text-slate-300">
-              <Users className="w-3.5 h-3.5 text-slate-400" />
+            <span
+              className={`inline-flex items-center gap-1 font-bold ${
+                isDark ? "text-slate-300" : "text-slate-700"
+              }`}
+            >
+              <Users className={`w-3.5 h-3.5 ${isDark ? "text-slate-400" : "text-slate-500"}`} />
               <span>
                 {speakers}/{maxSpeakers} {t("events_speakers_label", "Konuşmacı")}
               </span>
             </span>
 
             {isSpeakerFull ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                  isDark
+                    ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-300"
+                    : "bg-cyan-100 border-cyan-300 text-cyan-800"
+                }`}
+              >
                 <Headphones className="w-3 h-3" />
                 <span>🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}</span>
               </span>
@@ -253,8 +335,12 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                   Number(event.price || 0) <= 0
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                    : "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                    ? isDark
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                    : isDark
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                    : "bg-amber-100 border-amber-300 text-amber-800"
                 }`}
               >
                 {priceLabel}
@@ -262,7 +348,11 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             )}
           </div>
 
-          <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div
+            className={`w-full h-1.5 rounded-full overflow-hidden ${
+              isDark ? "bg-slate-800" : "bg-slate-200"
+            }`}
+          >
             <div
               className={`h-full rounded-full bg-gradient-to-r ${meta.progressClass} transition-all duration-300`}
               style={{ width: `${Math.max(4, fillPercent)}%` }}
@@ -274,8 +364,12 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                   Number(event.price || 0) <= 0
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                    : "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                    ? isDark
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                    : isDark
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                    : "bg-amber-100 border-amber-300 text-amber-800"
                 }`}
               >
                 {priceLabel}
@@ -286,7 +380,11 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
       </div>
 
       {/* Alt Eylem Butonları: [ Detay / Katıl ] + [ 📅 Takvimime Ekle / .ics ] + [ 🔗 ] */}
-      <div className="space-y-2 pt-2 border-t border-slate-800/80">
+      <div
+        className={`space-y-2 pt-2 border-t ${
+          isDark ? "border-slate-800/80" : "border-slate-200"
+        }`}
+      >
         <div className="flex items-center gap-2">
           <Link
             href={detailHref}
@@ -299,12 +397,20 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
           <button
             type="button"
             onClick={handleCopyInviteLink}
-            title={copied ? t("events_invite_copied", "Davet linki kopyalandı!") : t("events_copy_invite_link", "Davet linkini kopyala")}
+            title={
+              copied
+                ? t("events_invite_copied", "Davet linki kopyalandı!")
+                : t("events_copy_invite_link", "Davet linkini kopyala")
+            }
             aria-label={t("events_copy_invite_link", "Davet linkini kopyala")}
             className={`p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer shrink-0 flex items-center justify-center ${
               copied
-                ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                : "bg-slate-950/80 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
+                ? isDark
+                  ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                  : "bg-emerald-100 border-emerald-400 text-emerald-800"
+                : isDark
+                ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
             }`}
           >
             {copied ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
@@ -318,16 +424,20 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             onClick={(e) => void handleAddToCalendar(e)}
             className={`flex-1 py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 ${
               addedToCalendar
-                ? "bg-violet-500/20 border-violet-500/50 text-violet-200"
-                : "bg-slate-950/80 hover:bg-violet-950/50 border-slate-800 hover:border-violet-500/40 text-slate-200 hover:text-violet-200"
+                ? isDark
+                  ? "bg-violet-500/20 border-violet-500/50 text-violet-200"
+                  : "bg-violet-100 border-violet-400 text-violet-900"
+                : isDark
+                ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
             }`}
           >
             {addingCalendar ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : addedToCalendar ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
             ) : (
-              <CalendarPlus className="w-3.5 h-3.5 text-violet-400" />
+              <CalendarPlus className={`w-3.5 h-3.5 ${isDark ? "text-violet-400" : "text-violet-600"}`} />
             )}
             <span>
               {addedToCalendar
@@ -341,7 +451,11 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               type="button"
               onClick={handleDownloadIcs}
               title={t("events_download_ics_title", "Takvim (.ics) dosyasını indir")}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0"
+              className={`px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                isDark
+                  ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-indigo-300"
+                  : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-indigo-700"
+              }`}
             >
               <Download className="w-3.5 h-3.5" />
               <span>.ics</span>

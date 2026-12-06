@@ -48,6 +48,7 @@ import {
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
 import EventCompletionModal from "../components/EventCompletionModal";
 import EventSmartBoard from "../components/EventSmartBoard";
@@ -60,25 +61,28 @@ import {
 
 const CLUB_BADGES: Record<
   ClubType,
-  { emoji: string; labelKey: string; fallback: string; badgeClass: string }
+  { emoji: string; labelKey: string; fallback: string; badgeDark: string; badgeLight: string }
 > = {
   speaking: {
     emoji: "🎙️",
     labelKey: "events_type_speaking",
     fallback: "Konuşma Kulübü",
-    badgeClass: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
+    badgeDark: "bg-indigo-500/15 border-indigo-400/40 text-indigo-300",
+    badgeLight: "bg-indigo-100 border-indigo-300 text-indigo-800",
   },
   reading: {
     emoji: "📖",
     labelKey: "events_type_reading",
     fallback: "Okuma Kulübü",
-    badgeClass: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    badgeDark: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    badgeLight: "bg-emerald-100 border-emerald-300 text-emerald-800",
   },
   writing: {
     emoji: "✍️",
     labelKey: "events_type_writing",
     fallback: "Yazma Kulübü",
-    badgeClass: "bg-amber-500/15 border-amber-400/40 text-amber-300",
+    badgeDark: "bg-amber-500/15 border-amber-400/40 text-amber-300",
+    badgeLight: "bg-amber-100 border-amber-300 text-amber-800",
   },
 };
 
@@ -141,6 +145,7 @@ function ClubLiveStage({
   onLeaveRoom,
 }: ClubLiveStageProps) {
   const { t } = useLanguage();
+  const { isDark } = useAppTheme();
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
   const participants = useParticipants();
@@ -362,29 +367,58 @@ function ClubLiveStage({
   }, [cameraTracks]);
 
   return (
-    <div data-theme-preserve="dark" className="min-h-screen bg-[#0B0F19] text-slate-100">
-    <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex flex-col">
+    <div
+      className={`min-h-screen flex flex-col transition-colors ${
+        isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+      }`}
+    >
       <RoomAudioRenderer />
 
       {/* ÜST CANLI ODA BARI */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0B0F19]/95 backdrop-blur-md px-4 sm:px-6 py-3">
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-md px-4 sm:px-6 py-3 ${
+          isDark
+            ? "border-slate-800/90 bg-[#0B0F19]/95"
+            : "border-slate-300 bg-[#f8fafc]/95 shadow-xs"
+        }`}
+      >
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${clubBadge.badgeClass}`}>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
+                isDark ? clubBadge.badgeDark : clubBadge.badgeLight
+              }`}
+            >
               {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
             </span>
-            <h1 className="text-sm sm:text-base font-black text-white truncate">
+            <h1
+              className={`text-sm sm:text-base font-black truncate ${
+                isDark ? "text-white" : "text-slate-900"
+              }`}
+            >
               {event.title}
             </h1>
             {event.visibility_status === "live" && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-black animate-pulse shrink-0">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black animate-pulse shrink-0 ${
+                  isDark
+                    ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
+                    : "bg-rose-100 border-rose-300 text-rose-700"
+                }`}
+              >
                 🔴 {t("ev_room_live_badge", "CANLI")}
               </span>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-bold text-slate-300">
+            <span
+              className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
+                isDark
+                  ? "bg-slate-900 border-slate-800 text-slate-300"
+                  : "bg-white border-slate-300 text-slate-800"
+              }`}
+            >
               {isHost
                 ? `👑 ${t("ev_room_role_host", "Organizatör")}`
                 : role === "speaker"
@@ -399,7 +433,9 @@ function ClubLiveStage({
                 className={`px-3 py-1.5 rounded-xl text-xs font-black border flex items-center gap-1.5 transition cursor-pointer ${
                   isBoardActive
                     ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-400 text-white shadow-md shadow-indigo-600/25"
-                    : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
+                    : isDark
+                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
+                    : "bg-white hover:bg-indigo-50 border-indigo-300 text-indigo-700"
                 }`}
               >
                 <span>
@@ -448,9 +484,15 @@ function ClubLiveStage({
       {/* BİLDİRİM TOAST */}
       {roomToast && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
-          <div className="px-4 py-2.5 rounded-2xl bg-indigo-950/90 border border-indigo-500/40 text-indigo-200 text-xs font-bold flex items-center justify-between">
+          <div
+            className={`px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between ${
+              isDark
+                ? "bg-indigo-950/90 border-indigo-500/40 text-indigo-200"
+                : "bg-indigo-100 border-indigo-300 text-indigo-900"
+            }`}
+          >
             <span>{roomToast}</span>
-            <button type="button" onClick={() => setRoomToast(null)} className="text-indigo-300 hover:text-white cursor-pointer">
+            <button type="button" onClick={() => setRoomToast(null)} className="opacity-75 hover:opacity-100 cursor-pointer">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -459,7 +501,7 @@ function ClubLiveStage({
 
       {/* ANA 2 SÜTUNLU CANLI SAHNE */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* SOL / MERKEZ SAHNE (AKILLI TAHTA VEYA KULÜP MODUNA GÖRE DİNAMİK) */}
+        {/* SOL / MERKEZ SAHNE */}
         <section className="lg:col-span-8 flex flex-col gap-5">
           {isBoardActive ? (
             <EventSmartBoard
@@ -470,14 +512,26 @@ function ClubLiveStage({
             />
           ) : !isReadingOrWriting ? (
             /* KONUŞMA KULÜBÜ SAHNESİ: TARTIŞMA SORULARI KARTI */
-            <div className="flex-1 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 border border-indigo-500/30 p-6 sm:p-8 shadow-2xl flex flex-col justify-between gap-6 min-h-[340px]">
+            <div
+              className={`flex-1 rounded-3xl border p-6 sm:p-8 flex flex-col justify-between gap-6 min-h-[340px] ${
+                isDark
+                  ? "bg-slate-900/95 border-slate-800 text-slate-100 shadow-2xl"
+                  : "bg-white border-slate-300 text-slate-900 shadow-md"
+              }`}
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-300 text-xs font-bold">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${
+                    isDark
+                      ? "bg-indigo-500/15 border-indigo-400/35 text-indigo-300"
+                      : "bg-indigo-100 border-indigo-300 text-indigo-800"
+                  }`}
+                >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>{t("ev_room_prompt_card", "Tartışma Kartı")}</span>
                 </span>
                 {prompts.length > 0 && (
-                  <span className="text-xs font-mono font-bold text-slate-400">
+                  <span className={`text-xs font-mono font-bold ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                     {t("ev_room_question_label", "Soru")} {promptIndex + 1} / {prompts.length}
                   </span>
                 )}
@@ -485,22 +539,34 @@ function ClubLiveStage({
 
               <div className="py-4">
                 {prompts.length > 0 ? (
-                  <p className="text-xl sm:text-2xl md:text-3xl font-black text-white leading-snug tracking-tight">
+                  <p
+                    className={`text-xl sm:text-2xl md:text-3xl font-black leading-snug tracking-tight ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
                     &ldquo;{prompts[promptIndex]}&rdquo;
                   </p>
                 ) : (
-                  <p className="text-base text-slate-400">
+                  <p className={`text-base ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                     {t("ev_room_no_prompts", "Bu oturum için tartışma sorusu eklenmemiş.")}
                   </p>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800/80">
+              <div
+                className={`flex flex-wrap items-center justify-between gap-3 pt-4 border-t ${
+                  isDark ? "border-slate-800/80" : "border-slate-200"
+                }`}
+              >
                 <button
                   type="button"
                   disabled={promptIndex <= 0}
                   onClick={() => handleChangePrompt(promptIndex - 1)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+                  className={`px-4 py-2.5 rounded-xl border disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed ${
+                    isDark
+                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                  }`}
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>◀ {t("ev_room_prev_question", "Önceki Soru")}</span>
@@ -519,20 +585,38 @@ function ClubLiveStage({
             </div>
           ) : (
             /* OKUMA / YAZMA KULÜBÜ SAHNESİ: TIKLANABİLİR TELAFUZLU ORTAK METİN */
-            <div className="rounded-3xl bg-slate-900/95 border border-emerald-500/30 p-6 sm:p-8 shadow-2xl space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
-                <div className="flex items-center gap-2 text-emerald-300 text-xs font-black uppercase tracking-wider">
+            <div
+              className={`rounded-3xl border p-6 sm:p-8 space-y-5 ${
+                isDark
+                  ? "bg-slate-900/95 border-slate-800 text-slate-100 shadow-2xl"
+                  : "bg-white border-slate-300 text-slate-900 shadow-md"
+              }`}
+            >
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 pb-3 border-b ${
+                  isDark ? "border-slate-800" : "border-slate-200"
+                }`}
+              >
+                <div
+                  className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider ${
+                    isDark ? "text-emerald-300" : "text-emerald-700"
+                  }`}
+                >
                   <BookOpen className="w-4 h-4" />
                   <span>{t("ev_room_shared_text", "Ortak Çalışma Metni")}</span>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span className={`inline-flex items-center gap-1 text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                  <Volume2 className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                   <span>{t("ev_room_click_pronounce", "Telaffuz için herhangi bir kelimeye tıkla")}</span>
                 </span>
               </div>
 
               {event.reading_text ? (
-                <div className="text-base sm:text-lg leading-loose text-slate-100 font-normal space-y-4">
+                <div
+                  className={`text-base sm:text-lg leading-loose font-normal space-y-4 ${
+                    isDark ? "text-slate-100" : "text-slate-900"
+                  }`}
+                >
                   {event.reading_text.split(/\n+/).map((paragraph, pIdx) => (
                     <p key={pIdx} className="leading-8">
                       {paragraph.split(/(\s+)/).map((token, tIdx) => {
@@ -547,8 +631,12 @@ function ClubLiveStage({
                             title={t("ev_room_listen_pronunciation", "Telaffuzu dinle")}
                             className={`inline-block rounded-md px-0.5 transition cursor-pointer ${
                               isSpeakingThis
-                                ? "bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400"
-                                : "hover:bg-indigo-500/25 hover:text-indigo-200"
+                                ? isDark
+                                  ? "bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400"
+                                  : "bg-emerald-200 text-emerald-950 ring-1 ring-emerald-500"
+                                : isDark
+                                ? "hover:bg-indigo-500/25 hover:text-indigo-200"
+                                : "hover:bg-indigo-100 hover:text-indigo-900"
                             }`}
                           >
                             {token}
@@ -559,16 +647,20 @@ function ClubLiveStage({
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-slate-400 italic">
+                <p className={`text-sm italic ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {t("ev_room_no_reading_text", "Bu kulüp için paylaşılan okuma metni bulunmuyor.")}
                 </p>
               )}
 
               {/* Okuma/Yazma Kulübünde Tartışma Soruları Kompakt Şeridi */}
               {prompts.length > 0 && (
-                <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+                <div
+                  className={`p-4 rounded-2xl border space-y-3 ${
+                    isDark ? "bg-slate-950/80 border-slate-800" : "bg-slate-50 border-slate-300"
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-indigo-300">
+                    <span className={`text-xs font-bold ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
                       💬 {t("ev_room_discussion_question", "Tartışma Sorusu")} ({promptIndex + 1}/{prompts.length})
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -576,7 +668,11 @@ function ClubLiveStage({
                         type="button"
                         disabled={promptIndex <= 0}
                         onClick={() => handleChangePrompt(promptIndex - 1)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] font-bold text-white cursor-pointer"
+                        className={`px-2.5 py-1 rounded-lg disabled:opacity-40 text-[11px] font-bold cursor-pointer ${
+                          isDark
+                            ? "bg-slate-800 hover:bg-slate-700 text-white"
+                            : "bg-slate-200 hover:bg-slate-300 text-slate-900"
+                        }`}
                       >
                         ◀ {t("ev_room_prev", "Önceki")}
                       </button>
@@ -590,17 +686,25 @@ function ClubLiveStage({
                       </button>
                     </div>
                   </div>
-                  <p className="text-sm font-bold text-white">{prompts[promptIndex]}</p>
+                  <p className={`text-sm font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{prompts[promptIndex]}</p>
                 </div>
               )}
             </div>
           )}
 
-          {/* HEDEF KELİMELER ALT ŞERİDİ (SM-2 HEDEF KELİME ROZETLERİ) */}
+          {/* HEDEF KELİMELER ALT ŞERİDİ */}
           {vocabList.length > 0 && (
-            <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2.5">
+            <div
+              className={`p-4 rounded-2xl border space-y-2.5 ${
+                isDark ? "bg-slate-900/90 border-slate-800" : "bg-[#f8fafc] border-slate-300 shadow-sm"
+              }`}
+            >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                <span
+                  className={`text-xs font-bold flex items-center gap-1.5 ${
+                    isDark ? "text-cyan-300" : "text-cyan-800"
+                  }`}
+                >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>{t("ev_room_target_words_hdr", "Hedef Kelimeler (Telaffuz için tıkla)")}</span>
                 </span>
@@ -616,11 +720,15 @@ function ClubLiveStage({
                     onClick={() => handleWordClick(word)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer inline-flex items-center gap-1.5 ${
                       activeSpokenWord === word
-                        ? "bg-emerald-500/25 border-emerald-400 text-emerald-200"
-                        : "bg-slate-950/80 border-slate-800 hover:border-cyan-500/50 text-cyan-200"
+                        ? isDark
+                          ? "bg-emerald-500/25 border-emerald-400 text-emerald-200"
+                          : "bg-emerald-100 border-emerald-400 text-emerald-900"
+                        : isDark
+                        ? "bg-slate-950/80 border-slate-800 hover:border-cyan-500/50 text-cyan-200"
+                        : "bg-white border-slate-300 hover:border-cyan-500 text-cyan-900"
                     }`}
                   >
-                    <Volume2 className="w-3 h-3 text-cyan-400" />
+                    <Volume2 className={`w-3 h-3 ${isDark ? "text-cyan-400" : "text-cyan-600"}`} />
                     <span>{word}</span>
                   </button>
                 ))}
@@ -629,13 +737,20 @@ function ClubLiveStage({
           )}
         </section>
 
-        {/* SAĞ SÜTUN: KAMERA GALERİSİ (GRID-COLS-2), MODERASYON & ÖĞRENCİ BULMA HUNİSİ */}
+        {/* SAĞ SÜTUN: KAMERA GALERİSİ, MODERASYON & ÖĞRENCİ BULMA HUNİSİ */}
         <aside className="lg:col-span-4 flex flex-col gap-4">
-          {/* Canlı Kamera Galerisi */}
-          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 space-y-3 shadow-xl">
+          <div
+            className={`rounded-3xl border p-4 space-y-3 ${
+              isDark ? "bg-slate-900/90 border-slate-800 shadow-xl" : "bg-[#f8fafc] border-slate-300 shadow-sm"
+            }`}
+          >
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-indigo-400" />
+              <h2
+                className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                  isDark ? "text-white" : "text-slate-900"
+                }`}
+              >
+                <Users className={`w-3.5 h-3.5 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
                 <span>{t("ev_room_live_participants", "Canlı Katılımcılar")}</span>
               </h2>
               <span className="text-[11px] font-mono font-bold text-slate-400">
@@ -698,7 +813,7 @@ function ClubLiveStage({
 
             {/* Organizatör Katılımcı Moderasyonu (Sessize Al / Çıkar) */}
             {isHost && participants.filter((p) => p.identity !== userId).length > 0 && (
-              <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+              <div className={`pt-2 border-t space-y-1.5 ${isDark ? "border-slate-800/80" : "border-slate-200"}`}>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   {t("ev_room_host_controls", "Organizatör Kontrolleri")}
                 </span>
@@ -708,9 +823,13 @@ function ClubLiveStage({
                     .map((p) => (
                       <div
                         key={`ctrl-${p.identity}`}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs"
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs ${
+                          isDark
+                            ? "bg-slate-950/70 border-slate-800"
+                            : "bg-white border-slate-300"
+                        }`}
                       >
-                        <span className="text-slate-200 font-semibold truncate">
+                        <span className={`font-semibold truncate ${isDark ? "text-slate-200" : "text-slate-800"}`}>
                           {p.name || p.identity}
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
@@ -726,7 +845,11 @@ function ClubLiveStage({
                                 `${p.name || t("ev_room_participant", "Katılımcı")} ${t("ev_room_muted_toast", "sessize alındı.")}`
                               );
                             }}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 transition cursor-pointer"
+                            className={`p-1.5 rounded-lg transition cursor-pointer ${
+                              isDark
+                                ? "bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300"
+                                : "bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800"
+                            }`}
                           >
                             <MicOff className="w-3 h-3" />
                           </button>
@@ -742,7 +865,11 @@ function ClubLiveStage({
                                 `${p.name || t("ev_room_participant", "Katılımcı")} ${t("ev_room_kicked_toast", "odadan çıkarıldı.")}`
                               );
                             }}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 transition cursor-pointer"
+                            className={`p-1.5 rounded-lg transition cursor-pointer ${
+                              isDark
+                                ? "bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300"
+                                : "bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700"
+                            }`}
                           >
                             <UserX className="w-3 h-3" />
                           </button>
@@ -760,19 +887,31 @@ function ClubLiveStage({
               href={`/join/${encodeURIComponent(event.linked_class_slug)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="group p-4 rounded-3xl bg-gradient-to-br from-indigo-950/80 via-slate-900 to-violet-950/60 border border-indigo-500/45 hover:border-indigo-400 shadow-xl transition space-y-2.5 block"
+              className={`group p-4 rounded-3xl border shadow-xl transition space-y-2.5 block ${
+                isDark
+                  ? "bg-gradient-to-br from-indigo-950/80 via-slate-900 to-violet-950/60 border-indigo-500/45 hover:border-indigo-400"
+                  : "bg-gradient-to-br from-indigo-50 via-white to-violet-50 border-indigo-300 hover:border-indigo-500 shadow-sm"
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-indigo-300">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-black ${
+                    isDark ? "text-indigo-300" : "text-indigo-700"
+                  }`}
+                >
                   <School className="w-4 h-4" />
                   <span>🏫 {t("ev_room_teacher_private_class", "Eğitmenin Özel Sınıfı")}</span>
                 </span>
-                <ArrowUpRight className="w-4 h-4 text-indigo-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                <ArrowUpRight
+                  className={`w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${
+                    isDark ? "text-indigo-300" : "text-indigo-600"
+                  }`}
+                />
               </div>
-              <p className="text-sm font-black text-white leading-snug">
+              <p className={`text-sm font-black leading-snug ${isDark ? "text-white" : "text-slate-900"}`}>
                 {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")}
               </p>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className={`text-xs leading-relaxed ${isDark ? "text-slate-300" : "text-slate-600"}`}>
                 {t("ev_room_explore_regular_lessons", "Düzenli derslere katılmak için incele →")}
               </p>
             </Link>
@@ -783,16 +922,24 @@ function ClubLiveStage({
       {/* ŞİKAYET MODAL ŞERİDİ */}
       {reportOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-rose-500/40 p-5 space-y-4 shadow-2xl">
+          <div
+            className={`w-full max-w-md rounded-3xl border p-5 space-y-4 shadow-2xl ${
+              isDark
+                ? "bg-slate-900 border-rose-500/40 text-slate-100"
+                : "bg-white border-rose-300 text-slate-900"
+            }`}
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <Flag className="w-4 h-4 text-rose-400" />
+              <h3 className={`text-sm font-black flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
+                <Flag className="w-4 h-4 text-rose-500" />
                 <span>{t("ev_room_report_title", "Etkinliği Şikayet Et")}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setReportOpen(false)}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                className={`p-1.5 rounded-lg cursor-pointer ${
+                  isDark ? "bg-slate-800 text-slate-400 hover:text-white" : "bg-slate-200 text-slate-600 hover:text-slate-900"
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -802,13 +949,19 @@ function ClubLiveStage({
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}
               placeholder={t("ev_room_report_placeholder", "Şikayet nedeninizi kısaca yazın (spam, uygunsuz davranış vb.)...")}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-rose-500 text-xs text-white placeholder-slate-500 focus:outline-none"
+              className={`w-full px-3.5 py-2.5 rounded-xl border focus:border-rose-500 text-xs focus:outline-none ${
+                isDark
+                  ? "bg-slate-950 border-slate-800 text-white placeholder-slate-500"
+                  : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400"
+              }`}
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setReportOpen(false)}
-                className="px-3.5 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer"
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  isDark ? "bg-slate-800 text-slate-300" : "bg-slate-200 text-slate-800"
+                }`}
               >
                 {t("ev_room_report_cancel", "Vazgeç")}
               </button>
@@ -827,7 +980,13 @@ function ClubLiveStage({
       )}
 
       {/* ALT KONTROL BARI */}
-      <footer className="sticky bottom-0 z-30 border-t border-slate-800/90 bg-[#0B0F19]/95 backdrop-blur-md px-4 py-3">
+      <footer
+        className={`sticky bottom-0 z-30 border-t backdrop-blur-md px-4 py-3 ${
+          isDark
+            ? "border-slate-800/90 bg-[#0B0F19]/95"
+            : "border-slate-300 bg-[#f8fafc]/95"
+        }`}
+      >
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-2.5">
           <div className="flex items-center gap-2">
             {canPublish ? (
@@ -837,11 +996,15 @@ function ClubLiveStage({
                   onClick={() => void handleToggleMic()}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 border transition cursor-pointer ${
                     isMicrophoneEnabled
-                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
-                      : "bg-rose-500/20 hover:bg-rose-500/30 border-rose-500/50 text-rose-200"
+                      ? isDark
+                        ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                        : "bg-white hover:bg-slate-100 border-slate-300 text-slate-900"
+                      : isDark
+                      ? "bg-rose-500/20 hover:bg-rose-500/30 border-rose-500/50 text-rose-200"
+                      : "bg-rose-100 hover:bg-rose-200 border-rose-300 text-rose-800"
                   }`}
                 >
-                  {isMicrophoneEnabled ? <Mic className="w-4 h-4 text-emerald-400" /> : <MicOff className="w-4 h-4 text-rose-400" />}
+                  {isMicrophoneEnabled ? <Mic className="w-4 h-4 text-emerald-500" /> : <MicOff className="w-4 h-4 text-rose-500" />}
                   <span>{isMicrophoneEnabled ? t("ev_room_mic_on", "Mikrofon Açık") : t("ev_room_mic_off", "Mikrofon Kapalı")}</span>
                 </button>
 
@@ -850,16 +1013,26 @@ function ClubLiveStage({
                   onClick={() => void handleToggleCamera()}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 border transition cursor-pointer ${
                     isCameraEnabled
-                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
-                      : "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300"
+                      ? isDark
+                        ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                        : "bg-white hover:bg-slate-100 border-slate-300 text-slate-900"
+                      : isDark
+                      ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300"
+                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
                   }`}
                 >
-                  {isCameraEnabled ? <Video className="w-4 h-4 text-emerald-400" /> : <VideoOff className="w-4 h-4 text-slate-400" />}
+                  {isCameraEnabled ? <Video className="w-4 h-4 text-emerald-500" /> : <VideoOff className="w-4 h-4 text-slate-500" />}
                   <span>{isCameraEnabled ? t("ev_room_cam_on", "Kamera Açık") : t("ev_room_cam_off", "Kamera Kapalı")}</span>
                 </button>
               </>
             ) : (
-              <div className="px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/35 text-cyan-200 text-xs font-bold flex items-center gap-2">
+              <div
+                className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                  isDark
+                    ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-200"
+                    : "bg-cyan-100 border-cyan-300 text-cyan-900"
+                }`}
+              >
                 <Headphones className="w-4 h-4" />
                 <span>{t("ev_room_listener_full_notice", "Dinleyici Modu (Konuşmacı kontenjanı dolu)")}</span>
               </div>
@@ -870,7 +1043,11 @@ function ClubLiveStage({
             <button
               type="button"
               onClick={() => setReportOpen(true)}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                isDark
+                  ? "bg-slate-900 hover:bg-rose-950/50 border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-300"
+                  : "bg-white hover:bg-rose-50 border-slate-300 hover:border-rose-300 text-slate-700 hover:text-rose-700"
+              }`}
             >
               <Flag className="w-3.5 h-3.5" />
               <span>🚩 {t("ev_room_btn_report", "Şikayet Et")}</span>
@@ -893,7 +1070,6 @@ function ClubLiveStage({
         </div>
       </footer>
     </div>
-    </div>
   );
 }
 
@@ -904,6 +1080,7 @@ export default function EventRoomPage() {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
   const { t, language } = useLanguage();
+  const { isDark } = useAppTheme();
 
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
 
@@ -1100,9 +1277,13 @@ export default function EventRoomPage() {
   // =========================================================================
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex flex-col items-center justify-center gap-3 p-6">
-        <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
-        <p className="text-xs text-slate-400 font-semibold">
+      <div
+        className={`min-h-screen flex flex-col items-center justify-center gap-3 p-6 ${
+          isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+        }`}
+      >
+        <Loader2 className="w-8 h-8 text-indigo-500 animate-spin" />
+        <p className={`text-xs font-semibold ${isDark ? "text-slate-400" : "text-slate-600"}`}>
           {t("ev_lobby_loading", "Kulüp lobisi yükleniyor...")}
         </p>
       </div>
@@ -1111,13 +1292,21 @@ export default function EventRoomPage() {
 
   if (notFoundError || !event) {
     return (
-      <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-8 text-center space-y-4 shadow-2xl">
-          <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
-          <h1 className="text-lg font-black text-white">
+      <div
+        className={`min-h-screen flex items-center justify-center p-6 ${
+          isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+        }`}
+      >
+        <div
+          className={`max-w-md w-full rounded-3xl border p-8 text-center space-y-4 shadow-2xl ${
+            isDark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-300"
+          }`}
+        >
+          <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
+          <h1 className={`text-lg font-black ${isDark ? "text-white" : "text-slate-900"}`}>
             {t("ev_lobby_not_found_title", "Kulüp Bulunamadı")}
           </h1>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className={`text-xs leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
             {notFoundError || t("ev_lobby_not_found_desc", "Bu davet bağlantısı geçersiz veya süresi dolmuş olabilir.")}
           </p>
           <Link
@@ -1142,12 +1331,17 @@ export default function EventRoomPage() {
   const localTimeStr = formatLocalEventDateTime(event.scheduled_at, language);
 
   return (
-    <div data-theme-preserve="dark" className="min-h-screen bg-[#0B0F19] text-slate-100">
-    <div className="min-h-screen bg-[#0B0F19] text-slate-100 pt-6 pb-12">
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+    <div
+      className={`min-h-screen transition-colors pt-6 pb-12 ${
+        isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+      }`}
+    >
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
         <Link
           href="/events"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition"
+          className={`inline-flex items-center gap-1.5 text-xs font-semibold transition ${
+            isDark ? "text-slate-400 hover:text-white" : "text-slate-700 hover:text-slate-950"
+          }`}
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>{t("ev_lobby_back_global", "Küresel Dil Kulüplerine Dön")}</span>
@@ -1155,16 +1349,22 @@ export default function EventRoomPage() {
 
         {/* ORGANİZATÖR İÇİN 2 KATILIMCI VİTRİN EŞİĞİ BANNER'I */}
         {isHost && event.visibility_status === "draft_invite_only" && (
-          <div className="p-4 sm:p-5 rounded-3xl bg-amber-500/10 border border-amber-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div
+            className={`p-4 sm:p-5 rounded-3xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
+              isDark
+                ? "bg-amber-500/10 border-amber-500/40"
+                : "bg-amber-50 border-amber-300"
+            }`}
+          >
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300">
+              <div className={`inline-flex items-center gap-1.5 text-xs font-black ${isDark ? "text-amber-300" : "text-amber-800"}`}>
                 <Lock className="w-4 h-4" />
                 <span>
                   {t("ev_lobby_invite_only_status", "Şu An Davete Özel • Kayıtlı Katılımcı:")}{" "}
                   {Math.min(totalAttendees, 2)} / 2
                 </span>
               </div>
-              <p className="text-xs text-amber-100/80 leading-relaxed">
+              <p className={`text-xs leading-relaxed ${isDark ? "text-amber-100/80" : "text-amber-900/80"}`}>
                 {t(
                   "ev_lobby_invite_only_desc",
                   "Davet linkini paylaşarak en az 2 katılımcı topladığında kulübün otomatik olarak genel vitrinde yayınlanır."
@@ -1187,21 +1387,49 @@ export default function EventRoomPage() {
         )}
 
         {/* ANA LOBİ KARTI */}
-        <div className="rounded-3xl bg-slate-900/95 border border-slate-800 p-6 sm:p-8 shadow-2xl space-y-6">
+        <div
+          className={`rounded-3xl border p-6 sm:p-8 space-y-6 ${
+            isDark
+              ? "bg-slate-900/95 border-slate-800 shadow-2xl"
+              : "bg-[#f8fafc] border-slate-300 shadow-md"
+          }`}
+        >
           {/* Üst Rozetler */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${clubBadge.badgeClass}`}>
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                  isDark ? clubBadge.badgeDark : clubBadge.badgeLight
+                }`}
+              >
                 {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
               </span>
-              <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-slate-800 border border-slate-700 text-slate-200">
+              <span
+                className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold border ${
+                  isDark
+                    ? "bg-slate-800 border-slate-700 text-slate-200"
+                    : "bg-slate-200 border-slate-300 text-slate-800"
+                }`}
+              >
                 {event.cefr_level}
               </span>
-              <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-slate-950 border border-slate-800 text-slate-300">
+              <span
+                className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold border ${
+                  isDark
+                    ? "bg-slate-950 border-slate-800 text-slate-300"
+                    : "bg-white border-slate-300 text-slate-700"
+                }`}
+              >
                 {event.target_lang}
               </span>
               {event.visibility_status === "live" && (
-                <span className="px-2.5 py-1 rounded-full text-xs font-black bg-rose-500/20 border border-rose-500/50 text-rose-300 animate-pulse">
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-black border animate-pulse ${
+                    isDark
+                      ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
+                      : "bg-rose-100 border-rose-300 text-rose-700"
+                  }`}
+                >
                   🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}
                 </span>
               )}
@@ -1210,32 +1438,36 @@ export default function EventRoomPage() {
             <button
               type="button"
               onClick={() => void handleCopyInviteLink()}
-              className="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                isDark
+                  ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                  : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+              }`}
             >
-              {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedInvite ? t("ev_lobby_link_copied", "Link Kopyalandı") : event.invite_slug}</span>
             </button>
           </div>
 
           {/* Başlık & Zaman */}
           <div className="space-y-3">
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <h1 className={`text-2xl sm:text-3xl font-black tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
               {event.title}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-slate-300">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <Calendar className="w-4 h-4 text-indigo-400" />
+            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+              <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? "text-white" : "text-slate-900"}`}>
+                <Calendar className={`w-4 h-4 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
                 <span>{localTimeStr || t("events_soon", "Yakında")}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-400">
+              <span className={`inline-flex items-center gap-1.5 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                 <Clock className="w-4 h-4 text-slate-500" />
                 <span>
                   {event.duration_minutes} {t("ev_lobby_minutes_full", "dakika")}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold">
-                <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+              <span className={`inline-flex items-center gap-1.5 font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>
+                <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
                 <span>
                   {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")} • ★{" "}
                   {Number(event.host_rating || 0).toFixed(1)}
@@ -1245,10 +1477,14 @@ export default function EventRoomPage() {
           </div>
 
           {/* Katılımcı Doluluğu */}
-          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+          <div
+            className={`p-4 rounded-2xl border space-y-2 ${
+              isDark ? "bg-slate-950/80 border-slate-800" : "bg-white border-slate-300"
+            }`}
+          >
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-indigo-400" />
+              <span className={`font-bold flex items-center gap-1.5 ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+                <Users className={`w-4 h-4 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
                 <span>
                   {speakerCount} / {maxSpeakers} {t("events_speakers_label", "Konuşmacı")}
                   {Number(event.listener_count || 0) > 0
@@ -1257,16 +1493,22 @@ export default function EventRoomPage() {
                 </span>
               </span>
               {isSpeakerFull ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[11px] font-bold">
+                <span
+                  className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
+                    isDark
+                      ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-300"
+                      : "bg-cyan-100 border-cyan-300 text-cyan-800"
+                  }`}
+                >
                   🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
                 </span>
               ) : (
-                <span className="text-emerald-300 font-bold text-[11px]">
+                <span className={`font-bold text-[11px] ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>
                   {maxSpeakers - speakerCount} {t("ev_lobby_spots_open", "konuşmacı yeri açık")}
                 </span>
               )}
             </div>
-            <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? "bg-slate-800" : "bg-slate-200"}`}>
               <div
                 className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
                 style={{ width: `${Math.max(5, fillPercent)}%` }}
@@ -1277,16 +1519,20 @@ export default function EventRoomPage() {
           {/* Tartışma Soruları Önizleme */}
           {Array.isArray(event.discussion_prompts) && event.discussion_prompts.length > 0 && (
             <div className="space-y-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              <h2 className={`text-xs font-bold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                 {t("ev_lobby_prompts_preview", "Oturum Tartışma Soruları")} ({event.discussion_prompts.length})
               </h2>
               <ul className="space-y-2">
                 {event.discussion_prompts.map((q, i) => (
                   <li
                     key={i}
-                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/90 text-xs sm:text-sm text-slate-200 flex items-start gap-2.5"
+                    className={`p-3 rounded-xl border text-xs sm:text-sm flex items-start gap-2.5 ${
+                      isDark
+                        ? "bg-slate-950/70 border-slate-800/90 text-slate-200"
+                        : "bg-white border-slate-300 text-slate-800"
+                    }`}
                   >
-                    <span className="text-indigo-400 font-mono font-black shrink-0">
+                    <span className={`font-mono font-black shrink-0 ${isDark ? "text-indigo-400" : "text-indigo-600"}`}>
                       0{i + 1}.
                     </span>
                     <span>{q}</span>
@@ -1298,8 +1544,14 @@ export default function EventRoomPage() {
 
           {/* Hata Mesajı */}
           {joinError && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <div
+              className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
+                isDark
+                  ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
+                  : "bg-rose-50 border-rose-300 text-rose-800"
+              }`}
+            >
+              <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
               <span>{joinError}</span>
             </div>
           )}
@@ -1307,7 +1559,13 @@ export default function EventRoomPage() {
           {/* KATILIM BUTONU */}
           <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             {isClosed ? (
-              <div className="flex-1 py-3.5 px-5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-300 text-sm font-bold text-center">
+              <div
+                className={`flex-1 py-3.5 px-5 rounded-2xl border text-sm font-bold text-center ${
+                  isDark
+                    ? "bg-slate-800 border-slate-700 text-slate-300"
+                    : "bg-slate-200 border-slate-300 text-slate-700"
+                }`}
+              >
                 {event.visibility_status === "completed"
                   ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
                   : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
@@ -1340,28 +1598,32 @@ export default function EventRoomPage() {
           </div>
         </div>
 
-        {/* ÖĞRENCİ BULMA HUNİSİ KARTI (LOBİDE DE GÖRÜNÜR) */}
+        {/* ÖĞRENCİ BULMA HUNİSİ KARTI */}
         {event.linked_class_slug && (
           <Link
             href={`/join/${encodeURIComponent(event.linked_class_slug)}`}
-            className="group p-5 rounded-3xl bg-gradient-to-r from-indigo-950/75 via-slate-900 to-violet-950/60 border border-indigo-500/40 hover:border-indigo-400 shadow-xl flex items-center justify-between gap-4 transition"
+            className={`group p-5 rounded-3xl border flex items-center justify-between gap-4 transition ${
+              isDark
+                ? "bg-gradient-to-r from-indigo-950/75 via-slate-900 to-violet-950/60 border-indigo-500/40 hover:border-indigo-400 shadow-xl"
+                : "bg-indigo-50 border-indigo-300 hover:border-indigo-500 shadow-sm"
+            }`}
           >
             <div className="space-y-1">
-              <span className="text-xs font-black text-indigo-300 flex items-center gap-1.5">
+              <span className={`text-xs font-black flex items-center gap-1.5 ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
                 <School className="w-4 h-4" />
                 <span>
                   🏫 {t("ev_room_teacher_private_class", "Eğitmenin Özel Sınıfı")}:{" "}
                   {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")}
                 </span>
               </span>
-              <p className="text-xs text-slate-300">
+              <p className={`text-xs ${isDark ? "text-slate-300" : "text-slate-700"}`}>
                 {t("ev_lobby_funnel_desc", "Düzenli derslere katılmak için eğitmeninin özel sınıfını tek tıkla incele.")}
               </p>
             </div>
-            <ArrowUpRight className="w-5 h-5 text-indigo-300 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            <ArrowUpRight className={`w-5 h-5 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${isDark ? "text-indigo-300" : "text-indigo-700"}`} />
           </Link>
         )}
-      </main>
+      </div>
 
       {/* Oturum Sonu Karnesi, 5 Yıldızlı Puanlama & SM-2 Kelime Aktarım Modalı */}
       <EventCompletionModal
@@ -1372,7 +1634,6 @@ export default function EventRoomPage() {
         isHost={lkIsHost || isHost}
         extraWords={sessionClickedWords}
       />
-    </div>
     </div>
   );
 }
