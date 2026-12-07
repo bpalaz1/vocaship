@@ -13,6 +13,9 @@ import {
   FileUp,
   Pencil,
   Highlighter,
+  Eraser,
+  Type,
+  ArrowLeft,
   Sparkles,
   Trash2,
   ZoomIn,
@@ -25,23 +28,36 @@ import {
   Unlock,
   Loader2,
   FileText,
+  Check,
+  X,
 } from "lucide-react";
 import { API_BASE } from "../../config";
+import { useLanguage } from "../../context/LanguageContext";
+import { useAppTheme } from "../../context/ThemeContext";
 
 export interface EventSmartBoardProps {
   eventId: string;
   isHost: boolean;
   canPublish: boolean;
   onNotify?: (msg: string) => void;
+  onBackToPrompts?: () => void;
+  initialSharedText?: string | null;
 }
 
-type BoardTool = "pen" | "highlighter" | "laser";
+type BoardTool = "pen" | "highlighter" | "eraser" | "text" | "laser";
 
 interface BoardStroke {
-  tool: "pen" | "highlighter";
+  tool: "pen" | "highlighter" | "eraser";
   color: string;
   width: number;
   points: Array<{ x: number; y: number }>;
+}
+
+interface BoardTextItem {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
 }
 
 interface LaserSpot {
@@ -95,7 +111,11 @@ export default function EventSmartBoard({
   isHost,
   canPublish,
   onNotify,
+  onBackToPrompts,
+  initialSharedText,
 }: EventSmartBoardProps) {
+  const { t } = useLanguage();
+  const { isDark } = useAppTheme();
   const room = useRoomContext();
   const { localParticipant, isScreenShareEnabled } = useLocalParticipant();
   const screenTracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }]);
@@ -107,21 +127,26 @@ export default function EventSmartBoard({
   const [zoom, setZoom] = useState<number>(100);
   const [allowParticipantDraw, setAllowParticipantDraw] = useState<boolean>(false);
 
-  // PDF Durumları
+  // PDF & Ortak Metin Durumları
   const [pdfPages, setPdfPages] = useState<string[]>([]);
   const [pdfFilename, setPdfFilename] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [uploadingPdf, setUploadingPdf] = useState<boolean>(false);
   const [loadingPdf, setLoadingPdf] = useState<boolean>(false);
+  const [sharedBoardText, setSharedBoardText] = useState<string>(initialSharedText || "");
+  const [showTextNoteModal, setShowTextNoteModal] = useState<boolean>(false);
+  const [draftSharedText, setDraftSharedText] = useState<string>(initialSharedText || "");
+  const [pendingCanvasText, setPendingCanvasText] = useState<{ x: number; y: number; value: string } | null>(null);
 
   // Lazer İşaretçi
   const [laserSpot, setLaserSpot] = useState<LaserSpot | null>(null);
   const lastLaserSendRef = useRef<number>(0);
 
-  // Tuval & Sayfa Bazlı Çizim Deposu
+  // Tuval & Sayfa Bazlı Çizim / Metin Deposu
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const strokesByPageRef = useRef<Record<number, BoardStroke[]>>({});
+  const textsByPageRef = useRef<Record<number, BoardTextItem[]>>({});
   const isDrawingRef = useRef<boolean>(false);
   const currentStrokeRef = useRef<BoardStroke | null>(null);
   const currentPageRef = useRef<number>(1);
@@ -157,9 +182,17 @@ export default function EventSmartBoard({
       ctx.save();
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width;
-      ctx.globalAlpha = s.tool === "highlighter" ? 0.34 : 1.0;
+      if (s.tool === "eraser") {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.strokeStyle = "rgba(0,0,0,1)";
+        ctx.lineWidth = s.width || 24;
+        ctx.globalAlpha = 1.0;
+      } else {
+        ctx.globalCompositeOperation = "source-over";
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width;
+        ctx.globalAlpha = s.tool === "highlighter" ? 0.34 : 1.0;
+      }
       ctx.beginPath();
       const first = s.points[0];
       ctx.moveTo(first.x * canvas.width, first.y * canvas.height);
@@ -170,6 +203,18 @@ export default function EventSmartBoard({
         ctx.lineTo(first.x * canvas.width + 0.5, first.y * canvas.height + 0.5);
       }
       ctx.stroke();
+      ctx.restore();
+    }
+
+    const texts = textsByPageRef.current[pageNum] || [];
+    for (const item of texts) {
+      if (!item.text) continue;
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = item.color || "#0f172a";
+      ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+      ctx.textBaseline = "top";
+      ctx.fillText(item.text, item.x * canvas.width, item.y * canvas.height);
       ctx.restore();
     }
   }, []);
@@ -269,8 +314,21 @@ export default function EventSmartBoard({
         } else if (msg.type === "EVENT_BOARD_CLEAR") {
           const pg = Number(msg.pageNum || currentPageRef.current || 1);
           strokesByPageRef.current[pg] = [];
+          textsByPageRef.current[pg] = [];
           if (pg === currentPageRef.current) {
             redrawCanvas(pg);
+          }
+        } else if (msg.type === "EVENT_BOARD_TEXT" && msg.item) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const list = textsByPageRef.current[pg] || [];
+          textsByPageRef.current[pg] = [...list, msg.item as BoardTextItem];
+          if (pg === currentPageRef.current) {
+            redrawCanvas(pg);
+          }
+        } else if (msg.type === "EVENT_BOARD_SHARED_TEXT") {
+          setSharedBoardText(String(msg.text || ""));
+          if (msg.text) {
+            setPdfPages([]);
           }
         } else if (msg.type === "EVENT_BOARD_LASER") {
           setLaserSpot({
@@ -359,8 +417,46 @@ export default function EventSmartBoard({
   const handleClearCanvas = () => {
     if (!canDraw) return;
     strokesByPageRef.current[currentPage] = [];
+    textsByPageRef.current[currentPage] = [];
     redrawCanvas(currentPage);
     void publishBoardData({ type: "EVENT_BOARD_CLEAR", pageNum: currentPage });
+  };
+
+  const handleCommitCanvasText = () => {
+    if (!pendingCanvasText) return;
+    const clean = pendingCanvasText.value.trim();
+    if (clean) {
+      const item: BoardTextItem = {
+        x: pendingCanvasText.x,
+        y: pendingCanvasText.y,
+        text: clean,
+        color: penColor,
+      };
+      const list = textsByPageRef.current[currentPage] || [];
+      textsByPageRef.current[currentPage] = [...list, item];
+      redrawCanvas(currentPage);
+      void publishBoardData({
+        type: "EVENT_BOARD_TEXT",
+        pageNum: currentPage,
+        item,
+      });
+    }
+    setPendingCanvasText(null);
+  };
+
+  const handleSaveSharedText = () => {
+    const clean = draftSharedText.trim();
+    setSharedBoardText(clean);
+    if (clean) {
+      setPdfPages([]);
+    }
+    setShowTextNoteModal(false);
+    void publishBoardData({ type: "EVENT_BOARD_SHARED_TEXT", text: clean });
+    onNotify?.(
+      clean
+        ? `📄 ${t("ev_board_text_shared_toast", "Ortak çalışma metni tahtaya yansıtıldı.")}`
+        : `🧹 ${t("ev_board_text_cleared_toast", "Ortak tahta metni temizlendi.")}`
+    );
   };
 
   const handleToggleParticipantDraw = () => {
@@ -397,12 +493,17 @@ export default function EventSmartBoard({
       return;
     }
 
+    if (activeTool === "text") {
+      setPendingCanvasText({ x: pt.x, y: pt.y, value: "" });
+      return;
+    }
+
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
     const stroke: BoardStroke = {
       tool: activeTool,
       color: penColor,
-      width: activeTool === "highlighter" ? 18 : 3.5,
+      width: activeTool === "eraser" ? 24 : activeTool === "highlighter" ? 18 : 3.5,
       points: [pt],
     };
     currentStrokeRef.current = stroke;
@@ -444,11 +545,38 @@ export default function EventSmartBoard({
   };
 
   return (
-    <div className="rounded-3xl bg-slate-900/95 border border-indigo-500/35 shadow-2xl overflow-hidden flex flex-col">
+    <div
+      className={`rounded-3xl border shadow-2xl overflow-hidden flex flex-col ${
+        isDark
+          ? "bg-slate-900/95 border-indigo-500/35"
+          : "bg-white border-indigo-300 shadow-md"
+      }`}
+    >
       {/* ÜST TAHTA ARAÇ ÇUBUĞU */}
-      <div className="px-3.5 py-2.5 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={`px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
+          isDark
+            ? "bg-slate-950/90 border-slate-800"
+            : "bg-slate-100 border-slate-300"
+        }`}
+      >
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Organizatör için PDF Yükleme */}
+          {onBackToPrompts && (
+            <button
+              type="button"
+              onClick={onBackToPrompts}
+              className={`px-2.5 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1 transition cursor-pointer ${
+                isDark
+                  ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
+                  : "bg-white hover:bg-indigo-50 border-slate-300 text-indigo-700"
+              }`}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{t("ev_board_back_prompts", "Amaç & Sorulara Dön")}</span>
+            </button>
+          )}
+
+          {/* Organizatör için PDF & Ortak Metin Yükleme */}
           {isHost && (
             <>
               <input
@@ -469,7 +597,23 @@ export default function EventSmartBoard({
                 ) : (
                   <FileUp className="w-3.5 h-3.5" />
                 )}
-                <span>PDF Yükle</span>
+                <span>{t("ev_board_upload_pdf", "PDF Yükle")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftSharedText(sharedBoardText);
+                  setShowTextNoteModal(true);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 transition cursor-pointer ${
+                  isDark
+                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-emerald-300"
+                    : "bg-white hover:bg-emerald-50 border-slate-300 text-emerald-800"
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t("ev_board_shared_text_btn", "Ortak Metin")}</span>
               </button>
             </>
           )}
@@ -477,45 +621,87 @@ export default function EventSmartBoard({
           {/* Çizim Araçları (Host veya İzinli Katılımcı) */}
           {canDraw ? (
             <>
-              <div className="flex items-center p-0.5 rounded-xl bg-slate-900 border border-slate-800">
+              <div
+                className={`flex items-center p-0.5 rounded-xl border flex-wrap ${
+                  isDark
+                    ? "bg-slate-900 border-slate-800"
+                    : "bg-white border-slate-300"
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => setActiveTool("pen")}
-                  title="Kalem"
+                  title={t("ev_board_tool_pen", "Kalem")}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "pen"
                       ? "bg-indigo-600 text-white"
-                      : "text-slate-400 hover:text-white"
+                      : isDark
+                      ? "text-slate-400 hover:text-white"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Kalem</span>
+                  <span className="hidden sm:inline">{t("ev_board_tool_pen", "Kalem")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTool("highlighter")}
-                  title="Fosforlu Kalem"
+                  title={t("ev_board_tool_highlighter", "Fosforlu")}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "highlighter"
                       ? "bg-amber-500 text-slate-950"
-                      : "text-slate-400 hover:text-white"
+                      : isDark
+                      ? "text-slate-400 hover:text-white"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Highlighter className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Fosforlu</span>
+                  <span className="hidden sm:inline">{t("ev_board_tool_highlighter", "Fosforlu")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTool("eraser")}
+                  title={t("ev_board_tool_eraser", "Silgi")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                    activeTool === "eraser"
+                      ? "bg-slate-700 text-white"
+                      : isDark
+                      ? "text-slate-400 hover:text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Eraser className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t("ev_board_tool_eraser", "Silgi")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTool("text")}
+                  title={t("ev_board_tool_text", "Metin")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                    activeTool === "text"
+                      ? "bg-emerald-600 text-white"
+                      : isDark
+                      ? "text-slate-400 hover:text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Type className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t("ev_board_tool_text", "Metin")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTool("laser")}
-                  title="Lazer İşaretçi"
+                  title={t("ev_board_tool_laser", "Lazer")}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "laser"
                       ? "bg-rose-600 text-white"
-                      : "text-slate-400 hover:text-white"
+                      : isDark
+                      ? "text-slate-400 hover:text-white"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Lazer</span>
+                  <span className="hidden sm:inline">{t("ev_board_tool_laser", "Lazer")}</span>
                 </button>
               </div>
 
@@ -655,7 +841,7 @@ export default function EventSmartBoard({
               aspectRatio: `${CANVAS_W} / ${CANVAS_H}`,
             }}
           >
-            {/* Zemin: Yüklü PDF Sayfası veya Temiz Beyaz Akıllı Tahta */}
+            {/* Zemin: Yüklü PDF Sayfası, Ortak Metin veya Temiz Beyaz Akıllı Tahta */}
             {pdfPages.length > 0 && pdfPages[currentPage - 1] ? (
               <img
                 src={pdfPages[currentPage - 1]}
@@ -663,13 +849,25 @@ export default function EventSmartBoard({
                 draggable={false}
                 className="w-full h-full object-contain bg-white pointer-events-none select-none"
               />
+            ) : sharedBoardText ? (
+              <div className="w-full h-full bg-white p-6 sm:p-8 overflow-y-auto pointer-events-none select-none">
+                <p className="text-slate-800 text-sm sm:text-base leading-relaxed whitespace-pre-wrap font-medium">
+                  {sharedBoardText}
+                </p>
+              </div>
             ) : (
               <div className="w-full h-full bg-white flex flex-col items-center justify-center text-slate-400 gap-2 pointer-events-none">
                 <FileText className="w-10 h-10 text-slate-300" />
-                <p className="text-xs sm:text-sm font-bold text-slate-500">
+                <p className="text-xs sm:text-sm font-bold text-slate-500 px-4 text-center">
                   {isHost
-                    ? "Beyaz tahtaya doğrudan çizebilir veya yukarıdan PDF yükleyebilirsiniz"
-                    : "Canlı Akıllı Tahta — Organizatörün çizimleri burada anlık görünür"}
+                    ? t(
+                        "ev_board_empty_host",
+                        "Beyaz tahtaya doğrudan çizebilir, metin ekleyebilir veya yukarıdan PDF yükleyebilirsiniz"
+                      )
+                    : t(
+                        "ev_board_empty_guest",
+                        "Canlı Akıllı Tahta — Organizatörün çizimleri burada anlık görünür"
+                      )}
                 </p>
               </div>
             )}
@@ -685,12 +883,58 @@ export default function EventSmartBoard({
               onPointerLeave={handlePointerUp}
               className={`absolute inset-0 w-full h-full touch-none ${
                 canDraw
-                  ? activeTool === "laser"
-                    ? "cursor-crosshair"
+                  ? activeTool === "text"
+                    ? "cursor-text"
                     : "cursor-crosshair"
                   : "pointer-events-none"
               }`}
             />
+
+            {/* Tuval Üzeri Metin Ekleme Kutusu */}
+            {pendingCanvasText && (
+              <div
+                className="absolute z-20 flex items-center gap-1 bg-white border-2 border-indigo-500 rounded-xl p-1 shadow-xl"
+                style={{
+                  left: `${Math.min(72, Math.max(2, pendingCanvasText.x * 100))}%`,
+                  top: `${Math.min(82, Math.max(2, pendingCanvasText.y * 100))}%`,
+                }}
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={pendingCanvasText.value}
+                  onChange={(e) =>
+                    setPendingCanvasText((prev) =>
+                      prev ? { ...prev, value: e.target.value } : null
+                    )
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleCommitCanvasText();
+                    } else if (e.key === "Escape") {
+                      setPendingCanvasText(null);
+                    }
+                  }}
+                  placeholder={t("ev_board_type_placeholder", "Metin yaz...")}
+                  className="px-2 py-1 text-xs font-bold text-slate-900 bg-transparent focus:outline-none w-36 sm:w-44"
+                />
+                <button
+                  type="button"
+                  onClick={handleCommitCanvasText}
+                  className="p-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingCanvasText(null)}
+                  className="p-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {/* Canlı Lazer Noktası */}
             {laserSpot && (
@@ -755,6 +999,64 @@ export default function EventSmartBoard({
                 Sayfa {currentPage} / {pdfPages.length}
               </span>
             )}
+          </div>
+        </div>
+      )}
+      {/* ORTAK METİN EKLEME MODALI */}
+      {showTextNoteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div
+            className={`w-full max-w-lg rounded-3xl border p-5 space-y-4 shadow-2xl ${
+              isDark
+                ? "bg-slate-900 border-slate-700 text-slate-100"
+                : "bg-white border-slate-300 text-slate-900"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black flex items-center gap-2">
+                <FileText className="w-4 h-4 text-emerald-500" />
+                <span>{t("ev_board_shared_text_btn", "Ortak Metin")}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowTextNoteModal(false)}
+                className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              rows={6}
+              value={draftSharedText}
+              onChange={(e) => setDraftSharedText(e.target.value)}
+              placeholder={t(
+                "ev_board_shared_text_placeholder",
+                "Tahtaya yansıtmak istediğiniz okuma parçasını, örnek cümleleri veya notları buraya yapıştırın..."
+              )}
+              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:border-indigo-500 ${
+                isDark
+                  ? "bg-slate-950 border-slate-800 text-white placeholder-slate-500"
+                  : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400"
+              }`}
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTextNoteModal(false)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                  isDark ? "bg-slate-800 text-slate-300" : "bg-slate-200 text-slate-800"
+                }`}
+              >
+                {t("ev_room_report_cancel", "Vazgeç")}
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveSharedText}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black cursor-pointer"
+              >
+                {t("ev_board_apply_text", "Tahtaya Yansıt")}
+              </button>
+            </div>
           </div>
         </div>
       )}

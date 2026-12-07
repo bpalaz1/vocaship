@@ -534,11 +534,17 @@ function ClubLiveStage({
     return () => clearTimeout(timer);
   }, [room, isHost, publishRoomCommand]);
 
+  const handleSwitchStageMode = (mode: "prompts" | "whiteboard") => {
+    const next = mode === "whiteboard";
+    setIsBoardActive(next);
+    if (isHost) {
+      void publishRoomCommand({ type: "TOGGLE_EVENT_BOARD", active: next });
+    }
+  };
+
   const handleToggleEventBoard = () => {
     if (!isHost) return;
-    const next = !isBoardActive;
-    setIsBoardActive(next);
-    void publishRoomCommand({ type: "TOGGLE_EVENT_BOARD", active: next });
+    handleSwitchStageMode(isBoardActive ? "prompts" : "whiteboard");
   };
 
   const handleChangePrompt = (nextIdx: number) => {
@@ -874,191 +880,301 @@ function ClubLiveStage({
       {/* ANA 2 SÜTUNLU CANLI SAHNE */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* SOL / MERKEZ SAHNE */}
-        <section className="lg:col-span-8 flex flex-col gap-5">
+        <section className="lg:col-span-8 flex flex-col gap-4">
+          {/* SAHNE MODU ANAHTARI: [ 💬 Amaç & Sorular | 🎨 Akıllı Tahta ] */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className={`inline-flex items-center p-1 rounded-2xl border text-xs font-bold ${
+                isDark
+                  ? "bg-slate-900/95 border-slate-800 shadow-lg"
+                  : "bg-[#f8fafc] border-slate-300 shadow-sm"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => handleSwitchStageMode("prompts")}
+                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                  !isBoardActive
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                    : isDark
+                    ? "text-slate-400 hover:text-white"
+                    : "text-slate-600 hover:text-slate-950"
+                }`}
+              >
+                <span>💬 {t("ev_stage_tab_prompts", "Amaç & Sorular")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSwitchStageMode("whiteboard")}
+                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                  isBoardActive
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                    : isDark
+                    ? "text-slate-400 hover:text-white"
+                    : "text-slate-600 hover:text-slate-950"
+                }`}
+              >
+                <span>🎨 {t("ev_stage_tab_board", "Akıllı Tahta")}</span>
+              </button>
+            </div>
+          </div>
+
           {isBoardActive ? (
             <EventSmartBoard
               eventId={event.id}
               isHost={isHost}
               canPublish={canPublish}
               onNotify={showToast}
+              onBackToPrompts={() => handleSwitchStageMode("prompts")}
+              initialSharedText={event.reading_text}
             />
-          ) : !isReadingOrWriting ? (
-            /* KONUŞMA KULÜBÜ SAHNESİ: TARTIŞMA SORULARI KARTI */
-            <div
-              className={`flex-1 rounded-3xl border p-6 sm:p-8 flex flex-col justify-between gap-6 min-h-[340px] ${
-                isDark
-                  ? "bg-slate-900/95 border-slate-800 text-slate-100 shadow-2xl"
-                  : "bg-white border-slate-300 text-slate-900 shadow-md"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${
-                    isDark
-                      ? "bg-indigo-500/15 border-indigo-400/35 text-indigo-300"
-                      : "bg-indigo-100 border-indigo-300 text-indigo-800"
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{t("ev_room_prompt_card", "Tartışma Kartı")}</span>
-                </span>
-                {prompts.length > 0 && (
-                  <span className={`text-xs font-mono font-bold ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                    {t("ev_room_question_label", "Soru")} {promptIndex + 1} / {prompts.length}
-                  </span>
-                )}
-              </div>
-
-              <div className="py-4">
-                {prompts.length > 0 ? (
-                  <p
-                    className={`text-xl sm:text-2xl md:text-3xl font-black leading-snug tracking-tight ${
-                      isDark ? "text-white" : "text-slate-900"
-                    }`}
-                  >
-                    &ldquo;{prompts[promptIndex]}&rdquo;
-                  </p>
-                ) : (
-                  <p className={`text-base ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                    {t("ev_room_no_prompts", "Bu oturum için tartışma sorusu eklenmemiş.")}
-                  </p>
-                )}
-              </div>
-
-              <div
-                className={`flex flex-wrap items-center justify-between gap-3 pt-4 border-t ${
-                  isDark ? "border-slate-800/80" : "border-slate-200"
-                }`}
-              >
-                <button
-                  type="button"
-                  disabled={promptIndex <= 0}
-                  onClick={() => handleChangePrompt(promptIndex - 1)}
-                  className={`px-4 py-2.5 rounded-xl border disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed ${
-                    isDark
-                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
-                      : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
-                  }`}
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>◀ {t("ev_room_prev_question", "Önceki Soru")}</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={promptIndex >= prompts.length - 1}
-                  onClick={() => handleChangePrompt(promptIndex + 1)}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <span>{t("ev_room_next_question", "Sonraki Soru")} ▶</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
           ) : (
-            /* OKUMA / YAZMA KULÜBÜ SAHNESİ: TIKLANABİLİR TELAFUZLU ORTAK METİN */
-            <div
-              className={`rounded-3xl border p-6 sm:p-8 space-y-5 ${
-                isDark
-                  ? "bg-slate-900/95 border-slate-800 text-slate-100 shadow-2xl"
-                  : "bg-white border-slate-300 text-slate-900 shadow-md"
-              }`}
-            >
+            <div className="flex flex-col gap-5">
+              {/* AMAÇ & TARTIŞMA SORULARI KARŞILAMA KARTI */}
               <div
-                className={`flex flex-wrap items-center justify-between gap-2 pb-3 border-b ${
-                  isDark ? "border-slate-800" : "border-slate-200"
+                className={`rounded-3xl border p-5 sm:p-7 flex flex-col justify-between gap-5 ${
+                  isDark
+                    ? "bg-slate-900/95 border-slate-800 text-slate-100 shadow-2xl"
+                    : "bg-white border-slate-300 text-slate-900 shadow-md"
                 }`}
               >
+                {/* ÜST BÖLÜM: 🎯 ETKİNLİĞİN AMACI */}
                 <div
-                  className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider ${
-                    isDark ? "text-emerald-300" : "text-emerald-700"
-                  }`}
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>{t("ev_room_shared_text", "Ortak Çalışma Metni")}</span>
-                </div>
-                <span className={`inline-flex items-center gap-1 text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                  <Volume2 className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
-                  <span>{t("ev_room_click_pronounce", "Telaffuz için herhangi bir kelimeye tıkla")}</span>
-                </span>
-              </div>
-
-              {event.reading_text ? (
-                <div
-                  className={`text-base sm:text-lg leading-loose font-normal space-y-4 ${
-                    isDark ? "text-slate-100" : "text-slate-900"
-                  }`}
-                >
-                  {event.reading_text.split(/\n+/).map((paragraph, pIdx) => (
-                    <p key={pIdx} className="leading-8">
-                      {paragraph.split(/(\s+)/).map((token, tIdx) => {
-                        if (/^\s+$/.test(token)) {
-                          return <React.Fragment key={tIdx}>{token}</React.Fragment>;
-                        }
-                        const isSpeakingThis = activeSpokenWord === token;
-                        return (
-                          <span
-                            key={tIdx}
-                            onClick={() => handleWordClick(token)}
-                            title={t("ev_room_listen_pronunciation", "Telaffuzu dinle")}
-                            className={`inline-block rounded-md px-0.5 transition cursor-pointer ${
-                              isSpeakingThis
-                                ? isDark
-                                  ? "bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400"
-                                  : "bg-emerald-200 text-emerald-950 ring-1 ring-emerald-500"
-                                : isDark
-                                ? "hover:bg-indigo-500/25 hover:text-indigo-200"
-                                : "hover:bg-indigo-100 hover:text-indigo-900"
-                            }`}
-                          >
-                            {token}
-                          </span>
-                        );
-                      })}
-                    </p>
-                  ))}
-                </div>
-              ) : (
-                <p className={`text-sm italic ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                  {t("ev_room_no_reading_text", "Bu kulüp için paylaşılan okuma metni bulunmuyor.")}
-                </p>
-              )}
-
-              {/* Okuma/Yazma Kulübünde Tartışma Soruları Kompakt Şeridi */}
-              {prompts.length > 0 && (
-                <div
-                  className={`p-4 rounded-2xl border space-y-3 ${
-                    isDark ? "bg-slate-950/80 border-slate-800" : "bg-slate-50 border-slate-300"
+                  className={`p-4 rounded-2xl border space-y-1.5 ${
+                    isDark
+                      ? "bg-indigo-950/45 border-indigo-500/35"
+                      : "bg-indigo-50/90 border-indigo-200"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`text-xs font-bold ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
-                      💬 {t("ev_room_discussion_question", "Tartışma Sorusu")} ({promptIndex + 1}/{prompts.length})
+                    <span
+                      className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                        isDark ? "text-indigo-300" : "text-indigo-800"
+                      }`}
+                    >
+                      <span>🎯</span>
+                      <span>{t("ev_stage_goal_title", "Etkinliğin Amacı")}</span>
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={promptIndex <= 0}
-                        onClick={() => handleChangePrompt(promptIndex - 1)}
-                        className={`px-2.5 py-1 rounded-lg disabled:opacity-40 text-[11px] font-bold cursor-pointer ${
-                          isDark
-                            ? "bg-slate-800 hover:bg-slate-700 text-white"
-                            : "bg-slate-200 hover:bg-slate-300 text-slate-900"
+                    <span
+                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                        isDark
+                          ? "bg-slate-900/80 border-slate-700 text-slate-300"
+                          : "bg-white border-indigo-200 text-indigo-800"
+                      }`}
+                    >
+                      {event.target_lang} • {event.cefr_level}
+                    </span>
+                  </div>
+                  <p
+                    className={`text-xs sm:text-sm font-medium leading-relaxed ${
+                      isDark ? "text-slate-200" : "text-slate-800"
+                    }`}
+                  >
+                    {(event.description || event.topic || "").trim() ||
+                      t(
+                        "ev_stage_goal_fallback",
+                        "{title} — {lang} ({level}) seviyesinde etkileşimli dil pratiği ve canlı tartışma oturumu.",
+                        {
+                          title: event.title,
+                          lang: event.target_lang,
+                          level: event.cefr_level,
+                        }
+                      )}
+                  </p>
+                </div>
+
+                {/* ORTA BÖLÜM: ❓ AKTİF TARTIŞMA SORUSU & NUMARALI ÖZET LİSTESİ */}
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${
+                        isDark
+                          ? "bg-indigo-500/15 border-indigo-400/35 text-indigo-300"
+                          : "bg-indigo-100 border-indigo-300 text-indigo-800"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>❓ {t("ev_stage_all_prompts_title", "Tartışma Soruları")}</span>
+                    </span>
+                    {prompts.length > 0 && (
+                      <span
+                        className={`text-xs font-mono font-bold ${
+                          isDark ? "text-slate-400" : "text-slate-600"
                         }`}
                       >
-                        ◀ {t("ev_room_prev", "Önceki")}
-                      </button>
+                        {t("ev_room_question_label", "Soru")} {promptIndex + 1} / {prompts.length}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Aktif Seçili Soru */}
+                  <div className="py-2">
+                    {prompts.length > 0 ? (
+                      <p
+                        className={`text-xl sm:text-2xl md:text-[26px] font-black leading-snug tracking-tight ${
+                          isDark ? "text-white" : "text-slate-900"
+                        }`}
+                      >
+                        &ldquo;{prompts[promptIndex]}&rdquo;
+                      </p>
+                    ) : (
+                      <p className={`text-base ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                        {t("ev_room_no_prompts", "Bu oturum için tartışma sorusu eklenmemiş.")}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Tüm Soruların Tıklanabilir Numaralı Özet Listesi */}
+                  {prompts.length > 0 && (
+                    <div className="space-y-1.5">
+                      {prompts.map((q, idx) => {
+                        const isActivePrompt = idx === promptIndex;
+                        return (
+                          <button
+                            key={`prompt-item-${idx}`}
+                            type="button"
+                            onClick={() => handleChangePrompt(idx)}
+                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm flex items-start gap-2.5 transition cursor-pointer ${
+                              isActivePrompt
+                                ? isDark
+                                  ? "bg-indigo-600/20 border-indigo-400/60 text-white font-bold shadow-sm"
+                                  : "bg-indigo-50 border-indigo-400 text-indigo-950 font-bold shadow-xs"
+                                : isDark
+                                ? "bg-slate-950/60 hover:bg-slate-800/80 border-slate-800 text-slate-300"
+                                : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
+                            }`}
+                          >
+                            <span
+                              className={`font-mono font-black text-[11px] px-1.5 py-0.5 rounded-md shrink-0 ${
+                                isActivePrompt
+                                  ? "bg-indigo-600 text-white"
+                                  : isDark
+                                  ? "bg-slate-800 text-slate-400"
+                                  : "bg-slate-200 text-slate-700"
+                              }`}
+                            >
+                              {String(idx + 1).padStart(2, "0")}
+                            </span>
+                            <span className="leading-snug">{q}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* ALT BÖLÜM: ÖNCEKİ / SONRAKİ SORU + AKILLI TAHTAYA BAĞLAN */}
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2.5 pt-4 border-t ${
+                    isDark ? "border-slate-800/80" : "border-slate-200"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={promptIndex <= 0}
+                    onClick={() => handleChangePrompt(promptIndex - 1)}
+                    className={`px-3.5 py-2.5 rounded-xl border disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed ${
+                      isDark
+                        ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-white"
+                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                    }`}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>◀ {t("ev_room_prev_question", "Önceki Soru")}</span>
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {promptIndex < prompts.length - 1 && (
                       <button
                         type="button"
-                        disabled={promptIndex >= prompts.length - 1}
                         onClick={() => handleChangePrompt(promptIndex + 1)}
-                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-[11px] font-bold text-white cursor-pointer"
+                        className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer"
                       >
-                        {t("ev_room_next", "Sonraki")} ▶
+                        <span>{t("ev_room_next_question", "Sonraki Soru")} ▶</span>
+                        <ChevronRight className="w-4 h-4" />
                       </button>
-                    </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchStageMode("whiteboard")}
+                      className={`px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer shadow-md ${
+                        promptIndex >= prompts.length - 1
+                          ? "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-indigo-600/30"
+                          : isDark
+                          ? "bg-violet-600/25 hover:bg-violet-600/40 border border-violet-400/50 text-violet-200"
+                          : "bg-violet-100 hover:bg-violet-200 border border-violet-300 text-violet-900"
+                      }`}
+                    >
+                      <span>🎨 {t("ev_stage_connect_board", "Akıllı Tahtaya Bağlan")}</span>
+                    </button>
                   </div>
-                  <p className={`text-sm font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{prompts[promptIndex]}</p>
+                </div>
+              </div>
+
+              {/* OKUMA / YAZMA KULÜBÜ ORTAK METİN KARTI (VARSA) */}
+              {isReadingOrWriting && event.reading_text && (
+                <div
+                  className={`rounded-3xl border p-6 sm:p-8 space-y-5 ${
+                    isDark
+                      ? "bg-slate-900/95 border-slate-800 text-slate-100 shadow-2xl"
+                      : "bg-white border-slate-300 text-slate-900 shadow-md"
+                  }`}
+                >
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 pb-3 border-b ${
+                      isDark ? "border-slate-800" : "border-slate-200"
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider ${
+                        isDark ? "text-emerald-300" : "text-emerald-700"
+                      }`}
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>{t("ev_room_shared_text", "Ortak Çalışma Metni")}</span>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                      <Volume2 className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                      <span>{t("ev_room_click_pronounce", "Telaffuz için herhangi bir kelimeye tıkla")}</span>
+                    </span>
+                  </div>
+
+                  <div
+                    className={`text-base sm:text-lg leading-loose font-normal space-y-4 ${
+                      isDark ? "text-slate-100" : "text-slate-900"
+                    }`}
+                  >
+                    {event.reading_text.split(/\n+/).map((paragraph, pIdx) => (
+                      <p key={pIdx} className="leading-8">
+                        {paragraph.split(/(\s+)/).map((token, tIdx) => {
+                          if (/^\s+$/.test(token)) {
+                            return <React.Fragment key={tIdx}>{token}</React.Fragment>;
+                          }
+                          const isSpeakingThis = activeSpokenWord === token;
+                          return (
+                            <span
+                              key={tIdx}
+                              onClick={() => handleWordClick(token)}
+                              title={t("ev_room_listen_pronunciation", "Telaffuzu dinle")}
+                              className={`inline-block rounded-md px-0.5 transition cursor-pointer ${
+                                isSpeakingThis
+                                  ? isDark
+                                    ? "bg-emerald-500/30 text-emerald-200 ring-1 ring-emerald-400"
+                                    : "bg-emerald-200 text-emerald-950 ring-1 ring-emerald-500"
+                                  : isDark
+                                  ? "hover:bg-indigo-500/25 hover:text-indigo-200"
+                                  : "hover:bg-indigo-100 hover:text-indigo-900"
+                              }`}
+                            >
+                              {token}
+                            </span>
+                          );
+                        })}
+                      </p>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

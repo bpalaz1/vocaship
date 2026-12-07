@@ -17,6 +17,8 @@ export interface EventItem {
   host_username?: string;
   host_rating?: number;
   title: string;
+  description?: string | null;
+  topic?: string | null;
   club_type: ClubType;
   target_lang: string;
   cefr_level: CefrBand;
@@ -86,6 +88,8 @@ export function normalizeEventItem(raw: any): EventItem {
     host_username: raw?.host_username || hostObj?.username || "",
     host_rating: Number(raw?.host_rating ?? hostObj?.avg_host_rating ?? 0),
     title: String(raw?.title || "Dil Kulübü"),
+    description: raw?.description ?? null,
+    topic: raw?.topic ?? null,
     club_type,
     target_lang: String(raw?.target_lang || "EN").toUpperCase(),
     cefr_level,
