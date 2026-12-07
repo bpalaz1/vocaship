@@ -183,10 +183,9 @@ async def create_event(
     """
     Yeni bir küresel kulüp etkinliği oluşturur:
     1. host_id PRO veya admin değilse 403 PRO_REQUIRED
-    2. event_cooldown_until gelecekteyse 403 HOST_COOLDOWN_ACTIVE
-    3. Aynı host_id için aktif etkinlik varsa 409 ACTIVE_EVENT_EXISTS
-    4. Gemini Flash AI içerik moderasyonu (moderate_event_content)
-    5. draft_invite_only ve benzersiz CLB-XXXXX invite_slug ile kaydeder
+    2. Aynı host_id için aktif kulüp sayısı >= 3 ise 409
+    3. Gemini Flash AI içerik moderasyonu (moderate_event_content)
+    4. public_listed ve benzersiz CLB-XXXXX invite_slug ile kaydeder
     """
     host_row = _get_user_by_id(db, payload.host_id)
     if not host_row or not is_user_pro_or_admin(host_row):
@@ -196,12 +195,6 @@ async def create_event(
         )
 
     now_utc = datetime.now(timezone.utc)
-    cooldown_dt = parse_iso_utc(host_row.get("event_cooldown_until"))
-    if cooldown_dt is not None and cooldown_dt > now_utc:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="HOST_COOLDOWN_ACTIVE",
-        )
 
     # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinlik kotasını kontrol et (maks. 3)
     try:
@@ -295,7 +288,7 @@ def discover_events(
 ):
     """
     Akıllı Kulüp Vitrini:
-    - Önce süresi 15+ dk geçmiş başlanmamış etkinlikleri temizler ve organizatörlere cooldown uygular.
+    - Önce süresi 15+ dk geçmiş başlanmamış etkinlikleri temizler.
     - Yalnızca 'public_listed' ve 'live' durumundaki etkinlikleri getirir.
     - Kalite skoru (avg_host_rating * 2 + speaker_count) ve yaklaşan saate göre sıralar.
     - İlk 4 etkinliği 'recommended', tüm eşleşenleri 'events' olarak döndürür.

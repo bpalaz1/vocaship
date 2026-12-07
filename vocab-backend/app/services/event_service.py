@@ -137,14 +137,11 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
     """
     visibility_status değeri 'draft_invite_only' veya 'public_listed' olan ve
     scheduled_at < NOW() - 15 dakika olan etkinlikleri 'expired' durumuna çeker.
-    Bu etkinliklerin host_id kayıtlarına users tablosunda 7 günlük event_cooldown_until cezası uygular.
     """
     now_utc = datetime.now(timezone.utc)
     cutoff_utc = now_utc - timedelta(minutes=15)
-    cooldown_until_iso = (now_utc + timedelta(days=7)).isoformat()
 
     expired_event_ids: List[str] = []
-    penalized_host_ids: List[str] = []
 
     try:
         candidates: List[Dict[str, Any]] = []
@@ -162,7 +159,6 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
 
         for ev in candidates:
             ev_id = str(ev.get("id") or "").strip()
-            host_id = str(ev.get("host_id") or "").strip()
             sched_dt = parse_iso_utc(ev.get("scheduled_at"))
             if not ev_id or sched_dt is None:
                 continue
@@ -173,23 +169,13 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
                 except Exception as upd_exc:
                     logger.warning(f"[Events Cleanup] Could not expire event {ev_id}: {upd_exc}")
                     continue
-
-                if host_id:
-                    try:
-                        db.table("users").update(
-                            {"event_cooldown_until": cooldown_until_iso}
-                        ).eq("id", host_id).execute()
-                        if host_id not in penalized_host_ids:
-                            penalized_host_ids.append(host_id)
-                    except Exception as cd_exc:
-                        logger.warning(f"[Events Cleanup] Could not apply cooldown to host {host_id}: {cd_exc}")
     except Exception as exc:
         logger.warning(f"[Events Cleanup] General cleanup error: {exc}")
 
     return {
         "expired_count": len(expired_event_ids),
         "expired_event_ids": expired_event_ids,
-        "penalized_host_ids": penalized_host_ids,
+        "penalized_host_ids": [],
     }
 
 
