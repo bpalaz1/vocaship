@@ -371,7 +371,15 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             href={detailHref}
             className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
           >
-            <span>{t("events_btn_join", "Katıl")}</span>
+            <span>
+              {isEventHost
+                ? `🚀 ${
+                    isLive
+                      ? t("event_return_room_btn", "Odaya Dön")
+                      : t("event_start_btn", "Etkinliği Başlat")
+                  }`
+                : `🎙️ ${t("event_join_btn", "Kulübe Katıl")}`}
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
 

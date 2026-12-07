@@ -2452,7 +2452,14 @@ export default function EventRoomPage() {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>{t("ev_lobby_connecting", "Canlı Odaya Bağlanılıyor...")}</span>
                   </>
-                ) : !isHost && isSpeakerFull ? (
+                ) : isHost ? (
+                  <span>
+                    🚀{" "}
+                    {event.visibility_status === "live"
+                      ? t("event_return_room_btn", "Odaya Dön")
+                      : t("event_start_btn", "Etkinliği Başlat")}
+                  </span>
+                ) : isSpeakerFull ? (
                   <>
                     <Headphones className="w-4 h-4" />
                     <span>🎧 {t("ev_lobby_join_listener", "Dinleyici Olarak Katıl")}</span>
@@ -2460,7 +2467,7 @@ export default function EventRoomPage() {
                 ) : (
                   <>
                     <Mic className="w-4 h-4" />
-                    <span>🎙️ {t("ev_lobby_join_club", "Kulübe Katıl")}</span>
+                    <span>🎙️ {t("event_join_btn", "Kulübe Katıl")}</span>
                   </>
                 )}
               </button>

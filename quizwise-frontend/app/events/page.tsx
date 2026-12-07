@@ -664,7 +664,12 @@ export default function EventsDiscoverPage() {
                         className="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black flex items-center justify-center gap-1 transition whitespace-nowrap"
                       >
                         <Rocket className="w-3.5 h-3.5" />
-                        <span>{t("events_btn_enter_room", "Odaya Gir")}</span>
+                        <span>
+                          🚀{" "}
+                          {isLive
+                            ? t("event_return_room_btn", "Odaya Dön")
+                            : t("event_start_btn", "Etkinliği Başlat")}
+                        </span>
                       </Link>
 
                       <button
