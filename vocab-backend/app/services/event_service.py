@@ -135,17 +135,23 @@ def generate_invite_slug(db: Any = None) -> str:
 
 def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
     """
-    visibility_status değeri 'draft_invite_only' veya 'public_listed' olan ve
-    scheduled_at < NOW() - 15 dakika olan etkinlikleri 'expired' durumuna çeker.
+    Süresi dolan kulüp etkinliklerini otomatik olarak pasif arşive geçirir:
+    1. Hiç başlatılmayanlar ('draft_invite_only', 'public_listed', 'scheduled'):
+       scheduled_at + 30 dakika < şu_an_utc ise visibility_status = 'expired' yapılır.
+    2. Başlatılıp kapatılmayanlar ('live'):
+       scheduled_at + duration_minutes + 30 dakika < şu_an_utc ise visibility_status = 'completed' yapılır.
     """
     now_utc = datetime.now(timezone.utc)
-    cutoff_utc = now_utc - timedelta(minutes=15)
+    now_iso = now_utc.isoformat()
+    unstarted_cutoff_utc = now_utc - timedelta(minutes=30)
 
     expired_event_ids: List[str] = []
+    completed_event_ids: List[str] = []
 
     try:
-        candidates: List[Dict[str, Any]] = []
-        for status_val in ("draft_invite_only", "public_listed"):
+        # 1. Hiç başlatılmayan etkinlikler -> 30 dk tampon süre sonrası 'expired'
+        unstarted_candidates: List[Dict[str, Any]] = []
+        for status_val in ("draft_invite_only", "public_listed", "scheduled"):
             try:
                 res = (
                     db.table("events")
@@ -153,28 +159,62 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
                     .eq("visibility_status", status_val)
                     .execute()
                 )
-                candidates.extend(res.data or [])
+                unstarted_candidates.extend(res.data or [])
             except Exception as inner_exc:
                 logger.debug(f"[Events Cleanup] Query failed for {status_val}: {inner_exc}")
 
-        for ev in candidates:
+        for ev in unstarted_candidates:
             ev_id = str(ev.get("id") or "").strip()
             sched_dt = parse_iso_utc(ev.get("scheduled_at"))
             if not ev_id or sched_dt is None:
                 continue
-            if sched_dt < cutoff_utc:
+            if sched_dt < unstarted_cutoff_utc:
                 try:
                     db.table("events").update({"visibility_status": "expired"}).eq("id", ev_id).execute()
                     expired_event_ids.append(ev_id)
                 except Exception as upd_exc:
                     logger.warning(f"[Events Cleanup] Could not expire event {ev_id}: {upd_exc}")
-                    continue
+
+        # 2. Başlatılıp kapatılmayan ('live') etkinlikler -> scheduled_at + duration_minutes + 30 dk sonrası 'completed'
+        live_candidates: List[Dict[str, Any]] = []
+        try:
+            live_res = (
+                db.table("events")
+                .select("id, host_id, scheduled_at, started_at, duration_minutes, visibility_status")
+                .eq("visibility_status", "live")
+                .execute()
+            )
+            live_candidates = live_res.data or []
+        except Exception as live_exc:
+            logger.debug(f"[Events Cleanup] Query failed for live events: {live_exc}")
+
+        for ev in live_candidates:
+            ev_id = str(ev.get("id") or "").strip()
+            base_dt = parse_iso_utc(ev.get("scheduled_at")) or parse_iso_utc(ev.get("started_at"))
+            if not ev_id or base_dt is None:
+                continue
+            duration_min = max(1, int(ev.get("duration_minutes") or 45))
+            hard_end_utc = base_dt + timedelta(minutes=duration_min + 30)
+            if now_utc > hard_end_utc:
+                try:
+                    db.table("events").update(
+                        {"visibility_status": "completed", "completed_at": now_iso}
+                    ).eq("id", ev_id).execute()
+                    completed_event_ids.append(ev_id)
+                except Exception:
+                    try:
+                        db.table("events").update({"visibility_status": "completed"}).eq("id", ev_id).execute()
+                        completed_event_ids.append(ev_id)
+                    except Exception as upd_exc:
+                        logger.warning(f"[Events Cleanup] Could not complete stale live event {ev_id}: {upd_exc}")
     except Exception as exc:
         logger.warning(f"[Events Cleanup] General cleanup error: {exc}")
 
     return {
         "expired_count": len(expired_event_ids),
         "expired_event_ids": expired_event_ids,
+        "completed_count": len(completed_event_ids),
+        "completed_event_ids": completed_event_ids,
         "penalized_host_ids": [],
     }
 

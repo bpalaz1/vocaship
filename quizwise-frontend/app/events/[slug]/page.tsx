@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   LiveKitRoom,
   RoomAudioRenderer,
@@ -135,6 +135,7 @@ interface ClubLiveStageProps {
   isHost: boolean;
   onEventUpdated: (patch: Partial<EventItem>) => void;
   onRoleChanged: (newRole: "speaker" | "listener", newToken: string, newServerUrl?: string) => void;
+  onAutoArchiveStart?: () => void;
   onWordPronounced?: (word: string) => void;
   onLeaveRoom: (openCompletion?: boolean, wasBanned?: boolean) => void;
 }
@@ -147,9 +148,11 @@ function ClubLiveStage({
   isHost,
   onEventUpdated,
   onRoleChanged,
+  onAutoArchiveStart,
   onWordPronounced,
   onLeaveRoom,
 }: ClubLiveStageProps) {
+  const router = useRouter();
   const { t } = useLanguage();
   const { isDark } = useAppTheme();
   const room = useRoomContext();
@@ -186,6 +189,63 @@ function ClubLiveStage({
   const [promotingUserId, setPromotingUserId] = useState<string | null>(null);
   const [kickingUserId, setKickingUserId] = useState<string | null>(null);
   const [copiedRoomInvite, setCopiedRoomInvite] = useState(false);
+
+  // Planlanan süre + 30 dakikalık tampon (grace period) takibi
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [isAutoArchiving, setIsAutoArchiving] = useState<boolean>(false);
+  const autoCloseTriggeredRef = useRef<boolean>(false);
+
+  const scheduledMs = useMemo(() => {
+    const parsed = Date.parse(event.scheduled_at || "");
+    return Number.isFinite(parsed) ? parsed : null;
+  }, [event.scheduled_at]);
+
+  const durationMs = Math.max(1, Number(event.duration_minutes || 45)) * 60 * 1000;
+  const plannedEndMs = scheduledMs !== null ? scheduledMs + durationMs : null;
+  const hardEndMs = plannedEndMs !== null ? plannedEndMs + 30 * 60 * 1000 : null;
+  const isOvertime = plannedEndMs !== null && nowMs >= plannedEndMs;
+  const isHardExpired = hardEndMs !== null && nowMs >= hardEndMs;
+  const remainingGraceMin =
+    hardEndMs !== null ? Math.max(0, Math.ceil((hardEndMs - nowMs) / 60000)) : 30;
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // 30 dakikalık tampon süre tamamen dolduğunda oturumu 'completed' yapıp /events'e yönlendir
+  useEffect(() => {
+    if (!isHardExpired || autoCloseTriggeredRef.current) return;
+    autoCloseTriggeredRef.current = true;
+    setIsAutoArchiving(true);
+    onAutoArchiveStart?.();
+
+    const finalizeAndRedirect = async () => {
+      try {
+        const cleanBase = API_BASE.replace(/\/+$/, "");
+        const token = getAuthToken();
+        await fetch(`${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/complete`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(isHost ? { host_id: userId } : {}),
+        });
+        onEventUpdated({ visibility_status: "completed" });
+      } catch {}
+      try {
+        await room.disconnect();
+      } catch {}
+      setTimeout(() => {
+        router.push("/events");
+      }, 1500);
+    };
+
+    void finalizeAndRedirect();
+  }, [isHardExpired, event.id, isHost, userId, onAutoArchiveStart, onEventUpdated, room, router]);
 
   const showToast = useCallback((msg: string) => {
     setRoomToast(msg);
@@ -525,6 +585,17 @@ function ClubLiveStage({
       if (res.ok) {
         onEventUpdated({ visibility_status: "live" });
         showToast(`🔴 ${t("ev_room_went_live", "Kulüp canlı yayına alındı!")}`);
+      } else {
+        const errBody = await res.json().catch(() => ({}));
+        showToast(
+          String(
+            errBody?.detail ||
+              t(
+                "ev_room_early_start_err",
+                "Etkinlik planlanan başlama saatine 15 dakikadan az kaldığında canlı yayına alınabilir."
+              )
+          )
+        );
       }
     } finally {
       setStatusLoading(null);
@@ -718,6 +789,69 @@ function ClubLiveStage({
           </div>
         </div>
       </header>
+
+      {/* 30 DAKİKALIK TAMPON SÜRE UYARISI / OTOMATİK ARŞİVLEME ŞERİDİ */}
+      {isAutoArchiving ? (
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
+          <div
+            className={`px-4 py-3 rounded-2xl border text-xs sm:text-sm font-black flex items-center justify-center gap-2.5 shadow-lg ${
+              isDark
+                ? "bg-rose-950/90 border-rose-500/60 text-rose-100"
+                : "bg-rose-100 border-rose-400 text-rose-900"
+            }`}
+          >
+            <Loader2 className="w-4 h-4 animate-spin shrink-0 text-rose-500" />
+            <span>
+              ⏱️ {t("ev_room_auto_archiving", "Etkinlik süresi sona erdi, arşive taşınıyor...")}
+            </span>
+          </div>
+        </div>
+      ) : isOvertime ? (
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
+          <div
+            className={`px-4 py-3 rounded-2xl border text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-3 shadow-md ${
+              isDark
+                ? "bg-gradient-to-r from-amber-950/90 via-rose-950/85 to-amber-950/90 border-amber-500/55 text-amber-100"
+                : "bg-gradient-to-r from-amber-100 via-rose-50 to-amber-100 border-amber-400 text-amber-950"
+            }`}
+          >
+            <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+              <span className="leading-snug">
+                ⏱️{" "}
+                {t(
+                  "ev_room_overtime_warn",
+                  "Planlanan kulüp süresi doldu. Oturum en fazla 30 dakika içinde otomatik olarak sona erecektir."
+                )}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-black border shrink-0 ${
+                  isDark
+                    ? "bg-rose-500/25 border-rose-400/50 text-rose-200"
+                    : "bg-rose-100 border-rose-300 text-rose-800"
+                }`}
+              >
+                {remainingGraceMin} {t("events_min_short", "dk")}
+              </span>
+            </div>
+
+            {isHost && (
+              <button
+                type="button"
+                disabled={statusLoading !== null}
+                onClick={() => void handleCompleteEvent()}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {statusLoading === "complete" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <span>🏁</span>
+                )}
+                <span>{t("ev_room_end_now_btn", "Etkinliği Şimdi Bitir")}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {/* BİLDİRİM TOAST */}
       {roomToast && (
@@ -1718,6 +1852,11 @@ export default function EventRoomPage() {
       setLkServerUrl(String(lkData.server_url || ""));
       setLkRole(lkData.role === "listener" ? "listener" : "speaker");
       setLkIsHost(Boolean(lkData.is_host || isHost));
+      if (lkData.visibility_status) {
+        setEvent((prev) =>
+          prev ? { ...prev, visibility_status: lkData.visibility_status } : prev
+        );
+      }
       setInRoom(true);
     } catch {
       setJoinError("Sunucuya bağlanırken bir hata oluştu. Lütfen tekrar deneyin.");
@@ -1764,6 +1903,9 @@ export default function EventRoomPage() {
             setTimeout(() => {
               isSwitchingRoleRef.current = false;
             }, 1800);
+          }}
+          onAutoArchiveStart={() => {
+            isSwitchingRoleRef.current = true;
           }}
           onWordPronounced={(w) =>
             setSessionClickedWords((prev) =>

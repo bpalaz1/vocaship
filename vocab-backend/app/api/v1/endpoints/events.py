@@ -195,6 +195,7 @@ async def create_event(
         )
 
     now_utc = datetime.now(timezone.utc)
+    run_stale_events_cleanup(db)
 
     # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinlik kotasını kontrol et (maks. 3)
     try:
@@ -277,6 +278,8 @@ async def create_event(
 # =========================================================================
 # 2. AKILLI VİTRİN & EŞLEŞTİRME (GET /api/v1/events/discover)
 # =========================================================================
+@router.get("", status_code=status.HTTP_200_OK, include_in_schema=False)
+@router.get("/", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.get("/discover", status_code=status.HTTP_200_OK)
 def discover_events(
     target_lang: Optional[str] = Query(None, description="Hedef dil filtresi (örn: EN, DE)"),
@@ -288,7 +291,7 @@ def discover_events(
 ):
     """
     Akıllı Kulüp Vitrini:
-    - Önce süresi 15+ dk geçmiş başlanmamış etkinlikleri temizler.
+    - Önce 30 dk tampon süresini aşan başlatılmamış ('expired') ve süresi bitmiş canlı ('completed') etkinlikleri günceller.
     - Yalnızca 'public_listed' ve 'live' durumundaki etkinlikleri getirir.
     - Kalite skoru (avg_host_rating * 2 + speaker_count) ve yaklaşan saate göre sıralar.
     - İlk 4 etkinliği 'recommended', tüm eşleşenleri 'events' olarak döndürür.
@@ -348,7 +351,7 @@ def discover_events(
                     continue
         elif clean_time == "week":
             if ev_status != "live":
-                if not sched_dt or sched_dt < (now_utc - timedelta(minutes=15)) or sched_dt > (now_utc + timedelta(days=7)):
+                if not sched_dt or sched_dt < (now_utc - timedelta(minutes=30)) or sched_dt > (now_utc + timedelta(days=7)):
                     continue
 
         pre_filtered.append(ev)
@@ -383,6 +386,7 @@ def discover_events(
 # 2B. ORGANİZATÖRÜN AKTİF KULÜPLERİ (GET /api/v1/events/my-events)
 # =========================================================================
 @router.get("/my-events", status_code=status.HTTP_200_OK)
+@router.get("/my-managed", status_code=status.HTTP_200_OK, include_in_schema=False)
 def get_my_managed_events(
     user_id: str = Query(..., min_length=1, description="Organizatör kullanıcı kimliği"),
     db: Any = Depends(get_db),
@@ -390,8 +394,10 @@ def get_my_managed_events(
     """
     Organizatörün kendi oluşturduğu ve halen aktif (draft_invite_only, public_listed, live)
     durumdaki tüm kulüpleri created_at azalan sırayla ve speaker_count / listener_count
-    bilgileriyle döndürür.
+    bilgileriyle döndürür. Önce süresi dolan etkinlikleri otomatik pasif arşive geçirir.
     """
+    run_stale_events_cleanup(db)
+
     clean_uid = str(user_id or "").strip()
     if not clean_uid or clean_uid.lower() in ("none", "null", "undefined"):
         raise HTTPException(
@@ -469,6 +475,8 @@ def get_event_by_invite_slug(
     clean_slug = str(slug or "").strip().upper()
     if not clean_slug:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Geçersiz davet kodu.")
+
+    run_stale_events_cleanup(db)
 
     event_row: Optional[Dict[str, Any]] = None
     try:
@@ -645,7 +653,15 @@ def start_event(
     if current_status in ("expired", "completed"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="EVENT_CLOSED")
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_utc = datetime.now(timezone.utc)
+    sched_dt = parse_iso_utc(event_row.get("scheduled_at"))
+    if sched_dt is not None and (sched_dt - timedelta(minutes=15)) > now_utc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Etkinlik planlanan başlama saatine 15 dakikadan az kaldığında canlı yayına alınabilir.",
+        )
+
+    now_iso = now_utc.isoformat()
     _safe_update_row(
         db,
         "events",
@@ -769,6 +785,7 @@ def create_event_livekit_token(
     2. Organizatör değilse event_attendees kaydını doğrular; yoksa kontenjana göre speaker/listener kaydeder.
     3. Organizatör veya speaker için can_publish=True, listener için can_publish=False izniyle token üretir.
     """
+    run_stale_events_cleanup(db)
     event_row = _get_event_by_id(db, event_id)
     if not event_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
@@ -786,9 +803,26 @@ def create_event_livekit_token(
             detail=_BANNED_DETAIL_MESSAGE,
         )
     max_participants = int(event_row.get("max_participants") or 12)
+    effective_visibility_status = current_status
 
     if is_host:
         effective_role = "speaker"
+        # Organizatör kontrol amaçlı erken girdiyse (>15 dk kala) 'live' yapma;
+        # yalnızca scheduled_at - 15 dk <= şu_an_utc aralığındayken otomatik 'live' yap.
+        now_utc = datetime.now(timezone.utc)
+        sched_dt = parse_iso_utc(event_row.get("scheduled_at"))
+        if current_status in ("draft_invite_only", "public_listed", "scheduled"):
+            if sched_dt is None or (sched_dt - timedelta(minutes=15)) <= now_utc:
+                try:
+                    _safe_update_row(
+                        db,
+                        "events",
+                        event_id,
+                        {"visibility_status": "live", "started_at": now_utc.isoformat()},
+                    )
+                    effective_visibility_status = "live"
+                except Exception as live_exc:
+                    logger.warning(f"[Events LiveKit] Auto-live update warning for {event_id}: {live_exc}")
     else:
         stats_before = fetch_event_attendee_stats(db, event_id)
         existing_roles: Dict[str, str] = stats_before["attendee_roles"]
@@ -856,6 +890,7 @@ def create_event_livekit_token(
         "room_name": room_name,
         "role": effective_role,
         "is_host": is_host,
+        "visibility_status": effective_visibility_status,
     }
 
 
