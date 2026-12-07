@@ -17,6 +17,7 @@ from app.schemas.events import (
     EventCreateRequest,
     EventImportVocabRequest,
     EventLiveKitTokenRequest,
+    EventPromoteRequest,
     EventRateRequest,
     EventRegisterRequest,
     EventReportRequest,
@@ -800,6 +801,123 @@ def create_event_livekit_token(
         "room_name": room_name,
         "role": effective_role,
         "is_host": is_host,
+    }
+
+
+# =========================================================================
+# 7B. ROL DEĞİŞTİRME: KONUŞMACI YAP / DİNLEYİCİYE AL (POST /api/v1/events/{event_id}/promote)
+# =========================================================================
+@router.post("/{event_id}/promote", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/promote/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def promote_event_participant(
+    event_id: str,
+    payload: EventPromoteRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Organizatörün canlı odadaki bir katılımcıyı 'speaker' (söz verme / kamera+mikrofon açma)
+    veya 'listener' (dinleyiciye alma) rolüne geçirip güncel LiveKit JWT token üretmesini sağlar.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    current_status = str(event_row.get("visibility_status") or "draft_invite_only").strip().lower()
+    if current_status in ("expired", "completed"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="EVENT_CLOSED")
+
+    event_host_id = str(event_row.get("host_id") or "").strip()
+    if not event_host_id or event_host_id.lower() != payload.host_id.lower():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="ONLY_HOST_CAN_PROMOTE",
+        )
+
+    # 1. event_attendees tablosunda hedef kullanıcının rolünü güncelle (yoksa ekle)
+    attendee_row: Optional[Dict[str, Any]] = None
+    try:
+        a_res = (
+            db.table("event_attendees")
+            .select("*")
+            .eq("event_id", event_id)
+            .eq("user_id", payload.target_user_id)
+            .limit(1)
+            .execute()
+        )
+        if a_res.data and len(a_res.data) > 0:
+            attendee_row = dict(a_res.data[0])
+    except Exception as exc:
+        logger.warning(f"[Events Promote] Attendee lookup warning for {event_id}: {exc}")
+
+    if attendee_row and attendee_row.get("id"):
+        _safe_update_row(
+            db,
+            "event_attendees",
+            str(attendee_row["id"]),
+            {"role": payload.new_role},
+        )
+    else:
+        _safe_insert_row(
+            db,
+            "event_attendees",
+            {
+                "id": str(uuid.uuid4()),
+                "event_id": event_id,
+                "user_id": payload.target_user_id,
+                "role": payload.new_role,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+    # 2. Yeni rol yetkisine göre güncel LiveKit JWT token üret
+    livekit_url = (os.getenv("LIVEKIT_URL") or "").strip()
+    api_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
+    api_secret = (os.getenv("LIVEKIT_API_SECRET") or "").strip()
+    if not livekit_url or not api_key or not api_secret:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="LiveKit sunucu yapılandırması eksik (LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET).",
+        )
+
+    from livekit import api as livekit_api
+
+    target_user_row = _get_user_by_id(db, payload.target_user_id) or {}
+    display_name = str(
+        target_user_row.get("full_name") or target_user_row.get("username") or "Katılımcı"
+    ).strip()
+
+    room_name = f"vocaship-event-{event_id}"
+    can_publish = payload.new_role == "speaker"
+
+    grant = livekit_api.VideoGrants(
+        room_join=True,
+        room=room_name,
+        can_publish=can_publish,
+        can_subscribe=True,
+        can_publish_data=True,
+    )
+    jwt_token = (
+        livekit_api.AccessToken(api_key, api_secret)
+        .with_identity(payload.target_user_id)
+        .with_name(display_name)
+        .with_grants(grant)
+        .to_jwt()
+    )
+
+    stats_after = fetch_event_attendee_stats(db, event_id)
+
+    return {
+        "status": "updated",
+        "event_id": event_id,
+        "target_user_id": payload.target_user_id,
+        "new_role": payload.new_role,
+        "can_publish": can_publish,
+        "token": jwt_token,
+        "server_url": livekit_url,
+        "room_name": room_name,
+        "speaker_count": stats_after["speaker_count"],
+        "listener_count": stats_after["listener_count"],
+        "total_attendees": stats_after["total_attendees"],
     }
 
 

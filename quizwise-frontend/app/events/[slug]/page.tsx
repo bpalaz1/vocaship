@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -43,6 +43,7 @@ import {
   ArrowUpRight,
   UserX,
   Crown,
+  Hand,
   X,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
@@ -128,9 +129,11 @@ function speakWord(word: string, targetLang?: string, onDone?: () => void) {
 interface ClubLiveStageProps {
   event: EventItem;
   userId: string;
+  userName: string;
   role: "speaker" | "listener";
   isHost: boolean;
   onEventUpdated: (patch: Partial<EventItem>) => void;
+  onRoleChanged: (newRole: "speaker" | "listener", newToken: string, newServerUrl?: string) => void;
   onWordPronounced?: (word: string) => void;
   onLeaveRoom: (openCompletion?: boolean) => void;
 }
@@ -138,9 +141,11 @@ interface ClubLiveStageProps {
 function ClubLiveStage({
   event,
   userId,
+  userName,
   role,
   isHost,
   onEventUpdated,
+  onRoleChanged,
   onWordPronounced,
   onLeaveRoom,
 }: ClubLiveStageProps) {
@@ -172,6 +177,13 @@ function ClubLiveStage({
   const [reportReason, setReportReason] = useState("");
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [roomToast, setRoomToast] = useState<string | null>(null);
+  const [handRaised, setHandRaised] = useState(false);
+  const [raisedHands, setRaisedHands] = useState<
+    Record<string, { userId: string; userName: string; at: number }>
+  >({});
+  const [participantRoles, setParticipantRoles] = useState<Record<string, "speaker" | "listener">>({});
+  const [promotingUserId, setPromotingUserId] = useState<string | null>(null);
+  const [copiedRoomInvite, setCopiedRoomInvite] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setRoomToast(msg);
@@ -218,6 +230,48 @@ function ClubLiveStage({
           showToast(t("ev_room_host_kicked_you", "Organizatör sizi odadan çıkardı."));
           void room.disconnect();
           onLeaveRoom();
+        } else if (msg.type === "RAISE_HAND" && msg.userId) {
+          const senderId = String(msg.userId);
+          const senderName = String(msg.userName || t("ev_room_participant", "Katılımcı"));
+          setRaisedHands((prev) => ({
+            ...prev,
+            [senderId]: { userId: senderId, userName: senderName, at: Date.now() },
+          }));
+          if (isHost && senderId !== userId) {
+            showToast(`✋ ${senderName} ${t("ev_room_user_raised_hand", "söz istiyor!")}`);
+          }
+        } else if (msg.type === "LOWER_HAND" && msg.userId) {
+          const senderId = String(msg.userId);
+          setRaisedHands((prev) => {
+            if (!prev[senderId]) return prev;
+            const next = { ...prev };
+            delete next[senderId];
+            return next;
+          });
+        } else if (msg.type === "ROLE_CHANGED" && msg.targetUserId) {
+          const targetId = String(msg.targetUserId);
+          const nextRole: "speaker" | "listener" =
+            msg.newRole === "listener" ? "listener" : "speaker";
+          setRaisedHands((prev) => {
+            if (!prev[targetId]) return prev;
+            const next = { ...prev };
+            delete next[targetId];
+            return next;
+          });
+          setParticipantRoles((prev) => ({ ...prev, [targetId]: nextRole }));
+          if (targetId === userId && msg.token) {
+            setHandRaised(false);
+            showToast(
+              nextRole === "speaker"
+                ? `🎙️ ${t("ev_room_promoted_self", "Organizatör size söz verdi! Mikrofon ve kameranız aktifleşiyor...")}`
+                : `🎧 ${t("ev_room_demoted_self", "Organizatör sizi dinleyici moduna aldı.")}`
+            );
+            onRoleChanged(
+              nextRole,
+              String(msg.token),
+              msg.serverUrl ? String(msg.serverUrl) : undefined
+            );
+          }
         }
       } catch {}
     };
@@ -225,7 +279,130 @@ function ClubLiveStage({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, showToast, isHost, isBoardActive, publishRoomCommand, t]);
+  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, onRoleChanged, showToast, isHost, isBoardActive, publishRoomCommand, t]);
+
+  // Odadan ayrılan katılımcıların el kaldırma işaretini temizle
+  useEffect(() => {
+    const activeIds = new Set(participants.map((p) => p.identity));
+    setRaisedHands((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.every((k) => activeIds.has(k))) return prev;
+      const next: typeof prev = {};
+      for (const k of keys) {
+        if (activeIds.has(k)) next[k] = prev[k];
+      }
+      return next;
+    });
+  }, [participants]);
+
+  const handleToggleRaiseHand = () => {
+    if (canPublish) return;
+    if (!handRaised) {
+      setHandRaised(true);
+      setRaisedHands((prev) => ({
+        ...prev,
+        [userId]: { userId, userName, at: Date.now() },
+      }));
+      void publishRoomCommand({
+        type: "RAISE_HAND",
+        userId,
+        userName,
+      });
+      showToast(
+        `✋ ${t(
+          "ev_room_hand_raised_toast",
+          "El kaldırdınız. Organizatör söz verdiğinde mikrofon ve kameranız açılacak."
+        )}`
+      );
+    } else {
+      setHandRaised(false);
+      setRaisedHands((prev) => {
+        if (!prev[userId]) return prev;
+        const next = { ...prev };
+        delete next[userId];
+        return next;
+      });
+      void publishRoomCommand({
+        type: "LOWER_HAND",
+        userId,
+      });
+    }
+  };
+
+  const handlePromoteParticipant = async (
+    targetUserId: string,
+    targetName: string,
+    newRole: "speaker" | "listener"
+  ) => {
+    if (!isHost || promotingUserId) return;
+    setPromotingUserId(targetUserId);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const token = getAuthToken();
+      const res = await fetch(
+        `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/promote`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            host_id: userId,
+            target_user_id: targetUserId,
+            new_role: newRole,
+          }),
+        }
+      );
+      if (!res.ok) {
+        showToast(`HTTP ${res.status}`);
+        return;
+      }
+      const data = await res.json();
+      setParticipantRoles((prev) => ({ ...prev, [targetUserId]: newRole }));
+      setRaisedHands((prev) => {
+        if (!prev[targetUserId]) return prev;
+        const next = { ...prev };
+        delete next[targetUserId];
+        return next;
+      });
+      if (
+        typeof data?.speaker_count === "number" ||
+        typeof data?.listener_count === "number"
+      ) {
+        onEventUpdated({
+          speaker_count: Number(data.speaker_count ?? event.speaker_count),
+          listener_count: Number(data.listener_count ?? event.listener_count),
+          total_attendees: Number(data.total_attendees ?? event.total_attendees ?? 0),
+        });
+      }
+      await publishRoomCommand({
+        type: "ROLE_CHANGED",
+        targetUserId,
+        newRole,
+        token: String(data.token || ""),
+        serverUrl: String(data.server_url || ""),
+      });
+      showToast(
+        newRole === "speaker"
+          ? `🎙️ ${targetName} ${t("ev_room_promoted_host_toast", "konuşmacı yapıldı.")}`
+          : `🎧 ${targetName} ${t("ev_room_demoted_host_toast", "dinleyici moduna alındı.")}`
+      );
+    } catch {
+      showToast(t("ev_lobby_load_err", "İşlem sırasında bir hata oluştu. Lütfen tekrar deneyin."));
+    } finally {
+      setPromotingUserId(null);
+    }
+  };
+
+  const handleCopyRoomInvite = async () => {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedRoomInvite(true);
+      setTimeout(() => setCopiedRoomInvite(false), 2000);
+    } catch {}
+  };
 
   // Geç katılan katılımcı odaya girdiğinde aktif tahta durumunu organizatörden iste
   useEffect(() => {
@@ -764,16 +941,28 @@ function ClubLiveStage({
                 const speaking = p.isSpeaking;
                 const isSelf = p.identity === localParticipant?.identity;
                 const isParticipantHost = p.identity === event.host_id;
+                const hasRaisedHand = Boolean(raisedHands[p.identity]);
+                const pIsListener =
+                  !isParticipantHost &&
+                  (participantRoles[p.identity] === "listener" ||
+                    (participantRoles[p.identity] !== "speaker" && p.permissions?.canPublish === false));
 
                 return (
                   <div
                     key={p.identity}
                     className={`relative aspect-video rounded-2xl bg-slate-950 overflow-hidden border-2 transition-all ${
-                      speaking
+                      hasRaisedHand
+                        ? "border-amber-400 ring-2 ring-amber-400/50 shadow-lg shadow-amber-500/25"
+                        : speaking
                         ? "border-emerald-400 ring-2 ring-emerald-400/40 shadow-lg shadow-emerald-500/25"
                         : "border-slate-800"
                     }`}
                   >
+                    {hasRaisedHand && (
+                      <div className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow-lg animate-pulse">
+                        ✋
+                      </div>
+                    )}
                     {trackRef && isTrackReference(trackRef) ? (
                       <VideoTrack
                         trackRef={trackRef}
@@ -785,6 +974,8 @@ function ClubLiveStage({
                           className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-black ${
                             speaking
                               ? "bg-emerald-500/25 text-emerald-300 border border-emerald-400"
+                              : pIsListener
+                              ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
                               : "bg-slate-800 text-indigo-300 border border-slate-700"
                           }`}
                         >
@@ -797,12 +988,13 @@ function ClubLiveStage({
                     <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-sm">
                       <span className="text-[10px] font-bold text-white truncate flex items-center gap-1">
                         {isParticipantHost && <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />}
+                        {pIsListener && <Headphones className="w-2.5 h-2.5 text-cyan-300 shrink-0" />}
                         <span className="truncate">
                           {p.name || t("ev_room_participant", "Katılımcı")}
                           {isSelf ? ` (${t("ev_room_you", "Sen")})` : ""}
                         </span>
                       </span>
-                      {!p.isMicrophoneEnabled && (
+                      {!pIsListener && !p.isMicrophoneEnabled && (
                         <MicOff className="w-3 h-3 text-rose-400 shrink-0" />
                       )}
                     </div>
@@ -811,75 +1003,249 @@ function ClubLiveStage({
               })}
             </div>
 
-            {/* Organizatör Katılımcı Moderasyonu (Sessize Al / Çıkar) */}
+            {/* Organizatör Katılımcı Moderasyonu (Söz Ver / Dinleyiciye Al / Sessize Al / Çıkar) */}
             {isHost && participants.filter((p) => p.identity !== userId).length > 0 && (
               <div className={`pt-2 border-t space-y-1.5 ${isDark ? "border-slate-800/80" : "border-slate-200"}`}>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  {t("ev_room_host_controls", "Organizatör Kontrolleri")}
-                </span>
-                <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    {t("ev_room_host_controls", "Organizatör Kontrolleri")}
+                  </span>
+                  {Object.keys(raisedHands).length > 0 && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black border animate-pulse ${
+                        isDark
+                          ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
+                          : "bg-amber-100 border-amber-400 text-amber-900"
+                      }`}
+                    >
+                      ✋ {Object.keys(raisedHands).length}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
                   {participants
                     .filter((p) => p.identity !== userId)
-                    .map((p) => (
-                      <div
-                        key={`ctrl-${p.identity}`}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs ${
-                          isDark
-                            ? "bg-slate-950/70 border-slate-800"
-                            : "bg-white border-slate-300"
-                        }`}
-                      >
-                        <span className={`font-semibold truncate ${isDark ? "text-slate-200" : "text-slate-800"}`}>
-                          {p.name || p.identity}
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            title={t("ev_room_mute_user", "Sessize Al")}
-                            onClick={() => {
-                              void publishRoomCommand({
-                                type: "HOST_MUTE",
-                                targetIdentity: p.identity,
-                              });
-                              showToast(
-                                `${p.name || t("ev_room_participant", "Katılımcı")} ${t("ev_room_muted_toast", "sessize alındı.")}`
-                              );
-                            }}
-                            className={`p-1.5 rounded-lg transition cursor-pointer ${
-                              isDark
-                                ? "bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300"
-                                : "bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800"
-                            }`}
-                          >
-                            <MicOff className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            title={t("ev_room_kick_user", "Odadan Çıkar")}
-                            onClick={() => {
-                              void publishRoomCommand({
-                                type: "HOST_KICK",
-                                targetIdentity: p.identity,
-                              });
-                              showToast(
-                                `${p.name || t("ev_room_participant", "Katılımcı")} ${t("ev_room_kicked_toast", "odadan çıkarıldı.")}`
-                              );
-                            }}
-                            className={`p-1.5 rounded-lg transition cursor-pointer ${
-                              isDark
-                                ? "bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300"
-                                : "bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700"
-                            }`}
-                          >
-                            <UserX className="w-3 h-3" />
-                          </button>
+                    .sort((a, b) => Number(Boolean(raisedHands[b.identity])) - Number(Boolean(raisedHands[a.identity])))
+                    .map((p) => {
+                      const hasRaisedHand = Boolean(raisedHands[p.identity]);
+                      const pIsListener =
+                        participantRoles[p.identity] === "listener" ||
+                        (participantRoles[p.identity] !== "speaker" &&
+                          p.permissions?.canPublish === false);
+                      const isUpdating = promotingUserId === p.identity;
+                      const displayLabel = p.name || p.identity;
+
+                      return (
+                        <div
+                          key={`ctrl-${p.identity}`}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition ${
+                            hasRaisedHand
+                              ? isDark
+                                ? "bg-amber-500/15 border-amber-400/50"
+                                : "bg-amber-50 border-amber-400"
+                              : isDark
+                              ? "bg-slate-950/70 border-slate-800"
+                              : "bg-white border-slate-300"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {hasRaisedHand && (
+                              <span
+                                className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black shrink-0 animate-pulse shadow-sm shadow-amber-400/40"
+                                title={t("ev_room_user_raised_hand", "söz istiyor!")}
+                              >
+                                ✋
+                              </span>
+                            )}
+                            <span className={`font-semibold truncate ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+                              {displayLabel}
+                            </span>
+                            {pIsListener && (
+                              <span
+                                className={`px-1.5 py-0.2 rounded-md text-[9px] font-bold shrink-0 ${
+                                  isDark
+                                    ? "bg-cyan-500/15 text-cyan-300"
+                                    : "bg-cyan-100 text-cyan-800"
+                                }`}
+                              >
+                                🎧
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {pIsListener || hasRaisedHand ? (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() =>
+                                  void handlePromoteParticipant(p.identity, displayLabel, "speaker")
+                                }
+                                className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50 shadow-sm"
+                              >
+                                {isUpdating ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <span>🎙️</span>
+                                )}
+                                <span>{t("ev_room_give_stage", "Söz Ver")}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                title={t("ev_room_move_listener", "Dinleyiciye Al")}
+                                onClick={() =>
+                                  void handlePromoteParticipant(p.identity, displayLabel, "listener")
+                                }
+                                className={`px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
+                                  isDark
+                                    ? "bg-slate-800 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300"
+                                    : "bg-slate-100 hover:bg-cyan-100 text-slate-700 hover:text-cyan-900"
+                                }`}
+                              >
+                                {isUpdating ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Headphones className="w-3 h-3" />
+                                )}
+                                <span className="hidden xl:inline">
+                                  {t("ev_room_move_listener", "Dinleyiciye Al")}
+                                </span>
+                              </button>
+                            )}
+
+                            {!pIsListener && (
+                              <button
+                                type="button"
+                                title={t("ev_room_mute_user", "Sessize Al")}
+                                onClick={() => {
+                                  void publishRoomCommand({
+                                    type: "HOST_MUTE",
+                                    targetIdentity: p.identity,
+                                  });
+                                  showToast(
+                                    `${displayLabel} ${t("ev_room_muted_toast", "sessize alındı.")}`
+                                  );
+                                }}
+                                className={`p-1.5 rounded-lg transition cursor-pointer ${
+                                  isDark
+                                    ? "bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300"
+                                    : "bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800"
+                                }`}
+                              >
+                                <MicOff className="w-3 h-3" />
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              title={t("ev_room_kick_user", "Odadan Çıkar")}
+                              onClick={() => {
+                                void publishRoomCommand({
+                                  type: "HOST_KICK",
+                                  targetIdentity: p.identity,
+                                });
+                                showToast(
+                                  `${displayLabel} ${t("ev_room_kicked_toast", "odadan çıkarıldı.")}`
+                                );
+                              }}
+                              className={`p-1.5 rounded-lg transition cursor-pointer ${
+                                isDark
+                                  ? "bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300"
+                                  : "bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700"
+                              }`}
+                            >
+                              <UserX className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                 </div>
               </div>
             )}
           </div>
+
+          {/* AKILLI DAVET PAYLAŞIM KARTI (ODA İÇİ) */}
+          {(() => {
+            const roomMaxSpeakers = Math.max(1, Number(event.max_participants || 12));
+            const roomSpeakerCount = Math.max(0, Number(event.speaker_count || 0));
+            const remainingRoomSpots = Math.max(0, roomMaxSpeakers - roomSpeakerCount);
+            return (
+              <div
+                className={`p-4 rounded-3xl border space-y-2.5 ${
+                  isDark
+                    ? "bg-slate-900/90 border-slate-800 shadow-lg"
+                    : "bg-[#f8fafc] border-slate-300 shadow-sm"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[11px] font-black uppercase tracking-wider ${
+                      isDark ? "text-slate-300" : "text-slate-700"
+                    }`}
+                  >
+                    🔗 {t("ev_room_invite_share_title", "Akıllı Davet Paylaşımı")}
+                  </span>
+                  {remainingRoomSpots > 0 ? (
+                    <span
+                      className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                        isDark
+                          ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                          : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                      }`}
+                    >
+                      {remainingRoomSpots} / {roomMaxSpeakers} {t("ev_lobby_spots_open", "konuşmacı yeri açık")}
+                    </span>
+                  ) : (
+                    <span
+                      className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                        isDark
+                          ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-300"
+                          : "bg-cyan-100 border-cyan-300 text-cyan-800"
+                      }`}
+                    >
+                      🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyRoomInvite()}
+                  className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    copiedRoomInvite
+                      ? isDark
+                        ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                        : "bg-emerald-100 border-emerald-400 text-emerald-800"
+                      : isDark
+                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100"
+                      : "bg-white hover:bg-slate-100 border-slate-300 text-slate-900"
+                  }`}
+                >
+                  {copiedRoomInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>
+                    {copiedRoomInvite
+                      ? t("ev_lobby_copied_short", "Kopyalandı!")
+                      : `📋 ${t("ev_create_copy_link", "Davet Linkini Kopyala")}`}
+                  </span>
+                </button>
+
+                <p
+                  className={`text-[11px] leading-relaxed ${
+                    isDark ? "text-slate-400" : "text-slate-600"
+                  }`}
+                >
+                  {t(
+                    "ev_room_invite_capacity_note",
+                    "İlk {max} kişi kameralı konuşmacı olarak katılır; sonraki davetlileriniz otomatik olarak Dinleyici modunda yayını ve tahtayı izleyebilir.",
+                    { max: roomMaxSpeakers }
+                  )}
+                </p>
+              </div>
+            );
+          })()}
 
           {/* ÖĞRENCİ BULMA HUNİSİ KARTI (linked_class_slug varsa) */}
           {event.linked_class_slug && (
@@ -1026,15 +1392,36 @@ function ClubLiveStage({
                 </button>
               </>
             ) : (
-              <div
-                className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                  isDark
-                    ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-200"
-                    : "bg-cyan-100 border-cyan-300 text-cyan-900"
-                }`}
-              >
-                <Headphones className="w-4 h-4" />
-                <span>{t("ev_room_listener_full_notice", "Dinleyici Modu (Konuşmacı kontenjanı dolu)")}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleRaiseHand}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 border transition cursor-pointer shadow-sm ${
+                    handRaised
+                      ? isDark
+                        ? "bg-amber-500/25 hover:bg-amber-500/35 border-amber-400 text-amber-200 animate-pulse"
+                        : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900 animate-pulse"
+                      : "bg-indigo-600 hover:bg-indigo-500 border-indigo-500 text-white shadow-indigo-600/25"
+                  }`}
+                >
+                  <Hand className="w-4 h-4" />
+                  <span>
+                    {handRaised
+                      ? `✋ ${t("ev_room_hand_raised", "El Kaldırıldı (İndir)")}`
+                      : `✋ ${t("ev_room_raise_hand", "Söz İste (El Kaldır)")}`}
+                  </span>
+                </button>
+
+                <div
+                  className={`hidden sm:flex px-3 py-2 rounded-xl border text-[11px] font-bold items-center gap-1.5 ${
+                    isDark
+                      ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-200"
+                      : "bg-cyan-100 border-cyan-300 text-cyan-900"
+                  }`}
+                >
+                  <Headphones className="w-3.5 h-3.5" />
+                  <span>{t("ev_room_role_listener", "Dinleyici")}</span>
+                </div>
               </div>
             )}
           </div>
@@ -1083,6 +1470,13 @@ export default function EventRoomPage() {
   const { isDark } = useAppTheme();
 
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
+  const currentUserName = String(
+    userProfile?.full_name ||
+      userProfile?.username ||
+      user?.email?.split("@")[0] ||
+      t("ev_room_participant", "Katılımcı")
+  ).trim();
+  const isSwitchingRoleRef = useRef(false);
 
   const [event, setEvent] = useState<EventItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1237,12 +1631,14 @@ export default function EventRoomPage() {
     const canPublishMedia = lkIsHost || lkRole === "speaker";
     return (
       <LiveKitRoom
+        key={`${lkRole}-${lkToken.slice(-12)}`}
         token={lkToken}
         serverUrl={lkServerUrl}
         connect={true}
         audio={canPublishMedia}
         video={canPublishMedia}
         onDisconnected={() => {
+          if (isSwitchingRoleRef.current) return;
           setInRoom(false);
           setShowCompletionModal(true);
           void loadEventDetails();
@@ -1252,11 +1648,21 @@ export default function EventRoomPage() {
         <ClubLiveStage
           event={event}
           userId={currentUserId}
+          userName={currentUserName}
           role={lkRole}
           isHost={lkIsHost}
           onEventUpdated={(patch) =>
             setEvent((prev) => (prev ? { ...prev, ...patch } : prev))
           }
+          onRoleChanged={(nextRole, nextToken, nextServerUrl) => {
+            isSwitchingRoleRef.current = true;
+            setLkRole(nextRole);
+            setLkToken(nextToken);
+            if (nextServerUrl) setLkServerUrl(nextServerUrl);
+            setTimeout(() => {
+              isSwitchingRoleRef.current = false;
+            }, 1800);
+          }}
           onWordPronounced={(w) =>
             setSessionClickedWords((prev) =>
               prev.includes(w) ? prev : [...prev, w]
@@ -1513,6 +1919,57 @@ export default function EventRoomPage() {
                 className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
                 style={{ width: `${Math.max(5, fillPercent)}%` }}
               />
+            </div>
+
+            {/* Akıllı Davet Paylaşım Alanı */}
+            <div
+              className={`pt-3 mt-2 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                isDark ? "border-slate-800/80" : "border-slate-200"
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`text-[11px] font-black ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
+                    🔗 {t("ev_room_invite_share_title", "Akıllı Davet Paylaşımı")}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      isDark
+                        ? "bg-cyan-500/10 border-cyan-500/35 text-cyan-300"
+                        : "bg-cyan-50 border-cyan-300 text-cyan-800"
+                    }`}
+                  >
+                    🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
+                  </span>
+                </div>
+                <p className={`text-[11px] leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                  {t(
+                    "ev_room_invite_capacity_note",
+                    "İlk {max} kişi kameralı konuşmacı olarak katılır; sonraki davetlileriniz otomatik olarak Dinleyici modunda yayını ve tahtayı izleyebilir.",
+                    { max: maxSpeakers }
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink()}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer ${
+                  copiedInvite
+                    ? isDark
+                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-400 text-emerald-800"
+                    : isDark
+                    ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100"
+                    : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                }`}
+              >
+                {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>
+                  {copiedInvite
+                    ? t("ev_lobby_copied_short", "Kopyalandı!")
+                    : `📋 ${t("ev_create_copy_link", "Davet Linkini Kopyala")}`}
+                </span>
+              </button>
             </div>
           </div>
 

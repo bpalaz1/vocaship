@@ -155,3 +155,19 @@ class EventCheckoutRequest(BaseModel):
         if not clean or clean.lower() in ("none", "null", "undefined"):
             raise ValueError("Geçerli bir user_id zorunludur.")
         return clean
+
+
+class EventPromoteRequest(BaseModel):
+    host_id: str = Field(..., min_length=1, description="Yetki değişimini yapan organizatörün kimliği")
+    target_user_id: str = Field(..., min_length=1, description="Rolü güncellenecek katılımcının kimliği")
+    new_role: Literal["speaker", "listener"] = Field(
+        ..., description="Yeni rol: speaker veya listener"
+    )
+
+    @field_validator("host_id", "target_user_id")
+    @classmethod
+    def validate_promote_ids(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir kullanıcı kimliği zorunludur.")
+        return clean
