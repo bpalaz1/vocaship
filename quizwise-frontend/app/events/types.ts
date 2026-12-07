@@ -155,6 +155,40 @@ export function formatLocalEventDateTime(isoUtc?: string | null, lang: string = 
 }
 
 /**
+ * Etkinlik gerçekten canlı mı kontrol eder:
+ * Yalnızca visibility_status === "live" VE başlangıç saatine en fazla 15 dakika kalmışsa true döner.
+ */
+export function isEventTrulyLive(
+  event: Pick<EventItem, "visibility_status" | "scheduled_at">
+): boolean {
+  if (event.visibility_status !== "live") return false;
+  const schedMs = Date.parse(event.scheduled_at || "");
+  if (!Number.isFinite(schedMs)) return true;
+  return schedMs - Date.now() <= 15 * 60 * 1000;
+}
+
+/**
+ * UTC ISO tarihinden kullanıcının yerel saatini HH:mm formatında döner (ör: "20:00").
+ */
+export function formatLocalEventClock(isoUtc?: string | null, lang: string = "tr"): string {
+  if (!isoUtc) return "";
+  try {
+    const dt = new Date(isoUtc);
+    if (isNaN(dt.getTime())) return "";
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const locale = UI_LANG_TO_LOCALE[lang] || "en-US";
+    return new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: tz,
+    }).format(dt);
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Kullanıcı profilindeki CEFR seviyesini (A1..C2) kulüp seviye bandına eşler.
  */
 export function mapProfileLevelToCefrBand(rawLevel?: string | null): CefrBand {

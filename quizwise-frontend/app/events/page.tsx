@@ -38,6 +38,8 @@ import {
   fetchDiscoverEvents,
   fetchMyManagedEvents,
   formatLocalEventDateTime,
+  formatLocalEventClock,
+  isEventTrulyLive,
 } from "./types";
 
 export default function EventsDiscoverPage() {
@@ -498,7 +500,8 @@ export default function EventsDiscoverPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {myEvents.map((ev) => {
                 const isDraft = ev.visibility_status === "draft_invite_only";
-                const isLive = ev.visibility_status === "live";
+                const isLive = isEventTrulyLive(ev);
+                const localClock = formatLocalEventClock(ev.scheduled_at, language);
                 const totalReg = Number(
                   ev.total_attendees ??
                     (Number(ev.speaker_count || 0) + Number(ev.listener_count || 0))
@@ -578,7 +581,10 @@ export default function EventsDiscoverPage() {
                             }`}
                           >
                             <Globe2 className="w-3 h-3" />
-                            <span>🌍 {t("events_status_public", "Vitrinde Yayında")}</span>
+                            <span>
+                              📅 {t("events_badge_scheduled", "Planlandı")}
+                              {localClock ? ` • ${localClock}` : ""}
+                            </span>
                           </span>
                         )}
 

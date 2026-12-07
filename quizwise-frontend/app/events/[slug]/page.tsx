@@ -58,6 +58,8 @@ import {
   EventItem,
   ClubType,
   formatLocalEventDateTime,
+  formatLocalEventClock,
+  isEventTrulyLive,
   normalizeEventItem,
 } from "../types";
 
@@ -713,7 +715,7 @@ function ClubLiveStage({
             >
               {event.title}
             </h1>
-            {event.visibility_status === "live" && (
+            {isEventTrulyLive(event) && (
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black animate-pulse shrink-0 ${
                   isDark
@@ -2147,7 +2149,9 @@ export default function EventRoomPage() {
   const fillPercent = Math.min(100, Math.round((speakerCount / maxSpeakers) * 100));
   const isSpeakerFull = speakerCount >= maxSpeakers;
   const isClosed = event.visibility_status === "expired" || event.visibility_status === "completed";
+  const isTrulyLive = isEventTrulyLive(event);
   const localTimeStr = formatLocalEventDateTime(event.scheduled_at, language);
+  const localClockStr = formatLocalEventClock(event.scheduled_at, language);
 
   return (
     <div
@@ -2241,7 +2245,7 @@ export default function EventRoomPage() {
               >
                 {event.target_lang}
               </span>
-              {event.visibility_status === "live" && (
+              {isTrulyLive ? (
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-black border animate-pulse ${
                     isDark
@@ -2251,7 +2255,18 @@ export default function EventRoomPage() {
                 >
                   🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}
                 </span>
-              )}
+              ) : !isClosed ? (
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-bold border ${
+                    isDark
+                      ? "bg-slate-800 border-slate-700 text-slate-200"
+                      : "bg-slate-100 border-slate-300 text-slate-800"
+                  }`}
+                >
+                  📅 {t("events_badge_scheduled", "Planlandı")}
+                  {localClockStr ? ` • ${localClockStr}` : ""}
+                </span>
+              ) : null}
             </div>
 
             <button
@@ -2466,7 +2481,7 @@ export default function EventRoomPage() {
                 ) : isHost ? (
                   <span>
                     🚀{" "}
-                    {event.visibility_status === "live"
+                    {isTrulyLive
                       ? t("event_return_room_btn", "Odaya Dön")
                       : t("event_start_btn", "Etkinliği Başlat")}
                   </span>

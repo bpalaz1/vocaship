@@ -310,8 +310,16 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
 
         for ev in live_candidates:
             ev_id = str(ev.get("id") or "").strip()
-            base_dt = parse_iso_utc(ev.get("scheduled_at")) or parse_iso_utc(ev.get("started_at"))
+            sched_dt = parse_iso_utc(ev.get("scheduled_at"))
+            base_dt = sched_dt or parse_iso_utc(ev.get("started_at"))
             if not ev_id or base_dt is None:
+                continue
+            # Erken test girişlerinden kalan sahte 'live' kayıtlarını temizle (>15 dk kala)
+            if sched_dt is not None and now_utc < (sched_dt - timedelta(minutes=15)):
+                try:
+                    db.table("events").update({"visibility_status": "public_listed"}).eq("id", ev_id).execute()
+                except Exception as reset_exc:
+                    logger.debug(f"[Events Cleanup] Could not revert premature live event {ev_id}: {reset_exc}")
                 continue
             duration_min = max(1, int(ev.get("duration_minutes") or 45))
             hard_end_utc = base_dt + timedelta(minutes=duration_min + 30)

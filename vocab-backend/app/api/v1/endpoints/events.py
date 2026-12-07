@@ -342,6 +342,13 @@ def discover_events(
         if ev_status not in _PUBLIC_SHOWCASE_STATUSES:
             continue
 
+        sched_dt = parse_iso_utc(ev.get("scheduled_at"))
+        # Erken test girişinden kalan sahte 'live' durumunu vitrinde 'public_listed' (planlandı) olarak düzelt
+        if ev_status == "live" and sched_dt is not None and (sched_dt - timedelta(minutes=15)) > now_utc:
+            ev = dict(ev)
+            ev["visibility_status"] = "public_listed"
+            ev_status = "public_listed"
+
         if clean_lang and clean_lang != "ALL":
             if str(ev.get("target_lang") or "").strip().upper() != clean_lang:
                 continue
@@ -355,7 +362,6 @@ def discover_events(
             if str(ev.get("club_type") or "").strip().lower() != clean_type:
                 continue
 
-        sched_dt = parse_iso_utc(ev.get("scheduled_at"))
         if clean_time == "live":
             if ev_status != "live":
                 continue
@@ -827,21 +833,35 @@ def create_event_livekit_token(
     if is_host:
         effective_role = "speaker"
         # Organizatör kontrol amaçlı erken girdiyse (>15 dk kala) 'live' yapma;
-        # yalnızca scheduled_at - 15 dk <= şu_an_utc aralığındayken otomatik 'live' yap.
+        # yalnızca scheduled_at - 15 dk <= şu_an_utc <= scheduled_at + duration_minutes + 30 dk aralığında 'live' yap.
         now_utc = datetime.now(timezone.utc)
         sched_dt = parse_iso_utc(event_row.get("scheduled_at"))
-        if current_status in ("draft_invite_only", "public_listed", "scheduled"):
-            if sched_dt is None or (sched_dt - timedelta(minutes=15)) <= now_utc:
-                try:
-                    _safe_update_row(
-                        db,
-                        "events",
-                        event_id,
-                        {"visibility_status": "live", "started_at": now_utc.isoformat()},
-                    )
-                    effective_visibility_status = "live"
-                except Exception as live_exc:
-                    logger.warning(f"[Events LiveKit] Auto-live update warning for {event_id}: {live_exc}")
+        duration_min = max(1, int(event_row.get("duration_minutes") or 45))
+        in_live_window = (
+            sched_dt is None
+            or (
+                (sched_dt - timedelta(minutes=15)) <= now_utc
+                <= (sched_dt + timedelta(minutes=duration_min + 30))
+            )
+        )
+        if in_live_window and current_status in ("draft_invite_only", "public_listed", "scheduled"):
+            try:
+                _safe_update_row(
+                    db,
+                    "events",
+                    event_id,
+                    {"visibility_status": "live", "started_at": now_utc.isoformat()},
+                )
+                effective_visibility_status = "live"
+            except Exception as live_exc:
+                logger.warning(f"[Events LiveKit] Auto-live update warning for {event_id}: {live_exc}")
+        elif not in_live_window and current_status == "live":
+            # Erken hazırlık girişinde sahte 'live' kalmışsa 'public_listed' (planlandı) olarak koru
+            effective_visibility_status = "public_listed"
+            try:
+                _safe_update_row(db, "events", event_id, {"visibility_status": "public_listed"})
+            except Exception:
+                pass
     else:
         stats_before = fetch_event_attendee_stats(db, event_id)
         existing_roles: Dict[str, str] = stats_before["attendee_roles"]

@@ -21,7 +21,13 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
 import { downloadSessionIcs } from "../../utils/calendarUtils";
-import { EventItem, ClubType, formatLocalEventDateTime } from "../types";
+import {
+  EventItem,
+  ClubType,
+  formatLocalEventDateTime,
+  formatLocalEventClock,
+  isEventTrulyLive,
+} from "../types";
 
 export interface EventCardProps {
   event: EventItem;
@@ -84,7 +90,8 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   );
 
   const meta = CLUB_TYPE_META[event.club_type] || CLUB_TYPE_META.speaking;
-  const isLive = event.visibility_status === "live";
+  const isLive = isEventTrulyLive(event);
+  const localClock = formatLocalEventClock(event.scheduled_at, language);
   const maxSpeakers = Math.max(1, Number(event.max_participants || 12));
   const speakers = liveSpeakerCount;
   const fillPercent = Math.min(100, Math.round((speakers / maxSpeakers) * 100));
@@ -229,7 +236,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             </span>
           </div>
 
-          {isLive && (
+          {isLive ? (
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-black tracking-wide animate-pulse ${
                 isDark
@@ -240,7 +247,20 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
               <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
               <span>🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}</span>
             </span>
-          )}
+          ) : event.visibility_status !== "completed" && event.visibility_status !== "expired" ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
+                isDark
+                  ? "bg-slate-800/90 border-slate-700 text-slate-300"
+                  : "bg-slate-100 border-slate-300 text-slate-700"
+              }`}
+            >
+              <span>
+                📅 {t("events_badge_scheduled", "Planlandı")}
+                {localClock ? ` • ${localClock}` : ""}
+              </span>
+            </span>
+          ) : null}
         </div>
 
         {/* Başlık */}
