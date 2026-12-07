@@ -14,7 +14,8 @@ class EventCreateRequest(BaseModel):
         ..., description="CEFR seviye aralığı"
     )
     scheduled_at: datetime = Field(..., description="ISO 8601 UTC planlanan başlangıç zamanı")
-    duration_minutes: int = Field(default=45, ge=20, le=120, description="Etkinlik süresi (20-120 dakika)")
+    duration_minutes: int = Field(default=45, ge=1, description="Etkinlik süresi (15-60 dakika)")
+    is_recurring: bool = Field(default=False, description="Her hafta aynı gün ve saatte otomatik tekrarla")
     max_participants: int = Field(default=12, ge=2, le=20, description="Maksimum konuşmacı kapasitesi (2-20)")
     discussion_prompts: List[str] = Field(
         ..., min_length=3, description="En az 3 tartışma / etkinlik sorusu"

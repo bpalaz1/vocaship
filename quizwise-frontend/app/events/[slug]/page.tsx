@@ -2285,6 +2285,17 @@ export default function EventRoomPage() {
                   {event.duration_minutes} {t("ev_lobby_minutes_full", "dakika")}
                 </span>
               </span>
+              {event.is_recurring && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-extrabold ${
+                    isDark
+                      ? "bg-violet-500/20 border-violet-400/45 text-violet-200"
+                      : "bg-violet-100 border-violet-300 text-violet-900"
+                  }`}
+                >
+                  🔁 {t("events_badge_weekly", "Haftalık")}
+                </span>
+              )}
               <span className={`inline-flex items-center gap-1.5 font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>
                 <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
                 <span>

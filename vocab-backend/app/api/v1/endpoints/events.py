@@ -34,6 +34,7 @@ from app.services.event_service import (
     moderate_event_content,
     parse_iso_utc,
     run_stale_events_cleanup,
+    spawn_next_recurring_event,
 )
 
 logger = logging.getLogger("vocaship.events.api")
@@ -197,6 +198,17 @@ async def create_event(
     now_utc = datetime.now(timezone.utc)
     run_stale_events_cleanup(db)
 
+    if payload.duration_minutes > 60:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Kulüp süresi en fazla 60 dakika olabilir.",
+        )
+    if payload.duration_minutes < 15:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Kulüp süresi en az 15 dakika olmalıdır.",
+        )
+
     # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinlik kotasını kontrol et (maks. 3)
     try:
         host_events_res = (
@@ -244,6 +256,7 @@ async def create_event(
         "cefr_level": payload.cefr_level,
         "scheduled_at": payload.scheduled_at.isoformat(),
         "duration_minutes": payload.duration_minutes,
+        "is_recurring": bool(payload.is_recurring),
         "max_participants": payload.max_participants,
         "discussion_prompts": payload.discussion_prompts,
         "reading_text": payload.reading_text,
@@ -268,6 +281,7 @@ async def create_event(
 
     created.setdefault("invite_slug", invite_slug)
     created.setdefault("visibility_status", "public_listed")
+    created.setdefault("is_recurring", bool(payload.is_recurring))
     created.setdefault("speaker_count", 0)
     created.setdefault("listener_count", 0)
     created.setdefault("total_attendees", 0)
@@ -718,11 +732,16 @@ def complete_event(
             except Exception as exc:
                 logger.warning(f"[Events Complete] Could not increment completed_events_count for {host_id}: {exc}")
 
+    next_recurring_event = None
+    if not was_already_completed and bool(event_row.get("is_recurring")):
+        next_recurring_event = spawn_next_recurring_event(db, event_row)
+
     return {
         "event_id": event_id,
         "visibility_status": "completed",
         "completed_at": now_iso,
         "completed_events_count": new_completed_count,
+        "next_recurring_event": next_recurring_event,
         "message": "Etkinlik başarıyla tamamlandı.",
     }
 
@@ -1522,7 +1541,12 @@ def _cancel_host_event_impl(
         )
 
     try:
-        _safe_update_row(db, "events", event_id, {"visibility_status": "expired"})
+        _safe_update_row(
+            db,
+            "events",
+            event_id,
+            {"visibility_status": "expired", "is_recurring": False},
+        )
     except Exception as exc:
         logger.error(f"[Events Cancel] Update failed for {event_id}: {exc}")
         raise HTTPException(
@@ -1534,6 +1558,7 @@ def _cancel_host_event_impl(
         "status": "cancelled",
         "event_id": event_id,
         "visibility_status": "expired",
+        "is_recurring": False,
     }
 
 

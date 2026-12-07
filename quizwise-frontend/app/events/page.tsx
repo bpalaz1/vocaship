@@ -636,7 +636,7 @@ export default function EventsDiscoverPage() {
                       </h3>
 
                       <div
-                        className={`flex items-center gap-2 text-[11px] ${
+                        className={`flex flex-wrap items-center gap-2 text-[11px] ${
                           isDark ? "text-slate-400" : "text-slate-600"
                         }`}
                       >
@@ -650,6 +650,17 @@ export default function EventsDiscoverPage() {
                         <span>
                           {ev.duration_minutes} {t("events_min_short", "dk")}
                         </span>
+                        {ev.is_recurring && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                              isDark
+                                ? "bg-violet-500/20 border-violet-400/45 text-violet-200"
+                                : "bg-violet-100 border-violet-300 text-violet-900"
+                            }`}
+                          >
+                            🔁 {t("events_badge_weekly", "Haftalık")}
+                          </span>
+                        )}
                       </div>
                     </div>
 

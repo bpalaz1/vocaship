@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -133,6 +134,122 @@ def generate_invite_slug(db: Any = None) -> str:
     return f"CLB-{''.join(secrets.choice(_SLUG_ALPHABET) for _ in range(5))}"
 
 
+def _extract_missing_col_service(err_text: str) -> Optional[str]:
+    m = re.search(r"Could not find the '([^']+)' column", err_text)
+    if m:
+        return m.group(1)
+    m2 = re.search(r'column "([^"]+)" of relation "[^"]+" does not exist', err_text)
+    if m2:
+        return m2.group(1)
+    return None
+
+
+def _safe_insert_service(db: Any, table_name: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    candidate = dict(payload)
+    for _ in range(10):
+        try:
+            res = db.table(table_name).insert(candidate).execute()
+            if res.data and len(res.data) > 0:
+                return dict(res.data[0])
+            return candidate
+        except Exception as exc:
+            missing_col = _extract_missing_col_service(str(exc))
+            if missing_col and missing_col in candidate:
+                candidate.pop(missing_col, None)
+                continue
+            raise
+    return candidate
+
+
+def spawn_next_recurring_event(db: Any, event_row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """
+    is_recurring=True olan bir etkinlik completed veya expired olduğunda:
+    - Geçmiş kaydı arşivde tutup is_recurring=False işaretler,
+    - Aynı başlık, sorular, seviye, ücret ve süreyle scheduled_at + 7 gün tarihine
+      yeni bir aktif ('public_listed') oturum oluşturur.
+    """
+    if not event_row or not bool(event_row.get("is_recurring")):
+        return None
+
+    old_id = str(event_row.get("id") or "").strip()
+    host_id = str(event_row.get("host_id") or "").strip()
+    if not host_id:
+        return None
+
+    now_utc = datetime.now(timezone.utc)
+    orig_sched = parse_iso_utc(event_row.get("scheduled_at")) or now_utc
+    next_sched = orig_sched + timedelta(days=7)
+    while next_sched <= now_utc:
+        next_sched += timedelta(days=7)
+    next_sched_iso = next_sched.isoformat()
+
+    # Çift kopya koruma: aynı host + başlık + sonraki tarihli aktif kayıt zaten varsa yeniden üretme
+    title_str = str(event_row.get("title") or "").strip()
+    try:
+        existing_res = (
+            db.table("events")
+            .select("id, title, scheduled_at, visibility_status")
+            .eq("host_id", host_id)
+            .execute()
+        )
+        for row in (existing_res.data or []):
+            row_status = str(row.get("visibility_status") or "").strip().lower()
+            if row_status not in ("draft_invite_only", "public_listed", "scheduled", "live"):
+                continue
+            if str(row.get("title") or "").strip() == title_str:
+                row_dt = parse_iso_utc(row.get("scheduled_at"))
+                if row_dt is not None and abs((row_dt - next_sched).total_seconds()) < 120:
+                    return None
+    except Exception as dup_exc:
+        logger.debug(f"[Events Recurring] Duplicate check warning: {dup_exc}")
+
+    # Eski tamamlanan/süresi dolan kayıtta is_recurring bayrağını kapat ki bir daha tetiklenmesin
+    if old_id:
+        try:
+            db.table("events").update({"is_recurring": False}).eq("id", old_id).execute()
+        except Exception:
+            pass
+
+    new_id = str(uuid.uuid4())
+    new_slug = generate_invite_slug(db)
+    new_record: Dict[str, Any] = {
+        "id": new_id,
+        "host_id": host_id,
+        "title": title_str or "Dil Kulübü",
+        "club_type": event_row.get("club_type") or "speaking",
+        "target_lang": event_row.get("target_lang") or "EN",
+        "cefr_level": event_row.get("cefr_level") or "ALL",
+        "scheduled_at": next_sched_iso,
+        "duration_minutes": max(15, min(60, int(event_row.get("duration_minutes") or 45))),
+        "max_participants": int(event_row.get("max_participants") or 12),
+        "discussion_prompts": event_row.get("discussion_prompts") or [],
+        "reading_text": event_row.get("reading_text"),
+        "target_vocabulary": event_row.get("target_vocabulary") or [],
+        "price": float(event_row.get("price") or 0.0),
+        "currency": event_row.get("currency") or "TRY",
+        "linked_class_id": event_row.get("linked_class_id"),
+        "invite_slug": new_slug,
+        "visibility_status": "public_listed",
+        "is_recurring": True,
+        "report_count": 0,
+        "created_at": now_utc.isoformat(),
+    }
+    if event_row.get("description") is not None:
+        new_record["description"] = event_row.get("description")
+    if event_row.get("topic") is not None:
+        new_record["topic"] = event_row.get("topic")
+
+    try:
+        created = _safe_insert_service(db, "events", new_record)
+        logger.info(
+            f"[Events Recurring] Spawned next weekly occurrence {new_id} ({new_slug}) for {old_id} at {next_sched_iso}"
+        )
+        return created
+    except Exception as exc:
+        logger.warning(f"[Events Recurring] Could not spawn next occurrence for {old_id}: {exc}")
+        return None
+
+
 def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
     """
     Süresi dolan kulüp etkinliklerini otomatik olarak pasif arşive geçirir:
@@ -140,6 +257,7 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
        scheduled_at + 30 dakika < şu_an_utc ise visibility_status = 'expired' yapılır.
     2. Başlatılıp kapatılmayanlar ('live'):
        scheduled_at + duration_minutes + 30 dakika < şu_an_utc ise visibility_status = 'completed' yapılır.
+    3. Her iki durumda da is_recurring=True ise +7 gün sonrasına yeni oturum otomatik oluşturulur.
     """
     now_utc = datetime.now(timezone.utc)
     now_iso = now_utc.isoformat()
@@ -155,7 +273,7 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
             try:
                 res = (
                     db.table("events")
-                    .select("id, host_id, scheduled_at, visibility_status")
+                    .select("*")
                     .eq("visibility_status", status_val)
                     .execute()
                 )
@@ -172,6 +290,8 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
                 try:
                     db.table("events").update({"visibility_status": "expired"}).eq("id", ev_id).execute()
                     expired_event_ids.append(ev_id)
+                    if bool(ev.get("is_recurring")):
+                        spawn_next_recurring_event(db, ev)
                 except Exception as upd_exc:
                     logger.warning(f"[Events Cleanup] Could not expire event {ev_id}: {upd_exc}")
 
@@ -180,7 +300,7 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
         try:
             live_res = (
                 db.table("events")
-                .select("id, host_id, scheduled_at, started_at, duration_minutes, visibility_status")
+                .select("*")
                 .eq("visibility_status", "live")
                 .execute()
             )
@@ -196,17 +316,22 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
             duration_min = max(1, int(ev.get("duration_minutes") or 45))
             hard_end_utc = base_dt + timedelta(minutes=duration_min + 30)
             if now_utc > hard_end_utc:
+                completed_ok = False
                 try:
                     db.table("events").update(
                         {"visibility_status": "completed", "completed_at": now_iso}
                     ).eq("id", ev_id).execute()
                     completed_event_ids.append(ev_id)
+                    completed_ok = True
                 except Exception:
                     try:
                         db.table("events").update({"visibility_status": "completed"}).eq("id", ev_id).execute()
                         completed_event_ids.append(ev_id)
+                        completed_ok = True
                     except Exception as upd_exc:
                         logger.warning(f"[Events Cleanup] Could not complete stale live event {ev_id}: {upd_exc}")
+                if completed_ok and bool(ev.get("is_recurring")):
+                    spawn_next_recurring_event(db, ev)
     except Exception as exc:
         logger.warning(f"[Events Cleanup] General cleanup error: {exc}")
 

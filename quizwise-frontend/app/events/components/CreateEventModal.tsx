@@ -148,7 +148,8 @@ export default function CreateEventModal({
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("B1-B2");
   const [localDate, setLocalDate] = useState(getDefaultLocalDate());
   const [localTime, setLocalTime] = useState("20:00");
-  const [durationMinutes, setDurationMinutes] = useState<45 | 60>(45);
+  const [durationMinutes, setDurationMinutes] = useState<number>(45);
+  const [isRecurring, setIsRecurring] = useState<boolean>(false);
   const [maxParticipants, setMaxParticipants] = useState<number>(12);
 
   // Adım 2 — Zorunlu Pedagojik Materyal
@@ -213,6 +214,7 @@ export default function CreateEventModal({
     setLocalDate(defaultDate);
     setLocalTime(defaultTime);
     setDurationMinutes(45);
+    setIsRecurring(false);
     setMaxParticipants(12);
     setPrompts(["", "", ""]);
     setReadingText("");
@@ -401,7 +403,8 @@ export default function CreateEventModal({
           target_lang: targetLang,
           cefr_level: cefrLevel,
           scheduled_at: scheduledUtcIso,
-          duration_minutes: durationMinutes,
+          duration_minutes: Math.max(15, Math.min(60, Math.round(Number(durationMinutes) || 45))),
+          is_recurring: isRecurring,
           max_participants: maxParticipants,
           discussion_prompts: filledPrompts,
           reading_text: readingText.trim() || null,
@@ -735,20 +738,33 @@ export default function CreateEventModal({
                 </p>
               </div>
 
-              {/* Süre & Maksimum Konuşmacı Kontenjanı */}
+              {/* Süre (15–60 Dk) & Maksimum Konuşmacı Kontenjanı */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1.5">
-                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
-                    <Clock className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>{t("ev_create_duration_label", "Oturum Süresi")}</span>
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([45, 60] as const).map((mins) => (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                      <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>{t("ev_create_duration_label", "Oturum Süresi")}</span>
+                    </label>
+                    <span
+                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                        isDark
+                          ? "bg-slate-900 border-slate-700 text-indigo-300"
+                          : "bg-indigo-50 border-indigo-200 text-indigo-700"
+                      }`}
+                    >
+                      {t("ev_create_max_60_min", "Maks. 60 dk")}
+                    </span>
+                  </div>
+
+                  {/* Hızlı Seçim Butonları (30 / 45 / 60 dk) */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([30, 45, 60] as const).map((mins) => (
                       <button
                         key={mins}
                         type="button"
                         onClick={() => setDurationMinutes(mins)}
-                        className={`py-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                           durationMinutes === mins
                             ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
                             : isDark
@@ -759,6 +775,38 @@ export default function CreateEventModal({
                         {mins} {t("events_min_short", "dk")}
                       </button>
                     ))}
+                  </div>
+
+                  {/* Senkronize Özel Dakika Girişi (15–60 dk, 60 üzeri otomatik 60'a sabitlenir) */}
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[11px] font-semibold shrink-0 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                      {t("ev_create_custom_min_label", "Özel (15–60 dk)")}:
+                    </span>
+                    <div className="relative flex-1">
+                      <input
+                        type="number"
+                        min={15}
+                        max={60}
+                        value={durationMinutes}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === "") {
+                            setDurationMinutes(15);
+                            return;
+                          }
+                          const num = Math.floor(Number(raw));
+                          if (!Number.isFinite(num)) return;
+                          setDurationMinutes(num > 60 ? 60 : Math.max(0, num));
+                        }}
+                        onBlur={() => {
+                          setDurationMinutes((prev) => Math.max(15, Math.min(60, Number(prev) || 45)));
+                        }}
+                        className={`w-full px-3 py-1.5 pr-9 rounded-xl border text-xs font-mono font-bold focus:outline-none ${inputCls}`}
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 pointer-events-none">
+                        {t("events_min_short", "dk")}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -787,6 +835,46 @@ export default function CreateEventModal({
                   </div>
                 </div>
               </div>
+
+              {/* Haftalık Tekrar (Weekly Recurring) Anahtarı */}
+              <button
+                type="button"
+                onClick={() => setIsRecurring((prev) => !prev)}
+                className={`w-full p-3.5 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-3 ${
+                  isRecurring
+                    ? isDark
+                      ? "bg-indigo-500/15 border-indigo-400/60"
+                      : "bg-indigo-50 border-indigo-400"
+                    : subBoxCls
+                }`}
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className={`text-xs font-black flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
+                    <span>🔁</span>
+                    <span>
+                      {t("ev_create_recurring_label", "Her hafta aynı gün ve saatte tekrarla")}
+                    </span>
+                  </div>
+                  <p className={`text-[11px] leading-snug ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                    {t(
+                      "ev_create_recurring_desc",
+                      "Oturum bittiğinde gelecek haftanın kulübü otomatik açılır (aktif kotanızdan yalnızca 1 slot kullanır)."
+                    )}
+                  </p>
+                </div>
+
+                <div
+                  className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                    isRecurring
+                      ? "bg-indigo-600 justify-end"
+                      : isDark
+                      ? "bg-slate-700 justify-start"
+                      : "bg-slate-300 justify-start"
+                  }`}
+                >
+                  <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                </div>
+              </button>
             </div>
           )}
 

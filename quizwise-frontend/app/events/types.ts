@@ -24,6 +24,7 @@ export interface EventItem {
   cefr_level: CefrBand;
   scheduled_at: string; // ISO UTC
   duration_minutes: number;
+  is_recurring?: boolean;
   max_participants: number;
   speaker_count: number;
   listener_count: number;
@@ -95,6 +96,7 @@ export function normalizeEventItem(raw: any): EventItem {
     cefr_level,
     scheduled_at: String(raw?.scheduled_at || new Date().toISOString()),
     duration_minutes: Number(raw?.duration_minutes ?? 45),
+    is_recurring: Boolean(raw?.is_recurring),
     max_participants: Number(raw?.max_participants ?? 12),
     speaker_count: Number(raw?.speaker_count ?? 0),
     listener_count: Number(raw?.listener_count ?? 0),
