@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   VideoTrack,
   useTracks,
+  useParticipants,
   useLocalParticipant,
   useRoomContext,
   isTrackReference,
@@ -15,15 +16,20 @@ import {
   Highlighter,
   Eraser,
   Type,
-  ArrowLeft,
   Sparkles,
   Trash2,
   ZoomIn,
   ZoomOut,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   MonitorUp,
   MonitorOff,
+  Maximize2,
+  Minimize2,
+  Crown,
+  MicOff,
   Lock,
   Unlock,
   Loader2,
@@ -37,10 +43,10 @@ import { useAppTheme } from "../../context/ThemeContext";
 
 export interface EventSmartBoardProps {
   eventId: string;
+  hostId?: string;
   isHost: boolean;
   canPublish: boolean;
   onNotify?: (msg: string) => void;
-  onBackToPrompts?: () => void;
   initialSharedText?: string | null;
 }
 
@@ -108,18 +114,42 @@ async function loadPdfJsLib(): Promise<any> {
 
 export default function EventSmartBoard({
   eventId,
+  hostId,
   isHost,
   canPublish,
   onNotify,
-  onBackToPrompts,
   initialSharedText,
 }: EventSmartBoardProps) {
   const { t } = useLanguage();
   const { isDark } = useAppTheme();
   const room = useRoomContext();
   const { localParticipant, isScreenShareEnabled } = useLocalParticipant();
+  const participants = useParticipants();
+  const cameraTracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }]);
   const screenTracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }]);
   const activeScreenTrack = screenTracks.find((tr) => isTrackReference(tr));
+
+  const [isBoardFullscreen, setIsBoardFullscreen] = useState<boolean>(false);
+  const [camerasCollapsed, setCamerasCollapsed] = useState<boolean>(false);
+
+  const cameraTrackByIdentity = useMemo(() => {
+    const map = new Map<string, (typeof cameraTracks)[number]>();
+    for (const tr of cameraTracks) {
+      if (isTrackReference(tr) && tr.participant?.identity) {
+        map.set(tr.participant.identity, tr);
+      }
+    }
+    return map;
+  }, [cameraTracks]);
+
+  useEffect(() => {
+    if (!isBoardFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsBoardFullscreen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isBoardFullscreen]);
 
   // Araç & Yetki Durumları
   const [activeTool, setActiveTool] = useState<BoardTool>("pen");
@@ -546,36 +576,25 @@ export default function EventSmartBoard({
 
   return (
     <div
-      className={`rounded-3xl border shadow-2xl overflow-hidden flex flex-col ${
-        isDark
-          ? "bg-slate-900/95 border-indigo-500/35"
-          : "bg-white border-indigo-300 shadow-md"
-      }`}
+      className={
+        isBoardFullscreen
+          ? "fixed inset-0 z-50 bg-slate-950 flex flex-col overflow-hidden"
+          : `rounded-3xl border shadow-2xl overflow-hidden flex flex-col ${
+              isDark
+                ? "bg-slate-900/95 border-indigo-500/35"
+                : "bg-white border-indigo-300 shadow-md"
+            }`
+      }
     >
-      {/* ÜST TAHTA ARAÇ ÇUBUĞU */}
+      {/* TEK SATIRLIK KOMPAKT TAHTA ARAÇ ÇUBUĞU */}
       <div
-        className={`px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
-          isDark
-            ? "bg-slate-950/90 border-slate-800"
+        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b shrink-0 ${
+          isDark || isBoardFullscreen
+            ? "bg-slate-950/95 border-slate-800"
             : "bg-slate-100 border-slate-300"
         }`}
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          {onBackToPrompts && (
-            <button
-              type="button"
-              onClick={onBackToPrompts}
-              className={`px-2.5 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1 transition cursor-pointer ${
-                isDark
-                  ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
-                  : "bg-white hover:bg-indigo-50 border-slate-300 text-indigo-700"
-              }`}
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{t("ev_board_back_prompts", "Amaç & Sorulara Dön")}</span>
-            </button>
-          )}
-
           {/* Organizatör için PDF & Ortak Metin Yükleme */}
           {isHost && (
             <>
@@ -590,7 +609,8 @@ export default function EventSmartBoard({
                 type="button"
                 disabled={uploadingPdf}
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-60"
+                title={t("ev_board_upload_pdf", "PDF Yükle")}
+                className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition cursor-pointer disabled:opacity-60"
               >
                 {uploadingPdf ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -606,14 +626,15 @@ export default function EventSmartBoard({
                   setDraftSharedText(sharedBoardText);
                   setShowTextNoteModal(true);
                 }}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 transition cursor-pointer ${
-                  isDark
+                title={t("ev_board_shared_text_btn", "Ortak Metin")}
+                className={`px-2 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                  isDark || isBoardFullscreen
                     ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-emerald-300"
                     : "bg-white hover:bg-emerald-50 border-slate-300 text-emerald-800"
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t("ev_board_shared_text_btn", "Ortak Metin")}</span>
+                <span className="hidden xl:inline">{t("ev_board_shared_text_btn", "Ortak Metin")}</span>
               </button>
             </>
           )}
@@ -622,8 +643,8 @@ export default function EventSmartBoard({
           {canDraw ? (
             <>
               <div
-                className={`flex items-center p-0.5 rounded-xl border flex-wrap ${
-                  isDark
+                className={`flex items-center p-0.5 rounded-xl border ${
+                  isDark || isBoardFullscreen
                     ? "bg-slate-900 border-slate-800"
                     : "bg-white border-slate-300"
                 }`}
@@ -632,93 +653,93 @@ export default function EventSmartBoard({
                   type="button"
                   onClick={() => setActiveTool("pen")}
                   title={t("ev_board_tool_pen", "Kalem")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "pen"
                       ? "bg-indigo-600 text-white"
-                      : isDark
+                      : isDark || isBoardFullscreen
                       ? "text-slate-400 hover:text-white"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t("ev_board_tool_pen", "Kalem")}</span>
+                  <span className="hidden 2xl:inline">{t("ev_board_tool_pen", "Kalem")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTool("highlighter")}
                   title={t("ev_board_tool_highlighter", "Fosforlu")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "highlighter"
                       ? "bg-amber-500 text-slate-950"
-                      : isDark
+                      : isDark || isBoardFullscreen
                       ? "text-slate-400 hover:text-white"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Highlighter className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t("ev_board_tool_highlighter", "Fosforlu")}</span>
+                  <span className="hidden 2xl:inline">{t("ev_board_tool_highlighter", "Fosforlu")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTool("eraser")}
                   title={t("ev_board_tool_eraser", "Silgi")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "eraser"
                       ? "bg-slate-700 text-white"
-                      : isDark
+                      : isDark || isBoardFullscreen
                       ? "text-slate-400 hover:text-white"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Eraser className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t("ev_board_tool_eraser", "Silgi")}</span>
+                  <span className="hidden 2xl:inline">{t("ev_board_tool_eraser", "Silgi")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTool("text")}
                   title={t("ev_board_tool_text", "Metin")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "text"
                       ? "bg-emerald-600 text-white"
-                      : isDark
+                      : isDark || isBoardFullscreen
                       ? "text-slate-400 hover:text-white"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Type className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t("ev_board_tool_text", "Metin")}</span>
+                  <span className="hidden 2xl:inline">{t("ev_board_tool_text", "Metin")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTool("laser")}
                   title={t("ev_board_tool_laser", "Lazer")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
                     activeTool === "laser"
                       ? "bg-rose-600 text-white"
-                      : isDark
+                      : isDark || isBoardFullscreen
                       ? "text-slate-400 hover:text-white"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t("ev_board_tool_laser", "Lazer")}</span>
+                  <span className="hidden 2xl:inline">{t("ev_board_tool_laser", "Lazer")}</span>
                 </button>
               </div>
 
               {/* Renk Paleti */}
-              <div className="flex items-center gap-1 px-1.5">
+              <div className="flex items-center gap-1 px-1">
                 {PEN_COLORS.map((hex) => (
                   <button
                     key={hex}
                     type="button"
                     onClick={() => setPenColor(hex)}
                     style={{ backgroundColor: hex }}
-                    className={`w-4 h-4 rounded-full border transition cursor-pointer ${
+                    className={`w-3.5 h-3.5 rounded-full border transition cursor-pointer ${
                       penColor === hex
                         ? "border-white scale-125 ring-2 ring-indigo-400/60"
-                        : "border-slate-600 opacity-80 hover:opacity-100"
+                        : "border-slate-500 opacity-80 hover:opacity-100"
                     }`}
-                    aria-label={`Renk ${hex}`}
+                    aria-label={hex}
                   />
                 ))}
               </div>
@@ -726,29 +747,45 @@ export default function EventSmartBoard({
               <button
                 type="button"
                 onClick={handleClearCanvas}
-                title="Sayfa Çizimlerini Temizle"
-                className="p-1.5 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 text-slate-400 hover:text-rose-300 transition cursor-pointer"
+                title={t("ev_board_clear", "Temizle")}
+                className={`p-1.5 rounded-xl border transition cursor-pointer ${
+                  isDark || isBoardFullscreen
+                    ? "bg-slate-900 hover:bg-rose-950/60 border-slate-800 text-slate-400 hover:text-rose-300"
+                    : "bg-white hover:bg-rose-50 border-slate-300 text-slate-600 hover:text-rose-600"
+                }`}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-semibold text-slate-400">
-              <Lock className="w-3 h-3 text-slate-500" />
-              <span>Canlı İzleme Modu (Salt-Okunur)</span>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-semibold ${
+                isDark || isBoardFullscreen
+                  ? "bg-slate-900 border-slate-800 text-slate-400"
+                  : "bg-white border-slate-300 text-slate-600"
+              }`}
+            >
+              <Lock className="w-3 h-3" />
+              <span>{t("ev_board_readonly", "İzleme Modu")}</span>
             </span>
           )}
         </div>
 
-        {/* SAĞ: YAKINLAŞTIRMA, ORTAK ÇİZİM ANAHTARI & EKRAN PAYLAŞIMI */}
+        {/* SAĞ: ZOOM, ORTAK ÇİZİM, EKRAN PAYLAŞIMI & TAM EKRAN */}
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Zoom Kontrolleri */}
-          <div className="flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-300">
+          <div
+            className={`flex items-center gap-0.5 px-1 py-0.5 rounded-xl border text-[11px] font-mono ${
+              isDark || isBoardFullscreen
+                ? "bg-slate-900 border-slate-800 text-slate-300"
+                : "bg-white border-slate-300 text-slate-700"
+            }`}
+          >
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(75, z - 25))}
-              className="p-1 hover:text-white cursor-pointer"
-              title="Uzaklaştır"
+              className="p-1 hover:text-indigo-500 cursor-pointer"
+              title="-25%"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -756,8 +793,8 @@ export default function EventSmartBoard({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(200, z + 25))}
-              className="p-1 hover:text-white cursor-pointer"
-              title="Yakınlaştır"
+              className="p-1 hover:text-indigo-500 cursor-pointer"
+              title="+25%"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -768,21 +805,30 @@ export default function EventSmartBoard({
               <button
                 type="button"
                 onClick={handleToggleParticipantDraw}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+                title={
                   allowParticipantDraw
-                    ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                    : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
+                    ? t("ev_board_collab_on", "Ortak Çizim")
+                    : t("ev_board_collab_off", "Çizim İzni")
+                }
+                className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer ${
+                  allowParticipantDraw
+                    ? isDark || isBoardFullscreen
+                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-400 text-emerald-900"
+                    : isDark || isBoardFullscreen
+                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
+                    : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
                 }`}
               >
                 {allowParticipantDraw ? (
                   <>
                     <Unlock className="w-3.5 h-3.5" />
-                    <span>✏️ Ortak Çizim Açık</span>
+                    <span className="hidden lg:inline">{t("ev_board_collab_on", "Ortak Çizim")}</span>
                   </>
                 ) : (
                   <>
                     <Lock className="w-3.5 h-3.5" />
-                    <span>✏️ Katılımcı Çizimine İzin Ver</span>
+                    <span className="hidden lg:inline">{t("ev_board_collab_off", "Çizim İzni")}</span>
                   </>
                 )}
               </button>
@@ -790,31 +836,72 @@ export default function EventSmartBoard({
               <button
                 type="button"
                 onClick={() => void handleToggleScreenShare()}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+                title={
+                  isScreenShareEnabled
+                    ? t("ev_board_screen_stop", "Durdur")
+                    : t("ev_board_screen_share", "Ekran")
+                }
+                className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer ${
                   isScreenShareEnabled
                     ? "bg-rose-600 border-rose-500 text-white"
-                    : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
+                    : isDark || isBoardFullscreen
+                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
+                    : "bg-white hover:bg-slate-100 border-slate-300 text-slate-800"
                 }`}
               >
                 {isScreenShareEnabled ? (
                   <>
                     <MonitorOff className="w-3.5 h-3.5" />
-                    <span>Paylaşımı Durdur</span>
+                    <span className="hidden lg:inline">{t("ev_board_screen_stop", "Durdur")}</span>
                   </>
                 ) : (
                   <>
-                    <MonitorUp className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Ekran Paylaş</span>
+                    <MonitorUp className="w-3.5 h-3.5 text-cyan-500" />
+                    <span className="hidden lg:inline">{t("ev_board_screen_share", "Ekran")}</span>
                   </>
                 )}
               </button>
             </>
           )}
+
+          {/* TAM EKRAN / KÜÇÜLT ANAHTARI */}
+          <button
+            type="button"
+            onClick={() => setIsBoardFullscreen((prev) => !prev)}
+            title={
+              isBoardFullscreen
+                ? t("ev_board_exit_fullscreen", "Küçült")
+                : t("ev_board_fullscreen", "Tam Ekran")
+            }
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black border flex items-center gap-1 transition cursor-pointer ${
+              isBoardFullscreen
+                ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-400 text-white shadow-md"
+                : isDark
+                ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
+                : "bg-white hover:bg-indigo-50 border-indigo-300 text-indigo-700"
+            }`}
+          >
+            {isBoardFullscreen ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>{t("ev_board_exit_fullscreen", "Küçült")}</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>{t("ev_board_fullscreen", "Tam Ekran")}</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
       {/* ANA TAHTA SAHNESİ: EKRAN PAYLAŞIMI VEYA PDF + ŞEFFAF ÇİZİM TUVALİ */}
-      <div className="relative flex-1 bg-slate-950/90 overflow-auto p-3 sm:p-4 min-h-[420px] flex flex-col items-center justify-center">
+      <div
+        className={`relative flex-1 bg-slate-950/90 overflow-auto p-3 sm:p-4 flex flex-col items-center justify-center ${
+          isBoardFullscreen ? "min-h-0" : "min-h-[420px]"
+        }`}
+      >
         {activeScreenTrack && isTrackReference(activeScreenTrack) ? (
           <div className="w-full space-y-2">
             <div className="flex items-center justify-between px-2 text-xs font-bold text-cyan-300">
@@ -1002,6 +1089,65 @@ export default function EventSmartBoard({
           </div>
         </div>
       )}
+      {/* TAM EKRAN MODUNDA SAĞ ALT KOMPAKT DARALTILABİLİR MİNİ KAMERA ŞERİDİ */}
+      {isBoardFullscreen && participants.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-[60] max-w-[92vw] rounded-2xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setCamerasCollapsed((prev) => !prev)}
+            className="w-full px-3 py-1.5 flex items-center justify-between gap-3 text-[11px] font-bold text-slate-200 hover:bg-slate-800/80 transition cursor-pointer"
+          >
+            <span>
+              📹 {t("ev_board_cameras_strip", "Kameralar")} ({participants.length})
+            </span>
+            {camerasCollapsed ? (
+              <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            )}
+          </button>
+
+          {!camerasCollapsed && (
+            <div className="p-2 pt-1 flex items-center gap-2 overflow-x-auto max-w-[420px] sm:max-w-[540px]">
+              {participants.map((p) => {
+                const trackRef = cameraTrackByIdentity.get(p.identity);
+                const speaking = p.isSpeaking;
+                const isParticipantHost = Boolean(hostId && p.identity === hostId);
+                return (
+                  <div
+                    key={`fs-cam-${p.identity}`}
+                    className={`relative w-28 sm:w-32 aspect-video rounded-xl bg-slate-950 overflow-hidden border-2 shrink-0 ${
+                      speaking
+                        ? "border-emerald-400 ring-1 ring-emerald-400/50"
+                        : "border-slate-800"
+                    }`}
+                  >
+                    {trackRef && isTrackReference(trackRef) ? (
+                      <VideoTrack trackRef={trackRef} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-950">
+                        <span className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 text-indigo-300 text-xs font-black flex items-center justify-center">
+                          {(p.name || p.identity || "K").slice(0, 1).toUpperCase()}
+                        </span>
+                      </div>
+                    )}
+                    <div className="absolute bottom-1 left-1 right-1 px-1.5 py-0.5 rounded bg-black/70 flex items-center justify-between gap-1">
+                      <span className="text-[9px] font-bold text-white truncate flex items-center gap-1">
+                        {isParticipantHost && <Crown className="w-2.5 h-2.5 text-amber-400 shrink-0" />}
+                        <span className="truncate">{p.name || p.identity}</span>
+                      </span>
+                      {!p.isMicrophoneEnabled && (
+                        <MicOff className="w-2.5 h-2.5 text-rose-400 shrink-0" />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ORTAK METİN EKLEME MODALI */}
       {showTextNoteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">

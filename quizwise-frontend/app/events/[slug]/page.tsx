@@ -544,11 +544,6 @@ function ClubLiveStage({
     }
   };
 
-  const handleToggleEventBoard = () => {
-    if (!isHost) return;
-    handleSwitchStageMode(isBoardActive ? "prompts" : "whiteboard");
-  };
-
   const handleChangePrompt = (nextIdx: number) => {
     if (prompts.length === 0) return;
     const clamped = Math.max(0, Math.min(prompts.length - 1, nextIdx));
@@ -743,25 +738,27 @@ function ClubLiveStage({
                 : `🎧 ${t("ev_room_role_listener", "Dinleyici")}`}
             </span>
 
-            {isHost && (
-              <button
-                type="button"
-                onClick={handleToggleEventBoard}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black border flex items-center gap-1.5 transition cursor-pointer ${
-                  isBoardActive
-                    ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-400 text-white shadow-md shadow-indigo-600/25"
-                    : isDark
-                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
-                    : "bg-white hover:bg-indigo-50 border-indigo-300 text-indigo-700"
-                }`}
-              >
-                <span>
-                  {isBoardActive
-                    ? `🎨 ${t("ev_room_close_board", "Akıllı Tahtayı Kapat")}`
-                    : `🎨 ${t("ev_room_open_board", "Akıllı Tahtayı Aç")}`}
-                </span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void handleCopyRoomInvite()}
+              title={t("ev_create_copy_link", "Davet Linkini Kopyala")}
+              className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                copiedRoomInvite
+                  ? isDark
+                    ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                    : "bg-emerald-100 border-emerald-400 text-emerald-800"
+                  : isDark
+                  ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
+                  : "bg-white hover:bg-slate-100 border-slate-300 text-slate-900"
+              }`}
+            >
+              {copiedRoomInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>
+                {copiedRoomInvite
+                  ? t("ev_lobby_copied_short", "Kopyalandı!")
+                  : `🔗 ${t("events_btn_invite_link", "Davet Linki")}`}
+              </span>
+            </button>
 
             {isHost && event.visibility_status !== "live" && (
               <button
@@ -925,10 +922,10 @@ function ClubLiveStage({
           {isBoardActive ? (
             <EventSmartBoard
               eventId={event.id}
+              hostId={event.host_id}
               isHost={isHost}
               canPublish={canPublish}
               onNotify={showToast}
-              onBackToPrompts={() => handleSwitchStageMode("prompts")}
               initialSharedText={event.reading_text}
             />
           ) : (
@@ -1477,86 +1474,6 @@ function ClubLiveStage({
             )}
           </div>
 
-          {/* AKILLI DAVET PAYLAŞIM KARTI (ODA İÇİ) */}
-          {(() => {
-            const roomMaxSpeakers = Math.max(1, Number(event.max_participants || 12));
-            const roomSpeakerCount = Math.max(0, Number(event.speaker_count || 0));
-            const remainingRoomSpots = Math.max(0, roomMaxSpeakers - roomSpeakerCount);
-            return (
-              <div
-                className={`p-4 rounded-3xl border space-y-2.5 ${
-                  isDark
-                    ? "bg-slate-900/90 border-slate-800 shadow-lg"
-                    : "bg-[#f8fafc] border-slate-300 shadow-sm"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`text-[11px] font-black uppercase tracking-wider ${
-                      isDark ? "text-slate-300" : "text-slate-700"
-                    }`}
-                  >
-                    🔗 {t("ev_room_invite_share_title", "Akıllı Davet Paylaşımı")}
-                  </span>
-                  {remainingRoomSpots > 0 ? (
-                    <span
-                      className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-                        isDark
-                          ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
-                          : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                      }`}
-                    >
-                      {remainingRoomSpots} / {roomMaxSpeakers} {t("ev_lobby_spots_open", "konuşmacı yeri açık")}
-                    </span>
-                  ) : (
-                    <span
-                      className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-                        isDark
-                          ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-300"
-                          : "bg-cyan-100 border-cyan-300 text-cyan-800"
-                      }`}
-                    >
-                      🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
-                    </span>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleCopyRoomInvite()}
-                  className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    copiedRoomInvite
-                      ? isDark
-                        ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                        : "bg-emerald-100 border-emerald-400 text-emerald-800"
-                      : isDark
-                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100"
-                      : "bg-white hover:bg-slate-100 border-slate-300 text-slate-900"
-                  }`}
-                >
-                  {copiedRoomInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>
-                    {copiedRoomInvite
-                      ? t("ev_lobby_copied_short", "Kopyalandı!")
-                      : `📋 ${t("ev_create_copy_link", "Davet Linkini Kopyala")}`}
-                  </span>
-                </button>
-
-                <p
-                  className={`text-[11px] leading-relaxed ${
-                    isDark ? "text-slate-400" : "text-slate-600"
-                  }`}
-                >
-                  {t(
-                    "ev_room_invite_capacity_note",
-                    "İlk {max} kişi kameralı konuşmacı olarak katılır; sonraki davetlileriniz otomatik olarak Dinleyici modunda yayını ve tahtayı izleyebilir.",
-                    { max: roomMaxSpeakers }
-                  )}
-                </p>
-              </div>
-            );
-          })()}
-
           {/* ÖĞRENCİ BULMA HUNİSİ KARTI (linked_class_slug varsa) */}
           {event.linked_class_slug && (
             <Link
@@ -1855,6 +1772,21 @@ export default function EventRoomPage() {
   useEffect(() => {
     void loadEventDetails();
   }, [loadEventDetails]);
+
+  // Canlı kulüp odası açıkken genel VocaShip Navbar'ını gizle, kapanınca geri aç
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (inRoom) {
+      document.documentElement.dataset.liveClubRoom = "1";
+    } else {
+      delete document.documentElement.dataset.liveClubRoom;
+    }
+    window.dispatchEvent(new Event("vocaship_live_club_room_change"));
+    return () => {
+      delete document.documentElement.dataset.liveClubRoom;
+      window.dispatchEvent(new Event("vocaship_live_club_room_change"));
+    };
+  }, [inRoom]);
 
   const isHost = Boolean(
     event && currentUserId && event.host_id.toLowerCase() === currentUserId.toLowerCase()

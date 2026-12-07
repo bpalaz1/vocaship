@@ -62,6 +62,19 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [isProCheckoutOpen, setIsProCheckoutOpen] = useState(false);
+  const [isLiveClubRoomOpen, setIsLiveClubRoomOpen] = useState(false);
+
+  useEffect(() => {
+    const syncLiveClub = () => {
+      if (typeof document === "undefined") return;
+      setIsLiveClubRoomOpen(document.documentElement.dataset.liveClubRoom === "1");
+    };
+    syncLiveClub();
+    window.addEventListener("vocaship_live_club_room_change", syncLiveClub);
+    return () => {
+      window.removeEventListener("vocaship_live_club_room_change", syncLiveClub);
+    };
+  }, [pathname]);
 
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -188,8 +201,8 @@ export default function Navbar() {
     (rawSubscriptionStatus === "trial" && computedTrialDaysLeft === 0);
   const isPaidPro = Boolean(user) && isPro && !isTrialActive && !isTrialExpired;
 
-  // Akıllı tahta sayfasında genel site üst menüsünü (Navbar) gizle; yalnızca tahtanın kendi çubuğu görünsün
-  if (pathname?.startsWith("/classroom/board")) {
+  // Akıllı tahta veya canlı kulüp odasında genel site üst menüsünü (Navbar) gizle; tüm ekran yüksekliği odaya ayrılsın
+  if (pathname?.startsWith("/classroom/board") || isLiveClubRoomOpen) {
     return (
       <>
         <AuthModal
