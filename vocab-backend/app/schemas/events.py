@@ -171,3 +171,16 @@ class EventPromoteRequest(BaseModel):
         if not clean or clean.lower() in ("none", "null", "undefined"):
             raise ValueError("Geçerli bir kullanıcı kimliği zorunludur.")
         return clean
+
+
+class EventKickRequest(BaseModel):
+    host_id: str = Field(..., min_length=1, description="Katılımcıyı odadan çıkaran organizatörün kimliği")
+    target_user_id: str = Field(..., min_length=1, description="Odadan çıkarılıp kalıcı yasaklanacak kullanıcının kimliği")
+
+    @field_validator("host_id", "target_user_id")
+    @classmethod
+    def validate_kick_ids(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean or clean.lower() in ("none", "null", "undefined"):
+            raise ValueError("Geçerli bir kullanıcı kimliği zorunludur.")
+        return clean

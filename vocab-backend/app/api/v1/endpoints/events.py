@@ -16,6 +16,7 @@ from app.schemas.events import (
     EventCheckoutRequest,
     EventCreateRequest,
     EventImportVocabRequest,
+    EventKickRequest,
     EventLiveKitTokenRequest,
     EventPromoteRequest,
     EventRateRequest,
@@ -48,6 +49,40 @@ _EVENT_PDF_DIR = (
     else os.path.join(tempfile.gettempdir(), "vocaship_event_pdfs")
 )
 _EVENT_BOARD_META: Dict[str, Dict[str, Any]] = {}
+_BANNED_EVENT_USERS: Dict[str, set] = {}
+_BANNED_DETAIL_MESSAGE = (
+    "Bu kulüp etkinliğinden organizatör tarafından kalıcı olarak çıkarıldınız."
+)
+
+
+def _is_user_banned_from_event(db: Any, event_id: str, user_id: str) -> bool:
+    """Kullanıcının ilgili etkinlikte kalıcı olarak yasaklı (is_banned) olup olmadığını kontrol eder."""
+    clean_ev = str(event_id or "").strip()
+    clean_uid = str(user_id or "").strip()
+    if not clean_ev or not clean_uid:
+        return False
+
+    if clean_uid.lower() in _BANNED_EVENT_USERS.get(clean_ev, set()):
+        return True
+
+    try:
+        res = (
+            db.table("event_attendees")
+            .select("*")
+            .eq("event_id", clean_ev)
+            .eq("user_id", clean_uid)
+            .limit(1)
+            .execute()
+        )
+        if res.data and len(res.data) > 0:
+            row = res.data[0]
+            if bool(row.get("is_banned")) or str(row.get("role") or "").strip().lower() == "banned":
+                _BANNED_EVENT_USERS.setdefault(clean_ev, set()).add(clean_uid.lower())
+                return True
+    except Exception as exc:
+        logger.debug(f"[Events Ban Check] Lookup warning for {clean_ev}/{clean_uid}: {exc}")
+
+    return False
 
 
 def _safe_event_pdf_key(event_id: str) -> str:
@@ -430,6 +465,7 @@ def get_my_managed_events(
 @router.get("/invite/{slug}", status_code=status.HTTP_200_OK)
 def get_event_by_invite_slug(
     slug: str,
+    user_id: Optional[str] = Query(default=None, description="Opsiyonel yasak kontrolü için kullanıcı kimliği"),
     db: Any = Depends(get_db),
 ):
     """
@@ -466,7 +502,18 @@ def get_event_by_invite_slug(
         )
 
     ev_id = str(event_row.get("id") or "")
-    host_info = fetch_host_summary(db, str(event_row.get("host_id") or ""))
+    clean_uid = str(user_id or "").strip()
+    event_host_id = str(event_row.get("host_id") or "").strip()
+    if (
+        clean_uid
+        and clean_uid.lower() != event_host_id.lower()
+        and _is_user_banned_from_event(db, ev_id, clean_uid)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=_BANNED_DETAIL_MESSAGE,
+        )
+    host_info = fetch_host_summary(db, event_host_id)
     stats = fetch_event_attendee_stats(db, ev_id)
     max_participants = int(event_row.get("max_participants") or 12)
     linked_class = fetch_linked_class_summary(db, event_row.get("linked_class_id"))
@@ -515,6 +562,16 @@ def register_for_event(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="EVENT_CLOSED",
+        )
+
+    event_host_id = str(event_row.get("host_id") or "").strip()
+    if (
+        payload.user_id.lower() != event_host_id.lower()
+        and _is_user_banned_from_event(db, event_id, payload.user_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=_BANNED_DETAIL_MESSAGE,
         )
 
     stats_before = fetch_event_attendee_stats(db, event_id)
@@ -730,6 +787,11 @@ def create_event_livekit_token(
     user_row = _get_user_by_id(db, payload.user_id) or {}
 
     is_host = str(event_row.get("host_id") or "").strip() == payload.user_id
+    if not is_host and _is_user_banned_from_event(db, event_id, payload.user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=_BANNED_DETAIL_MESSAGE,
+        )
     max_participants = int(event_row.get("max_participants") or 12)
 
     if is_host:
@@ -915,6 +977,112 @@ def promote_event_participant(
         "token": jwt_token,
         "server_url": livekit_url,
         "room_name": room_name,
+        "speaker_count": stats_after["speaker_count"],
+        "listener_count": stats_after["listener_count"],
+        "total_attendees": stats_after["total_attendees"],
+    }
+
+
+# =========================================================================
+# 7C. ODADAN ATMA & KALICI YASAKLAMA (POST /api/v1/events/{event_id}/kick)
+# =========================================================================
+@router.post("/{event_id}/kick", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/kick/", status_code=status.HTTP_200_OK, include_in_schema=False)
+async def kick_event_participant(
+    event_id: str,
+    payload: EventKickRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Organizatörün kötü niyetli bir katılımcıyı canlı kulüp odasından anında düşürüp
+    event_attendees tablosunda is_banned=True olarak kalıcı yasaklamasını sağlar.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    event_host_id = str(event_row.get("host_id") or "").strip()
+    if not event_host_id or event_host_id.lower() != payload.host_id.lower():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="ONLY_HOST_CAN_KICK",
+        )
+
+    if payload.target_user_id.lower() == event_host_id.lower():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="HOST_CANNOT_KICK_SELF",
+        )
+
+    # 1. event_attendees kaydını is_banned=True ve role='listener' olarak güncelle/ekle
+    attendee_row: Optional[Dict[str, Any]] = None
+    try:
+        a_res = (
+            db.table("event_attendees")
+            .select("*")
+            .eq("event_id", event_id)
+            .eq("user_id", payload.target_user_id)
+            .limit(1)
+            .execute()
+        )
+        if a_res.data and len(a_res.data) > 0:
+            attendee_row = dict(a_res.data[0])
+    except Exception as exc:
+        logger.warning(f"[Events Kick] Attendee lookup warning for {event_id}: {exc}")
+
+    if attendee_row and attendee_row.get("id"):
+        _safe_update_row(
+            db,
+            "event_attendees",
+            str(attendee_row["id"]),
+            {"is_banned": True, "role": "listener"},
+        )
+    else:
+        _safe_insert_row(
+            db,
+            "event_attendees",
+            {
+                "id": str(uuid.uuid4()),
+                "event_id": event_id,
+                "user_id": payload.target_user_id,
+                "role": "listener",
+                "is_banned": True,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+    _BANNED_EVENT_USERS.setdefault(event_id, set()).add(payload.target_user_id.lower())
+
+    # 2. LiveKit Server API ile katılımcıyı canlı odadan anında düşür
+    livekit_removed = False
+    livekit_url = (os.getenv("LIVEKIT_URL") or "").strip()
+    api_key = (os.getenv("LIVEKIT_API_KEY") or "").strip()
+    api_secret = (os.getenv("LIVEKIT_API_SECRET") or "").strip()
+    if livekit_url and api_key and api_secret:
+        try:
+            from livekit import api as livekit_api
+
+            room_name = f"vocaship-event-{event_id}"
+            async with livekit_api.LiveKitAPI(livekit_url, api_key, api_secret) as lkapi:
+                await lkapi.room.remove_participant(
+                    livekit_api.RoomParticipantIdentity(
+                        room=room_name,
+                        identity=payload.target_user_id,
+                    )
+                )
+            livekit_removed = True
+        except Exception as lk_exc:
+            logger.warning(
+                f"[Events Kick] LiveKit remove_participant warning for {payload.target_user_id}: {lk_exc}"
+            )
+
+    stats_after = fetch_event_attendee_stats(db, event_id)
+    return {
+        "status": "kicked_and_banned",
+        "event_id": event_id,
+        "target_user_id": payload.target_user_id,
+        "is_banned": True,
+        "livekit_removed": livekit_removed,
         "speaker_count": stats_after["speaker_count"],
         "listener_count": stats_after["listener_count"],
         "total_attendees": stats_after["total_attendees"],

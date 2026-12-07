@@ -203,13 +203,17 @@ def fetch_event_attendee_stats(db: Any, event_id: str) -> Dict[str, Any]:
         logger.debug(f"[Events] Attendee query warning for {event_id}: {exc}")
 
     seen_users: Dict[str, str] = {}
+    banned_users: set = set()
     for row in rows:
         uid = str(row.get("user_id") or "").strip()
         if not uid:
             continue
-        role = str(row.get("role") or "speaker").strip().lower()
-        if role not in ("speaker", "listener"):
-            role = "speaker"
+        raw_role = str(row.get("role") or "speaker").strip().lower()
+        if bool(row.get("is_banned")) or raw_role == "banned":
+            banned_users.add(uid)
+            seen_users.pop(uid, None)
+            continue
+        role = raw_role if raw_role in ("speaker", "listener") else "speaker"
         seen_users[uid] = role
 
     speaker_count = sum(1 for r in seen_users.values() if r == "speaker")
@@ -219,6 +223,7 @@ def fetch_event_attendee_stats(db: Any, event_id: str) -> Dict[str, Any]:
         "listener_count": listener_count,
         "total_attendees": len(seen_users),
         "attendee_roles": seen_users,
+        "banned_users": banned_users,
     }
 
 
