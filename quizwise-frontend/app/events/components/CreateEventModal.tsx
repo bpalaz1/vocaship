@@ -586,8 +586,18 @@ export default function CreateEventModal({
         {/* GÖVDE İÇERİĞİ */}
         <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
           {errorMsg && (
-            <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div
+              className={`rounded-xl p-3.5 border font-semibold text-xs sm:text-sm flex items-start gap-2.5 ${
+                isDark
+                  ? "bg-rose-950/60 border-rose-800 text-rose-200"
+                  : "bg-rose-50 border-rose-300 text-rose-900"
+              }`}
+            >
+              <AlertTriangle
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  isDark ? "text-rose-200" : "text-rose-900"
+                }`}
+              />
               <span className="leading-relaxed">{errorMsg}</span>
             </div>
           )}

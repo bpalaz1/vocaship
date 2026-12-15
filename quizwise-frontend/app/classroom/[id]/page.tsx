@@ -20,6 +20,7 @@ import {
   Loader2,
   BookOpen,
   Link2,
+  Lock,
 } from "lucide-react";
 import { useProfile } from "../../context/ProfileContext";
 import { useAuth } from "../../context/AuthContext";
@@ -28,6 +29,10 @@ import { useLanguage } from "../../context/LanguageContext";
 import SendMaterialModal from "../../components/classroom/SendMaterialModal";
 import ClassLiveQRModal from "../../components/classroom/ClassLiveQRModal";
 import { formatLocalSessionTime } from "../../utils/calendarUtils";
+import {
+  useSessionCountdown,
+  SessionCountdownBadge,
+} from "../../components/shared/SessionCountdownGate";
 
 interface RoomClassInfo {
   id: string;
@@ -39,6 +44,7 @@ interface RoomClassInfo {
   teacher_id?: string;
   owner_id?: string;
   user_role?: string;
+  duration_minutes?: number;
   created_at?: string;
 }
 
@@ -405,6 +411,15 @@ function ClassroomRoomContent() {
   const upcomingSessions = sessions.filter((s) => s.status !== "completed" && s.status !== "live");
   const pastSessions = sessions.filter((s) => s.status === "completed");
 
+  const nextScheduledAt =
+    activeLiveSession?.session_date_utc || upcomingSessions[0]?.session_date_utc || null;
+  const sessionCountdown = useSessionCountdown({
+    scheduledAt: nextScheduledAt,
+    durationMinutes: Number(classInfo?.duration_minutes || 60),
+    isHost: isTeacher,
+    isLive: Boolean(activeLiveSession),
+  });
+
   const handleStartLesson = async () => {
     if (!classInfo || isStartingLive) return;
     setIsStartingLive(true);
@@ -521,15 +536,30 @@ function ClassroomRoomContent() {
               <button
                 type="button"
                 onClick={handleStartLesson}
-                disabled={isStartingLive}
-                className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-emerald-500/25 transition active:scale-95 cursor-pointer disabled:opacity-60"
+                disabled={isStartingLive || sessionCountdown.isLocked}
+                className={`px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition ${
+                  sessionCountdown.isLocked
+                    ? isDark
+                      ? "bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed opacity-80"
+                      : "bg-slate-200 border border-slate-300 text-slate-500 cursor-not-allowed opacity-85"
+                    : "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-xl shadow-emerald-500/25 active:scale-95 cursor-pointer disabled:opacity-60"
+                }`}
               >
-                {isStartingLive ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                {sessionCountdown.isLocked ? (
+                  <>
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>{sessionCountdown.lockLabel}</span>
+                  </>
                 ) : (
-                  <Play className="w-4 h-4 fill-current" />
+                  <>
+                    {isStartingLive ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current" />
+                    )}
+                    <span>{t("cls_room_start_lesson", "▶️ Dersi Başlat")}</span>
+                  </>
                 )}
-                <span>{t("cls_room_start_lesson", "▶️ Dersi Başlat")}</span>
               </button>
             ) : activeLiveSession ? (
               <button
@@ -573,21 +603,41 @@ function ClassroomRoomContent() {
                       "Öğrencilerinizi davet edin ve hazır olduğunuzda canlı akıllı tahtayı başlatın."
                     )}
                   </p>
+                  {sessionCountdown.countdownText && (
+                    <div className="pt-1 max-w-md">
+                      <SessionCountdownBadge countdown={sessionCountdown} />
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleStartLesson}
-                    disabled={isStartingLive}
-                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-emerald-500/25 transition active:scale-95 cursor-pointer disabled:opacity-60"
+                    disabled={isStartingLive || sessionCountdown.isLocked}
+                    className={`px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition ${
+                      sessionCountdown.isLocked
+                        ? isDark
+                          ? "bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed opacity-80"
+                          : "bg-slate-200 border border-slate-300 text-slate-500 cursor-not-allowed opacity-85"
+                        : "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-xl shadow-emerald-500/25 active:scale-95 cursor-pointer disabled:opacity-60"
+                    }`}
                   >
-                    {isStartingLive ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                    {sessionCountdown.isLocked ? (
+                      <>
+                        <Lock className="w-4 h-4 shrink-0" />
+                        <span>{sessionCountdown.lockLabel}</span>
+                      </>
                     ) : (
-                      <Play className="w-4 h-4 fill-current" />
+                      <>
+                        {isStartingLive ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Play className="w-4 h-4 fill-current" />
+                        )}
+                        <span>{t("cls_room_start_lesson", "▶️ Dersi Başlat")}</span>
+                      </>
                     )}
-                    <span>{t("cls_room_start_lesson", "▶️ Dersi Başlat")}</span>
                   </button>
 
                   <button
@@ -761,11 +811,18 @@ function ClassroomRoomContent() {
                       )}`
                     : t("cls_room_student_wait_desc", "Öğretmeniniz dersi başlattığında burada canlı katılım butonu görünecektir.")}
                 </p>
+                {sessionCountdown.countdownText && (
+                  <div className="pt-1 max-w-md">
+                    <SessionCountdownBadge countdown={sessionCountdown} />
+                  </div>
+                )}
               </div>
 
               <button
                 type="button"
+                disabled={sessionCountdown.isLocked}
                 onClick={() => {
+                  if (sessionCountdown.isLocked) return;
                   const sidQuery = activeLiveSession?.session_id
                     ? `&sessionId=${encodeURIComponent(activeLiveSession.session_id)}`
                     : "";
@@ -776,14 +833,29 @@ function ClassroomRoomContent() {
                     `/classroom/board?classId=${encodeURIComponent(classId)}${sidQuery}&live=1&role=student${nameQuery}`
                   );
                 }}
-                className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-rose-600/30 transition active:scale-95 cursor-pointer shrink-0"
+                className={`px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition shrink-0 ${
+                  sessionCountdown.isLocked
+                    ? isDark
+                      ? "bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed opacity-80"
+                      : "bg-slate-200 border border-slate-300 text-slate-500 cursor-not-allowed opacity-85"
+                    : "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-lg shadow-rose-600/30 active:scale-95 cursor-pointer"
+                }`}
               >
-                <Radio className="w-4 h-4" />
-                <span>
-                  {activeLiveSession
-                    ? t("cls_room_join_live", "🔴 Canlı Derse Katıl")
-                    : t("cls_room_enter_board", "🔴 Canlı Tahtaya Gir")}
-                </span>
+                {sessionCountdown.isLocked ? (
+                  <>
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>{sessionCountdown.lockLabel}</span>
+                  </>
+                ) : (
+                  <>
+                    <Radio className="w-4 h-4" />
+                    <span>
+                      {activeLiveSession
+                        ? t("cls_room_join_live", "🔴 Canlı Derse Katıl")
+                        : t("cls_room_enter_board", "🔴 Canlı Tahtaya Gir")}
+                    </span>
+                  </>
+                )}
               </button>
             </div>
           </div>

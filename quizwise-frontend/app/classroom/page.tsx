@@ -269,6 +269,8 @@ function ClassroomContent() {
           duration_minutes: Number(rc.duration_minutes ?? 60),
           total_sessions: Number(rc.total_sessions ?? 0),
           completed_sessions: Number(rc.completed_sessions ?? 0),
+          attended_sessions: Number(rc.attended_sessions ?? rc.completed_sessions ?? 0),
+          missed_sessions: Number(rc.missed_sessions ?? rc.expired_sessions ?? 0),
           expired_sessions: Number(rc.expired_sessions ?? 0),
           active_sessions: Number(rc.active_sessions ?? 0),
           next_session_at: rc.next_session_at ?? null,
@@ -1030,11 +1032,11 @@ function ClassroomContent() {
                           cls.user_role === "teacher" ||
                           (cls.user_role !== "student" && cls.teacher_id === currentUserId);
                         const total = Number(cls.total_sessions || 0);
-                        const done = Number(cls.completed_sessions || 0);
-                        const expiredCount = Number(cls.expired_sessions || 0);
+                        const attended = Number(cls.attended_sessions ?? cls.completed_sessions ?? 0);
+                        const missed = Number(cls.missed_sessions ?? cls.expired_sessions ?? 0);
                         const isExpiredArchive =
                           String(cls.archive_status || "").toLowerCase() === "expired" ||
-                          (expiredCount > 0 && done === 0);
+                          (missed > 0 && attended === 0);
 
                         return (
                           <div
@@ -1048,12 +1050,19 @@ function ClassroomContent() {
                                 </span>
                                 {isExpiredArchive ? (
                                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200">
-                                    ⌛ Süresi Geçti (Yapılmadı)
+                                    ⌛ {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")} ({missed}/{total || missed})
                                   </span>
                                 ) : (
-                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-emerald-500/30 bg-slate-800 text-emerald-200">
-                                    ✅ Tamamlandı ({done}/{total || done})
-                                  </span>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-emerald-500/30 bg-slate-800 text-emerald-200">
+                                      ✅ {attended}/{total || attended} {t("cls_progress_done", "Ders Tamamlandı")}
+                                    </span>
+                                    {missed > 0 && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200">
+                                        ({missed} {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")})
+                                      </span>
+                                    )}
+                                  </div>
                                 )}
                               </div>
 

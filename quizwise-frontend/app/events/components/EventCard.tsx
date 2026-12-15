@@ -14,6 +14,7 @@ import {
   CalendarPlus,
   Download,
   Loader2,
+  Lock,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -21,6 +22,10 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
 import { downloadSessionIcs } from "../../utils/calendarUtils";
+import {
+  useSessionCountdown,
+  SessionCountdownBadge,
+} from "../../components/shared/SessionCountdownGate";
 import {
   EventItem,
   ClubType,
@@ -91,6 +96,14 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
 
   const meta = CLUB_TYPE_META[event.club_type] || CLUB_TYPE_META.speaking;
   const isLive = isEventTrulyLive(event);
+  const isClosed =
+    event.visibility_status === "completed" || event.visibility_status === "expired";
+  const countdown = useSessionCountdown({
+    scheduledAt: isClosed ? null : event.scheduled_at,
+    durationMinutes: event.duration_minutes || 45,
+    isHost: isEventHost,
+    isLive,
+  });
   const localClock = formatLocalEventClock(event.scheduled_at, language);
   const maxSpeakers = Math.max(1, Number(event.max_participants || 12));
   const speakers = liveSpeakerCount;
@@ -313,6 +326,11 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             </span>
           )}
         </div>
+
+        {/* Canlı Geri Sayım Sayacı */}
+        {!isClosed && countdown.countdownText && (
+          <SessionCountdownBadge countdown={countdown} compact />
+        )}
       </div>
 
       {/* Orta: Organizatör + Doluluk Çubuğu + Fiyat */}
@@ -398,21 +416,36 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         }`}
       >
         <div className="flex items-center gap-2">
-          <Link
-            href={detailHref}
-            className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
-          >
-            <span>
-              {isEventHost
-                ? `🚀 ${
-                    isLive
-                      ? t("event_return_room_btn", "Odaya Dön")
-                      : t("event_start_btn", "Etkinliği Başlat")
-                  }`
-                : `🎙️ ${t("event_join_btn", "Kulübe Katıl")}`}
-            </span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          {!isClosed && countdown.isLocked ? (
+            <button
+              type="button"
+              disabled
+              className={`flex-1 py-2.5 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-not-allowed opacity-85 ${
+                isDark
+                  ? "bg-slate-800/80 border-slate-700 text-slate-400"
+                  : "bg-slate-200 border-slate-300 text-slate-500"
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{countdown.lockLabel}</span>
+            </button>
+          ) : (
+            <Link
+              href={detailHref}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
+            >
+              <span>
+                {isEventHost
+                  ? `🚀 ${
+                      isLive
+                        ? t("event_return_room_btn", "Odaya Dön")
+                        : t("event_start_btn", "Etkinliği Başlat")
+                    }`
+                  : `🎙️ ${t("event_join_btn", "Kulübe Katıl")}`}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          )}
 
           <button
             type="button"

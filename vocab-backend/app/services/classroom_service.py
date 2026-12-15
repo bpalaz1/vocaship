@@ -610,6 +610,37 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
         now_utc = datetime.now(timezone.utc)
         _apply_auto_expiry_to_rows(db, sessions_list, now_utc=now_utc)
 
+        # Öğrenci sayısını ve kullanıcının gerçek katılım kayıtlarını session_attendees üzerinden çek
+        stu_count = int(c.get("student_count") or 0)
+        att_rows_for_class: List[Dict[str, Any]] = []
+        try:
+            att_res = db.table("session_attendees").select("*").eq("class_id", rid).execute()
+            att_rows_for_class = [dict(a) for a in (att_res.data or [])]
+            att_uids = {
+                str(a.get("student_id") or a.get("user_id"))
+                for a in att_rows_for_class
+                if a.get("student_id") or a.get("user_id")
+            }
+            if len(att_uids) > stu_count:
+                stu_count = len(att_uids)
+        except Exception:
+            pass
+
+        clean_req_uid = str(user_id or "").strip().lower()
+        user_attended_session_ids = set()
+        for a_row in att_rows_for_class:
+            row_uid = str(a_row.get("student_id") or a_row.get("user_id") or "").strip().lower()
+            if not clean_req_uid or row_uid != clean_req_uid:
+                continue
+            row_sid = str(a_row.get("session_id") or "").strip()
+            did_attend_row = bool(
+                a_row.get("attended") is True
+                or a_row.get("joined_at")
+                or str(a_row.get("attendance_status") or "").strip().lower() == "attended"
+            )
+            if row_sid and did_attend_row:
+                user_attended_session_ids.add(row_sid)
+
         total_sessions = len(sessions_list)
         completed_sessions = sum(
             1 for s in sessions_list if str(s.get("status") or "").lower() == "completed"
@@ -617,6 +648,27 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
         expired_sessions = sum(
             1 for s in sessions_list if str(s.get("status") or "").lower() == "expired"
         )
+
+        # Katılım bazlı ilerleme ayrımı: attended_sessions vs missed_sessions
+        attended_sessions = 0
+        missed_sessions = 0
+        for s in sessions_list:
+            s_status = str(s.get("status") or "scheduled").strip().lower()
+            sid = str(s.get("id") or "").strip()
+            s_dt = _parse_iso_utc(s.get("scheduled_at") or s.get("session_date_utc"))
+            s_dur = max(1, int(s.get("duration_minutes") or c.get("duration_minutes") or 60))
+            s_is_past = bool(s_dt and (s_dt + timedelta(minutes=s_dur)) < now_utc)
+            if is_teacher:
+                if s_status == "completed":
+                    attended_sessions += 1
+                elif s_status == "expired" or (s_status == "scheduled" and s_is_past):
+                    missed_sessions += 1
+            else:
+                if sid and sid in user_attended_session_ids and (s_status == "completed" or s_is_past):
+                    attended_sessions += 1
+                elif s_status in ("completed", "expired") or (s_status == "scheduled" and s_is_past):
+                    missed_sessions += 1
+
         active_session_rows = [
             s for s in sessions_list
             if str(s.get("status") or "scheduled").lower() in ("scheduled", "live")
@@ -655,26 +707,12 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
         is_fully_completed = bool(is_archived_class or (total_sessions > 0 and active_sessions == 0))
         archive_status: Optional[str] = None
         if is_fully_completed:
-            archive_status = "completed" if completed_sessions > 0 else "expired"
+            archive_status = "completed" if attended_sessions > 0 else "expired"
         user_role = "teacher" if is_teacher else "student"
 
         pricing = _resolve_class_pricing(c)
         invite_slug = str(c.get("invite_slug") or c.get("join_code") or c.get("pin") or c.get("code") or f"VCS-{rid[:4].upper()}").strip().upper()
         resolved_code = invite_slug
-
-        # Öğrenci sayısını session_attendees üzerinden hesapla
-        stu_count = int(c.get("student_count") or 0)
-        try:
-            att_res = db.table("session_attendees").select("*").eq("class_id", rid).execute()
-            att_uids = {
-                str(a.get("student_id") or a.get("user_id"))
-                for a in (att_res.data or [])
-                if a.get("student_id") or a.get("user_id")
-            }
-            if len(att_uids) > stu_count:
-                stu_count = len(att_uids)
-        except Exception:
-            pass
 
         enriched = {
             **c,
@@ -694,6 +732,8 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
             "duration_minutes": int(c.get("duration_minutes") or (sessions_list[0].get("duration_minutes") if sessions_list else 60) or 60),
             "total_sessions": total_sessions,
             "completed_sessions": completed_sessions,
+            "attended_sessions": attended_sessions,
+            "missed_sessions": missed_sessions,
             "expired_sessions": expired_sessions,
             "active_sessions": active_sessions,
             "next_session_at": next_session_at,

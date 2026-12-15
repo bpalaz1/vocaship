@@ -16,10 +16,15 @@ import {
   Archive,
   Loader2,
   Radio,
+  Lock,
 } from "lucide-react";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { formatLocalDateTime, getUserTimeZone } from "../../utils/calendarUtils";
+import {
+  useSessionCountdown,
+  SessionCountdownBadge,
+} from "../shared/SessionCountdownGate";
 
 export interface ClassroomItem {
   id: string;
@@ -37,6 +42,8 @@ export interface ClassroomItem {
   duration_minutes?: number;
   total_sessions?: number;
   completed_sessions?: number;
+  attended_sessions?: number;
+  missed_sessions?: number;
   expired_sessions?: number;
   active_sessions?: number;
   next_session_at?: string | null;
@@ -138,12 +145,37 @@ export default function ClassCard({
 
   const pricing = getPriceBadgeLabel(classroom);
   const totalSessions = Number(classroom.total_sessions || 0);
-  const completedSessions = Number(classroom.completed_sessions || 0);
+  const attendedSessions = Number(
+    classroom.attended_sessions ?? classroom.completed_sessions ?? 0
+  );
+  const missedSessions = Number(
+    classroom.missed_sessions ?? classroom.expired_sessions ?? 0
+  );
   const progressPct =
     totalSessions > 0
-      ? Math.min(100, Math.round((completedSessions / totalSessions) * 100))
+      ? Math.min(100, Math.round((attendedSessions / totalSessions) * 100))
       : 0;
   const inviteSlug = classroom.invite_slug || classroom.code;
+
+  const isLiveNow =
+    isActiveLesson ||
+    String(classroom.next_session_status || "").trim().toLowerCase() === "live";
+  const nextDateObj = classroom.next_session_at
+    ? new Date(classroom.next_session_at)
+    : null;
+  const isPastNextSession = Boolean(
+    nextDateObj &&
+      !isNaN(nextDateObj.getTime()) &&
+      nextDateObj.getTime() + Number(classroom.duration_minutes || 60) * 60 * 1000 < Date.now()
+  );
+  const isOverdueNow = !isLiveNow && Boolean(classroom.is_overdue || isPastNextSession);
+
+  const countdown = useSessionCountdown({
+    scheduledAt: isOverdueNow ? null : classroom.next_session_at,
+    durationMinutes: classroom.duration_minutes || 60,
+    isHost: isTeacher,
+    isLive: isLiveNow,
+  });
 
   const handleCopyInviteLink = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -365,14 +397,31 @@ export default function ClassCard({
       {/* 3. Oturum İlerleme Çubuğu & Yaklaşan Ders Saati */}
       <div className="space-y-2.5 pt-1">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span className={isDark ? "text-slate-300" : "text-slate-700"}>
-              {totalSessions > 0
-                ? `${completedSessions} / ${totalSessions} Ders Tamamlandı`
-                : "Esnek Takvim"}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className={isDark ? "text-slate-300" : "text-slate-700"}>
+                {totalSessions > 0
+                  ? attendedSessions > 0
+                    ? `${attendedSessions} / ${totalSessions} ${t("cls_progress_done", "Ders Tamamlandı")}`
+                    : missedSessions > 0
+                    ? `${attendedSessions} / ${totalSessions} • ${t("cls_progress_none_yet", "Henüz katılım yok")}`
+                    : `${attendedSessions} / ${totalSessions} ${t("cls_progress_done", "Ders Tamamlandı")}`
+                  : "Esnek Takvim"}
+              </span>
+              {missedSessions > 0 && (
+                <span
+                  className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
+                    isDark
+                      ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                      : "bg-amber-50 border-amber-300 text-amber-800"
+                  }`}
+                >
+                  ({missedSessions} {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")})
+                </span>
+              )}
+            </div>
             {totalSessions > 0 && (
-              <span className="font-mono text-[10px] text-indigo-400 font-bold">
+              <span className="font-mono text-[10px] text-indigo-400 font-bold shrink-0">
                 %{progressPct}
               </span>
             )}
@@ -392,17 +441,6 @@ export default function ClassCard({
         </div>
 
         {(() => {
-          const isLiveNow =
-            isActiveLesson ||
-            String(classroom.next_session_status || "").trim().toLowerCase() === "live";
-          const nextDateObj = classroom.next_session_at
-            ? new Date(classroom.next_session_at)
-            : null;
-          const isPastNextSession = Boolean(
-            nextDateObj && !isNaN(nextDateObj.getTime()) && nextDateObj.getTime() < Date.now()
-          );
-          const isOverdueNow = !isLiveNow && Boolean(classroom.is_overdue || isPastNextSession);
-
           if (isLiveNow) {
             return (
               <div
@@ -466,41 +504,62 @@ export default function ClassCard({
           }
 
           return (
-            <div
-              className={`flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-xl border ${
-                isDark
-                  ? "bg-slate-950/70 border-slate-800/80 text-slate-300"
-                  : "bg-white border-slate-200 text-slate-700"
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-              <span className="truncate">
-                {classroom.next_session_at
-                  ? `📅 Sonraki Ders: ${formatLocalDateTime(classroom.next_session_at)}`
-                  : "Planlı oturum bekleniyor"}
-              </span>
+            <div className="space-y-1.5">
+              <div
+                className={`flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-xl border ${
+                  isDark
+                    ? "bg-slate-950/70 border-slate-800/80 text-slate-300"
+                    : "bg-white border-slate-200 text-slate-700"
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="truncate">
+                  {classroom.next_session_at
+                    ? `📅 Sonraki Ders: ${formatLocalDateTime(classroom.next_session_at)}`
+                    : "Planlı oturum bekleniyor"}
+                </span>
+              </div>
+              {countdown.countdownText && (
+                <SessionCountdownBadge countdown={countdown} compact />
+              )}
             </div>
           );
         })()}
       </div>
 
-      {/* 4. Kartın Ana Butonu: [ Sınıfa Gir ] */}
+      {/* 4. Kartın Ana Butonu: [ Sınıfa Gir ] (15 dk / 60 dk Giriş Kilidi) */}
       <div>
         <button
           type="button"
-          onClick={onOpenBoard}
-          className={`w-full py-2.5 px-4 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer shadow-lg ${
-            isActiveLesson
-              ? "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black shadow-emerald-500/30 ring-2 ring-emerald-400/50"
-              : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-indigo-600/25"
+          disabled={countdown.isLocked}
+          onClick={() => {
+            if (!countdown.isLocked) onOpenBoard();
+          }}
+          className={`w-full py-2.5 px-4 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition ${
+            countdown.isLocked
+              ? isDark
+                ? "bg-slate-800/80 border border-slate-700/80 text-slate-400 cursor-not-allowed opacity-80"
+                : "bg-slate-200 border border-slate-300 text-slate-500 cursor-not-allowed opacity-85"
+              : isActiveLesson
+              ? "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black shadow-lg shadow-emerald-500/30 ring-2 ring-emerald-400/50 active:scale-95 cursor-pointer"
+              : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-lg shadow-indigo-600/25 active:scale-95 cursor-pointer"
           }`}
         >
-          <DoorOpen className="w-4 h-4" />
-          <span>
-            {isActiveLesson
-              ? t("cls_card_enter_live", "Sınıfa Gir (Canlı)")
-              : t("cls_card_enter_class", "Sınıfa Gir")}
-          </span>
+          {countdown.isLocked ? (
+            <>
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{countdown.lockLabel}</span>
+            </>
+          ) : (
+            <>
+              <DoorOpen className="w-4 h-4 shrink-0" />
+              <span>
+                {isActiveLesson
+                  ? t("cls_card_enter_live", "Sınıfa Gir (Canlı)")
+                  : t("cls_card_enter_class", "Sınıfa Gir")}
+              </span>
+            </>
+          )}
         </button>
       </div>
     </div>

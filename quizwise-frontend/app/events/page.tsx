@@ -41,6 +41,293 @@ import {
   formatLocalEventClock,
   isEventTrulyLive,
 } from "./types";
+import {
+  useSessionCountdown,
+  SessionCountdownBadge,
+} from "../components/shared/SessionCountdownGate";
+
+interface ManagedClubCardProps {
+  ev: EventItem;
+  isDark: boolean;
+  language: string;
+  isCopied: boolean;
+  isCancelling: boolean;
+  onCopyInvite: (ev: EventItem) => void;
+  onCancelClub: (ev: EventItem) => void;
+  t: (key: string, fallback?: string) => string;
+}
+
+function ManagedClubCard({
+  ev,
+  isDark,
+  language,
+  isCopied,
+  isCancelling,
+  onCopyInvite,
+  onCancelClub,
+  t,
+}: ManagedClubCardProps) {
+  const isDraft = ev.visibility_status === "draft_invite_only";
+  const isLive = isEventTrulyLive(ev);
+  const localClock = formatLocalEventClock(ev.scheduled_at, language);
+  const totalReg = Number(
+    ev.total_attendees ??
+      (Number(ev.speaker_count || 0) + Number(ev.listener_count || 0))
+  );
+  const localTime = formatLocalEventDateTime(ev.scheduled_at, language);
+  const roomHref = `/events/${encodeURIComponent(ev.invite_slug || ev.id)}`;
+  const isPaid = Number(ev.price || 0) > 0;
+
+  const countdown = useSessionCountdown({
+    scheduledAt: ev.scheduled_at,
+    durationMinutes: ev.duration_minutes || 45,
+    isHost: true,
+    isLive,
+  });
+
+  const clubBadgeMeta =
+    ev.club_type === "reading"
+      ? {
+          emoji: "📖",
+          label: t("events_type_reading", "Okuma Kulübü"),
+          cls: isDark
+            ? "bg-emerald-500/15 border-emerald-400/45 text-emerald-300"
+            : "bg-emerald-100 border-emerald-300 text-emerald-900",
+        }
+      : ev.club_type === "writing"
+      ? {
+          emoji: "✍️",
+          label: t("events_type_writing", "Yazma Kulübü"),
+          cls: isDark
+            ? "bg-amber-500/15 border-amber-400/45 text-amber-300"
+            : "bg-amber-100 border-amber-300 text-amber-900",
+        }
+      : {
+          emoji: "🎙️",
+          label: t("events_type_speaking", "Konuşma Kulübü"),
+          cls: isDark
+            ? "bg-indigo-500/15 border-indigo-400/45 text-indigo-300"
+            : "bg-indigo-100 border-indigo-300 text-indigo-900",
+        };
+
+  return (
+    <div
+      className={`p-4 rounded-2xl border transition flex flex-col justify-between gap-3 ${
+        isDark
+          ? "bg-slate-900/90 border-slate-800 hover:border-indigo-500/50 text-slate-100 shadow-md"
+          : "bg-white border-slate-300 hover:border-indigo-400 text-slate-900 shadow-xs"
+      }`}
+    >
+      <div className="space-y-2">
+        {/* Üst Rozet Satırı: Durum + Dil/CEFR */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          {isLive ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black animate-pulse ${
+                isDark
+                  ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
+                  : "bg-rose-100 border-rose-300 text-rose-700"
+              }`}
+            >
+              🔴 {t("events_time_live", "Şu An Canlı")}
+            </span>
+          ) : isDraft ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                isDark
+                  ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                  : "bg-amber-100 border-amber-300 text-amber-800"
+              }`}
+            >
+              <Lock className="w-3 h-3" />
+              <span>
+                {t("events_status_draft", "Davete Özel")} • {Math.min(totalReg, 2)}/2{" "}
+                {t("events_status_registered_short", "Kayıt")}
+              </span>
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                isDark
+                  ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                  : "bg-emerald-100 border-emerald-300 text-emerald-800"
+              }`}
+            >
+              <Globe2 className="w-3 h-3" />
+              <span>
+                📅 {t("events_badge_scheduled", "Planlandı")}
+                {localClock ? ` • ${localClock}` : ""}
+              </span>
+            </span>
+          )}
+
+          <span
+            className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${
+              isDark
+                ? "bg-slate-950 border-slate-800 text-slate-300"
+                : "bg-slate-100 border-slate-300 text-slate-700"
+            }`}
+          >
+            {ev.target_lang} • {ev.cefr_level}
+          </span>
+        </div>
+
+        {/* Kulüp Türü & Ücret Durumu Rozetleri */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${clubBadgeMeta.cls}`}
+          >
+            <span>{clubBadgeMeta.emoji}</span>
+            <span>{clubBadgeMeta.label}</span>
+          </span>
+
+          {isPaid ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                isDark
+                  ? "bg-amber-500/20 border-amber-400/55 text-amber-200"
+                  : "bg-amber-100 border-amber-400 text-amber-900"
+              }`}
+            >
+              <span>
+                💰 {ev.price} {ev.currency} • {t("events_badge_paid", "Ücretli")}
+              </span>
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                isDark
+                  ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-200"
+                  : "bg-emerald-100 border-emerald-400 text-emerald-900"
+              }`}
+            >
+              <span>🟢 {t("events_badge_free", "Ücretsiz")}</span>
+            </span>
+          )}
+        </div>
+
+        <h3
+          className={`text-sm font-bold line-clamp-1 ${
+            isDark ? "text-white" : "text-slate-900"
+          }`}
+        >
+          {ev.title}
+        </h3>
+
+        <div
+          className={`flex flex-wrap items-center gap-2 text-[11px] ${
+            isDark ? "text-slate-400" : "text-slate-600"
+          }`}
+        >
+          <Calendar
+            className={`w-3.5 h-3.5 shrink-0 ${
+              isDark ? "text-indigo-400" : "text-indigo-600"
+            }`}
+          />
+          <span>{localTime || t("events_soon", "Yakında")}</span>
+          <span>•</span>
+          <span>
+            {ev.duration_minutes} {t("events_min_short", "dk")}
+          </span>
+          {ev.is_recurring && (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                isDark
+                  ? "bg-violet-500/20 border-violet-400/45 text-violet-200"
+                  : "bg-violet-100 border-violet-300 text-violet-900"
+              }`}
+            >
+              🔁 {t("events_badge_weekly", "Haftalık")}
+            </span>
+          )}
+        </div>
+
+        {countdown.countdownText && (
+          <SessionCountdownBadge countdown={countdown} compact />
+        )}
+      </div>
+
+      {/* 3 Hızlı Aksiyon Butonu: Odaya Gir (60 dk hazırlık kilidi) / Davet Linki / İptal Et */}
+      <div
+        className={`flex flex-wrap items-center gap-1.5 pt-2 border-t ${
+          isDark ? "border-slate-800/80" : "border-slate-200"
+        }`}
+      >
+        {countdown.isLocked ? (
+          <button
+            type="button"
+            disabled
+            className={`flex-1 py-2 px-2.5 rounded-xl border text-[10px] font-bold flex items-center justify-center gap-1 cursor-not-allowed opacity-85 min-w-0 ${
+              isDark
+                ? "bg-slate-800/80 border-slate-700 text-slate-400"
+                : "bg-slate-200 border-slate-300 text-slate-500"
+            }`}
+          >
+            <Lock className="w-3 h-3 shrink-0" />
+            <span className="truncate">{countdown.lockLabel}</span>
+          </button>
+        ) : (
+          <Link
+            href={roomHref}
+            className="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black flex items-center justify-center gap-1 transition whitespace-nowrap"
+          >
+            <Rocket className="w-3.5 h-3.5" />
+            <span>
+              🚀{" "}
+              {isLive
+                ? t("event_return_room_btn", "Odaya Dön")
+                : t("event_start_btn", "Etkinliği Başlat")}
+            </span>
+          </Link>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onCopyInvite(ev)}
+          className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
+            isCopied
+              ? isDark
+                ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                : "bg-emerald-100 border-emerald-400 text-emerald-800"
+              : isDark
+              ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+              : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+          }`}
+        >
+          {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          <span>
+            {isCopied
+              ? t("ev_lobby_copied_short", "Kopyalandı!")
+              : t("events_btn_invite_link", "Davet Linki")}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={isCancelling}
+          onClick={() => onCancelClub(ev)}
+          title={t("events_btn_cancel_club", "İptal Et")}
+          className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+            isDark
+              ? "bg-rose-500/10 hover:bg-rose-500/25 border-rose-500/35 text-rose-300"
+              : "bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700"
+          }`}
+        >
+          {isCancelling ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <Trash2 className="w-3.5 h-3.5" />
+          )}
+          <span>
+            {isCancelling
+              ? t("events_cancelling", "İptal ediliyor...")
+              : t("events_btn_cancel_club", "İptal Et")}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function EventsDiscoverPage() {
   const { user, isGuest, openRegistrationGate } = useAuth();
@@ -498,244 +785,19 @@ export default function EventsDiscoverPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {myEvents.map((ev) => {
-                const isDraft = ev.visibility_status === "draft_invite_only";
-                const isLive = isEventTrulyLive(ev);
-                const localClock = formatLocalEventClock(ev.scheduled_at, language);
-                const totalReg = Number(
-                  ev.total_attendees ??
-                    (Number(ev.speaker_count || 0) + Number(ev.listener_count || 0))
-                );
-                const localTime = formatLocalEventDateTime(ev.scheduled_at, language);
-                const roomHref = `/events/${encodeURIComponent(ev.invite_slug || ev.id)}`;
-                const isCopied = copiedManagedId === ev.id;
-                const isCancelling = cancellingId === ev.id;
-                const isPaid = Number(ev.price || 0) > 0;
-                const clubBadgeMeta =
-                  ev.club_type === "reading"
-                    ? {
-                        emoji: "📖",
-                        label: t("events_type_reading", "Okuma Kulübü"),
-                        cls: isDark
-                          ? "bg-emerald-500/15 border-emerald-400/45 text-emerald-300"
-                          : "bg-emerald-100 border-emerald-300 text-emerald-900",
-                      }
-                    : ev.club_type === "writing"
-                    ? {
-                        emoji: "✍️",
-                        label: t("events_type_writing", "Yazma Kulübü"),
-                        cls: isDark
-                          ? "bg-amber-500/15 border-amber-400/45 text-amber-300"
-                          : "bg-amber-100 border-amber-300 text-amber-900",
-                      }
-                    : {
-                        emoji: "🎙️",
-                        label: t("events_type_speaking", "Konuşma Kulübü"),
-                        cls: isDark
-                          ? "bg-indigo-500/15 border-indigo-400/45 text-indigo-300"
-                          : "bg-indigo-100 border-indigo-300 text-indigo-900",
-                      };
-
-                return (
-                  <div
-                    key={`managed-${ev.id}`}
-                    className={`p-4 rounded-2xl border transition flex flex-col justify-between gap-3 ${
-                      isDark
-                        ? "bg-slate-900/90 border-slate-800 hover:border-indigo-500/50 text-slate-100 shadow-md"
-                        : "bg-white border-slate-300 hover:border-indigo-400 text-slate-900 shadow-xs"
-                    }`}
-                  >
-                    <div className="space-y-2">
-                      {/* Üst Rozet Satırı: Durum + Dil/CEFR */}
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        {isLive ? (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black animate-pulse ${
-                              isDark
-                                ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
-                                : "bg-rose-100 border-rose-300 text-rose-700"
-                            }`}
-                          >
-                            🔴 {t("events_time_live", "Şu An Canlı")}
-                          </span>
-                        ) : isDraft ? (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-                              isDark
-                                ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                                : "bg-amber-100 border-amber-300 text-amber-800"
-                            }`}
-                          >
-                            <Lock className="w-3 h-3" />
-                            <span>
-                              {t("events_status_draft", "Davete Özel")} • {Math.min(totalReg, 2)}/2{" "}
-                              {t("events_status_registered_short", "Kayıt")}
-                            </span>
-                          </span>
-                        ) : (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-                              isDark
-                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                                : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                            }`}
-                          >
-                            <Globe2 className="w-3 h-3" />
-                            <span>
-                              📅 {t("events_badge_scheduled", "Planlandı")}
-                              {localClock ? ` • ${localClock}` : ""}
-                            </span>
-                          </span>
-                        )}
-
-                        <span
-                          className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold ${
-                            isDark
-                              ? "bg-slate-950 border-slate-800 text-slate-300"
-                              : "bg-slate-100 border-slate-300 text-slate-700"
-                          }`}
-                        >
-                          {ev.target_lang} • {ev.cefr_level}
-                        </span>
-                      </div>
-
-                      {/* Kulüp Türü & Ücret Durumu Rozetleri */}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${clubBadgeMeta.cls}`}
-                        >
-                          <span>{clubBadgeMeta.emoji}</span>
-                          <span>{clubBadgeMeta.label}</span>
-                        </span>
-
-                        {isPaid ? (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
-                              isDark
-                                ? "bg-amber-500/20 border-amber-400/55 text-amber-200"
-                                : "bg-amber-100 border-amber-400 text-amber-900"
-                            }`}
-                          >
-                            <span>
-                              💰 {ev.price} {ev.currency} • {t("events_badge_paid", "Ücretli")}
-                            </span>
-                          </span>
-                        ) : (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
-                              isDark
-                                ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-200"
-                                : "bg-emerald-100 border-emerald-400 text-emerald-900"
-                            }`}
-                          >
-                            <span>🟢 {t("events_badge_free", "Ücretsiz")}</span>
-                          </span>
-                        )}
-                      </div>
-
-                      <h3
-                        className={`text-sm font-bold line-clamp-1 ${
-                          isDark ? "text-white" : "text-slate-900"
-                        }`}
-                      >
-                        {ev.title}
-                      </h3>
-
-                      <div
-                        className={`flex flex-wrap items-center gap-2 text-[11px] ${
-                          isDark ? "text-slate-400" : "text-slate-600"
-                        }`}
-                      >
-                        <Calendar
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            isDark ? "text-indigo-400" : "text-indigo-600"
-                          }`}
-                        />
-                        <span>{localTime || t("events_soon", "Yakında")}</span>
-                        <span>•</span>
-                        <span>
-                          {ev.duration_minutes} {t("events_min_short", "dk")}
-                        </span>
-                        {ev.is_recurring && (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
-                              isDark
-                                ? "bg-violet-500/20 border-violet-400/45 text-violet-200"
-                                : "bg-violet-100 border-violet-300 text-violet-900"
-                            }`}
-                          >
-                            🔁 {t("events_badge_weekly", "Haftalık")}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* 3 Hızlı Aksiyon Butonu: Odaya Gir / Davet Linki / İptal Et */}
-                    <div
-                      className={`flex flex-wrap items-center gap-1.5 pt-2 border-t ${
-                        isDark ? "border-slate-800/80" : "border-slate-200"
-                      }`}
-                    >
-                      <Link
-                        href={roomHref}
-                        className="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black flex items-center justify-center gap-1 transition whitespace-nowrap"
-                      >
-                        <Rocket className="w-3.5 h-3.5" />
-                        <span>
-                          🚀{" "}
-                          {isLive
-                            ? t("event_return_room_btn", "Odaya Dön")
-                            : t("event_start_btn", "Etkinliği Başlat")}
-                        </span>
-                      </Link>
-
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyManagedInvite(ev)}
-                        className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
-                          isCopied
-                            ? isDark
-                              ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                              : "bg-emerald-100 border-emerald-400 text-emerald-800"
-                            : isDark
-                            ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
-                            : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
-                        }`}
-                      >
-                        {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>
-                          {isCopied
-                            ? t("ev_lobby_copied_short", "Kopyalandı!")
-                            : t("events_btn_invite_link", "Davet Linki")}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isCancelling}
-                        onClick={() => void handleCancelManagedClub(ev)}
-                        title={t("events_btn_cancel_club", "İptal Et")}
-                        className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${
-                          isDark
-                            ? "bg-rose-500/10 hover:bg-rose-500/25 border-rose-500/35 text-rose-300"
-                            : "bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700"
-                        }`}
-                      >
-                        {isCancelling ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
-                        )}
-                        <span>
-                          {isCancelling
-                            ? t("events_cancelling", "İptal ediliyor...")
-                            : t("events_btn_cancel_club", "İptal Et")}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+              {myEvents.map((ev) => (
+                <ManagedClubCard
+                  key={`managed-${ev.id}`}
+                  ev={ev}
+                  isDark={isDark}
+                  language={language}
+                  isCopied={copiedManagedId === ev.id}
+                  isCancelling={cancellingId === ev.id}
+                  onCopyInvite={(item) => void handleCopyManagedInvite(item)}
+                  onCancelClub={(item) => void handleCancelManagedClub(item)}
+                  t={t}
+                />
+              ))}
             </div>
           </section>
         )}

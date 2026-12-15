@@ -2821,30 +2821,6 @@ function SpeakingContent() {
               ))}
             </select>
           </div>
-
-          {/* Kullanıcı Rozeti */}
-          <div
-            className={`hidden sm:flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border backdrop-blur-md shadow-sm ${
-              isDark
-                ? "bg-slate-900/85 border-slate-700/80 text-slate-200"
-                : "bg-white/90 border-slate-300 text-slate-900"
-            }`}
-          >
-            <div className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-emerald-500 to-indigo-600 text-xs shrink-0">
-              {isAvatarImageUrl ? (
-                <img
-                  src={syncedProfile.avatarUrl}
-                  alt={syncedProfile.displayName}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span>{syncedProfile.avatarUrl}</span>
-              )}
-            </div>
-            <span className="text-xs font-semibold max-w-[90px] truncate">
-              {syncedProfile.displayName}
-            </span>
-          </div>
         </div>
       </header>
 
@@ -3440,14 +3416,6 @@ function SpeakingContent() {
               </div>
 
               <div className="flex items-center gap-3 shrink-0">
-                <div className="px-3.5 py-1.5 rounded-2xl bg-emerald-100 border border-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-400/40 text-center">
-                  <span className="block text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
-                    {t("speak_fluency_lbl", "Akıcılık")} ({activeLevel || "B1"})
-                  </span>
-                  <span className="text-lg font-extrabold text-emerald-950 dark:text-emerald-200">
-                    {summaryModalData.fluency_score}/100
-                  </span>
-                </div>
                 <button
                   type="button"
                   onClick={handleResetFromSummaryModal}

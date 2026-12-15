@@ -220,18 +220,18 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-50 w-full h-16 bg-[#0B0F19]/95 backdrop-blur-xl border-b border-slate-800/80 shadow-lg overflow-visible">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full overflow-visible">
-          <div className="flex items-center justify-between h-full gap-3 sm:gap-4 overflow-visible">
+      <header className="fixed top-0 left-0 right-0 z-50 w-full max-w-[100vw] h-16 bg-[#0B0F19]/95 backdrop-blur-xl border-b border-slate-800/80 shadow-lg overflow-visible">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-full w-full max-w-[100vw] overflow-visible">
+          <div className="flex items-center justify-between h-full gap-1.5 sm:gap-4 min-w-0 overflow-visible">
             {/* SOL: LOGO & İSİM */}
-            <div className="flex items-center space-x-3 shrink-0">
+            <div className="flex items-center space-x-2 shrink-0 min-w-0">
               <Link
                 href="/"
                 className="flex items-center group hover:scale-[1.02] active:scale-95 transition-all duration-150 shrink-0"
               >
                 <VocaShipLogo
                   variant="horizontal"
-                  className="[&>div>span:first-child]:text-white"
+                  className="[&>div>span:first-child]:text-white scale-90 sm:scale-100 origin-left"
                 />
               </Link>
             </div>
@@ -260,7 +260,7 @@ export default function Navbar() {
             </nav>
 
             {/* SAĞ: ÜYELİK DURUMU, DİL SEÇİCİ & KULLANICI KAPSÜLÜ VEYA GİRİŞ/KAYIT */}
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0 overflow-visible">
+            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 min-w-0 overflow-visible">
               {/* 3 Durumlu Tekil Üyelik Göstergesi (Yalnızca oturum açıksa) */}
               {user && isTrialActive && (
                 <button
@@ -278,7 +278,7 @@ export default function Navbar() {
                   type="button"
                   data-testid="navbar-upgrade-pro-btn"
                   onClick={() => setIsProCheckoutOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 text-[11px] font-black shadow-lg shadow-amber-500/25 transition cursor-pointer active:scale-95 whitespace-nowrap"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 text-[11px] font-black shadow-lg shadow-amber-500/25 transition cursor-pointer active:scale-95 whitespace-nowrap"
                 >
                   <span>👑 PRO&apos;ya Geç</span>
                 </button>
@@ -342,7 +342,7 @@ export default function Navbar() {
                     </div>
 
                     {/* Yanında yalnızca kullanıcı adı */}
-                    <span className="text-xs font-bold text-slate-100 tracking-tight max-w-[140px] sm:max-w-[180px] truncate">
+                    <span className="text-xs font-bold text-slate-100 tracking-tight max-w-[68px] sm:max-w-[160px] truncate">
                       {currentUsername.replace(/^@+/, "")}
                     </span>
 
@@ -353,11 +353,11 @@ export default function Navbar() {
                     />
                   </button>
 
-                  {/* MİNİMAL DROPDOWN MENÜ (Yalnızca oturum açıkken) */}
+                  {/* MİNİMAL DROPDOWN MENÜ (Yalnızca oturum açıkken — mobilde dikey kaydırmalı) */}
                   {isUserDropdownOpen && (
                     <div
                       data-theme-preserve="dark"
-                      className="absolute right-0 top-full mt-2 w-64 z-[9999] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150 overflow-visible"
+                      className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-76px)] overflow-y-auto overscroll-contain z-[9999] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-2 pb-6 space-y-1 animate-in fade-in zoom-in-95 duration-150"
                     >
                       {/* Kullanıcı Özeti Başlığı */}
                       <div className="px-3 py-2 border-b border-slate-800/80 flex items-center gap-2.5">
@@ -494,9 +494,9 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* MOBİL MENÜ AÇILIR PANEL */}
+        {/* MOBİL MENÜ AÇILIR PANEL (Dikey kaydırmalı, Çıkış Yap dahil) */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-800 bg-slate-950/98 px-4 pt-3 pb-4 space-y-2 shadow-2xl">
+          <div className="md:hidden w-full max-w-[100vw] max-h-[calc(100dvh-76px)] overflow-y-auto overscroll-contain border-t border-slate-800 bg-slate-950/98 px-4 pt-3 pb-6 space-y-2 shadow-2xl">
             <div className="space-y-1">
               {navLinks.map((item) => (
                 <Link
@@ -515,18 +515,45 @@ export default function Navbar() {
               ))}
             </div>
 
-            <div className="pt-2 border-t border-slate-800 space-y-1">
+            <div className="pt-2 border-t border-slate-800 space-y-1.5">
+              {user && !isPaidPro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setIsProCheckoutOpen(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>👑 {isTrialActive ? "Kalıcı PRO'ya Geç" : "PRO'ya Yükselt"}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   setIsSettingsModalOpen(true);
                 }}
-                className="w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-900 text-left cursor-pointer"
+                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-900 text-left cursor-pointer"
               >
                 <Settings className="w-4 h-4 text-indigo-400" />
                 <span>⚙️ {t("nav_account_settings")}</span>
               </button>
+
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    logout();
+                  }}
+                  className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 text-left cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4 text-rose-400" />
+                  <span>🚪 {t("nav_logout", "Çıkış Yap")}</span>
+                </button>
+              )}
             </div>
           </div>
         )}

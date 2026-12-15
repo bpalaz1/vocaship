@@ -55,6 +55,10 @@ import { API_BASE } from "../../config";
 import EventCompletionModal from "../components/EventCompletionModal";
 import EventSmartBoard from "../components/EventSmartBoard";
 import {
+  useSessionCountdown,
+  SessionCountdownBadge,
+} from "../../components/shared/SessionCountdownGate";
+import {
   EventItem,
   ClubType,
   formatLocalEventDateTime,
@@ -1791,6 +1795,17 @@ export default function EventRoomPage() {
   const isHost = Boolean(
     event && currentUserId && event.host_id.toLowerCase() === currentUserId.toLowerCase()
   );
+  const lobbyIsClosed = Boolean(
+    event &&
+      (event.visibility_status === "expired" || event.visibility_status === "completed")
+  );
+  const lobbyIsTrulyLive = Boolean(event && isEventTrulyLive(event));
+  const lobbyCountdown = useSessionCountdown({
+    scheduledAt: !event || lobbyIsClosed ? null : event.scheduled_at,
+    durationMinutes: event?.duration_minutes || 45,
+    isHost,
+    isLive: lobbyIsTrulyLive,
+  });
 
   const handleCopyInviteLink = async () => {
     if (typeof window === "undefined") return;
@@ -2251,6 +2266,12 @@ export default function EventRoomPage() {
                 </span>
               </span>
             </div>
+
+            {!isClosed && lobbyCountdown.countdownText && (
+              <div className="pt-1 max-w-md">
+                <SessionCountdownBadge countdown={lobbyCountdown} />
+              </div>
+            )}
           </div>
 
           {/* Katılımcı Doluluğu */}
@@ -2398,6 +2419,19 @@ export default function EventRoomPage() {
                   ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
                   : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
               </div>
+            ) : lobbyCountdown.isLocked ? (
+              <button
+                type="button"
+                disabled
+                className={`flex-1 py-3.5 px-6 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed opacity-85 ${
+                  isDark
+                    ? "bg-slate-800/80 border-slate-700 text-slate-400"
+                    : "bg-slate-200 border-slate-300 text-slate-500"
+                }`}
+              >
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>{lobbyCountdown.lockLabel}</span>
+              </button>
             ) : (
               <button
                 type="button"

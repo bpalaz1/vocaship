@@ -156,9 +156,15 @@ interface SectionPromptContext {
   level?: CEFRLevel;
 }
 
+type TranslateFn = (
+  key: string,
+  fallback?: string,
+  params?: Record<string, string | number>
+) => string;
+
 interface SectionPromptItem {
   id: string;
-  buildPrompt: (ctx: SectionPromptContext) => string;
+  buildPrompt: (ctx: SectionPromptContext, t: TranslateFn) => string;
   buildStarters: (ctx: SectionPromptContext) => WritingStarterCard[];
   buildIdea: (ctx: SectionPromptContext) => string;
 }
@@ -167,10 +173,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
   story: [
     {
       id: "story-plot-summary",
-      buildPrompt: ({ storyTitle }) =>
+      buildPrompt: ({ storyTitle }, t) =>
         storyTitle
-          ? `"${storyTitle}" hikayesinin olay örgüsünü kendi cümlelerinle özetle.`
-          : "Seçili hikayenin olay örgüsünü giriş, gelişme ve sonuç sırasıyla özetle.",
+          ? t(
+              "wr_p_story_plot_ref",
+              '"{ref}" hikayesinin olay örgüsünü kendi cümlelerinle özetle.',
+              { ref: storyTitle }
+            )
+          : t(
+              "wr_p_story_plot_gen",
+              "Seçili hikayenin olay örgüsünü giriş, gelişme ve sonuç sırasıyla özetle."
+            ),
       buildStarters: ({ storyTitle, words, contextSnippet }) => {
         const ref = storyTitle ? `"${storyTitle}"` : "the story";
         return [
@@ -204,10 +217,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "story-character-critique",
-      buildPrompt: ({ storyTitle }) =>
+      buildPrompt: ({ storyTitle }, t) =>
         storyTitle
-          ? `"${storyTitle}" hikayesindeki ana karakterin kararını eleştir ve kendi bakış açınla değerlendir.`
-          : "Hikayedeki ana karakterin verdiği kritik kararı eleştir ve farklı bir açıdan değerlendir.",
+          ? t(
+              "wr_p_story_critique_ref",
+              '"{ref}" hikayesindeki ana karakterin kararını eleştir ve kendi bakış açınla değerlendir.',
+              { ref: storyTitle }
+            )
+          : t(
+              "wr_p_story_critique_gen",
+              "Hikayedeki ana karakterin verdiği kritik kararı eleştir ve farklı bir açıdan değerlendir."
+            ),
       buildStarters: ({ storyTitle, words, contextSnippet }) => {
         const ref = storyTitle ? `"${storyTitle}"` : "the story";
         return [
@@ -241,10 +261,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "story-alt-ending",
-      buildPrompt: ({ storyTitle }) =>
+      buildPrompt: ({ storyTitle }, t) =>
         storyTitle
-          ? `"${storyTitle}" hikayesine sürpriz veya farklı bir atmosfer taşıyan alternatif bir son yaz.`
-          : "Okuduğun hikayeye sürpriz veya daha umutlu alternatif bir son kurgula.",
+          ? t(
+              "wr_p_story_alt_ref",
+              '"{ref}" hikayesine sürpriz veya farklı bir atmosfer taşıyan alternatif bir son yaz.',
+              { ref: storyTitle }
+            )
+          : t(
+              "wr_p_story_alt_gen",
+              "Okuduğun hikayeye sürpriz veya daha umutlu alternatif bir son kurgula."
+            ),
       buildStarters: ({ storyTitle, words, contextSnippet }) => {
         const ref = storyTitle ? `"${storyTitle}"` : "the story";
         return [
@@ -278,10 +305,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "story-real-life-link",
-      buildPrompt: ({ storyTitle }) =>
+      buildPrompt: ({ storyTitle }, t) =>
         storyTitle
-          ? `"${storyTitle}" hikayesindeki ana mesajı günlük yaşamından gerçek bir durumla ilişkilendir.`
-          : "Hikayedeki ana mesajı gerçek hayatından veya günümüz dünyasından bir örnekle ilişkilendir.",
+          ? t(
+              "wr_p_story_real_ref",
+              '"{ref}" hikayesindeki ana mesajı günlük yaşamından gerçek bir durumla ilişkilendir.',
+              { ref: storyTitle }
+            )
+          : t(
+              "wr_p_story_real_gen",
+              "Hikayedeki ana mesajı gerçek hayatından veya günümüz dünyasından bir örnekle ilişkilendir."
+            ),
       buildStarters: ({ storyTitle, words, contextSnippet }) => {
         const ref = storyTitle ? `"${storyTitle}"` : "this story";
         return [
@@ -315,10 +349,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "story-memorable-scene",
-      buildPrompt: ({ storyTitle }) =>
+      buildPrompt: ({ storyTitle }, t) =>
         storyTitle
-          ? `"${storyTitle}" hikayesindeki en çarpıcı sahneyi seç ve kendi cümlelerinle yeniden anlat.`
-          : "Hikayede seni en çok etkileyen veya atmosferi en güçlü sahneyi kendi cümlelerinle anlat.",
+          ? t(
+              "wr_p_story_scene_ref",
+              '"{ref}" hikayesindeki en çarpıcı sahneyi seç ve kendi cümlelerinle yeniden anlat.',
+              { ref: storyTitle }
+            )
+          : t(
+              "wr_p_story_scene_gen",
+              "Hikayede seni en çok etkileyen veya atmosferi en güçlü sahneyi kendi cümlelerinle anlat."
+            ),
       buildStarters: ({ storyTitle, words, contextSnippet }) => {
         const ref = storyTitle ? `"${storyTitle}"` : "the story";
         return [
@@ -354,10 +395,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
   speaking: [
     {
       id: "speaking-main-argument",
-      buildPrompt: ({ topic }) =>
+      buildPrompt: ({ topic }, t) =>
         topic
-          ? `"${topic}" sohbetinde savunduğun ana fikri düzenli ve akıcı bir paragrafa dök.`
-          : "Konuşma oturumunda savunduğun ana fikri düzenli ve ikna edici bir paragrafa dök.",
+          ? t(
+              "wr_p_spk_arg_ref",
+              '"{ref}" sohbetinde savunduğun ana fikri düzenli ve akıcı bir paragrafa dök.',
+              { ref: topic }
+            )
+          : t(
+              "wr_p_spk_arg_gen",
+              "Konuşma oturumunda savunduğun ana fikri düzenli ve ikna edici bir paragrafa dök."
+            ),
       buildStarters: ({ topic, words }) => {
         const ref = topic ? `"${topic}"` : "our speaking topic";
         return [
@@ -390,10 +438,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "speaking-pros-cons",
-      buildPrompt: ({ topic }) =>
+      buildPrompt: ({ topic }, t) =>
         topic
-          ? `"${topic}" konusunun konuşmada geçen avantajlarını ve dezavantajlarını karşılaştır.`
-          : "Konuştuğunuz konunun güçlü yönlerini ve olası dezavantajlarını dengeli bir şekilde karşılaştır.",
+          ? t(
+              "wr_p_spk_pros_ref",
+              '"{ref}" konusunun konuşmada geçen avantajlarını ve dezavantajlarını karşılaştır.',
+              { ref: topic }
+            )
+          : t(
+              "wr_p_spk_pros_gen",
+              "Konuştuğunuz konunun güçlü yönlerini ve olası dezavantajlarını dengeli bir şekilde karşılaştır."
+            ),
       buildStarters: ({ topic, words }) => {
         const ref = topic ? `"${topic}"` : "the discussion topic";
         return [
@@ -426,10 +481,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "speaking-personal-example",
-      buildPrompt: ({ topic }) =>
+      buildPrompt: ({ topic }, t) =>
         topic
-          ? `Mentorünle "${topic}" üzerine tartıştığın fikri kişisel bir örnekle destekle.`
-          : "Mentorünle tartıştığın konuya kendi yaşamından somut bir örnek ekle.",
+          ? t(
+              "wr_p_spk_ex_ref",
+              'Mentorünle "{ref}" üzerine tartıştığın fikri kişisel bir örnekle destekle.',
+              { ref: topic }
+            )
+          : t(
+              "wr_p_spk_ex_gen",
+              "Mentorünle tartıştığın konuya kendi yaşamından somut bir örnek ekle."
+            ),
       buildStarters: ({ topic, words }) => {
         const ref = topic ? `"${topic}"` : "that topic";
         return [
@@ -462,10 +524,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "speaking-key-takeaway",
-      buildPrompt: ({ topic }) =>
+      buildPrompt: ({ topic }, t) =>
         topic
-          ? `"${topic}" konuşması sırasında edindiğin en önemli çıkarımı kendi sözlerinle özetle.`
-          : "Konuşma oturumunda fark ettiğin veya öğrendiğin en önemli çıkarımı özetle.",
+          ? t(
+              "wr_p_spk_take_ref",
+              '"{ref}" konuşması sırasında edindiğin en önemli çıkarımı kendi sözlerinle özetle.',
+              { ref: topic }
+            )
+          : t(
+              "wr_p_spk_take_gen",
+              "Konuşma oturumunda fark ettiğin veya öğrendiğin en önemli çıkarımı özetle."
+            ),
       buildStarters: ({ topic, words }) => {
         const ref = topic ? `"${topic}"` : "our session";
         return [
@@ -498,10 +567,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "speaking-future-outlook",
-      buildPrompt: ({ topic }) =>
+      buildPrompt: ({ topic }, t) =>
         topic
-          ? `"${topic}" konusunda gelecekte nelerin değişebileceğini öngörülerinle yaz.`
-          : "Konuştuğunuz konuda önümüzdeki yıllarda nelerin değişebileceğini tahmin ederek yaz.",
+          ? t(
+              "wr_p_spk_future_ref",
+              '"{ref}" konusunda gelecekte nelerin değişebileceğini öngörülerinle yaz.',
+              { ref: topic }
+            )
+          : t(
+              "wr_p_spk_future_gen",
+              "Konuştuğunuz konuda önümüzdeki yıllarda nelerin değişebileceğini tahmin ederek yaz."
+            ),
       buildStarters: ({ topic, words }) => {
         const ref = topic ? `"${topic}"` : "this area";
         return [
@@ -536,10 +612,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
   deck: [
     {
       id: "deck-daily-memory",
-      buildPrompt: ({ deckTitle }) =>
+      buildPrompt: ({ deckTitle }, t) =>
         deckTitle
-          ? `"${deckTitle}" destendeki hedef kelimeleri kullanarak günlük hayattan kısa bir anı yaz.`
-          : "Seçili destedeki hedef kelimeleri kullanarak günlük hayattan kısa bir anı yaz.",
+          ? t(
+              "wr_p_deck_mem_ref",
+              '"{ref}" destendeki hedef kelimeleri kullanarak günlük hayattan kısa bir anı yaz.',
+              { ref: deckTitle }
+            )
+          : t(
+              "wr_p_deck_mem_gen",
+              "Seçili destedeki hedef kelimeleri kullanarak günlük hayattan kısa bir anı yaz."
+            ),
       buildStarters: ({ words }) => [
         {
           label: "1. SETTING THE SCENE",
@@ -569,10 +652,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "deck-work-study-advice",
-      buildPrompt: ({ deckTitle }) =>
+      buildPrompt: ({ deckTitle }, t) =>
         deckTitle
-          ? `"${deckTitle}" kelimelerini iş veya eğitim hayatıyla ilgili bir öneri paragrafında birleştir.`
-          : "Hedef kelimeleri iş veya eğitim hayatına yönelik pratik bir öneri paragrafında birleştir.",
+          ? t(
+              "wr_p_deck_adv_ref",
+              '"{ref}" kelimelerini iş veya eğitim hayatıyla ilgili bir öneri paragrafında birleştir.',
+              { ref: deckTitle }
+            )
+          : t(
+              "wr_p_deck_adv_gen",
+              "Hedef kelimeleri iş veya eğitim hayatına yönelik pratik bir öneri paragrafında birleştir."
+            ),
       buildStarters: ({ words }) => [
         {
           label: "1. PRACTICAL ADVICE",
@@ -602,10 +692,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "deck-compare-situations",
-      buildPrompt: ({ deckTitle }) =>
+      buildPrompt: ({ deckTitle }, t) =>
         deckTitle
-          ? `"${deckTitle}" kelimeleriyle iki farklı durumu karşılaştıran kısa bir değerlendirme yaz.`
-          : "Seçili kelimeleri kullanarak iki farklı durumu veya yaklaşımı karşılaştıran kısa bir değerlendirme yaz.",
+          ? t(
+              "wr_p_deck_cmp_ref",
+              '"{ref}" kelimeleriyle iki farklı durumu karşılaştıran kısa bir değerlendirme yaz.',
+              { ref: deckTitle }
+            )
+          : t(
+              "wr_p_deck_cmp_gen",
+              "Seçili kelimeleri kullanarak iki farklı durumu veya yaklaşımı karşılaştıran kısa bir değerlendirme yaz."
+            ),
       buildStarters: ({ words }) => [
         {
           label: "1. FIRST SITUATION",
@@ -635,10 +732,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "deck-problem-solution",
-      buildPrompt: ({ deckTitle }) =>
+      buildPrompt: ({ deckTitle }, t) =>
         deckTitle
-          ? `"${deckTitle}" kelimelerini kullanarak bir problemi ve çözüm önerisini anlat.`
-          : "Hedef kelimeleri kullanarak gerçek bir problemi ve uygulanabilir bir çözüm önerisini anlat.",
+          ? t(
+              "wr_p_deck_prob_ref",
+              '"{ref}" kelimelerini kullanarak bir problemi ve çözüm önerisini anlat.',
+              { ref: deckTitle }
+            )
+          : t(
+              "wr_p_deck_prob_gen",
+              "Hedef kelimeleri kullanarak gerçek bir problemi ve uygulanabilir bir çözüm önerisini anlat."
+            ),
       buildStarters: ({ words }) => [
         {
           label: "1. THE PROBLEM",
@@ -668,10 +772,17 @@ const SECTION_PROMPTS: Record<SourceType, SectionPromptItem[]> = {
     },
     {
       id: "deck-future-goals",
-      buildPrompt: ({ deckTitle }) =>
+      buildPrompt: ({ deckTitle }, t) =>
         deckTitle
-          ? `"${deckTitle}" kelimelerini kullanarak gelecek hedeflerini anlatan kısa bir paragraf kurgula.`
-          : "Seçili kelimeleri kullanarak gelecek hedeflerini anlatan kısa bir paragraf kurgula.",
+          ? t(
+              "wr_p_deck_goal_ref",
+              '"{ref}" kelimelerini kullanarak gelecek hedeflerini anlatan kısa bir paragraf kurgula.',
+              { ref: deckTitle }
+            )
+          : t(
+              "wr_p_deck_goal_gen",
+              "Seçili kelimeleri kullanarak gelecek hedeflerini anlatan kısa bir paragraf kurgula."
+            ),
       buildStarters: ({ words }) => [
         {
           label: "1. FUTURE AMBITION",
@@ -1191,8 +1302,8 @@ function WritingStudioContent() {
   ]);
 
   const taskPrompt = useMemo(
-    () => activePromptItem.buildPrompt(promptContext),
-    [activePromptItem, promptContext]
+    () => activePromptItem.buildPrompt(promptContext, t),
+    [activePromptItem, promptContext, t, language]
   );
 
   const sentenceStarters = useMemo(
@@ -1523,16 +1634,16 @@ function WritingStudioContent() {
         }`}
       >
         {/* SOL / ÜST PANEL: YAZIM MASASI */}
-        <section className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 shadow-xl space-y-4">
+        <section className="min-w-0 overflow-hidden rounded-3xl bg-slate-900/90 border border-slate-800 p-5 shadow-xl space-y-4">
           {/* Hikaye Seçici & Referans Kartı (Yalnızca Hikayeden aktifken) */}
           {sourceType === "story" && (
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-2">
+            <div className="space-y-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <span className="text-xs font-semibold text-slate-400 shrink-0">{t("wr_select_story", "Hikaye Seç:")}</span>
                 <select
                   value={selectedStoryId}
                   onChange={(e) => handleSelectStory(e.target.value)}
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="flex-1 w-full max-w-full min-w-0 truncate bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">{t("wr_select_story_ph", "-- Bir hikaye seçin --")}</option>
                   {storyOptions.map((st) => (
@@ -1557,7 +1668,7 @@ function WritingStudioContent() {
 
           {/* Deste Seçici (Yalnızca Destemden aktifken) */}
           {sourceType === "deck" && decks.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-semibold text-slate-400 shrink-0">{t("wr_select_deck", "Deste:")}</span>
               <select
                 value={selectedDeckId}
@@ -1568,7 +1679,7 @@ function WritingStudioContent() {
                   setSourceTitle(found?.title || t("wr_default_deck_title", "Kelime Destesi"));
                   loadDeckWords(id);
                 }}
-                className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                className="flex-1 w-full max-w-full min-w-0 truncate bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
               >
                 {decks.map((d) => (
                   <option key={d.id} value={d.id}>
