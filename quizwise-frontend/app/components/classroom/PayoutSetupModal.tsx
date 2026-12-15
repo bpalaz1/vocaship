@@ -12,6 +12,10 @@ import {
   AlertCircle,
   TrendingUp,
   Lock,
+  User,
+  Building2,
+  Landmark,
+  Mail,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -23,8 +27,8 @@ export function maskIban(rawIban?: string | null, fallbackText = "—"): string 
   const clean = rawIban.replace(/\s+/g, "").toUpperCase();
   if (clean.length < 4) return "****";
   const last4 = clean.slice(-4);
-  const prefix = clean.startsWith("TR") ? "TR**" : "****";
-  return `${prefix} **** **** **** ${last4}`;
+  const prefix = /^[A-Z]{2}/.test(clean) ? `${clean.slice(0, 2)}**` : "****";
+  return `${prefix} **** **** ${last4}`;
 }
 
 export function maskIdentityNumber(rawId?: string | null): string {
@@ -45,9 +49,22 @@ export interface PayoutSetupModalProps {
 }
 
 interface MaskedPayoutSummary {
-  country: "TR" | "GLOBAL";
+  countryCode: "TR" | "INTL";
+  payoutMethod: "tr_iban" | "intl_bank" | "wise_payoneer";
   fullName: string;
   maskedIban: string;
+  maskedIdentity?: string;
+  payoutEmail?: string;
+}
+
+function detectSuggestedRegion(activeLang: string): "TR" | "INTL" {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    if (tz === "Europe/Istanbul" || tz === "Asia/Istanbul") return "TR";
+    const navLang = (typeof navigator !== "undefined" ? navigator.language : "") || "";
+    if (navLang.toLowerCase().startsWith("tr")) return "TR";
+  } catch {}
+  return activeLang === "tr" ? "TR" : "INTL";
 }
 
 export default function PayoutSetupModal({
@@ -57,11 +74,20 @@ export default function PayoutSetupModal({
 }: PayoutSetupModalProps) {
   const { user } = useAuth();
   const { userProfile } = useProfile();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
-  const [country, setCountry] = useState<"TR" | "GLOBAL">("TR");
+  const [countryCode, setCountryCode] = useState<"TR" | "INTL">(() =>
+    detectSuggestedRegion(language)
+  );
+  const [payoutMethod, setPayoutMethod] = useState<"tr_iban" | "intl_bank" | "wise_payoneer">(() =>
+    detectSuggestedRegion(language) === "TR" ? "tr_iban" : "intl_bank"
+  );
+  const [accountType, setAccountType] = useState<"individual" | "company">("individual");
   const [fullName, setFullName] = useState("");
+  const [identityNumber, setIdentityNumber] = useState("");
   const [iban, setIban] = useState("");
+  const [swiftBic, setSwiftBic] = useState("");
+  const [payoutEmail, setPayoutEmail] = useState("");
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -78,10 +104,16 @@ export default function PayoutSetupModal({
   } | null>(null);
 
   const wipeSensitiveFields = useCallback(() => {
-    setCountry("TR");
+    const suggested = detectSuggestedRegion(language);
+    setCountryCode(suggested);
+    setPayoutMethod(suggested === "TR" ? "tr_iban" : "intl_bank");
+    setAccountType("individual");
     setFullName("");
+    setIdentityNumber("");
     setIban("");
-  }, []);
+    setSwiftBic("");
+    setPayoutEmail("");
+  }, [language]);
 
   const handleClose = useCallback(() => {
     wipeSensitiveFields();
@@ -89,13 +121,14 @@ export default function PayoutSetupModal({
     onClose();
   }, [wipeSensitiveFields, onClose]);
 
-  const formatIbanInput = (val: string) => {
+  const formatIbanInput = (val: string, forceTrPrefix: boolean) => {
     let clean = val.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (!clean.startsWith("TR") && clean.length > 0) {
+    if (forceTrPrefix && !clean.startsWith("TR") && clean.length > 0) {
       clean = "TR" + clean.replace(/^TR/g, "");
     }
-    if (clean.length > 26) {
-      clean = clean.slice(0, 26);
+    const maxLen = forceTrPrefix ? 26 : 34;
+    if (clean.length > maxLen) {
+      clean = clean.slice(0, maxLen);
     }
     return clean.match(/.{1,4}/g)?.join(" ") || clean;
   };
@@ -111,6 +144,7 @@ export default function PayoutSetupModal({
 
     const userId =
       user?.id ||
+      userProfile?.id ||
       userProfile?.username ||
       "00000000-0000-0000-0000-000000000001";
 
@@ -133,20 +167,40 @@ export default function PayoutSetupModal({
         if (profileRes.ok) {
           const data = await profileRes.json();
           if (data.has_profile && data.profile) {
-            const profCountry =
-              String(data.profile.country || "TR").toUpperCase() === "GLOBAL"
-                ? "GLOBAL"
-                : "TR";
+            const prof = data.profile;
+            const resolvedCode =
+              String(prof.country_code || prof.country || "TR").toUpperCase() === "TR"
+                ? "TR"
+                : "INTL";
+            const resolvedMethod: "tr_iban" | "intl_bank" | "wise_payoneer" =
+              resolvedCode === "TR"
+                ? "tr_iban"
+                : prof.payout_method === "wise_payoneer"
+                ? "wise_payoneer"
+                : "intl_bank";
+
+            setCountryCode(resolvedCode);
+            setPayoutMethod(resolvedMethod);
+            setAccountType(prof.account_type === "company" ? "company" : "individual");
+            setFullName(prof.legal_full_name || prof.full_name || "");
+            setSwiftBic(resolvedCode === "INTL" ? prof.swift_bic || "" : "");
+            setPayoutEmail(resolvedCode === "INTL" ? prof.payout_email || "" : "");
+
             setSavedMaskedSummary({
-              country: profCountry,
-              fullName: data.profile.full_name || data.profile.legal_full_name || "",
-              maskedIban: data.profile.iban
-                ? profCountry === "TR"
-                  ? maskIban(data.profile.iban)
-                  : data.profile.iban
-                : "Stripe / Wise",
+              countryCode: resolvedCode,
+              payoutMethod: resolvedMethod,
+              fullName: prof.legal_full_name || prof.full_name || "",
+              maskedIban: prof.iban || prof.payout_email || "Wise / Payoneer / Stripe",
+              maskedIdentity:
+                resolvedCode === "TR" && prof.identity_number
+                  ? String(prof.identity_number)
+                  : undefined,
+              payoutEmail: prof.payout_email || undefined,
             });
           } else {
+            const suggested = detectSuggestedRegion(language);
+            setCountryCode(suggested);
+            setPayoutMethod(suggested === "TR" ? "tr_iban" : "intl_bank");
             setSavedMaskedSummary(null);
           }
         }
@@ -167,9 +221,20 @@ export default function PayoutSetupModal({
     };
 
     loadMaskedSummary();
-  }, [isOpen, user?.id, userProfile?.username, wipeSensitiveFields]);
+  }, [isOpen, user?.id, userProfile?.id, userProfile?.username, language, wipeSensitiveFields]);
 
   if (!isOpen) return null;
+
+  const isTr = countryCode === "TR";
+  const intlPreferredCurrency =
+    language === "de" || language === "fr" || language === "es" || language === "it"
+      ? "EUR"
+      : "USD";
+  const displayCurrency = isTr
+    ? "TRY"
+    : earningsData?.currency && earningsData.currency !== "TRY"
+    ? earningsData.currency
+    : intlPreferredCurrency;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,59 +243,142 @@ export default function PayoutSetupModal({
     if (!fullName.trim()) {
       setToast({
         type: "error",
-        text: t("cls_pay_err_name", "Hesap sahibi Ad Soyad alanı zorunludur."),
+        text: t("payout_err_name", "Yasal Ad Soyad alanı zorunludur."),
       });
       return;
     }
 
-    const cleanIban =
-      country === "TR"
-        ? iban.replace(/\s+/g, "").toUpperCase()
-        : iban.trim();
-
-    if (country === "TR" && (!cleanIban.startsWith("TR") || cleanIban.length !== 26)) {
-      setToast({
-        type: "error",
-        text: t("cls_pay_err_iban", "Lütfen 26 haneli geçerli bir TR IBAN numarası girin (Örn: TR12 3456...)"),
-      });
-      return;
-    }
-
-    setIsSaving(true);
     const userId =
       user?.id ||
+      userProfile?.id ||
       userProfile?.username ||
       "00000000-0000-0000-0000-000000000001";
 
+    const payload: Record<string, any> = {
+      user_id: userId,
+      country: isTr ? "TR" : "GLOBAL",
+      country_code: countryCode,
+      payout_method: isTr ? "tr_iban" : payoutMethod,
+      account_type: isTr ? accountType : "individual",
+      full_name: fullName.trim(),
+      legal_full_name: fullName.trim(),
+    };
+
+    if (isTr) {
+      const cleanId = identityNumber.replace(/\D/g, "");
+      if (!cleanId && savedMaskedSummary?.maskedIdentity) {
+        payload.identity_number = savedMaskedSummary.maskedIdentity;
+      } else {
+        if (accountType === "individual" && cleanId.length !== 11) {
+          setToast({
+            type: "error",
+            text: t("payout_err_tckn", "Bireysel hesaplar için 11 haneli T.C. Kimlik Numarası (TCKN) giriniz."),
+          });
+          return;
+        }
+        if (accountType === "company" && cleanId.length !== 10) {
+          setToast({
+            type: "error",
+            text: t("payout_err_vkn", "Şirket / Serbest Meslek hesapları için 10 haneli Vergi Numarası (VKN) giriniz."),
+          });
+          return;
+        }
+        payload.identity_number = cleanId;
+      }
+
+      const cleanIban = iban.replace(/\s+/g, "").toUpperCase();
+      if (!cleanIban && savedMaskedSummary?.maskedIban?.startsWith("TR")) {
+        payload.iban = savedMaskedSummary.maskedIban;
+      } else {
+        if (!/^TR[0-9A-Z]{24}$/.test(cleanIban)) {
+          setToast({
+            type: "error",
+            text: t("payout_err_tr_iban", "Lütfen TR ile başlayan 26 haneli geçerli bir IBAN numarası giriniz."),
+          });
+          return;
+        }
+        payload.iban = cleanIban;
+      }
+      payload.swift_bic = null;
+      payload.payout_email = null;
+    } else {
+      // Uluslararası kullanıcılar için TCKN / VKN kesinlikle istenmez
+      payload.identity_number = null;
+      if (payoutMethod === "wise_payoneer") {
+        const cleanEmail = payoutEmail.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          setToast({
+            type: "error",
+            text: t("payout_err_email", "Lütfen geçerli bir Wise / Payoneer / Stripe e-posta adresi giriniz."),
+          });
+          return;
+        }
+        payload.payout_email = cleanEmail;
+        payload.iban = "";
+        payload.swift_bic = null;
+      } else {
+        const cleanIban = iban.replace(/\s+/g, "").toUpperCase();
+        if (
+          !cleanIban &&
+          savedMaskedSummary?.maskedIban &&
+          !savedMaskedSummary.maskedIban.startsWith("TR") &&
+          !savedMaskedSummary.maskedIban.includes("@")
+        ) {
+          payload.iban = savedMaskedSummary.maskedIban;
+        } else {
+          if (!/^[A-Z]{2}[0-9A-Z]{13,32}$/.test(cleanIban)) {
+            setToast({
+              type: "error",
+              text: t("payout_err_intl_iban", "Lütfen geçerli bir uluslararası IBAN numarası giriniz (örn: DE89..., GB29...)."),
+            });
+            return;
+          }
+          payload.iban = cleanIban;
+        }
+        const cleanSwift = swiftBic.replace(/\s+/g, "").toUpperCase();
+        if (cleanSwift && !/^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(cleanSwift)) {
+          setToast({
+            type: "error",
+            text: t("payout_err_swift", "BIC / SWIFT kodu 8 veya 11 alfanümerik karakter olmalıdır."),
+          });
+          return;
+        }
+        payload.swift_bic = cleanSwift || null;
+        payload.payout_email = null;
+      }
+    }
+
+    setIsSaving(true);
     try {
       const res = await fetch(`${API_BASE}/api/v1/payments/payout-profile`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: userId,
-          country,
-          full_name: fullName.trim(),
-          iban: cleanIban,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (res.ok) {
+        const resData = await res.json().catch(() => ({}));
+        const prof = resData?.profile || {};
         const displayIban =
-          country === "TR" ? maskIban(cleanIban) : cleanIban || "Stripe / Wise";
-        const maskedSummary = {
-          maskedIban: displayIban,
-        };
+          prof.iban ||
+          prof.payout_email ||
+          (isTr ? maskIban(payload.iban) : payload.payout_email || maskIban(payload.iban));
+        const maskedId = isTr ? prof.identity_number || undefined : undefined;
         setSavedMaskedSummary({
-          country,
+          countryCode,
+          payoutMethod: isTr ? "tr_iban" : payoutMethod,
           fullName: fullName.trim(),
           maskedIban: displayIban,
+          maskedIdentity: maskedId,
+          payoutEmail: prof.payout_email || undefined,
         });
-        wipeSensitiveFields();
+        setIdentityNumber("");
+        setIban("");
         setToast({
           type: "success",
-          text: t("cls_pay_saved", "Hakediş profiliniz güvenli şekilde kaydedildi."),
+          text: t("payout_saved_ok", "Hakediş profiliniz güvenli şekilde kaydedildi."),
         });
-        onSaved?.(maskedSummary);
+        onSaved?.({ maskedIban: displayIban, maskedIdentity: maskedId });
       } else {
         const err = await res.json().catch(() => ({}));
         setToast({
@@ -270,7 +418,7 @@ export default function PayoutSetupModal({
             </div>
             <div>
               <h2 className="text-slate-900 dark:text-white font-extrabold text-lg tracking-tight">
-                {t("cls_pay_title", "Korumalı Hakediş & IBAN Tanımlama")}
+                {t("payout_form_title", "Hakediş Profili Formu")}
               </h2>
               <p className="text-slate-600 dark:text-slate-400 font-medium text-xs">
                 {t("cls_pay_sub", "Ücretli ders gelirleriniz için şifreli ödeme profili")}
@@ -305,8 +453,7 @@ export default function PayoutSetupModal({
                   {earningsData && (
                     <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                       <TrendingUp className="w-3 h-3" />
-                      Net: {earningsData.total_teacher_payout}{" "}
-                      {earningsData.currency}
+                      Net: {earningsData.total_teacher_payout} {displayCurrency}
                     </span>
                   )}
                 </div>
@@ -314,9 +461,11 @@ export default function PayoutSetupModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800">
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                      {savedMaskedSummary.country === "TR"
-                        ? t("cls_pay_active_iban", "Aktif IBAN (TR)")
-                        : "Global Hesap (USD/EUR)"}
+                      {savedMaskedSummary.countryCode === "TR"
+                        ? t("payout_tr_iban_label", "TR IBAN Numarası")
+                        : savedMaskedSummary.payoutMethod === "wise_payoneer"
+                        ? t("payout_method_wise", "Wise / Payoneer / Stripe")
+                        : t("payout_intl_iban_label", "Uluslararası IBAN")}
                     </span>
                     <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider truncate block">
                       {savedMaskedSummary.maskedIban}
@@ -324,7 +473,7 @@ export default function PayoutSetupModal({
                   </div>
                   <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800">
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                      Hesap Sahibi
+                      {t("payout_legal_name", "Yasal Ad Soyad")}
                     </span>
                     <span className="font-bold text-indigo-700 dark:text-indigo-300 truncate block">
                       {savedMaskedSummary.fullName || "—"}
@@ -335,123 +484,263 @@ export default function PayoutSetupModal({
             )
           )}
 
-          {/* Bölge Seçimi */}
+          {/* Ülke / Bölge Seçimi */}
           <div className="space-y-1.5">
             <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>{t("cls_pay_region", "Bölge Seçimi")}</span>
+              <span>{t("payout_region_label", "Ülke / Bölge")}</span>
             </label>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => {
-                  setCountry("TR");
-                  setIban("");
+                  setCountryCode("TR");
+                  setPayoutMethod("tr_iban");
+                  setToast(null);
                 }}
                 className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                  country === "TR"
+                  isTr
                     ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-2 ring-indigo-500/40"
                     : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 <span className="text-lg">🇹🇷</span>
-                <div>
-                  <div className="text-xs font-bold">{t("cls_pay_tr_title", "Türkiye (TRY - IBAN)")}</div>
-                  <div className="text-[10px] opacity-75">{t("cls_pay_tr_sub", "Ad Soyad & TR IBAN")}</div>
-                </div>
+                <div className="text-xs font-bold">{t("payout_region_tr", "Türkiye")}</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  setCountry("GLOBAL");
-                  setIban("");
+                  setCountryCode("INTL");
+                  if (payoutMethod === "tr_iban") setPayoutMethod("intl_bank");
+                  setToast(null);
                 }}
                 className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                  country === "GLOBAL"
+                  !isTr
                     ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-2 ring-indigo-500/40"
                     : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 <span className="text-lg">🌍</span>
-                <div>
-                  <div className="text-xs font-bold">{t("cls_pay_global_title", "Yurt Dışı / Global")}</div>
-                  <div className="text-[10px] opacity-75">{t("cls_pay_global_sub", "USD/EUR • Stripe / Wise")}</div>
-                </div>
+                <div className="text-xs font-bold">{t("payout_region_intl", "Uluslararası (Diğer Ülkeler)")}</div>
               </button>
             </div>
           </div>
 
-          {/* Hesap Sahibi Ad Soyad */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold flex items-center justify-between">
-              <span>{t("cls_pay_holder_name", "Hesap Sahibi Ad Soyad")}</span>
-              <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                {t("cls_pay_no_id_needed", "Kimlik no gerekmez")}
-              </span>
-            </label>
-            <input
-              type="text"
-              required
-              autoComplete="off"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder={country === "TR" ? "Ahmet Yılmaz" : "Jane Doe"}
-              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-            />
-          </div>
+          {isTr ? (
+            <>
+              {/* Hesap Türü */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAccountType("individual")}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                    accountType === "individual"
+                      ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200"
+                      : "bg-slate-50 border-slate-300 text-slate-700 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  <User className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span className="text-xs font-bold">{t("payout_acct_individual", "Bireysel (TCKN)")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountType("company")}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                    accountType === "company"
+                      ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200"
+                      : "bg-slate-50 border-slate-300 text-slate-700 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span className="text-xs font-bold">{t("payout_acct_company", "Şirket / Serbest Meslek (VKN)")}</span>
+                </button>
+              </div>
 
-          {/* IBAN veya Stripe/Wise */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold flex items-center justify-between">
-              <span>
-                {country === "TR"
-                  ? t("cls_pay_iban_lbl", "TR IBAN Numarası")
-                  : t("cls_pay_global_acct", "Stripe / Wise Hesap E-postası veya Kodu")}
-              </span>
-              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                {country === "TR"
-                  ? t("cls_pay_iban_hint", "TR ile başlar (26 Karakter)")
-                  : t("cls_pay_optional", "Opsiyonel")}
-              </span>
-            </label>
-            <div className="relative">
-              <input
-                type="text"
-                autoComplete="off"
-                required={country === "TR"}
-                value={iban}
-                onChange={(e) =>
-                  setIban(
-                    country === "TR"
-                      ? formatIbanInput(e.target.value)
-                      : e.target.value
-                  )
-                }
-                placeholder={
-                  country === "TR"
-                    ? "TR00 0000 0000 0000 0000 0000 00"
-                    : "payout@example.com veya acct_..."
-                }
-                className={`w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-                  country === "TR" ? "font-mono tracking-widest uppercase" : ""
-                }`}
-              />
-              {country === "TR" &&
-                iban.replace(/\s+/g, "").length === 26 &&
-                iban.startsWith("TR") && (
-                  <span className="absolute right-3 top-2.5 text-emerald-600 dark:text-emerald-400 flex items-center gap-1 text-[11px] font-bold font-sans">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{t("cls_pay_valid", "Format Doğru")}</span>
+              {/* Yasal Ad Soyad */}
+              <div className="space-y-1">
+                <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold block">
+                  {t("payout_legal_name", "Yasal Ad Soyad")}{" "}
+                  <span className="font-normal text-slate-500">
+                    {t("payout_legal_name_tr_hint", "(IBAN ile eşleşen ad)")}
                   </span>
-                )}
-            </div>
-          </div>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Ahmet Yılmaz"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
+                />
+              </div>
+
+              {/* TCKN / VKN */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                    {accountType === "company"
+                      ? t("payout_vkn_label", "Vergi Numarası (VKN)")
+                      : t("payout_tckn_label", "T.C. Kimlik Numarası (TCKN)")}
+                  </label>
+                  <span className="text-[10px] text-slate-500">
+                    {savedMaskedSummary?.maskedIdentity
+                      ? `${t("payout_saved_masked", "Kayıtlı:")} ${savedMaskedSummary.maskedIdentity}`
+                      : accountType === "company"
+                      ? t("payout_vkn_digits", "10 hane VKN")
+                      : t("payout_tckn_digits", "11 hane TCKN")}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={accountType === "company" ? 10 : 11}
+                  value={identityNumber}
+                  onChange={(e) => setIdentityNumber(e.target.value.replace(/\D/g, ""))}
+                  placeholder={
+                    savedMaskedSummary?.maskedIdentity ||
+                    (accountType === "company" ? "1234567890" : "12345678901")
+                  }
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
+                />
+              </div>
+
+              {/* TR IBAN */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                    {t("payout_tr_iban_label", "TR IBAN Numarası")}
+                  </label>
+                  <span className="text-[10px] text-slate-500">
+                    {t("payout_tr_iban_hint", "TR ile başlar (26 hane)")}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={iban}
+                  onChange={(e) => setIban(formatIbanInput(e.target.value, true))}
+                  placeholder={
+                    savedMaskedSummary?.maskedIban?.startsWith("TR")
+                      ? savedMaskedSummary.maskedIban
+                      : "TR00 0000 0000 0000 0000 0000 00"
+                  }
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-widest uppercase text-emerald-800 dark:text-emerald-300 placeholder-slate-400 focus:outline-none"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Uluslararası Ödeme Yöntemi */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPayoutMethod("intl_bank")}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                    payoutMethod !== "wise_payoneer"
+                      ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200"
+                      : "bg-slate-50 border-slate-300 text-slate-700 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  <Landmark className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span className="text-xs font-bold">
+                    {t("payout_method_intl_bank", "Uluslararası Banka (IBAN / SWIFT)")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayoutMethod("wise_payoneer")}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                    payoutMethod === "wise_payoneer"
+                      ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200"
+                      : "bg-slate-50 border-slate-300 text-slate-700 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  <Mail className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="text-xs font-bold">
+                    {t("payout_method_wise", "Wise / Payoneer / Stripe")}
+                  </span>
+                </button>
+              </div>
+
+              {/* Yasal Ad Soyad */}
+              <div className="space-y-1">
+                <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold block">
+                  {t("payout_legal_name", "Yasal Ad Soyad")}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Jane Doe"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
+                />
+              </div>
+
+              {payoutMethod === "wise_payoneer" ? (
+                <div className="space-y-1">
+                  <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold block">
+                    {t("payout_email_label", "Hesap E-posta Adresi")}
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={payoutEmail}
+                    onChange={(e) => setPayoutEmail(e.target.value)}
+                    placeholder="payout@example.com"
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                        {t("payout_intl_iban_label", "Uluslararası IBAN")}
+                      </label>
+                      <span className="text-[10px] text-slate-500">
+                        {t("payout_intl_iban_hint", "Örn: DE89..., GB29...")}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={iban}
+                      onChange={(e) => setIban(formatIbanInput(e.target.value, false))}
+                      placeholder="DE89 3704 0044 0532 0130 00"
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-widest uppercase text-emerald-800 dark:text-emerald-300 placeholder-slate-400 focus:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                        {t("payout_swift_label", "BIC / SWIFT Kodu")}
+                      </label>
+                      <span className="text-[10px] text-slate-500">
+                        {t("ev_create_optional", "İsteğe Bağlı")}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={11}
+                      value={swiftBic}
+                      onChange={(e) =>
+                        setSwiftBic(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+                      }
+                      placeholder="COBADEFFXXX"
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider uppercase text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
+                    />
+                  </div>
+                </>
+              )}
+            </>
+          )}
 
           <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 flex items-center gap-2.5 text-[11px] text-slate-600 dark:text-slate-400">
             <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>
-              {t("cls_pay_privacy_note", "Kimlik numarası (TCKN/VKN) istenmez; yalnızca ödeme aktarımı için Ad Soyad ve IBAN / Global hesap bilgisi şifreli olarak saklanır.")}
+              {isTr
+                ? t("payout_encrypted_hint_tr", "Şifreli IBAN & Kimlik Doğrulaması")
+                : t("payout_encrypted_hint_intl", "Şifreli Küresel Ödeme Profili")}
             </span>
           </div>
 
@@ -483,26 +772,18 @@ export default function PayoutSetupModal({
             </button>
             <button
               type="submit"
-              disabled={
-                isSaving ||
-                !fullName.trim() ||
-                (country === "TR" && !iban.trim())
-              }
+              disabled={isSaving || !fullName.trim()}
               className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-emerald-600/30 cursor-pointer active:scale-95"
             >
               {isSaving ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>{t("saving", "Kaydediliyor...")}</span>
+                  <span>{t("payout_btn_saving", "Kaydediliyor...")}</span>
                 </>
               ) : (
                 <>
                   <Check className="w-3.5 h-3.5" />
-                  <span>
-                    {savedMaskedSummary
-                      ? t("cls_pay_update_btn", "Bilgileri Güncelle")
-                      : t("cls_pay_save_btn", "Hakediş Profilini Kaydet")}
-                  </span>
+                  <span>{t("payout_btn_save_update", "Kaydet / Güncelle")}</span>
                 </>
               )}
             </button>

@@ -463,11 +463,15 @@ class LocalDatabaseClient:
                 id TEXT PRIMARY KEY,
                 user_id TEXT UNIQUE NOT NULL,
                 country TEXT DEFAULT 'TR',
+                country_code TEXT DEFAULT 'TR',
+                payout_method TEXT DEFAULT 'tr_iban',
                 full_name TEXT DEFAULT '',
                 account_type TEXT DEFAULT 'individual',
                 legal_full_name TEXT DEFAULT '',
-                identity_number TEXT DEFAULT '',
+                identity_number TEXT,
                 iban TEXT DEFAULT '',
+                swift_bic TEXT,
+                payout_email TEXT,
                 sub_merchant_key TEXT DEFAULT '',
                 created_at TEXT,
                 updated_at TEXT
@@ -629,7 +633,11 @@ class LocalDatabaseClient:
 
             _safe_add_columns("payout_profiles", [
                 ("country", "TEXT DEFAULT 'TR'"),
+                ("country_code", "TEXT DEFAULT 'TR'"),
+                ("payout_method", "TEXT DEFAULT 'tr_iban'"),
                 ("full_name", "TEXT DEFAULT ''"),
+                ("swift_bic", "TEXT"),
+                ("payout_email", "TEXT"),
                 ("sub_merchant_key", "TEXT DEFAULT ''"),
             ])
 

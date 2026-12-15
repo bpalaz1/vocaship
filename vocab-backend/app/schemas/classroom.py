@@ -195,12 +195,31 @@ class BoardSummaryResponse(BaseModel):
 
 class PayoutProfileUpsert(BaseModel):
     user_id: str = Field(..., description="Kullanıcı benzersiz ID'si")
-    country: Literal["TR", "GLOBAL"] = Field(default="TR", description="'TR' | 'GLOBAL'")
+    country: Optional[str] = Field(default=None, description="Geri uyumlu bölge ('TR' | 'GLOBAL')")
+    country_code: Optional[str] = Field(
+        default=None,
+        description="'TR', 'INTL' veya 2 harfli ISO ülke kodu (varsayılan 'TR')",
+    )
+    payout_method: Optional[Literal["tr_iban", "intl_bank", "wise_payoneer"]] = Field(
+        default=None,
+        description="'tr_iban' | 'intl_bank' | 'wise_payoneer'",
+    )
     full_name: Optional[str] = Field(default=None, description="Hesap sahibi Ad Soyad")
     legal_full_name: Optional[str] = Field(default=None, description="Yasal Ad Soyad / Unvan")
-    identity_number: Optional[str] = Field(default="", description="TCKN / VKN (opsiyonel)")
-    account_type: str = Field(default="individual", description="'individual' | 'company'")
-    iban: Optional[str] = Field(default="", description="Türkiye için TR IBAN, Global için opsiyonel Stripe/Wise hesabı")
+    identity_number: Optional[str] = Field(
+        default=None,
+        description="Yalnızca TR için zorunlu TCKN (11) / VKN (10); uluslararası için NULL/opsiyonel",
+    )
+    account_type: Optional[str] = Field(default="individual", description="'individual' | 'company'")
+    iban: Optional[str] = Field(default=None, description="Türkiye TR IBAN veya Uluslararası IBAN")
+    swift_bic: Optional[str] = Field(
+        default=None,
+        description="Uluslararası banka hesabı için opsiyonel SWIFT/BIC kodu",
+    )
+    payout_email: Optional[str] = Field(
+        default=None,
+        description="Wise / Payoneer / Stripe hesap e-posta adresi",
+    )
 
 
 AML_LIMIT_ERROR_MSG = (

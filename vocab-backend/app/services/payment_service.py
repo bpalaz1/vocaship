@@ -359,14 +359,17 @@ def get_teacher_earnings(teacher_id: str, db: Optional[Client] = None) -> Dict[s
 
     profile = get_teacher_payout_profile(teacher_id, db=db)
     iban = profile.get("iban") if profile else None
+    payout_email = profile.get("payout_email") if profile else None
+    profile_country = str((profile or {}).get("country_code") or (profile or {}).get("country") or "TR").upper()
+    default_currency = "TRY" if profile_country == "TR" else "USD"
 
     return {
         "teacher_id": teacher_id,
         "total_gross_revenue": round(total_gross, 2),
         "total_platform_fee": round(total_platform_fee, 2),
         "total_teacher_payout": round(total_teacher_payout, 2),
-        "currency": "TRY",
-        "has_payout_profile": bool(iban),
+        "currency": default_currency,
+        "has_payout_profile": bool(iban or payout_email),
         "iban": iban,
         "legal_full_name": (profile.get("legal_full_name") or profile.get("full_name")) if profile else None,
         "successful_transactions_count": len(matching_txs)
@@ -458,6 +461,10 @@ def get_teacher_payouts(teacher_id: str, db: Optional[Client] = None) -> Dict[st
     total_platform_fee = round(sum(float(p.get("platform_fee") or 0.0) for p in all_payouts), 2)
     total_net_amount = round(total_pending_amount + total_paid_amount, 2)
 
+    profile = get_teacher_payout_profile(teacher_id, db=db)
+    profile_country = str((profile or {}).get("country_code") or (profile or {}).get("country") or "TR").upper()
+    default_currency = "TRY" if profile_country == "TR" else "USD"
+
     return {
         "teacher_id": teacher_id,
         "payouts": all_payouts,
@@ -470,7 +477,7 @@ def get_teacher_payouts(teacher_id: str, db: Optional[Client] = None) -> Dict[st
         "total_gross_amount": total_gross_amount,
         "total_platform_fee": total_platform_fee,
         "total_net_amount": total_net_amount,
-        "currency": all_payouts[0].get("currency", "TRY") if all_payouts else "TRY",
+        "currency": all_payouts[0].get("currency", default_currency) if all_payouts else default_currency,
         "count": len(all_payouts),
     }
 

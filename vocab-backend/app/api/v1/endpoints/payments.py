@@ -24,22 +24,103 @@ PRO_CHECKOUT_SESSIONS: Dict[str, Dict[str, Any]] = {}
 IN_MEMORY_PAYOUT_PROFILES: Dict[str, Dict[str, Any]] = {}
 
 
+def _normalize_country_code(raw_country_code: Optional[str], raw_country: Optional[str] = None) -> str:
+    candidate = (raw_country_code or raw_country or "TR").strip().upper()
+    if not candidate:
+        return "TR"
+    if candidate in ("GLOBAL", "INTL", "INTERNATIONAL", "OTHER"):
+        return "INTL"
+    if re.match(r"^[A-Z]{2}$", candidate):
+        return candidate
+    return "INTL"
+
+
+def _resolve_payout_method(
+    country_code: str,
+    raw_method: Optional[str] = None,
+    iban: Optional[str] = None,
+    payout_email: Optional[str] = None,
+) -> str:
+    if country_code == "TR":
+        return "tr_iban"
+    method = (raw_method or "").strip().lower()
+    if method in ("intl_bank", "wise_payoneer"):
+        return method
+    if (payout_email or "").strip() and not (iban or "").strip():
+        return "wise_payoneer"
+    return "intl_bank"
+
+
+def _mask_iban(raw_iban: Optional[str]) -> str:
+    clean = re.sub(r"\s+", "", str(raw_iban or "")).upper()
+    if not clean:
+        return ""
+    if len(clean) <= 4:
+        return "****"
+    last4 = clean[-4:]
+    if re.match(r"^[A-Z]{2}", clean):
+        return f"{clean[:2]}** **** **** {last4}"
+    return f"**** **** {last4}"
+
+
+def _mask_identity_number(raw_id: Optional[str]) -> Optional[str]:
+    clean = re.sub(r"\D", "", str(raw_id or ""))
+    if not clean:
+        return None
+    if len(clean) <= 4:
+        return "****"
+    return f"{'*' * (len(clean) - 4)}{clean[-4:]}"
+
+
+def _mask_profile_for_response(profile: Dict[str, Any]) -> Dict[str, Any]:
+    country_code = _normalize_country_code(profile.get("country_code"), profile.get("country"))
+    is_tr = country_code == "TR"
+    raw_iban = str(profile.get("iban") or "").strip()
+    raw_identity = str(profile.get("identity_number") or "").strip()
+    payout_email = str(profile.get("payout_email") or "").strip() or None
+    swift_bic = str(profile.get("swift_bic") or "").strip().upper() or None
+    payout_method = _resolve_payout_method(
+        country_code=country_code,
+        raw_method=profile.get("payout_method"),
+        iban=raw_iban,
+        payout_email=payout_email,
+    )
+
+    masked = dict(profile)
+    masked["country"] = "TR" if is_tr else "GLOBAL"
+    masked["country_code"] = country_code
+    masked["payout_method"] = payout_method
+    masked["iban"] = _mask_iban(raw_iban) if raw_iban else ""
+    masked["identity_number"] = _mask_identity_number(raw_identity) if (is_tr and raw_identity) else None
+    masked["swift_bic"] = swift_bic if not is_tr else None
+    masked["payout_email"] = payout_email if not is_tr else None
+    masked["has_iban"] = bool(raw_iban)
+    masked["has_identity_number"] = bool(is_tr and raw_identity)
+    return masked
+
+
 def get_user_payout_profile(user_id: str, db: Optional[Client] = None) -> Optional[Dict[str, Any]]:
     """Kullanıcının IBAN / Hakediş profilini getirir."""
     if not user_id:
         return None
 
+    mem_profile = IN_MEMORY_PAYOUT_PROFILES.get(user_id)
     if db:
         try:
             res = db.table("payout_profiles").select("*").eq("user_id", user_id).execute()
             if res.data and len(res.data) > 0:
-                profile = res.data[0]
+                profile = dict(res.data[0])
+                # Uzak DB şemasında henüz yeni sütunlar yoksa bellek içi alanlarla tamamla
+                if mem_profile:
+                    for ext_key in ("country_code", "payout_method", "swift_bic", "payout_email"):
+                        if not profile.get(ext_key) and mem_profile.get(ext_key):
+                            profile[ext_key] = mem_profile[ext_key]
                 IN_MEMORY_PAYOUT_PROFILES[user_id] = profile
                 return profile
         except Exception as e:
             print(f"[DB Get Payout Profile Error]: {e}")
 
-    return IN_MEMORY_PAYOUT_PROFILES.get(user_id)
+    return mem_profile
 
 
 def has_payout_profile(user_id: str, db: Optional[Client] = None) -> bool:
@@ -47,9 +128,12 @@ def has_payout_profile(user_id: str, db: Optional[Client] = None) -> bool:
     profile = get_user_payout_profile(user_id, db=db)
     if not profile:
         return False
-    country = str(profile.get("country") or "TR").upper()
-    if country == "GLOBAL":
-        return bool(profile.get("full_name") or profile.get("legal_full_name"))
+    country_code = _normalize_country_code(profile.get("country_code"), profile.get("country"))
+    if country_code != "TR":
+        return bool(
+            (profile.get("full_name") or profile.get("legal_full_name"))
+            and (profile.get("iban") or profile.get("payout_email") or str(profile.get("country") or "").upper() == "GLOBAL")
+        )
     return bool(profile.get("iban"))
 
 
@@ -60,7 +144,7 @@ def get_payout_profile_endpoint(
 ):
     """
     Kullanıcının IBAN / Hakediş kaydını kontrol eder.
-    Kayıt yoksa {"has_profile": False, "profile": None} döner.
+    Hassas kimlik/IBAN alanları maskelenerek döndürülür (örn: TR** **** **** 1234).
     """
     if not user_id.strip():
         raise HTTPException(status_code=400, detail="user_id parametresi zorunludur.")
@@ -69,7 +153,7 @@ def get_payout_profile_endpoint(
     if profile:
         return {
             "has_profile": True,
-            "profile": profile
+            "profile": _mask_profile_for_response(profile)
         }
     return {
         "has_profile": False,
@@ -83,72 +167,170 @@ def upsert_payout_profile_endpoint(
     db: Client = Depends(get_db)
 ):
     """
-    Kimlik numarası (TCKN/VKN) olmadan ülke ('TR' | 'GLOBAL'), Ad Soyad ve IBAN / Global hesap
-    bilgilerini payout_profiles tablosuna upsert eder.
+    Türkiye ('TR') ve Uluslararası ('INTL' / ISO ülke kodu) kullanıcılar için
+    hakediş profilini payout_profiles tablosuna geri uyumlu şekilde upsert eder.
+    - identity_number (TCKN/VKN) yalnızca country_code == 'TR' için zorunludur.
+    - Uluslararası kullanıcılar için identity_number = None bırakılır; intl_bank (IBAN + opsiyonel SWIFT/BIC)
+      veya wise_payoneer (payout_email) desteklenir.
     """
     user_id = payload.user_id.strip()
     if not user_id:
         raise HTTPException(status_code=400, detail="user_id zorunludur.")
 
-    country = (payload.country or "TR").strip().upper()
-    if country not in ("TR", "GLOBAL"):
-        raise HTTPException(status_code=400, detail="Ülke seçimi 'TR' veya 'GLOBAL' olmalıdır.")
+    country_code = _normalize_country_code(payload.country_code, payload.country)
+    is_tr = country_code == "TR"
+    legacy_country = "TR" if is_tr else "GLOBAL"
 
     full_name = (payload.legal_full_name or payload.full_name or "").strip()
     if not full_name:
-        raise HTTPException(status_code=400, detail="Hesap sahibi Ad Soyad alanı zorunludur.")
-
-    raw_iban = (payload.iban or "").strip()
-    clean_iban = re.sub(r"\s+", "", raw_iban).upper() if country == "TR" else raw_iban
-    if country == "TR":
-        if not clean_iban or not clean_iban.startswith("TR") or len(clean_iban) < 16:
-            raise HTTPException(status_code=400, detail="Türkiye için geçerli bir TR IBAN numarası girilmelidir.")
+        raise HTTPException(status_code=400, detail="Hesap sahibi Yasal Ad Soyad alanı zorunludur.")
 
     account_type = (payload.account_type or "individual").strip().lower()
     if account_type not in ("individual", "company"):
         account_type = "individual"
-    identity_number = (payload.identity_number or "").strip()
-    now_iso = datetime.now(timezone.utc).isoformat()
 
     existing = get_user_payout_profile(user_id, db=db)
+    payout_method = _resolve_payout_method(
+        country_code=country_code,
+        raw_method=payload.payout_method,
+        iban=payload.iban,
+        payout_email=payload.payout_email,
+    )
+
+    clean_iban = ""
+    identity_number: Optional[str] = None
+    swift_bic: Optional[str] = None
+    payout_email: Optional[str] = None
+
+    if is_tr:
+        raw_id = (payload.identity_number or "").strip()
+        if ("*" in raw_id or not raw_id) and existing and existing.get("identity_number"):
+            identity_number = re.sub(r"\D", "", str(existing.get("identity_number") or ""))
+        else:
+            identity_number = re.sub(r"\D", "", raw_id)
+
+        if account_type == "company":
+            if len(identity_number) != 10:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Türkiye şirket / serbest meslek hesapları için 10 haneli VKN zorunludur.",
+                )
+        else:
+            if len(identity_number) != 11:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Türkiye bireysel hesapları için 11 haneli T.C. Kimlik Numarası (TCKN) zorunludur.",
+                )
+
+        raw_iban = (payload.iban or "").strip()
+        if "*" in raw_iban and existing and existing.get("iban"):
+            clean_iban = re.sub(r"\s+", "", str(existing.get("iban") or "")).upper()
+        else:
+            clean_iban = re.sub(r"\s+", "", raw_iban).upper()
+
+        if not clean_iban or not re.match(r"^TR[0-9A-Z]{24}$", clean_iban):
+            raise HTTPException(
+                status_code=400,
+                detail="Türkiye için 26 haneli geçerli bir TR IBAN numarası girilmelidir.",
+            )
+    else:
+        # Uluslararası kullanıcılar için TCKN / VKN kesinlikle istenmez
+        identity_number = None
+        if payout_method == "wise_payoneer":
+            payout_email = (payload.payout_email or "").strip().lower()
+            if not payout_email or not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", payout_email):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Please enter a valid Wise / Payoneer / Stripe account email address.",
+                )
+            clean_iban = ""
+            swift_bic = None
+        else:
+            payout_method = "intl_bank"
+            raw_iban = (payload.iban or "").strip()
+            if "*" in raw_iban and existing and existing.get("iban"):
+                clean_iban = re.sub(r"\s+", "", str(existing.get("iban") or "")).upper()
+            else:
+                clean_iban = re.sub(r"\s+", "", raw_iban).upper()
+
+            if not clean_iban or not re.match(r"^[A-Z]{2}[0-9A-Z]{13,32}$", clean_iban):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Please enter a valid international IBAN (e.g., DE89..., GB29...).",
+                )
+
+            raw_swift = re.sub(r"\s+", "", (payload.swift_bic or "").strip()).upper()
+            if raw_swift:
+                if not re.match(r"^[A-Z0-9]{8}([A-Z0-9]{3})?$", raw_swift):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="SWIFT / BIC code must be 8 or 11 alphanumeric characters.",
+                    )
+                swift_bic = raw_swift
+            else:
+                swift_bic = None
+            payout_email = (payload.payout_email or "").strip().lower() or None
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    extended_fields = {
+        "country": legacy_country,
+        "country_code": country_code,
+        "payout_method": payout_method,
+        "full_name": full_name,
+        "account_type": account_type,
+        "legal_full_name": full_name,
+        "identity_number": identity_number,
+        "iban": clean_iban,
+        "swift_bic": swift_bic,
+        "payout_email": payout_email,
+        "updated_at": now_iso,
+    }
+    legacy_core_fields = {
+        "country": legacy_country,
+        "full_name": full_name,
+        "account_type": account_type,
+        "legal_full_name": full_name,
+        "identity_number": identity_number or "",
+        "iban": clean_iban or (payout_email or ""),
+        "updated_at": now_iso,
+    }
 
     if existing:
-        profile_id = existing.get("id") or str(uuid.uuid4())
-        update_data = {
-            "country": country,
-            "full_name": full_name,
-            "account_type": account_type,
-            "legal_full_name": full_name,
-            "identity_number": identity_number,
-            "iban": clean_iban,
-            "updated_at": now_iso
-        }
         if db:
             try:
-                db.table("payout_profiles").update(update_data).eq("user_id", user_id).execute()
+                db.table("payout_profiles").update(extended_fields).eq("user_id", user_id).execute()
             except Exception as e:
-                print(f"[DB Payout Profile Update Error]: {e}")
-        saved_profile = {**existing, **update_data}
+                print(f"[DB Payout Profile Extended Update Fallback]: {e}")
+                try:
+                    db.table("payout_profiles").update(legacy_core_fields).eq("user_id", user_id).execute()
+                except Exception as e2:
+                    print(f"[DB Payout Profile Legacy Update Error]: {e2}")
+        saved_profile = {**existing, **extended_fields}
     else:
         profile_id = str(uuid.uuid4())
-        insert_data = {
+        insert_extended = {
             "id": profile_id,
             "user_id": user_id,
-            "country": country,
-            "full_name": full_name,
-            "account_type": account_type,
-            "legal_full_name": full_name,
-            "identity_number": identity_number,
-            "iban": clean_iban,
+            **extended_fields,
             "created_at": now_iso,
-            "updated_at": now_iso
+        }
+        insert_legacy = {
+            "id": profile_id,
+            "user_id": user_id,
+            **legacy_core_fields,
+            "created_at": now_iso,
         }
         if db:
             try:
-                db.table("payout_profiles").insert(insert_data).execute()
+                db.table("payout_profiles").insert(insert_extended).execute()
             except Exception as e:
-                print(f"[DB Payout Profile Insert Error]: {e}")
-        saved_profile = insert_data
+                print(f"[DB Payout Profile Extended Insert Fallback]: {e}")
+                try:
+                    db.table("payout_profiles").insert(insert_legacy).execute()
+                except Exception as e2:
+                    print(f"[DB Payout Profile Legacy Insert Error]: {e2}")
+        saved_profile = insert_extended
 
     sync_result = marketplace_payment_service.sync_submerchant_profile(saved_profile, db=db)
     saved_profile = sync_result.get("profile", saved_profile)
@@ -159,7 +341,7 @@ def upsert_payout_profile_endpoint(
         "has_profile": True,
         "sub_merchant_key": sync_result.get("sub_merchant_key"),
         "sub_merchant_provider": sync_result.get("provider"),
-        "profile": saved_profile
+        "profile": _mask_profile_for_response(saved_profile)
     }
 
 

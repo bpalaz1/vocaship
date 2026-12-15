@@ -57,7 +57,8 @@ def sync_submerchant_profile(
     payout_profiles.sub_merchant_key sütununa kaydeder.
     """
     user_id = str(profile.get("user_id") or "").strip()
-    country = str(profile.get("country") or "TR").strip().upper()
+    country_code = str(profile.get("country_code") or profile.get("country") or "TR").strip().upper()
+    is_tr = country_code == "TR"
     account_type = str(profile.get("account_type") or "individual").strip().lower()
     full_name = str(profile.get("legal_full_name") or profile.get("full_name") or "").strip()
     identity_number = str(profile.get("identity_number") or "").strip()
@@ -73,7 +74,7 @@ def sync_submerchant_profile(
     iyzico_base = (os.getenv("IYZICO_BASE_URL") or "https://sandbox-api.iyzipay.com").rstrip("/")
     stripe_key = os.getenv("STRIPE_SECRET_KEY")
 
-    if country == "TR" and _is_configured_secret(iyzico_key) and _is_configured_secret(iyzico_secret):
+    if is_tr and _is_configured_secret(iyzico_key) and _is_configured_secret(iyzico_secret):
         provider = "iyzico"
         sub_merchant_type = "PRIVATE_COMPANY" if account_type == "company" else "PERSONAL"
         name_parts = full_name.split()
@@ -130,7 +131,7 @@ def sync_submerchant_profile(
         try:
             form_data = urllib.parse.urlencode({
                 "type": "express",
-                "country": "US" if country == "GLOBAL" else "TR",
+                "country": "TR" if is_tr else ("US" if len(country_code) != 2 or country_code == "INTL" else country_code),
                 "capabilities[transfers][requested]": "true",
                 "business_type": "company" if account_type == "company" else "individual",
             }).encode("utf-8")
