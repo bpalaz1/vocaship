@@ -1,6 +1,7 @@
 import logging
+import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -46,6 +47,24 @@ class WalletEscrowActionRequest(BaseModel):
     host_id: Optional[str] = Field(default=None)
     session_id: Optional[str] = Field(default=None)
     reason: Optional[str] = Field(default=None)
+
+
+class WalletPurchaseProRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    plan_period: Literal["monthly", "yearly"] = Field(default="monthly")
+    amount: float = Field(..., gt=0, le=100000)
+    currency: str = Field(default="TRY")
+
+
+ALLOWED_WALLET_TX_TYPES = {
+    "top_up",
+    "booking_lock",
+    "booking_release",
+    "booking_refund",
+    "instructor_earning",
+    "payout_withdrawal",
+    "subscription_payment",
+}
 
 
 # =========================================================================
@@ -784,3 +803,137 @@ def refund_escrow_endpoint(
         session_id=payload.session_id,
         db=db,
     )
+
+
+def _parse_iso_dt(raw: Any) -> Optional[datetime]:
+    if not raw:
+        return None
+    if isinstance(raw, datetime):
+        return raw.replace(tzinfo=timezone.utc) if raw.tzinfo is None else raw.astimezone(timezone.utc)
+    try:
+        s = str(raw).strip()
+        if not s:
+            return None
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        dt = datetime.fromisoformat(s)
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _update_user_pro_fields_safe(db: Any, user_id: str, updates: Dict[str, Any]) -> None:
+    if db is None or not user_id:
+        return
+    candidate = dict(updates)
+    for _ in range(6):
+        if not candidate:
+            return
+        try:
+            db.table("users").update(candidate).eq("id", user_id).execute()
+            return
+        except Exception as exc:
+            err_text = str(exc)
+            m = re.search(r"Could not find the '([^']+)' column", err_text)
+            if not m:
+                m = re.search(r'column "([^"]+)" of relation "[^"]+" does not exist', err_text)
+            if m and m.group(1) in candidate:
+                candidate.pop(m.group(1), None)
+                continue
+            logger.warning(f"[Wallet Purchase Pro] Users update warning for {user_id}: {exc}")
+            return
+
+
+@router.post("/purchase-pro", status_code=status.HTTP_200_OK)
+def purchase_pro_with_wallet(
+    payload: WalletPurchaseProRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Cüzdan bakiyesiyle Aylık (+30 gün) veya Yıllık (+365 gün) PRO abonelik satın alma / yenileme:
+    - user_wallets.available_balance < amount -> 402 ('PRO üyelik için cüzdan bakiyeniz yetersiz.')
+    - available_balance -= amount
+    - wallet_transactions'a tx_type = 'subscription_payment' yazar
+    - users tablosunda is_pro=True, plan_tier='pro', subscription_status='active' ve
+      pro_expires_at alanını mevcut sürenin üzerine +30 / +365 gün ekleyerek günceller.
+    """
+    clean_uid = payload.user_id.strip()
+    if not clean_uid:
+        raise HTTPException(status_code=400, detail="user_id zorunludur.")
+
+    amount = _round_money(payload.amount)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Abonelik tutarı 0'dan büyük olmalıdır.")
+
+    currency = (payload.currency or "TRY").strip().upper()
+    plan_period = payload.plan_period
+    add_days = 365 if plan_period == "yearly" else 30
+
+    wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
+    if wallet["available_balance"] < amount:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="PRO üyelik için cüzdan bakiyeniz yetersiz.",
+        )
+
+    # 1. Kullanılabilir bakiyeyi düş ve kaydet
+    wallet["available_balance"] = _round_money(wallet["available_balance"] - amount)
+    updated_wallet = _persist_wallet(wallet, db=db)
+
+    # 2. wallet_transactions tablosuna subscription_payment kaydı ekle
+    ref_id = f"pro_w_{uuid.uuid4().hex[:12]}"
+    period_label = "Yıllık (+365 gün)" if plan_period == "yearly" else "Aylık (+30 gün)"
+    tx = _insert_wallet_tx(
+        {
+            "id": str(uuid.uuid4()),
+            "user_id": clean_uid,
+            "tx_type": "subscription_payment",
+            "amount": amount,
+            "currency": currency,
+            "status": "completed",
+            "target_type": "pro_subscription",
+            "target_id": plan_period,
+            "provider": "wallet",
+            "reference_id": ref_id,
+            "description": f"VocaShip PRO {period_label} Abonelik (Cüzdan)",
+        },
+        db=db,
+    )
+
+    # 3. Mevcut pro_expires_at varsa üzerine ekle, yoksa şimdiki UTC zamanından başlat
+    now_utc = datetime.now(timezone.utc)
+    base_dt = now_utc
+    active_db = db if db is not None else get_db()
+    if active_db is not None:
+        try:
+            u_res = active_db.table("users").select("pro_expires_at").eq("id", clean_uid).limit(1).execute()
+            if u_res.data and len(u_res.data) > 0:
+                existing_exp = _parse_iso_dt(u_res.data[0].get("pro_expires_at"))
+                if existing_exp is not None and existing_exp > now_utc:
+                    base_dt = existing_exp
+        except Exception as exc:
+            logger.debug(f"[Wallet Purchase Pro] Existing pro_expires_at lookup notice: {exc}")
+
+    new_expires_at = (base_dt + timedelta(days=add_days)).isoformat()
+    _update_user_pro_fields_safe(
+        active_db,
+        clean_uid,
+        {
+            "is_pro": True,
+            "plan_tier": "pro",
+            "subscription_status": "active",
+            "pro_expires_at": new_expires_at,
+        },
+    )
+
+    return {
+        "success": True,
+        "user_id": clean_uid,
+        "plan_period": plan_period,
+        "is_pro": True,
+        "plan_tier": "pro",
+        "subscription_status": "active",
+        "pro_expires_at": new_expires_at,
+        "wallet": updated_wallet,
+        "transaction": tx,
+    }

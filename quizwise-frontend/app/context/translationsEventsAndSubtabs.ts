@@ -542,6 +542,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_topup_and_join: "Cüzdana Bakiye Yükle ve Katıl",
     wallet_missing_lbl: "Eksik tutar:",
     wallet_balance_short: "Cüzdan Bakiyen:",
+    wallet_pay_pro_btn: "Cüzdan Bakiyemle Öde",
+    wallet_btn_topup_shortcut: "Cüzdana Bakiye Yükle",
+    wallet_pro_insufficient: "PRO üyelik için cüzdan bakiyeniz yetersiz.",
+    wallet_pro_err: "Cüzdan ile PRO abonelik tamamlanamadı.",
+    wallet_pro_activated: "VocaShip PRO üyeliğiniz cüzdan bakiyenizle anında aktifleştirildi! 🎉",
+    wallet_tx_subscription: "PRO Abonelik",
   },
 
   en: {
@@ -1084,6 +1090,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_topup_and_join: "Top Up Wallet & Join",
     wallet_missing_lbl: "Missing amount:",
     wallet_balance_short: "Your Wallet:",
+    wallet_pay_pro_btn: "Pay with Wallet Balance",
+    wallet_btn_topup_shortcut: "Top Up Wallet",
+    wallet_pro_insufficient: "Insufficient wallet balance for PRO subscription.",
+    wallet_pro_err: "Could not complete PRO subscription with wallet.",
+    wallet_pro_activated: "Your VocaShip PRO membership is now active! 🎉",
+    wallet_tx_subscription: "PRO Subscription",
   },
 
   de: {
@@ -1626,6 +1638,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_topup_and_join: "Guthaben aufladen & beitreten",
     wallet_missing_lbl: "Fehlender Betrag:",
     wallet_balance_short: "Dein Guthaben:",
+    wallet_pay_pro_btn: "Mit Guthaben bezahlen",
+    wallet_btn_topup_shortcut: "Guthaben aufladen",
+    wallet_pro_insufficient: "Nicht genügend Guthaben für PRO.",
+    wallet_pro_err: "PRO-Zahlung mit Guthaben fehlgeschlagen.",
+    wallet_pro_activated: "Deine VocaShip PRO-Mitgliedschaft ist jetzt aktiv! 🎉",
+    wallet_tx_subscription: "PRO-Abo",
   },
 
   es: {
@@ -2168,6 +2186,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_topup_and_join: "Recargar saldo y unirse",
     wallet_missing_lbl: "Importe faltante:",
     wallet_balance_short: "Tu Saldo:",
+    wallet_pay_pro_btn: "Pagar con mi saldo",
+    wallet_btn_topup_shortcut: "Recargar Cartera",
+    wallet_pro_insufficient: "Saldo insuficiente para la suscripción PRO.",
+    wallet_pro_err: "No se pudo completar la suscripción PRO con la cartera.",
+    wallet_pro_activated: "¡Tu suscripción VocaShip PRO ya está activa! 🎉",
+    wallet_tx_subscription: "Suscripción PRO",
   },
 
   fr: {
@@ -2710,6 +2734,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_topup_and_join: "Recharger et rejoindre",
     wallet_missing_lbl: "Montant manquant :",
     wallet_balance_short: "Votre Solde :",
+    wallet_pay_pro_btn: "Payer avec mon solde",
+    wallet_btn_topup_shortcut: "Recharger le Portefeuille",
+    wallet_pro_insufficient: "Solde insuffisant pour l'abonnement PRO.",
+    wallet_pro_err: "Impossible de finaliser l'abonnement PRO avec le solde.",
+    wallet_pro_activated: "Votre abonnement VocaShip PRO est maintenant actif ! 🎉",
+    wallet_tx_subscription: "Abonnement PRO",
   },
 
   it: {
@@ -3252,6 +3282,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_topup_and_join: "Ricarica saldo e partecipa",
     wallet_missing_lbl: "Importo mancante:",
     wallet_balance_short: "Il tuo saldo:",
+    wallet_pay_pro_btn: "Paga con il saldo",
+    wallet_btn_topup_shortcut: "Ricarica Portafoglio",
+    wallet_pro_insufficient: "Saldo insufficiente per l'abbonamento PRO.",
+    wallet_pro_err: "Impossibile completare l'abbonamento PRO con il saldo.",
+    wallet_pro_activated: "Il tuo abbonamento VocaShip PRO è ora attivo! 🎉",
+    wallet_tx_subscription: "Abbonamento PRO",
   },
 
   ru: {
@@ -3794,5 +3830,11 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_topup_and_join: "Пополнить кошелёк и войти",
     wallet_missing_lbl: "Не хватает:",
     wallet_balance_short: "Ваш баланс:",
+    wallet_pay_pro_btn: "Оплатить с кошелька",
+    wallet_btn_topup_shortcut: "Пополнить кошелёк",
+    wallet_pro_insufficient: "Недостаточно средств для подписки PRO.",
+    wallet_pro_err: "Не удалось оплатить PRO с кошелька.",
+    wallet_pro_activated: "Ваша подписка VocaShip PRO активирована! 🎉",
+    wallet_tx_subscription: "Подписка PRO",
   },
 };

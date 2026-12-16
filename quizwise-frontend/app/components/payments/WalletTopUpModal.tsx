@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
   RotateCcw,
   History,
+  Crown,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -230,6 +231,14 @@ export default function WalletTopUpModal({
         label: t("wallet_tx_refund", "Bloke İadesi"),
         sign: "+",
         color: isDark ? "text-sky-400" : "text-sky-700",
+      };
+    }
+    if (type === "subscription_payment") {
+      return {
+        icon: <Crown className="w-3.5 h-3.5 text-amber-500" />,
+        label: t("wallet_tx_subscription", "PRO Abonelik"),
+        sign: "-",
+        color: isDark ? "text-amber-300" : "text-amber-700",
       };
     }
     if (type === "booking_lock") {

@@ -24,6 +24,12 @@ import {
   getPaddleEnvironment,
   createPaddleEventCallback,
 } from "./PaddleCheckoutListener";
+import WalletTopUpModal, {
+  dispatchWalletUpdated,
+  formatWalletAmount,
+  WALLET_UPDATED_EVENT,
+  WalletState,
+} from "./WalletTopUpModal";
 
 function extractTransactionId(data: any): string | null {
   const directId =
@@ -90,7 +96,7 @@ export default function CheckoutModal({
 }: CheckoutModalProps) {
   const { t } = useLanguage();
   const { user } = useAuth();
-  const { userProfile } = useProfile();
+  const { userProfile, updateProfile, refreshProfile } = useProfile();
   const paddleRef = useRef<Paddle | undefined>(undefined);
   const [proBillingCycle, setProBillingCycle] = useState<"monthly" | "yearly">(
     "yearly"
@@ -103,7 +109,74 @@ export default function CheckoutModal({
   const [paddleError, setPaddleError] = useState<string | null>(null);
   const [internalProcessing, setInternalProcessing] = useState(false);
 
-  const effectiveProcessing = isProcessing || internalProcessing;
+  // Cüzdan Bakiyesi ile PRO Satın Alma Durumları
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [walletCurrency, setWalletCurrency] = useState<string>("TRY");
+  const [walletLoaded, setWalletLoaded] = useState<boolean>(false);
+  const [walletPurchasing, setWalletPurchasing] = useState<boolean>(false);
+  const [walletSuccessMsg, setWalletSuccessMsg] = useState<string | null>(null);
+  const [isWalletTopUpOpen, setIsWalletTopUpOpen] = useState<boolean>(false);
+
+  const effectiveProcessing = isProcessing || internalProcessing || walletPurchasing;
+  const activeUid = String(
+    user?.id || userProfile?.id || userProfile?.user_id || ""
+  ).trim();
+
+  // PRO planının cüzdan para birimine karşılık gelen tutarı
+  const proWalletAmount =
+    walletCurrency === "TRY"
+      ? proBillingCycle === "yearly"
+        ? 1099
+        : 149
+      : proBillingCycle === "yearly"
+      ? 59
+      : 7.99;
+  const hasEnoughWalletForPro = Boolean(
+    activeUid && walletLoaded && walletBalance >= proWalletAmount
+  );
+  const missingProWalletAmount = Math.max(
+    0,
+    Math.round((proWalletAmount - walletBalance) * 100) / 100
+  );
+
+  // PRO modalı açıldığında cüzdan bakiyesini yükle ve canlı güncellemeleri dinle
+  useEffect(() => {
+    if (!isOpen || mode !== "pro_plan" || !activeUid) {
+      return;
+    }
+    let cancelled = false;
+    const loadWallet = async () => {
+      try {
+        const cleanedBase = (API_BASE || "").replace(/\/+$/, "");
+        const walletUrl = cleanedBase.endsWith("/api/v1")
+          ? `${cleanedBase}/wallet/me?user_id=${encodeURIComponent(activeUid)}`
+          : `${cleanedBase}/api/v1/wallet/me?user_id=${encodeURIComponent(activeUid)}`;
+        const res = await fetch(walletUrl, { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data?.wallet) {
+          setWalletBalance(Number(data.wallet.available_balance || 0));
+          setWalletCurrency(String(data.wallet.currency || "TRY").toUpperCase());
+          setWalletLoaded(true);
+        }
+      } catch {}
+    };
+    void loadWallet();
+
+    const handleWalletEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<WalletState>).detail;
+      if (detail && typeof detail.available_balance === "number") {
+        setWalletBalance(Number(detail.available_balance));
+        if (detail.currency) setWalletCurrency(String(detail.currency).toUpperCase());
+        setWalletLoaded(true);
+      }
+    };
+    window.addEventListener(WALLET_UPDATED_EVENT, handleWalletEvent);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(WALLET_UPDATED_EVENT, handleWalletEvent);
+    };
+  }, [isOpen, mode, activeUid]);
 
   // Paddle.js ön-başlatma & ödeme tamamlandığında modalı kapatma
   useEffect(() => {
@@ -135,8 +208,118 @@ export default function CheckoutModal({
       setCardError(null);
       setPaddleError(null);
       setInternalProcessing(false);
+      setWalletPurchasing(false);
+      setWalletSuccessMsg(null);
+      setIsWalletTopUpOpen(false);
     }
   }, [isOpen]);
+
+  const handlePurchaseProWithWallet = async () => {
+    setPaddleError(null);
+    setWalletSuccessMsg(null);
+    if (!activeUid) {
+      setPaddleError(t("wallet_err_auth", "İşlem için lütfen giriş yapın."));
+      return;
+    }
+    setWalletPurchasing(true);
+    try {
+      const cleanedBase = (API_BASE || "").replace(/\/+$/, "");
+      const url = cleanedBase.endsWith("/api/v1")
+        ? `${cleanedBase}/wallet/purchase-pro`
+        : `${cleanedBase}/api/v1/wallet/purchase-pro`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: activeUid,
+          plan_period: proBillingCycle,
+          amount: proWalletAmount,
+          currency: walletCurrency,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 402) {
+        setPaddleError(
+          data?.detail || t("wallet_pro_insufficient", "PRO üyelik için cüzdan bakiyeniz yetersiz.")
+        );
+        setIsWalletTopUpOpen(true);
+        return;
+      }
+      if (!res.ok) {
+        setPaddleError(data?.detail || t("wallet_pro_err", "Cüzdan ile PRO abonelik tamamlanamadı."));
+        return;
+      }
+
+      if (data?.wallet) {
+        setWalletBalance(Number(data.wallet.available_balance || 0));
+        dispatchWalletUpdated(data.wallet);
+      }
+
+      // localStorage + AuthContext + ProfileContext anlık PRO güncellemesi
+      try {
+        localStorage.setItem("vocaship_plan_tier", "pro");
+        const rawAuth = localStorage.getItem("vorego_auth_user");
+        if (rawAuth) {
+          const parsedAuth = JSON.parse(rawAuth);
+          localStorage.setItem(
+            "vorego_auth_user",
+            JSON.stringify({
+              ...parsedAuth,
+              isPro: true,
+              isEducator: true,
+              planTier: "pro",
+              subscriptionStatus: "active",
+              trialDaysLeft: null,
+            })
+          );
+        }
+        const rawProf = localStorage.getItem("vocaship_profile");
+        if (rawProf) {
+          const parsedProf = JSON.parse(rawProf);
+          localStorage.setItem(
+            "vocaship_profile",
+            JSON.stringify({
+              ...parsedProf,
+              is_pro: true,
+              plan_tier: "pro",
+              planTier: "pro",
+              subscription_status: "active",
+              trial_days_left: null,
+            })
+          );
+        }
+      } catch {}
+
+      window.dispatchEvent(new CustomEvent("vocaship_pro_activated"));
+      try {
+        await updateProfile({
+          is_pro: true,
+          plan_tier: "pro",
+          planTier: "pro",
+          subscription_status: "active",
+          trial_days_left: null,
+        } as any);
+        await refreshProfile();
+      } catch {}
+
+      if (onConfirmProCheckout) {
+        await onConfirmProCheckout(proBillingCycle);
+      }
+
+      setWalletSuccessMsg(
+        t("wallet_pro_activated", "VocaShip PRO üyeliğiniz cüzdan bakiyenizle anında aktifleştirildi! 🎉")
+      );
+      setTimeout(() => {
+        onClose();
+      }, 1200);
+    } catch {
+      setPaddleError(t("wallet_pro_err", "Cüzdan ile PRO abonelik tamamlanamadı."));
+    } finally {
+      setWalletPurchasing(false);
+    }
+  };
 
   const handleFillTestCard = () => {
     setCardHolder("AYILMAZ DEMO");
@@ -487,6 +670,11 @@ export default function CheckoutModal({
                 <div className="text-lg font-black font-mono text-indigo-700 dark:text-indigo-300 mt-1">
                   $7.99/{t("pay_per_month", "ay")}
                 </div>
+                {walletCurrency === "TRY" && (
+                  <div className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                    💳 149 ₺ / {t("pay_per_month", "ay")}
+                  </div>
+                )}
               </button>
 
               <button
@@ -507,8 +695,54 @@ export default function CheckoutModal({
                 <div className="text-lg font-black font-mono text-amber-700 dark:text-amber-300 mt-1">
                   $59/{t("pay_per_year", "yıl")}
                 </div>
+                {walletCurrency === "TRY" && (
+                  <div className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                    💳 1.099 ₺ / {t("pay_per_year", "yıl")}
+                  </div>
+                )}
               </button>
             </div>
+
+            {/* Cüzdan Bakiyesi ile Anında PRO Ödeme Bölümü */}
+            {activeUid && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-300 dark:border-emerald-500/35 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-emerald-900 dark:text-emerald-200">
+                    💳 {t("wallet_balance_short", "Cüzdan Bakiyen:")}{" "}
+                    <span className="font-mono font-black tabular-nums">
+                      {walletLoaded ? formatWalletAmount(walletBalance, walletCurrency) : "..."}
+                    </span>
+                  </span>
+                  {walletLoaded && !hasEnoughWalletForPro && (
+                    <span className="text-[11px] font-bold font-mono text-amber-700 dark:text-amber-300">
+                      {t("wallet_missing_lbl", "Eksik tutar:")}{" "}
+                      {formatWalletAmount(missingProWalletAmount, walletCurrency)}
+                    </span>
+                  )}
+                </div>
+
+                {hasEnoughWalletForPro && (
+                  <button
+                    type="button"
+                    disabled={effectiveProcessing}
+                    onClick={() => void handlePurchaseProWithWallet()}
+                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99] disabled:opacity-50"
+                  >
+                    {walletPurchasing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{t("wallet_btn_loading", "Yükleniyor...")}</span>
+                      </>
+                    ) : (
+                      <span>
+                        💳 {t("wallet_pay_pro_btn", "Cüzdan Bakiyemle Öde")} (
+                        {formatWalletAmount(proWalletAmount, walletCurrency)})
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2 p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800">
               {[
@@ -533,8 +767,15 @@ export default function CheckoutModal({
               </span>
             </div>
 
+            {walletSuccessMsg && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-500/15 border border-emerald-500/35 rounded-xl px-3 py-2 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{walletSuccessMsg}</span>
+              </p>
+            )}
+
             {paddleError && (
-              <p className="text-xs text-rose-400 font-semibold bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+              <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
                 {paddleError}
               </p>
             )}
@@ -546,7 +787,7 @@ export default function CheckoutModal({
                 onClick={handleCompleteProPayment}
                 className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
               >
-                {effectiveProcessing ? (
+                {internalProcessing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Paddle Ödeme Sayfası Açılıyor...</span>
@@ -558,6 +799,18 @@ export default function CheckoutModal({
                   </>
                 )}
               </button>
+
+              {activeUid && !hasEnoughWalletForPro && (
+                <button
+                  type="button"
+                  disabled={effectiveProcessing}
+                  onClick={() => setIsWalletTopUpOpen(true)}
+                  className="py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                >
+                  <span>+ {t("wallet_btn_topup_shortcut", "Cüzdana Bakiye Yükle")}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onClose}
@@ -570,6 +823,21 @@ export default function CheckoutModal({
           </>
         )}
       </div>
+
+      <WalletTopUpModal
+        isOpen={isWalletTopUpOpen}
+        onClose={() => setIsWalletTopUpOpen(false)}
+        suggestedAmount={missingProWalletAmount > 0 ? missingProWalletAmount : proWalletAmount}
+        currency={walletCurrency}
+        onTopUpSuccess={(updated) => {
+          setWalletBalance(Number(updated.available_balance || 0));
+          setWalletCurrency(String(updated.currency || walletCurrency).toUpperCase());
+          setWalletLoaded(true);
+          if (Number(updated.available_balance || 0) >= proWalletAmount) {
+            setIsWalletTopUpOpen(false);
+          }
+        }}
+      />
     </div>
   );
 }
