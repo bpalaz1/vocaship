@@ -1,5 +1,9 @@
+import json
 import logging
+import os
 import re
+import urllib.error
+import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional
@@ -54,6 +58,21 @@ class WalletPurchaseProRequest(BaseModel):
     plan_period: Literal["monthly", "yearly"] = Field(default="monthly")
     amount: float = Field(..., gt=0, le=100000)
     currency: str = Field(default="TRY")
+
+
+class WalletPaddleSessionRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    amount: float = Field(..., gt=0, le=100000)
+    currency: Literal["USD", "EUR"] = Field(default="USD")
+    email: Optional[str] = Field(default=None)
+
+
+class WalletPaddleConfirmRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    transaction_id: str = Field(..., min_length=1)
+
+
+_CACHED_PADDLE_WALLET_PRODUCT_ID: Optional[str] = None
 
 
 ALLOWED_WALLET_TX_TYPES = {
@@ -680,6 +699,349 @@ def top_up_wallet(
 
     return {
         "success": True,
+        "transaction": tx,
+        "wallet": updated_wallet,
+        "available_balance": updated_wallet["available_balance"],
+        "locked_balance": updated_wallet["locked_balance"],
+        "currency": updated_wallet["currency"],
+    }
+
+
+def _get_paddle_wallet_api_base() -> tuple[str, str]:
+    env = (os.getenv("PADDLE_ENVIRONMENT") or "sandbox").strip().lower()
+    if env == "production":
+        return "production", "https://api.paddle.com"
+    return "sandbox", "https://sandbox-api.paddle.com"
+
+
+def _resolve_paddle_wallet_product_id(base_url: str, api_key: str) -> Optional[str]:
+    """Katalogdaki mevcut bir Paddle product_id'sini çözer (inline/ad-hoc price için)."""
+    global _CACHED_PADDLE_WALLET_PRODUCT_ID
+    env_prod = (os.getenv("PADDLE_WALLET_PRODUCT_ID") or os.getenv("PADDLE_PRODUCT_ID") or "").strip()
+    if env_prod:
+        return env_prod
+    if _CACHED_PADDLE_WALLET_PRODUCT_ID:
+        return _CACHED_PADDLE_WALLET_PRODUCT_ID
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+    }
+
+    # 1. Mevcut tanımlı PRO price_id üzerinden bağlı product_id'yi oku
+    for price_env_key in ("PADDLE_MONTHLY_PRICE_ID", "PADDLE_YEARLY_PRICE_ID"):
+        price_id = (os.getenv(price_env_key) or "").strip()
+        if not price_id:
+            continue
+        try:
+            req = urllib.request.Request(f"{base_url}/prices/{price_id}", method="GET", headers=headers)
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                parsed = json.loads(resp.read().decode("utf-8"))
+                prod_id = str((parsed.get("data") or {}).get("product_id") or "").strip()
+                if prod_id:
+                    _CACHED_PADDLE_WALLET_PRODUCT_ID = prod_id
+                    return prod_id
+        except Exception as exc:
+            logger.debug(f"[Wallet Paddle Product Lookup via {price_env_key}]: {exc}")
+
+    # 2. Katalogdaki ilk aktif ürünü oku
+    try:
+        req = urllib.request.Request(f"{base_url}/products?status=active&per_page=1", method="GET", headers=headers)
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            parsed = json.loads(resp.read().decode("utf-8"))
+            items = parsed.get("data") or []
+            if isinstance(items, list) and len(items) > 0:
+                prod_id = str(items[0].get("id") or "").strip()
+                if prod_id:
+                    _CACHED_PADDLE_WALLET_PRODUCT_ID = prod_id
+                    return prod_id
+    except Exception as exc:
+        logger.debug(f"[Wallet Paddle Product List Lookup]: {exc}")
+
+    return None
+
+
+def _find_existing_topup_by_ref(reference_id: str, db: Any = None) -> Optional[Dict[str, Any]]:
+    clean_ref = str(reference_id or "").strip()
+    if not clean_ref:
+        return None
+    for item in IN_MEMORY_WALLET_TXS:
+        if (
+            str(item.get("tx_type") or "").lower() == "top_up"
+            and str(item.get("reference_id") or "").strip() == clean_ref
+        ):
+            return dict(item)
+    active_db = db if db is not None else get_db()
+    if active_db is not None:
+        try:
+            res = (
+                active_db.table("wallet_transactions")
+                .select("*")
+                .eq("tx_type", "top_up")
+                .eq("reference_id", clean_ref)
+                .limit(1)
+                .execute()
+            )
+            if res.data and len(res.data) > 0:
+                return dict(res.data[0])
+        except Exception as exc:
+            logger.debug(f"[Wallet Ref Lookup] DB notice: {exc}")
+    return None
+
+
+@router.post("/top-up/paddle-session", status_code=status.HTTP_200_OK)
+def create_paddle_wallet_topup_session(
+    payload: WalletPaddleSessionRequest,
+):
+    """
+    USD ve EUR cüzdan yüklemeleri için Paddle API üzerinde dinamik/inline fiyatlı
+    bir transaction oluşturup Overlay Checkout pop-up için transaction_id döndürür.
+    """
+    clean_uid = payload.user_id.strip()
+    if not clean_uid:
+        raise HTTPException(status_code=400, detail="user_id zorunludur.")
+
+    amount = _round_money(payload.amount)
+    if amount < 1.0:
+        raise HTTPException(status_code=400, detail="Minimum top-up amount is 1.00.")
+
+    currency = str(payload.currency or "USD").strip().upper()
+    if currency not in ("USD", "EUR"):
+        raise HTTPException(status_code=400, detail="Paddle top-up yalnızca USD veya EUR destekler.")
+
+    api_key = (os.getenv("PADDLE_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Paddle ödeme altyapısı henüz yapılandırılmadı (PADDLE_API_KEY eksik).",
+        )
+
+    env, base_url = _get_paddle_wallet_api_base()
+    product_id = _resolve_paddle_wallet_product_id(base_url, api_key)
+    unit_amount_minor = str(int(round(amount * 100)))
+
+    price_payload: Dict[str, Any] = {
+        "description": f"VocaShip Wallet Top-Up ({amount:.2f} {currency})",
+        "name": f"VocaShip Wallet Balance ({currency})",
+        "unit_price": {
+            "amount": unit_amount_minor,
+            "currency_code": currency,
+        },
+    }
+    if product_id:
+        price_payload["product_id"] = product_id
+    else:
+        price_payload["product"] = {
+            "name": "VocaShip Wallet Balance",
+            "tax_category": "standard",
+        }
+
+    custom_data: Dict[str, Any] = {
+        "user_id": clean_uid,
+        "tx_kind": "wallet_topup",
+        "topup_amount": f"{amount:.2f}",
+        "topup_currency": currency,
+    }
+    if payload.email and payload.email.strip():
+        custom_data["email"] = payload.email.strip().lower()
+
+    paddle_body: Dict[str, Any] = {
+        "items": [
+            {
+                "quantity": 1,
+                "price": price_payload,
+            }
+        ],
+        "currency_code": currency,
+        "custom_data": custom_data,
+    }
+
+    req = urllib.request.Request(
+        f"{base_url}/transactions",
+        data=json.dumps(paddle_body).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resp_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as http_err:
+        err_text = http_err.read().decode("utf-8", errors="ignore")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Paddle API hatası ({http_err.code}): {err_text or http_err.reason}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Paddle API bağlantı hatası: {exc}",
+        )
+
+    tx_data = resp_data.get("data") or {}
+    tx_id = str(tx_data.get("id") or "").strip()
+    checkout_url = ((tx_data.get("checkout") or {}).get("url")) or None
+    if not tx_id:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Paddle yanıtında transaction_id alınamadı.",
+        )
+
+    return {
+        "success": True,
+        "environment": env,
+        "transaction_id": tx_id,
+        "checkout_url": checkout_url,
+        "amount": amount,
+        "currency": currency,
+    }
+
+
+@router.post("/top-up/confirm-paddle", status_code=status.HTTP_200_OK)
+def confirm_paddle_wallet_topup(
+    payload: WalletPaddleConfirmRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Paddle Overlay Checkout 'checkout.completed' sonrasında transaction_id durumunu
+    Paddle API'den doğrular (completed / paid), tutar ve para birimini okuyup
+    user_wallets.available_balance bakiyesine ekler. Aynı transaction_id için çift yüklemeyi engeller.
+    """
+    clean_uid = payload.user_id.strip()
+    clean_tx_id = payload.transaction_id.strip()
+    if not clean_uid or not clean_tx_id:
+        raise HTTPException(status_code=400, detail="user_id ve transaction_id zorunludur.")
+
+    # 1. Çift yükleme (idempotency) koruması
+    existing_tx = _find_existing_topup_by_ref(clean_tx_id, db=db)
+    if existing_tx:
+        wallet = get_or_create_wallet(clean_uid, db=db, default_currency=str(existing_tx.get("currency") or "USD"))
+        return {
+            "success": True,
+            "already_processed": True,
+            "transaction": existing_tx,
+            "wallet": wallet,
+            "available_balance": wallet["available_balance"],
+            "locked_balance": wallet["locked_balance"],
+            "currency": wallet["currency"],
+        }
+
+    api_key = (os.getenv("PADDLE_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Paddle ödeme altyapısı henüz yapılandırılmadı (PADDLE_API_KEY eksik).",
+        )
+
+    _, base_url = _get_paddle_wallet_api_base()
+    req = urllib.request.Request(
+        f"{base_url}/transactions/{clean_tx_id}",
+        method="GET",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Accept": "application/json",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resp_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as http_err:
+        err_text = http_err.read().decode("utf-8", errors="ignore")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Paddle işlem doğrulama hatası ({http_err.code}): {err_text or http_err.reason}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Paddle API bağlantı hatası: {exc}",
+        )
+
+    tx_data = resp_data.get("data") or {}
+    tx_status = str(tx_data.get("status") or "").strip().lower()
+    payments_list = tx_data.get("payments") or []
+    has_captured = any(
+        str(p.get("status") or "").strip().lower() in ("captured", "authorized")
+        for p in payments_list
+        if isinstance(p, dict)
+    )
+
+    if tx_status not in ("completed", "paid") and not (tx_status == "billed" and has_captured):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Paddle işlemi henüz tamamlanmamış (status={tx_status or 'unknown'}).",
+        )
+
+    custom_data = tx_data.get("custom_data") or {}
+    custom_uid = str(custom_data.get("user_id") or "").strip()
+    if custom_uid and custom_uid != clean_uid:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işlem başka bir kullanıcı hesabına aittir.",
+        )
+
+    target_uid = custom_uid or clean_uid
+    confirmed_currency = str(
+        tx_data.get("currency_code") or custom_data.get("topup_currency") or "USD"
+    ).strip().upper()
+
+    # Tutar okuma sırası: details.totals.subtotal -> items[0].price.unit_price.amount -> custom_data.topup_amount
+    confirmed_amount = 0.0
+    totals = ((tx_data.get("details") or {}).get("totals")) or {}
+    raw_minor = totals.get("subtotal") or totals.get("total")
+    if raw_minor is not None:
+        try:
+            confirmed_amount = _round_money(float(raw_minor) / 100.0)
+        except Exception:
+            confirmed_amount = 0.0
+
+    if confirmed_amount <= 0:
+        items = tx_data.get("items") or []
+        if isinstance(items, list) and len(items) > 0:
+            unit_minor = ((items[0].get("price") or {}).get("unit_price") or {}).get("amount")
+            if unit_minor is not None:
+                try:
+                    confirmed_amount = _round_money(float(unit_minor) / 100.0)
+                except Exception:
+                    confirmed_amount = 0.0
+
+    if confirmed_amount <= 0 and custom_data.get("topup_amount"):
+        confirmed_amount = _round_money(custom_data.get("topup_amount"))
+
+    if confirmed_amount <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Paddle işleminden geçerli bakiye tutarı okunamadı.",
+        )
+
+    wallet = get_or_create_wallet(target_uid, db=db, default_currency=confirmed_currency)
+    wallet["available_balance"] = _round_money(wallet["available_balance"] + confirmed_amount)
+    wallet["currency"] = confirmed_currency
+    updated_wallet = _persist_wallet(wallet, db=db)
+
+    tx = _insert_wallet_tx(
+        {
+            "id": str(uuid.uuid4()),
+            "user_id": target_uid,
+            "tx_type": "top_up",
+            "amount": confirmed_amount,
+            "currency": confirmed_currency,
+            "status": "completed",
+            "provider": "paddle",
+            "reference_id": clean_tx_id,
+            "description": f"Paddle ile Cüzdan Bakiye Yükleme ({confirmed_amount:.2f} {confirmed_currency})",
+        },
+        db=db,
+    )
+
+    return {
+        "success": True,
+        "already_processed": False,
         "transaction": tx,
         "wallet": updated_wallet,
         "available_balance": updated_wallet["available_balance"],

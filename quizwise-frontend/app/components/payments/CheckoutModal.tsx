@@ -106,6 +106,7 @@ export default function CheckoutModal({
   const [cardExpiry, setCardExpiry] = useState("");
   const [cardCvc, setCardCvc] = useState("");
   const [cardError, setCardError] = useState<string | null>(null);
+  const [isClassCardPopupOpen, setIsClassCardPopupOpen] = useState<boolean>(false);
   const [paddleError, setPaddleError] = useState<string | null>(null);
   const [internalProcessing, setInternalProcessing] = useState(false);
 
@@ -206,6 +207,7 @@ export default function CheckoutModal({
     if (!isOpen) {
       setProBillingCycle("yearly");
       setCardError(null);
+      setIsClassCardPopupOpen(false);
       setPaddleError(null);
       setInternalProcessing(false);
       setWalletPurchasing(false);
@@ -439,6 +441,7 @@ export default function CheckoutModal({
     if (!validateCardFields()) return;
     if (onConfirmClassCheckout) {
       await onConfirmClassCheckout();
+      setIsClassCardPopupOpen(false);
     }
   };
 
@@ -607,29 +610,21 @@ export default function CheckoutModal({
               </div>
             </div>
 
-            {renderCardForm()}
-
             <div className="pt-2 space-y-2">
               <button
                 type="button"
-                onClick={handleCompleteClassPayment}
+                onClick={() => {
+                  setCardError(null);
+                  setIsClassCardPopupOpen(true);
+                }}
                 disabled={effectiveProcessing}
                 className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm shadow-xl shadow-emerald-600/30 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
               >
-                {effectiveProcessing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{t("pay_verifying", "Ödeme Doğrulanıyor ve Bilet Tanımlanıyor...")}</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-4 h-4" />
-                    <span>
-                      {t("pay_complete_secure", "🔒 Güvenli Ödemeyi Tamamla")} ({classInfo.price}{" "}
-                      {classInfo.currency})
-                    </span>
-                  </>
-                )}
+                <Lock className="w-4 h-4" />
+                <span>
+                  🔒 {t("wallet_open_secure_popup", "Güvenli Ödeme Penceresini Aç")} ({classInfo.price}{" "}
+                  {classInfo.currency})
+                </span>
               </button>
 
               <p className="text-[10px] text-center text-slate-500 flex items-center justify-center gap-1">
@@ -639,6 +634,60 @@ export default function CheckoutModal({
                 </span>
               </p>
             </div>
+
+            {isClassCardPopupOpen && (
+              <div
+                className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget && !effectiveProcessing) {
+                    setIsClassCardPopupOpen(false);
+                  }
+                }}
+              >
+                <div
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className="w-full max-w-md rounded-3xl bg-slate-900 border border-emerald-500/40 shadow-2xl p-5 space-y-4 text-slate-100"
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                    <span className="text-sm font-black text-white">
+                      🔒 {classInfo.className} ({classInfo.price} {classInfo.currency})
+                    </span>
+                    <button
+                      type="button"
+                      disabled={effectiveProcessing}
+                      onClick={() => setIsClassCardPopupOpen(false)}
+                      className="p-1.5 rounded-lg bg-slate-800 text-slate-300 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {renderCardForm()}
+
+                  <button
+                    type="button"
+                    onClick={handleCompleteClassPayment}
+                    disabled={effectiveProcessing}
+                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {effectiveProcessing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{t("pay_verifying", "Ödeme Doğrulanıyor ve Bilet Tanımlanıyor...")}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4" />
+                        <span>
+                          {t("pay_complete_secure", "🔒 Güvenli Ödemeyi Tamamla")} ({classInfo.price}{" "}
+                          {classInfo.currency})
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         ) : (
           <>

@@ -548,6 +548,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_pro_err: "Cüzdan ile PRO abonelik tamamlanamadı.",
     wallet_pro_activated: "VocaShip PRO üyeliğiniz cüzdan bakiyenizle anında aktifleştirildi! 🎉",
     wallet_tx_subscription: "PRO Abonelik",
+    wallet_currency_label: "Para Birimi",
+    wallet_open_secure_popup: "Güvenli Ödeme Penceresini Aç",
+    wallet_paddle_opening: "Güvenli Ödeme Penceresi Açılıyor...",
+    wallet_paddle_provider_note: "USD ve EUR yüklemeleri resmi Paddle Overlay Checkout pop-up penceresinde işlenir.",
+    wallet_try_provider_note: "Kart bilgileri yalnızca güvenli TRY ödeme pop-up penceresinde istenir.",
+    wallet_popup_try_title: "Güvenli TRY Ödeme (iyzico / Sandbox)",
   },
 
   en: {
@@ -1096,6 +1102,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_pro_err: "Could not complete PRO subscription with wallet.",
     wallet_pro_activated: "Your VocaShip PRO membership is now active! 🎉",
     wallet_tx_subscription: "PRO Subscription",
+    wallet_currency_label: "Currency",
+    wallet_open_secure_popup: "Open Secure Payment Window",
+    wallet_paddle_opening: "Opening Secure Checkout...",
+    wallet_paddle_provider_note: "USD and EUR top-ups open in the official Paddle Overlay Checkout pop-up.",
+    wallet_try_provider_note: "Card details are entered only inside the secure TRY payment pop-up.",
+    wallet_popup_try_title: "Secure TRY Payment (iyzico / Sandbox)",
   },
 
   de: {
@@ -1644,6 +1656,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_pro_err: "PRO-Zahlung mit Guthaben fehlgeschlagen.",
     wallet_pro_activated: "Deine VocaShip PRO-Mitgliedschaft ist jetzt aktiv! 🎉",
     wallet_tx_subscription: "PRO-Abo",
+    wallet_currency_label: "Währung",
+    wallet_open_secure_popup: "Sicheres Zahlungsfenster öffnen",
+    wallet_paddle_opening: "Zahlungsfenster wird geöffnet...",
+    wallet_paddle_provider_note: "USD- und EUR-Aufladungen öffnen das offizielle Paddle Overlay-Pop-up.",
+    wallet_try_provider_note: "Kartendaten werden nur im separaten TRY-Zahlungs-Pop-up eingegeben.",
+    wallet_popup_try_title: "Sichere TRY-Zahlung (iyzico / Sandbox)",
   },
 
   es: {
@@ -2192,6 +2210,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_pro_err: "No se pudo completar la suscripción PRO con la cartera.",
     wallet_pro_activated: "¡Tu suscripción VocaShip PRO ya está activa! 🎉",
     wallet_tx_subscription: "Suscripción PRO",
+    wallet_currency_label: "Moneda",
+    wallet_open_secure_popup: "Abrir Ventana de Pago Segura",
+    wallet_paddle_opening: "Abriendo ventana de pago...",
+    wallet_paddle_provider_note: "Las recargas en USD y EUR se abren en el pop-up oficial de Paddle.",
+    wallet_try_provider_note: "Los datos de la tarjeta solo se solicitan en el pop-up seguro de TRY.",
+    wallet_popup_try_title: "Pago Seguro TRY (iyzico / Sandbox)",
   },
 
   fr: {
@@ -2740,6 +2764,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_pro_err: "Impossible de finaliser l'abonnement PRO avec le solde.",
     wallet_pro_activated: "Votre abonnement VocaShip PRO est maintenant actif ! 🎉",
     wallet_tx_subscription: "Abonnement PRO",
+    wallet_currency_label: "Devise",
+    wallet_open_secure_popup: "Ouvrir la Fenêtre de Paiement",
+    wallet_paddle_opening: "Ouverture du paiement...",
+    wallet_paddle_provider_note: "Les rechargements USD et EUR s'ouvrent dans le pop-up officiel Paddle.",
+    wallet_try_provider_note: "La carte est saisie uniquement dans le pop-up de paiement sécurisé TRY.",
+    wallet_popup_try_title: "Paiement Sécurisé TRY (iyzico / Sandbox)",
   },
 
   it: {
@@ -3288,6 +3318,12 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_pro_err: "Impossibile completare l'abbonamento PRO con il saldo.",
     wallet_pro_activated: "Il tuo abbonamento VocaShip PRO è ora attivo! 🎉",
     wallet_tx_subscription: "Abbonamento PRO",
+    wallet_currency_label: "Valuta",
+    wallet_open_secure_popup: "Apri Finestra di Pagamento Sicura",
+    wallet_paddle_opening: "Apertura finestra di pagamento...",
+    wallet_paddle_provider_note: "Le ricariche USD ed EUR si aprono nel pop-up ufficiale Paddle.",
+    wallet_try_provider_note: "I dati della carta vengono chiesti solo nel pop-up sicuro TRY.",
+    wallet_popup_try_title: "Pagamento Sicuro TRY (iyzico / Sandbox)",
   },
 
   ru: {
@@ -3836,5 +3872,11 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_pro_err: "Не удалось оплатить PRO с кошелька.",
     wallet_pro_activated: "Ваша подписка VocaShip PRO активирована! 🎉",
     wallet_tx_subscription: "Подписка PRO",
+    wallet_currency_label: "Валюта",
+    wallet_open_secure_popup: "Открыть окно безопасной оплаты",
+    wallet_paddle_opening: "Открытие окна оплаты...",
+    wallet_paddle_provider_note: "Пополнения в USD и EUR открываются в официальном окне Paddle.",
+    wallet_try_provider_note: "Данные карты вводятся только в отдельном защищённом окне TRY.",
+    wallet_popup_try_title: "Безопасная оплата TRY (iyzico / Sandbox)",
   },
 };

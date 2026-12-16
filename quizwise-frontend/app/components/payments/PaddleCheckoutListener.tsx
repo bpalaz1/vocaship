@@ -11,6 +11,30 @@ let paddleInstanceCache: Paddle | undefined;
 let paddleInitPromise: Promise<Paddle | undefined> | null = null;
 let autoOpenedPtxn: string | null = null;
 const confirmedTransactions = new Set<string>();
+const pendingWalletPaddleTxIds = new Set<string>();
+
+export function registerPendingWalletPaddleTx(transactionId?: string | null) {
+  const clean = String(transactionId || "").trim();
+  if (clean) {
+    pendingWalletPaddleTxIds.add(clean);
+  }
+}
+
+export function isWalletPaddleTransaction(
+  transactionId?: string | null,
+  rawEvent?: any
+): boolean {
+  const clean = String(transactionId || "").trim();
+  if (clean && pendingWalletPaddleTxIds.has(clean)) {
+    return true;
+  }
+  const customKind = String(
+    rawEvent?.custom_data?.tx_kind || rawEvent?.customData?.tx_kind || ""
+  )
+    .trim()
+    .toLowerCase();
+  return customKind === "wallet_topup";
+}
 
 export function getPaddleEnvironment(tokenOverride?: string): "production" | "sandbox" {
   const rawToken = (
@@ -81,8 +105,9 @@ export default function PaddleCheckoutListener() {
     let active = true;
 
     const handleCompleted = async (ev: Event) => {
-      const ce = ev as CustomEvent<{ transactionId?: string | null }>;
+      const ce = ev as CustomEvent<{ transactionId?: string | null; rawEvent?: any }>;
       const transactionId = ce?.detail?.transactionId?.trim();
+      const rawEvent = ce?.detail?.rawEvent;
       const dedupeKey = transactionId || `instant_${Date.now()}`;
       if (transactionId && confirmedTransactions.has(dedupeKey)) {
         return;
@@ -103,6 +128,45 @@ export default function PaddleCheckoutListener() {
           return null;
         })() ||
         "00000000-0000-0000-0000-000000000001";
+
+      // Cüzdan yükleme (wallet_topup) işlemiyse PRO aktivasyonunu tetikleme; cüzdan onayını çalıştır
+      if (isWalletPaddleTransaction(transactionId, rawEvent)) {
+        if (transactionId) {
+          try {
+            const cleanedBase = (API_BASE || "").replace(/\/+$/, "");
+            const confirmWalletUrl = cleanedBase.endsWith("/api/v1")
+              ? `${cleanedBase}/wallet/top-up/confirm-paddle`
+              : `${cleanedBase}/api/v1/wallet/top-up/confirm-paddle`;
+            const wRes = await fetch(confirmWalletUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                user_id: uid,
+                transaction_id: transactionId,
+              }),
+            });
+            if (wRes.ok) {
+              const wData = await wRes.json().catch(() => null);
+              if (wData?.wallet) {
+                window.dispatchEvent(
+                  new CustomEvent("vocaship_wallet_updated", { detail: wData.wallet })
+                );
+              }
+              if (active) {
+                setSuccessToast("💳 Cüzdan bakiyeniz Paddle ödemesiyle başarıyla güncellendi!");
+                setTimeout(() => {
+                  if (active) setSuccessToast(null);
+                }, 6000);
+              }
+            }
+          } catch (err) {
+            console.warn("[Paddle] wallet confirm-paddle uyarısı:", err);
+          } finally {
+            pendingWalletPaddleTxIds.delete(transactionId);
+          }
+        }
+        return;
+      }
 
       // 1. Backend Paddle API doğrulama & DB (Supabase + SQLite) anlık PRO güncellemesi
       if (transactionId) {
