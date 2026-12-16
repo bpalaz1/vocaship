@@ -308,31 +308,8 @@ export default function Navbar() {
               })}
             </nav>
 
-            {/* SAĞ: ÜYELİK DURUMU, DİL SEÇİCİ & KULLANICI KAPSÜLÜ VEYA GİRİŞ/KAYIT */}
+            {/* SAĞ: DİL SEÇİCİ, CÜZDAN BAKİYESİ & KULLANICI KAPSÜLÜ VEYA GİRİŞ/KAYIT */}
             <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 min-w-0 overflow-visible">
-              {/* 3 Durumlu Tekil Üyelik Göstergesi (Yalnızca oturum açıksa) */}
-              {user && isTrialActive && (
-                <button
-                  type="button"
-                  data-testid="navbar-trial-badge"
-                  onClick={() => setIsProCheckoutOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-indigo-500/20 via-violet-500/20 to-amber-500/20 hover:from-indigo-500/30 hover:to-amber-500/30 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 shadow-sm transition cursor-pointer whitespace-nowrap"
-                >
-                  <span>🎁 Deneme: {computedTrialDaysLeft ?? 30} Gün</span>
-                </button>
-              )}
-
-              {user && !isTrialActive && !isPaidPro && (
-                <button
-                  type="button"
-                  data-testid="navbar-upgrade-pro-btn"
-                  onClick={() => setIsProCheckoutOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 text-[11px] font-black shadow-lg shadow-amber-500/25 transition cursor-pointer active:scale-95 whitespace-nowrap"
-                >
-                  <span>👑 PRO&apos;ya Geç</span>
-                </button>
-              )}
-
               {/* Dil Seçici (🇹🇷 TR, EN, DE, ES, FR, IT, RU) */}
               <LanguageSelector align="right" />
 
@@ -447,14 +424,17 @@ export default function Navbar() {
                             <p className="text-[11px] font-bold text-amber-300 mt-0.5">
                               👑 VocaShip PRO
                             </p>
-                          ) : isTrialActive ? (
-                            <p className="text-[11px] font-semibold text-amber-200 mt-0.5">
-                              🎁 30 Günlük Deneme ({computedTrialDaysLeft ?? 30} gün kaldı)
-                            </p>
                           ) : (
-                            <p className="text-[11px] font-semibold text-slate-400 mt-0.5">
-                              Ücretsiz Plan
-                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsUserDropdownOpen(false);
+                                setIsProCheckoutOpen(true);
+                              }}
+                              className="mt-1 text-[11px] font-bold text-amber-300 hover:text-amber-200 transition cursor-pointer text-left truncate block w-full"
+                            >
+                              Ücretsiz Plan • PRO&apos;ya Yükselt
+                            </button>
                           )}
                         </div>
                       </div>
@@ -468,22 +448,6 @@ export default function Navbar() {
                         >
                           <span>🛡️ Admin Kontrol Merkezi</span>
                         </Link>
-                      )}
-
-                      {/* Deneme veya Ücretsiz Plan Kullanıcıları İçin Tek Yükseltme Butonu */}
-                      {!isPaidPro && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsUserDropdownOpen(false);
-                            setIsProCheckoutOpen(true);
-                          }}
-                          className="w-full px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <span>
-                            {isTrialActive ? "👑 Kalıcı PRO'ya Geç" : "👑 PRO'ya Yükselt"}
-                          </span>
-                        </button>
                       )}
 
                       {/* 👤 Profil & Hesap Ayarları */}
