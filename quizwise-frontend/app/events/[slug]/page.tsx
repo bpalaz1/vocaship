@@ -1909,7 +1909,7 @@ export default function EventRoomPage() {
       }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setJoinError(err.detail || "Cüzdan bileti alınamadı.");
+        setJoinError(err.detail || t("ev_room_wallet_ticket_err", "Cüzdan bileti alınamadı."));
         return;
       }
       const data = await res.json();
@@ -2029,7 +2029,7 @@ export default function EventRoomPage() {
       if (!lkRes.ok) {
         const errBody = await lkRes.json().catch(() => ({}));
         setJoinError(
-          errBody?.detail || `Canlı oda bağlantısı kurulamadı (HTTP ${lkRes.status}).`
+          errBody?.detail || `${t("ev_room_livekit_err", "Canlı oda bağlantısı kurulamadı")} (HTTP ${lkRes.status}).`
         );
         return;
       }
@@ -2046,7 +2046,7 @@ export default function EventRoomPage() {
       }
       setInRoom(true);
     } catch {
-      setJoinError("Sunucuya bağlanırken bir hata oluştu. Lütfen tekrar deneyin.");
+      setJoinError(t("ev_room_server_err", "Sunucuya bağlanırken bir hata oluştu. Lütfen tekrar deneyin."));
     } finally {
       setJoining(false);
     }

@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { Eye, EyeOff, X } from "lucide-react";
+import { useLanguage } from "../../../context/LanguageContext";
 import {
   type SpotlightState,
   type PageLayerState,
@@ -77,6 +78,7 @@ export default function BoardInteractiveStageOverlay({
   onMoveClozeMask,
   onDeleteClozeMask,
 }: BoardInteractiveStageOverlayProps) {
+  const { t } = useLanguage();
   // 1. Cloze maske çizim önizlemesi (normalize 0..1)
   const [clozeDraft, setClozeDraft] = useState<{
     x0: number;
@@ -431,7 +433,7 @@ export default function BoardInteractiveStageOverlay({
               <textarea
                 value={note.text}
                 onChange={(e) => onUpdateStickyNote({ ...note, text: e.target.value }, true)}
-                placeholder="Not yazın..."
+                placeholder={t("brd_note_placeholder", "Not yazın...")}
                 rows={3}
                 className={`w-full resize-none bg-transparent p-2 text-xs font-semibold leading-snug focus:outline-none ${st.text} placeholder-slate-700/50`}
               />

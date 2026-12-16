@@ -11,6 +11,7 @@ import { REMAINING_TRANSLATIONS_C, REMAINING_ES_FR_PATCH } from "./translationsR
 import { IT_RU_TRANSLATIONS } from "./translationsItRu";
 import { SIX_MODULES_TRANSLATIONS } from "./translationsSixModules";
 import { EVENTS_SUBTABS_TRANSLATIONS } from "./translationsEventsAndSubtabs";
+import { GLOBAL_SYNC_TRANSLATIONS } from "./translationsGlobalSync";
 
 export type Language = "tr" | "en" | "de" | "es" | "fr" | "it" | "ru";
 
@@ -4351,7 +4352,8 @@ export const KEY_ALIASES: Record<string, string> = {
   Object.assign(
     UI_TRANSLATIONS[lang],
     SIX_MODULES_TRANSLATIONS[lang] || {},
-    EVENTS_SUBTABS_TRANSLATIONS[lang] || {}
+    EVENTS_SUBTABS_TRANSLATIONS[lang] || {},
+    GLOBAL_SYNC_TRANSLATIONS[lang] || {}
   );
 });
 

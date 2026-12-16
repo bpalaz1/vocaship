@@ -317,13 +317,13 @@ export default function WalletTopUpModal({
       const sessionData = await sessionRes.json().catch(() => ({}));
       if (!sessionRes.ok) {
         throw new Error(
-          sessionData?.detail || "Paddle ödeme oturumu başlatılamadı. Lütfen tekrar deneyin."
+          sessionData?.detail || t("wallet_paddle_session_err", "Paddle ödeme oturumu başlatılamadı. Lütfen tekrar deneyin.")
         );
       }
 
       const txId = String(sessionData?.transaction_id || "").trim();
       if (!txId) {
-        throw new Error("Paddle işlem numarası (transaction_id) alınamadı.");
+        throw new Error(t("wallet_paddle_tx_err", "Paddle işlem numarası alınamadı."));
       }
 
       const rawToken = (process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN || "").trim();
@@ -341,9 +341,7 @@ export default function WalletTopUpModal({
       }
 
       if (!paddle) {
-        throw new Error(
-          "Paddle ödeme penceresi başlatılamadı (NEXT_PUBLIC_PADDLE_CLIENT_TOKEN eksik veya yüklenemedi)."
-        );
+        throw new Error(t("wallet_paddle_init_err", "Paddle ödeme penceresi başlatılamadı."));
       }
 
       paddleRef.current = paddle;
@@ -494,7 +492,7 @@ export default function WalletTopUpModal({
               </div>
               <div>
                 <h2 className={`text-base sm:text-lg font-black tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
-                  {t("wallet_modal_title", "VocaShip Cüzdan & Bakiye")}
+                  {t("wallet_title", "VocaShip Cüzdan & Bakiye")}
                 </h2>
                 <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {t("wallet_modal_sub", "Tek tıkla ders & kulüp katılımı ve emanet güvencesi")}
@@ -529,7 +527,7 @@ export default function WalletTopUpModal({
               >
                 <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
                   <Wallet className="w-3.5 h-3.5" />
-                  <span>{t("wallet_available_lbl", "Kullanılabilir Bakiye")}</span>
+                  <span>{t("wallet_available_balance", "Kullanılabilir Bakiye")}</span>
                 </span>
                 <div className={`text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
                   {loading && !wallet
@@ -547,7 +545,7 @@ export default function WalletTopUpModal({
               >
                 <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isDark ? "text-amber-300" : "text-amber-800"}`}>
                   <Lock className="w-3.5 h-3.5" />
-                  <span>{t("wallet_locked_lbl", "Bloke Bakiye (Emanet)")}</span>
+                  <span>{t("wallet_locked_balance", "Bloke Bakiye (Emanet)")}</span>
                 </span>
                 <div className={`text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
                   {loading && !wallet
@@ -585,7 +583,7 @@ export default function WalletTopUpModal({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className={`text-xs font-extrabold flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
                   <Plus className="w-4 h-4 text-indigo-500" />
-                  <span>{t("wallet_topup_hdr", "Hızlı Bakiye Yükle")}</span>
+                  <span>{t("wallet_quick_topup", "Hızlı Bakiye Yükle")}</span>
                 </h3>
                 <span
                   data-testid="wallet-provider-badge"
@@ -677,7 +675,7 @@ export default function WalletTopUpModal({
                     autoComplete="off"
                     value={amountInput}
                     onChange={(e) => handleAmountChange(e.target.value)}
-                    placeholder={selectedCurrency === "TRY" ? "Örn: 120 veya 250.50" : "e.g. 15 or 35.50"}
+                    placeholder={t("wallet_amount_placeholder", "Örn: 120 veya 250.50")}
                     className={`w-full px-3.5 py-3 pr-12 rounded-xl border text-base font-mono font-bold focus:outline-none focus:border-indigo-500 ${
                       isDark
                         ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
@@ -698,7 +696,7 @@ export default function WalletTopUpModal({
                 <Lock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span>
                   {selectedCurrency === "TRY"
-                    ? t("wallet_try_provider_note", "Kart bilgileri yalnızca güvenli TRY ödeme pop-up penceresinde istenir.")
+                    ? t("wallet_card_popup_hint", "Kart bilgileri yalnızca güvenli ödeme penceresinde girilir.")
                     : t("wallet_paddle_provider_note", "USD ve EUR yüklemeleri resmi Paddle Overlay Checkout pop-up penceresinde işlenir.")}
                 </span>
               </p>
@@ -735,7 +733,7 @@ export default function WalletTopUpModal({
                   <>
                     <Lock className="w-4 h-4 shrink-0" />
                     <span>
-                      {t("wallet_open_secure_popup", "Güvenli Ödeme Penceresini Aç")}
+                      {t("wallet_open_payment_btn", "Güvenli Ödeme Penceresini Aç")}
                       {isAmountValid ? ` (${formatWalletAmount(parsedAmount, selectedCurrency)})` : ""}
                     </span>
                   </>
@@ -913,7 +911,7 @@ export default function WalletTopUpModal({
                   maxLength={5}
                   value={tryCardExpiry}
                   onChange={(e) => setTryCardExpiry(e.target.value)}
-                  placeholder="AA/YY"
+                  placeholder={t("wallet_expiry_ph", "AA/YY")}
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono focus:outline-none focus:border-emerald-500 ${
                     isDark
                       ? "bg-slate-950 border-slate-800 text-white"
@@ -925,7 +923,7 @@ export default function WalletTopUpModal({
                   maxLength={4}
                   value={tryCardCvc}
                   onChange={(e) => setTryCardCvc(e.target.value)}
-                  placeholder="CVC"
+                  placeholder={t("wallet_cvc_ph", "CVC")}
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono focus:outline-none focus:border-emerald-500 ${
                     isDark
                       ? "bg-slate-950 border-slate-800 text-white"

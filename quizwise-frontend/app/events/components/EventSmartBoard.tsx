@@ -288,7 +288,7 @@ export default function EventSmartBoard({
       setPdfPages(rendered);
     } catch (err) {
       console.warn("[EventSmartBoard] PDF render error:", err);
-      onNotify?.("PDF sayfaları işlenirken bir sorun oluştu.");
+      onNotify?.(t("ev_board_pdf_err", "PDF sayfaları işlenirken bir sorun oluştu."));
     } finally {
       setLoadingPdf(false);
     }
@@ -327,11 +327,11 @@ export default function EventSmartBoard({
         if (!msg || typeof msg !== "object") return;
 
         if (msg.type === "EVENT_BOARD_PDF") {
-          setPdfFilename(String(msg.filename || "Paylaşılan PDF"));
+          setPdfFilename(String(msg.filename || t("ev_board_shared_pdf", "Paylaşılan PDF")));
           setCurrentPage(Number(msg.pageNum || 1));
           strokesByPageRef.current = {};
           void fetchRemoteBoardPdf(msg.version || Date.now());
-          onNotify?.("📄 Organizatör tahtaya yeni bir PDF yükledi.");
+          onNotify?.(t("ev_board_host_uploaded_pdf", "📄 Organizatör tahtaya yeni bir PDF yükledi."));
         } else if (msg.type === "EVENT_BOARD_PAGE" && typeof msg.pageNum === "number") {
           setCurrentPage(Math.max(1, msg.pageNum));
         } else if (msg.type === "EVENT_BOARD_STROKE" && msg.stroke) {
@@ -372,8 +372,8 @@ export default function EventSmartBoard({
           setAllowParticipantDraw(allowed);
           onNotify?.(
             allowed
-              ? "✏️ Organizatör katılımcı çizimine izin verdi!"
-              : "🔒 Organizatör katılımcı çizimini kapattı."
+              ? t("ev_board_collab_on_toast", "✏️ Organizatör katılımcı çizimine izin verdi!")
+              : t("ev_board_collab_off_toast", "🔒 Organizatör katılımcı çizimini kapattı.")
           );
         }
       } catch {}
@@ -391,7 +391,7 @@ export default function EventSmartBoard({
     e.target.value = "";
     if (!file || !isHost) return;
     if (!file.name.toLowerCase().endsWith(".pdf")) {
-      onNotify?.("Lütfen yalnızca PDF formatında dosya seçin.");
+      onNotify?.(t("ev_board_only_pdf", "Lütfen yalnızca PDF formatında dosya seçin."));
       return;
     }
 
@@ -412,7 +412,7 @@ export default function EventSmartBoard({
 
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
-        onNotify?.(errBody?.detail || "PDF yüklenemedi.");
+        onNotify?.(errBody?.detail || t("ev_board_pdf_upload_err", "PDF yüklenemedi."));
         return;
       }
 
@@ -429,9 +429,11 @@ export default function EventSmartBoard({
         filename: file.name,
         pageNum: 1,
       });
-      onNotify?.("📄 PDF akıllı tahtaya yüklendi ve tüm katılımcılarla paylaşıldı.");
+      onNotify?.(
+        t("ev_board_pdf_uploaded_ok", "📄 PDF akıllı tahtaya yüklendi ve tüm katılımcılarla paylaşıldı.")
+      );
     } catch {
-      onNotify?.("PDF yüklenirken bağlantı hatası oluştu.");
+      onNotify?.(t("ev_board_pdf_conn_err", "PDF yüklenirken bağlantı hatası oluştu."));
     } finally {
       setUploadingPdf(false);
     }
@@ -501,7 +503,7 @@ export default function EventSmartBoard({
     try {
       await localParticipant.setScreenShareEnabled(!isScreenShareEnabled);
     } catch {
-      onNotify?.("Ekran paylaşımı başlatılamadı veya iptal edildi.");
+      onNotify?.(t("ev_board_screen_err", "Ekran paylaşımı başlatılamadı veya iptal edildi."));
     }
   };
 
@@ -905,7 +907,9 @@ export default function EventSmartBoard({
         {activeScreenTrack && isTrackReference(activeScreenTrack) ? (
           <div className="w-full space-y-2">
             <div className="flex items-center justify-between px-2 text-xs font-bold text-cyan-300">
-              <span>🖥️ Canlı Ekran Paylaşımı ({activeScreenTrack.participant.name || "Organizatör"})</span>
+              <span>
+                {t("ev_board_live_screen", "🖥️ Canlı Ekran Paylaşımı")} ({activeScreenTrack.participant.name || t("ev_room_host", "Organizatör")})
+              </span>
             </div>
             <div className="w-full rounded-2xl overflow-hidden border border-cyan-500/40 bg-black shadow-2xl">
               <VideoTrack
@@ -917,7 +921,9 @@ export default function EventSmartBoard({
         ) : loadingPdf ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3">
             <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
-            <p className="text-xs text-slate-400 font-semibold">PDF sayfaları hazırlanıyor...</p>
+            <p className="text-xs text-slate-400 font-semibold">
+              {t("ev_board_pdf_preparing", "PDF sayfaları hazırlanıyor...")}
+            </p>
           </div>
         ) : (
           <div
@@ -1053,7 +1059,7 @@ export default function EventSmartBoard({
       {pdfPages.length > 0 && !activeScreenTrack && (
         <div className="px-4 py-2 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between gap-3 text-xs">
           <span className="text-slate-400 truncate max-w-[200px]">
-            📄 {pdfFilename || "Tahta PDF"}
+            📄 {pdfFilename || t("ev_board_shared_pdf", "Paylaşılan PDF")}
           </span>
 
           <div className="flex items-center gap-2">
@@ -1066,7 +1072,7 @@ export default function EventSmartBoard({
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Önceki</span>
+                  <span>{t("ev_room_prev", "Önceki")}</span>
                 </button>
                 <span className="font-mono font-bold text-slate-200 px-2">
                   {currentPage} / {pdfPages.length}
@@ -1077,13 +1083,13 @@ export default function EventSmartBoard({
                   onClick={() => handleChangePage(currentPage + 1)}
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold flex items-center gap-1 cursor-pointer"
                 >
-                  <span>Sonraki</span>
+                  <span>{t("ev_room_next", "Sonraki")}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </>
             ) : (
               <span className="font-mono font-bold text-slate-300">
-                Sayfa {currentPage} / {pdfPages.length}
+                {t("ev_board_page_lbl", "Sayfa")} {currentPage} / {pdfPages.length}
               </span>
             )}
           </div>

@@ -470,7 +470,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Hakediş profili kaydedilemedi.");
+        throw new Error(err.detail || t("payout_err_save_generic", "Hakediş profili kaydedilemedi."));
       }
       const saveData = await res.json().catch(() => ({}));
       const syncedKey = saveData?.sub_merchant_key || saveData?.profile?.sub_merchant_key || "";
@@ -485,7 +485,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
     } catch (err: any) {
       setPayoutToast({
         type: "error",
-        text: err?.message || "Hakediş profili kaydedilirken bir hata oluştu.",
+        text: err?.message || t("payout_err_save_generic", "Hakediş profili kaydedilemedi."),
       });
     } finally {
       setPayoutSaving(false);
@@ -629,7 +629,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           onClick={() => setSelectedAvatar("")}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800/90 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-xs font-semibold transition cursor-pointer"
                         >
-                          <span>Monograma Dön</span>
+                          <span>{t("settings_back_monogram", "Monograma Dön")}</span>
                         </button>
                       )}
                     </div>
@@ -1209,7 +1209,11 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           type="text"
                           value={legalFullName}
                           onChange={(e) => setLegalFullName(e.target.value)}
-                          placeholder={accountType === "company" ? "Örn: VocaShip Eğitim A.Ş." : "Örn: Ahmet Yılmaz"}
+                          placeholder={
+                            accountType === "company"
+                              ? t("payout_name_ph_company", "Örn: VocaShip Eğitim A.Ş.")
+                              : t("payout_name_ph_person", "Örn: Ahmet Yılmaz")
+                          }
                           className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                         />
                       </div>
@@ -1493,7 +1497,9 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-bold text-slate-800 dark:text-slate-200">
-                                  {item.payment_type === "monthly" ? "Aylık Paket Satışı" : "Tekil Ders Bileti"}
+                                  {item.payment_type === "monthly"
+                                    ? t("payout_item_monthly", "Aylık Paket Satışı")
+                                    : t("payout_item_single", "Tekil Ders Bileti")}
                                 </span>
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -1502,30 +1508,40 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                                       : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
                                   }`}
                                 >
-                                  {isPaid ? "Ödendi" : "Planlandı (7 Gün Bekleme)"}
+                                  {isPaid
+                                    ? t("payout_status_paid", "Ödendi")
+                                    : t("payout_status_scheduled", "Planlandı (7 Gün Bekleme)")}
                                 </span>
                               </div>
                               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
                                 <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Brüt Tutar</span>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                    {t("payout_col_gross", "Brüt Tutar")}
+                                  </span>
                                   <span className="font-mono font-bold text-slate-900 dark:text-white">
                                     {item.gross_amount ?? 0} {cur}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Platform Komisyonu %12</span>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                    {t("payout_col_fee", "Platform Komisyonu %12")}
+                                  </span>
                                   <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
                                     -{item.platform_fee ?? 0} {cur}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Net Hakediş %88</span>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                    {t("payout_col_net", "Net Hakediş %88")}
+                                  </span>
                                   <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
                                     {item.net_teacher_amount ?? 0} {cur}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Planlanan Aktarım Tarihi</span>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                    {t("payout_col_date", "Planlanan Aktarım Tarihi")}
+                                  </span>
                                   <span className="font-semibold text-slate-700 dark:text-slate-300">
                                     {schedDate}
                                   </span>

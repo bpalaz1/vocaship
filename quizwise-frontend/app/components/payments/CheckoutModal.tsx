@@ -375,8 +375,7 @@ export default function CheckoutModal({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setPaddleError(
-          data?.detail ||
-            "Paddle ödeme oturumu başlatılamadı. Lütfen daha sonra tekrar deneyin."
+          data?.detail || t("wallet_paddle_session_err", "Paddle ödeme oturumu başlatılamadı. Lütfen tekrar deneyin.")
         );
         return;
       }
@@ -384,7 +383,7 @@ export default function CheckoutModal({
       const transactionId = extractTransactionId(data);
 
       if (!transactionId) {
-        setPaddleError("Paddle işlem bilgisi (transaction_id) alınamadı.");
+        setPaddleError(t("wallet_paddle_tx_err", "Paddle işlem numarası alınamadı."));
         return;
       }
 
@@ -738,7 +737,7 @@ export default function CheckoutModal({
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-xs font-bold">{t("pay_yearly_pro", "Yıllık PRO")}</span>
                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold whitespace-nowrap">
-                    %38 İndirim
+                    {t("pay_discount_38", "%38 İndirim")}
                   </span>
                 </div>
                 <div className="text-lg font-black font-mono text-amber-700 dark:text-amber-300 mt-1">
@@ -812,7 +811,10 @@ export default function CheckoutModal({
             <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300">
               <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>
-                Ödemeler global ödeme altyapısı <strong className="text-slate-900 dark:text-white">Paddle Billing</strong> güvencesiyle (Kart, Apple Pay, PayPal) 256-bit SSL üzerinden işlenir.
+                {t(
+                  "pay_paddle_ssl_note",
+                  "Ödemeler global ödeme altyapısı Paddle Billing güvencesiyle (Kart, Apple Pay, PayPal) 256-bit SSL üzerinden işlenir."
+                )}
               </span>
             </div>
 
@@ -839,12 +841,12 @@ export default function CheckoutModal({
                 {internalProcessing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Paddle Ödeme Sayfası Açılıyor...</span>
+                    <span>{t("pay_paddle_opening", "Paddle Ödeme Sayfası Açılıyor...")}</span>
                   </>
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>🔒 Paddle ile Güvenli Öde</span>
+                    <span>{t("pay_paddle_secure_btn", "🔒 Paddle ile Güvenli Öde")}</span>
                   </>
                 )}
               </button>

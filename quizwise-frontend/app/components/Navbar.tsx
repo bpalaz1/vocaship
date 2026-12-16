@@ -339,7 +339,7 @@ export default function Navbar() {
                     onClick={() => openAuthModal("login")}
                     className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full bg-gradient-to-r from-indigo-600 via-sky-500 to-emerald-500 hover:from-indigo-500 hover:to-emerald-400 text-white text-xs font-black shadow-lg shadow-sky-500/25 transition active:scale-95 cursor-pointer whitespace-nowrap"
                   >
-                    <span>🚀 Giriş Yap / Kayıt Ol</span>
+                    <span>🚀 {t("nav_auth_cta", "Giriş Yap / Kayıt Ol")}</span>
                   </button>
                 )
               ) : (
@@ -433,7 +433,7 @@ export default function Navbar() {
                               }}
                               className="mt-1 text-[11px] font-bold text-amber-300 hover:text-amber-200 transition cursor-pointer text-left truncate block w-full"
                             >
-                              Ücretsiz Plan • PRO&apos;ya Yükselt
+                              {t("nav_free_upgrade_line", "Ücretsiz Plan • PRO'ya Yükselt")}
                             </button>
                           )}
                         </div>
@@ -552,7 +552,12 @@ export default function Navbar() {
                   }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <span>👑 {isTrialActive ? "Kalıcı PRO'ya Geç" : "PRO'ya Yükselt"}</span>
+                  <span>
+                    👑{" "}
+                    {isTrialActive
+                      ? t("nav_upgrade_permanent", "Kalıcı PRO'ya Geç")
+                      : t("nav_upgrade_pro", "PRO'ya Yükselt")}
+                  </span>
                 </button>
               )}
 
@@ -614,9 +619,15 @@ export default function Navbar() {
         mode="pro_plan"
         reasonMessage={
           isTrialExpired
-            ? "30 günlük ücretsiz PRO deneme süreniz sona erdi. Sınırsız erişime devam etmek için PRO planınızı seçin."
+            ? t(
+                "nav_trial_expired_msg",
+                "30 günlük ücretsiz PRO deneme süreniz sona erdi. Sınırsız erişime devam etmek için PRO planınızı seçin."
+              )
             : isTrialActive
-            ? `Ücretsiz PRO denemenizde ${computedTrialDaysLeft ?? 30} gün kaldı. Dilediğiniz zaman Paddle ile kesintisiz PRO aboneliğe geçebilirsiniz.`
+            ? t(
+                "nav_trial_active_msg",
+                "Ücretsiz PRO denemeniz devam ediyor. Dilediğiniz zaman kesintisiz PRO aboneliğe geçebilirsiniz."
+              )
             : undefined
         }
       />

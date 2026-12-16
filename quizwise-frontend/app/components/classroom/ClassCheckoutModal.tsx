@@ -14,6 +14,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { API_BASE } from "../../config";
+import { useLanguage } from "../../context/LanguageContext";
 
 export interface ClassCheckoutInfo {
   classId: string;
@@ -42,6 +43,7 @@ export default function ClassCheckoutModal({
   classInfo,
   onPaymentSuccess,
 }: ClassCheckoutModalProps) {
+  const { t } = useLanguage();
   const [isInitializing, setIsInitializing] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [checkoutData, setCheckoutData] = useState<any | null>(null);
@@ -75,14 +77,14 @@ export default function ClassCheckoutModal({
 
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(data.detail || "Ödeme oturumu başlatılamadı.");
+          throw new Error(data.detail || t("cc_err_init", "Ödeme oturumu başlatılamadı."));
         }
         if (!cancelled) {
           setCheckoutData(data);
         }
       } catch (err: any) {
         if (!cancelled) {
-          setErrorMsg(err.message || "Ödeme oturumu açılırken bir hata oluştu.");
+          setErrorMsg(err.message || t("cc_err_init", "Ödeme oturumu başlatılamadı."));
         }
       } finally {
         if (!cancelled) {
@@ -118,13 +120,18 @@ export default function ClassCheckoutModal({
   const handleConfirmPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId) {
-      setErrorMsg("Ödemeyi tamamlamak için giriş yapmış olmalısınız.");
+      setErrorMsg(t("cc_err_login", "Ödemeyi tamamlamak için giriş yapmış olmalısınız."));
       return;
     }
 
     const digits = cardNumber.replace(/\s+/g, "");
     if (digits.length < 12 || !cardExpiry.trim() || cardCvc.trim().length < 3) {
-      setErrorMsg("Lütfen kart bilgilerini eksiksiz girin veya 'Test Kartı Doldur' butonunu kullanın.");
+      setErrorMsg(
+        t(
+          "pay_card_validation",
+          "Lütfen kart bilgilerini eksiksiz girin veya test kartı doldur butonunu kullanın."
+        )
+      );
       return;
     }
 
@@ -145,12 +152,12 @@ export default function ClassCheckoutModal({
 
       const confirmData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(confirmData.detail || "Ödeme onaylanırken bir hata oluştu.");
+        throw new Error(confirmData.detail || t("cc_err_confirm", "Ödeme onaylanırken bir hata oluştu."));
       }
 
       onPaymentSuccess(confirmData);
     } catch (err: any) {
-      setErrorMsg(err.message || "Ödeme tamamlanamadı.");
+      setErrorMsg(err.message || t("cc_err_confirm", "Ödeme onaylanırken bir hata oluştu."));
     } finally {
       setIsConfirming(false);
     }
@@ -167,10 +174,10 @@ export default function ClassCheckoutModal({
             </div>
             <div>
               <h3 className="text-sm font-black text-white leading-tight">
-                Güvenli Sınıf Ödemesi
+                {t("cc_secure_title", "Güvenli Sınıf Ödemesi")}
               </h3>
               <p className="text-[11px] text-indigo-300 font-semibold">
-                {providerLabel} • {checkoutData?.checkout_mode === "live" ? "Live" : "Sandbox Modu"}
+                {providerLabel} • {checkoutData?.checkout_mode === "live" ? "Live" : "Sandbox"}
               </p>
             </div>
           </div>
@@ -194,12 +201,12 @@ export default function ClassCheckoutModal({
                   {isMonthly ? (
                     <>
                       <RefreshCw className="w-3 h-3" />
-                      30 Günlük Otomatik Yenilenen Paket
+                      {t("cc_monthly_pkg", "30 Günlük Otomatik Yenilenen Paket")}
                     </>
                   ) : (
                     <>
                       <Calendar className="w-3 h-3" />
-                      Tek Oturum Bileti
+                      {t("payout_item_single", "Tekil Ders Bileti")}
                     </>
                   )}
                 </span>
@@ -207,7 +214,7 @@ export default function ClassCheckoutModal({
                   {classInfo.className}
                 </h4>
                 <p className="text-[11px] text-slate-400">
-                  Eğitmen: {classInfo.teacherName}
+                  {t("cc_teacher_lbl", "Eğitmen:")} {classInfo.teacherName}
                 </p>
               </div>
               <div className="text-right shrink-0">
@@ -215,7 +222,7 @@ export default function ClassCheckoutModal({
                   {displayAmount} {displayCurrency}
                 </div>
                 <span className="text-[10px] text-slate-500 font-semibold">
-                  {isMonthly ? "/ 30 gün" : "tek ders"}
+                  {isMonthly ? t("cc_per_30_days", "/ 30 gün") : t("cc_single_lesson", "tek ders")}
                 </span>
               </div>
             </div>
@@ -229,7 +236,7 @@ export default function ClassCheckoutModal({
 
             {checkoutData?.split_preview && (
               <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-                <span>Split Payment Korumalı Tahsilat</span>
+                <span>{t("cc_split_badge", "Split Payment Korumalı Tahsilat")}</span>
                 <span className="font-mono text-slate-300">
                   Tx: {String(checkoutData.transaction_id).slice(0, 12)}...
                 </span>
@@ -241,7 +248,7 @@ export default function ClassCheckoutModal({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-300">
-                Kart Bilgileri (Sandbox Test)
+                {t("pay_card_info_hdr", "Kart Bilgileri")} (Sandbox)
               </span>
               <button
                 type="button"
@@ -249,13 +256,13 @@ export default function ClassCheckoutModal({
                 className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition cursor-pointer inline-flex items-center gap-1"
               >
                 <Sparkles className="w-3 h-3" />
-                <span>Test Kartı Doldur (4242...)</span>
+                <span>{t("cc_fill_test", "Test Kartı Doldur (4242...)")}</span>
               </button>
             </div>
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                Kart Numarası
+                {t("wallet_card_number", "Kart Numarası")}
               </label>
               <input
                 type="text"
@@ -270,7 +277,7 @@ export default function ClassCheckoutModal({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                  Son Kullanma (AA/YY)
+                  {t("cc_expiry_lbl", "Son Kullanma (AA/YY)")}
                 </label>
                 <input
                   type="text"
@@ -297,13 +304,13 @@ export default function ClassCheckoutModal({
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                Kart Üzerindeki İsim
+                {t("cc_holder_lbl", "Kart Üzerindeki İsim")}
               </label>
               <input
                 type="text"
                 value={cardHolder}
                 onChange={(e) => setCardHolder(e.target.value)}
-                placeholder="Ad Soyad"
+                placeholder={t("pay_card_holder_ph", "Kart Üzerindeki İsim")}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -325,24 +332,24 @@ export default function ClassCheckoutModal({
             {isInitializing ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Ödeme Oturumu Açılıyor...</span>
+                <span>{t("cc_opening_session", "Ödeme Oturumu Açılıyor...")}</span>
               </>
             ) : isConfirming ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Ödeme Onaylanıyor...</span>
+                <span>{t("cc_confirming", "Ödeme Onaylanıyor...")}</span>
               </>
             ) : (
               <>
                 <Lock className="w-4 h-4" />
-                <span>Güvenli Ödemeyi Tamamla ({displayAmount} {displayCurrency})</span>
+                <span>{t("cc_complete_btn", "Güvenli Ödemeyi Tamamla")} ({displayAmount} {displayCurrency})</span>
               </>
             )}
           </button>
 
           <p className="text-[10px] text-slate-400 flex items-center justify-center gap-1.5 text-center">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>256-bit şifreli pazaryeri güvencesi • Eğitmen ödemesi 7 gün emanette korunur</span>
+            <span>{t("cc_escrow_footer", "256-bit şifreli pazaryeri güvencesi • Eğitmen ödemesi 7 gün emanette korunur")}</span>
           </p>
         </form>
       </div>

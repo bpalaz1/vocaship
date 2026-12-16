@@ -5,6 +5,7 @@ import { initializePaddle, type Paddle } from "@paddle/paddle-js";
 import { CheckCircle2, Crown, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
 
 let paddleInstanceCache: Paddle | undefined;
@@ -99,6 +100,7 @@ export async function getOrInitPaddle(): Promise<Paddle | undefined> {
 export default function PaddleCheckoutListener() {
   const { user } = useAuth();
   const { userProfile, updateProfile, refreshProfile } = useProfile();
+  const { t } = useLanguage();
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -153,7 +155,9 @@ export default function PaddleCheckoutListener() {
                 );
               }
               if (active) {
-                setSuccessToast("💳 Cüzdan bakiyeniz Paddle ödemesiyle başarıyla güncellendi!");
+                setSuccessToast(
+                  t("wallet_paddle_toast_ok", "💳 Cüzdan bakiyeniz Paddle ödemesiyle başarıyla güncellendi!")
+                );
                 setTimeout(() => {
                   if (active) setSuccessToast(null);
                 }, 6000);
@@ -238,7 +242,7 @@ export default function PaddleCheckoutListener() {
 
       // 3. Başarı bildirimi göster
       if (active) {
-        setSuccessToast("🎉 Tebrikler! VocaShip PRO üyeliğiniz aktif edildi.");
+        setSuccessToast(t("pro_paddle_toast_ok", "🎉 Tebrikler! VocaShip PRO üyeliğiniz aktif edildi."));
         setTimeout(() => {
           if (active) setSuccessToast(null);
         }, 7000);

@@ -249,7 +249,7 @@ function InviteJoinPageContent() {
       }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setWalletError(err.detail || "Cüzdan ödemesi tamamlanamadı.");
+        setWalletError(err.detail || t("join_err_wallet", "Cüzdan ödemesi tamamlanamadı."));
         return;
       }
       const data = await res.json();
@@ -486,7 +486,9 @@ function InviteJoinPageContent() {
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <h2 className="text-xl font-black text-white">
-              {!isFreeClass ? "Ödemeniz Onaylandı! 🎉" : "Ders aktif takviminize eklendi! 🎉"}
+              {!isFreeClass
+                ? t("join_paid_confirmed", "Ödemeniz Onaylandı! 🎉")
+                : t("join_added_cal", "Ders aktif takviminize eklendi! 🎉")}
             </h2>
             <p className="text-xs text-slate-300">
               {t("join_slug_enrolled_d", "Canlı sınıfa ve akıllı tahtaya yönlendiriliyorsunuz.")}
@@ -496,7 +498,7 @@ function InviteJoinPageContent() {
               onClick={enterClassOrBoard}
               className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition cursor-pointer inline-flex items-center justify-center gap-2"
             >
-              <span>🚀 Derse / Tahtaya Hemen Gir</span>
+              <span>{t("join_enter_now", "🚀 Derse / Tahtaya Hemen Gir")}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -534,11 +536,14 @@ function InviteJoinPageContent() {
               <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <ClipboardList className="w-4 h-4 text-indigo-400" />
-                  <span>📋 Bu Derste Neler Yapacağız?</span>
+                  <span>{t("join_what_we_do", "📋 Bu Derste Neler Yapacağız?")}</span>
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">
                   {classData.description ||
-                    "Etkileşimli canlı tahta üzerinde pratik alıştırmalar, gerçek zamanlı soru-cevap ve kişiselleştirilmiş kelime/konu pekiştirmesi yapılacaktır."}
+                    t(
+                      "join_desc_fallback",
+                      "Etkileşimli canlı tahta üzerinde pratik alıştırmalar, gerçek zamanlı soru-cevap ve kişiselleştirilmiş kelime/konu pekiştirmesi yapılacaktır."
+                    )}
                 </p>
               </div>
 
@@ -546,18 +551,21 @@ function InviteJoinPageContent() {
               <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Target className="w-4 h-4 text-emerald-400" />
-                  <span>🎯 Kimler Katılmalı?</span>
+                  <span>{t("join_who_should", "🎯 Kimler Katılmalı?")}</span>
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                   {classData.target_audience ||
-                    "Konuyu temelden pekiştirmek veya pratik yaparak akıcılık kazanmak isteyen tüm katılımcılar."}
+                    t(
+                      "join_aud_fallback",
+                      "Konuyu temelden pekiştirmek veya pratik yaparak akıcılık kazanmak isteyen tüm katılımcılar."
+                    )}
                 </p>
               </div>
 
               {/* ⚠️ Dersi Bildir */}
               <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
                 <span className="text-[11px] text-slate-500">
-                  Topluluk kurallarına aykırı bir içerik mi gördünüz?
+                  {t("join_report_q", "Topluluk kurallarına aykırı bir içerik mi gördünüz?")}
                 </span>
                 <button
                   type="button"
@@ -568,10 +576,10 @@ function InviteJoinPageContent() {
                   <Flag className="w-3.5 h-3.5" />
                   <span>
                     {reportStatus === "sent"
-                      ? "Bildiriminiz Alındı ✓"
+                      ? t("join_report_sent", "Bildiriminiz Alındı ✓")
                       : reportStatus === "sending"
-                      ? "Gönderiliyor..."
-                      : "⚠️ Dersi Bildir"}
+                      ? t("join_sending", "Gönderiliyor...")
+                      : t("join_report_btn", "⚠️ Dersi Bildir")}
                   </span>
                 </button>
               </div>
@@ -584,14 +592,14 @@ function InviteJoinPageContent() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                       <Lock className="w-3.5 h-3.5" />
-                      <span>Ücretli Ders Ödeme Sayfası</span>
+                      <span>{t("join_paid_page_hdr", "Ücretli Ders Ödeme Sayfası")}</span>
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black font-mono">
                       {activeNetPrice} {classData.currency || "TRY"}
                     </span>
                   </div>
                   <p className="text-[11px] text-amber-100/90 leading-snug">
-                    <strong>{classData.name}</strong> ({teacher?.name || "Eğitmen"}) dersine katılabilmek için aşağıdaki net ücreti onaylayıp ödemeyi tamamlayın.
+                    <strong>{classData.name}</strong> ({teacher?.name || t("join_instructor_default", "Eğitmen")}) {t("join_paid_banner_desc", "dersine katılabilmek için aşağıdaki net ücreti onaylayıp ödemeyi tamamlayın.")}
                   </p>
                 </div>
               )}
@@ -601,8 +609,8 @@ function InviteJoinPageContent() {
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
                     {verifiedRoleOnPage === "teacher"
-                      ? "Bu sınıfın eğitmenisiniz — doğrudan tahtaya geçebilirsiniz."
-                      : "Bu ders için ödemeniz/kaydınız onaylandı — hemen derse girebilirsiniz."}
+                      ? t("join_teacher_access", "Bu sınıfın eğitmenisiniz — doğrudan tahtaya geçebilirsiniz.")
+                      : t("join_student_access", "Bu ders için ödemeniz/kaydınız onaylandı — hemen derse girebilirsiniz.")}
                   </span>
                 </div>
               )}
@@ -618,20 +626,20 @@ function InviteJoinPageContent() {
                     }`}
                   >
                     {isFreeClass
-                      ? "🟢 ÜCRETSİZ"
+                      ? t("join_free_badge", "🟢 ÜCRETSİZ")
                       : selectedPaymentChoice === "monthly"
-                      ? `${monthlyPackagePrice} ${classData.currency || "TRY"} / Ay`
-                      : `${perSessionPrice} ${classData.currency || "TRY"} / Ders`}
+                      ? `${monthlyPackagePrice} ${classData.currency || "TRY"} / ${t("join_per_month", "Ay")}`
+                      : `${perSessionPrice} ${classData.currency || "TRY"} / ${t("join_per_lesson", "Ders")}`}
                   </span>
                 </div>
 
                 <div className="text-right">
                   <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 block">
-                    Katılımcılar
+                    {t("join_participants_lbl", "Katılımcılar")}
                   </span>
                   <span className="text-xs font-bold text-slate-200 inline-flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>{classData.student_count ?? classData.attendee_count ?? 0} Kişi</span>
+                    <span>{classData.student_count ?? classData.attendee_count ?? 0} {t("join_people_unit", "Kişi")}</span>
                   </span>
                 </div>
               </div>
@@ -640,7 +648,7 @@ function InviteJoinPageContent() {
               {!isFreeClass && (
                 <div className="space-y-2">
                   <span className="text-[11px] font-bold text-slate-300 block">
-                    Ödeme Seçeneğinizi Belirleyin
+                    {t("join_choose_opt", "Ödeme Seçeneğinizi Belirleyin")}
                   </span>
 
                   {(resolvedBillingModel === "per_session" || resolvedBillingModel === "both") && (
@@ -655,14 +663,14 @@ function InviteJoinPageContent() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-extrabold">
-                          Seçenek A — Ders Başına Öde
+                          {t("join_opt_a_title", "Seçenek A — Ders Başına Öde")}
                         </span>
                         <span className="text-xs font-black font-mono text-amber-300">
                           {perSessionPrice} {classData.currency || "TRY"}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        Aktif oturumlardan istediğinizi seçip tek derslik bilet alın.
+                        {t("join_opt_a_desc", "Aktif oturumlardan istediğinizi seçip tek derslik bilet alın.")}
                       </p>
                     </button>
                   )}
@@ -679,14 +687,14 @@ function InviteJoinPageContent() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-extrabold">
-                          Seçenek B — Aylık Tek Ödeme / Paket
+                          {t("join_opt_b_title", "Seçenek B — Aylık Tek Ödeme / Paket")}
                         </span>
                         <span className="text-xs font-black font-mono text-emerald-300">
                           {monthlyPackagePrice} {classData.currency || "TRY"}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        30 gün boyunca bu sınıftaki tüm aktif derslere tek ödemeyle erişim sağlayın.
+                        {t("join_opt_b_desc", "30 gün boyunca bu sınıftaki tüm aktif derslere tek ödemeyle erişim sağlayın.")}
                       </p>
                     </button>
                   )}
@@ -700,7 +708,7 @@ function InviteJoinPageContent() {
                     <Calendar className="w-3.5 h-3.5 text-indigo-400" />
                     <span>
                       {selectedPaymentChoice === "per_session" && !isFreeClass
-                        ? "Oturum Seçin (Yerel Saat)"
+                        ? t("join_select_session", "Oturum Seçin (Yerel Saat)")
                         : t("join_slug_schedule", "Aktif Ders Takvimi")}
                     </span>
                   </span>
@@ -748,12 +756,12 @@ function InviteJoinPageContent() {
                             }`}
                           >
                             {session.status === "live"
-                              ? "🔴 CANLI"
+                              ? t("join_live_pill", "🔴 CANLI")
                               : isSessSelected
-                              ? "✓ Seçili"
+                              ? t("join_selected_pill", "✓ Seçili")
                               : idx === 0
                               ? t("join_slug_first_sess", "İlk Oturum")
-                              : `${idx + 1}. Oturum`}
+                              : `${idx + 1}. ${t("join_session_nth", "Oturum")}`}
                           </span>
                         </button>
                       );
@@ -833,8 +841,8 @@ function InviteJoinPageContent() {
                     className="w-full py-2 px-3 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] font-bold transition cursor-pointer"
                   >
                     {selectedPaymentChoice === "monthly"
-                      ? `Kart ile Doğrudan Öde (${monthlyPackagePrice} ${classCurrency})`
-                      : `Kart ile Doğrudan Öde (${perSessionPrice} ${classCurrency})`}
+                      ? `${t("join_pay_card_direct", "Kart ile Doğrudan Öde")} (${monthlyPackagePrice} ${classCurrency})`
+                      : `${t("join_pay_card_direct", "Kart ile Doğrudan Öde")} (${perSessionPrice} ${classCurrency})`}
                   </button>
                 </div>
               ) : (
@@ -856,7 +864,7 @@ function InviteJoinPageContent() {
                   ) : alreadyHasAccess ? (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>🚀 Canlı Sınıfa / Tahtaya Gir</span>
+                      <span>{t("join_enter_live_board", "🚀 Canlı Sınıfa / Tahtaya Gir")}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   ) : !isFreeClass ? (
@@ -864,14 +872,14 @@ function InviteJoinPageContent() {
                       <CreditCard className="w-4 h-4" />
                       <span>
                         {selectedPaymentChoice === "monthly"
-                          ? `💳 Ödemeyi Tamamla & Katıl (${monthlyPackagePrice} ${classCurrency})`
-                          : `💳 Ödemeyi Tamamla & Katıl (${perSessionPrice} ${classCurrency})`}
+                          ? `${t("join_pay_and_join", "💳 Ödemeyi Tamamla & Katıl")} (${monthlyPackagePrice} ${classCurrency})`
+                          : `${t("join_pay_and_join", "💳 Ödemeyi Tamamla & Katıl")} (${perSessionPrice} ${classCurrency})`}
                       </span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   ) : (
                     <>
-                      <span>🟢 Derse Ücretsiz Katıl &amp; Takvimime Ekle</span>
+                      <span>{t("join_free_enroll_btn", "🟢 Derse Ücretsiz Katıl & Takvimime Ekle")}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -880,7 +888,10 @@ function InviteJoinPageContent() {
 
               {!user && (
                 <p className="text-[11px] text-center text-slate-400">
-                  Henüz hesabınız yoksa tıkladığınızda hızlıca kayıt olup kaldığınız yerden işleminizi tamamlayabilirsiniz.
+                  {t(
+                    "join_guest_hint",
+                    "Henüz hesabınız yoksa tıkladığınızda hızlıca kayıt olup kaldığınız yerden işleminizi tamamlayabilirsiniz."
+                  )}
                 </p>
               )}
             </div>
@@ -912,7 +923,7 @@ function InviteJoinPageContent() {
                     : null,
                 sessionSummary:
                   selectedPaymentChoice === "monthly"
-                    ? "30 Günlük Sınırsız Aylık Paket (Tüm Aktif Oturumlar)"
+                    ? t("join_monthly_summary", "30 Günlük Sınırsız Aylık Paket (Tüm Aktif Oturumlar)")
                     : (() => {
                         const targetSess =
                           upcomingSessions.find((s) => s.id === selectedSessionId) ||

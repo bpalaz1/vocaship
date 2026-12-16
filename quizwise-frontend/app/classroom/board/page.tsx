@@ -4887,7 +4887,7 @@ function SmartBoardConsoleInner({
                       setTextInputBox(null);
                     }
                   }}
-                  placeholder="Metin yazın..."
+                  placeholder={t("brd_text_placeholder", "Metin yazın...")}
                   className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none w-44"
                 />
                 <button

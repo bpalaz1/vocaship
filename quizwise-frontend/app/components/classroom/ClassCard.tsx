@@ -83,24 +83,28 @@ function formatShortLocalTime(utcIso?: string | null): string {
   }
 }
 
-function getPriceBadgeLabel(cls: ClassroomItem): { text: string; isPaid: boolean } {
+function getPriceBadgeLabel(
+  cls: ClassroomItem,
+  t: (k: string, d?: string) => string
+): { text: string; isPaid: boolean } {
   const price = Number(cls.price || 0);
   const monthly = Number(cls.monthly_price || 0);
   const rawCurrency = String(cls.currency || "TRY").trim().toUpperCase();
   const unit = rawCurrency === "TRY" ? "TL" : rawCurrency;
   const billingModel = String(cls.billing_model || "").trim().toLowerCase();
+  const monthlyUnit = t("cls_card_monthly_unit", "Aylık");
 
   if (price <= 0 && monthly <= 0) {
-    return { text: "Ücretsiz", isPaid: false };
+    return { text: t("cls_card_free", "Ücretsiz"), isPaid: false };
   }
   if (price > 0 && monthly > 0) {
-    return { text: `💰 ${price} ${unit} • ${monthly} ${unit} / Aylık`, isPaid: true };
+    return { text: `💰 ${price} ${unit} • ${monthly} ${unit} / ${monthlyUnit}`, isPaid: true };
   }
   if (monthly > 0) {
-    return { text: `💰 ${monthly} ${unit} / Aylık`, isPaid: true };
+    return { text: `💰 ${monthly} ${unit} / ${monthlyUnit}`, isPaid: true };
   }
   if (billingModel === "monthly") {
-    return { text: `💰 ${price} ${unit} / Aylık`, isPaid: true };
+    return { text: `💰 ${price} ${unit} / ${monthlyUnit}`, isPaid: true };
   }
   return { text: `💰 ${price} ${unit}`, isPaid: true };
 }
@@ -143,7 +147,7 @@ export default function ClassCard({
       Boolean(currentUserId) &&
       classroom.teacher_id === currentUserId);
 
-  const pricing = getPriceBadgeLabel(classroom);
+  const pricing = getPriceBadgeLabel(classroom, t);
   const totalSessions = Number(classroom.total_sessions || 0);
   const attendedSessions = Number(
     classroom.attended_sessions ?? classroom.completed_sessions ?? 0
@@ -217,7 +221,9 @@ export default function ClassCard({
                   : "bg-emerald-100 border-emerald-300 text-emerald-800"
               }`}
             >
-              {isTeacher ? "🔵 Verdiğim Sınıf" : "🟢 Aldığım Sınıf"}
+              {isTeacher
+                ? t("cls_role_teaching", "🔵 Verdiğim Sınıf")
+                : t("cls_role_attending", "🟢 Aldığım Sınıf")}
             </span>
 
             <span
@@ -380,12 +386,12 @@ export default function ClassCard({
                 {copiedInvite ? (
                   <>
                     <Check className="w-3 h-3 text-emerald-400" />
-                    <span>Kopyalandı</span>
+                    <span>{t("cls_card_copied", "Kopyalandı")}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3 h-3 text-indigo-400" />
-                    <span>Davet Linki Kopyala</span>
+                    <span>{t("cls_card_copy_invite", "Davet Linki Kopyala")}</span>
                   </>
                 )}
               </button>
@@ -406,7 +412,7 @@ export default function ClassCard({
                     : missedSessions > 0
                     ? `${attendedSessions} / ${totalSessions} • ${t("cls_progress_none_yet", "Henüz katılım yok")}`
                     : `${attendedSessions} / ${totalSessions} ${t("cls_progress_done", "Ders Tamamlandı")}`
-                  : "Esnek Takvim"}
+                  : t("cls_card_flex_cal", "Esnek Takvim")}
               </span>
               {missedSessions > 0 && (
                 <span
@@ -472,8 +478,8 @@ export default function ClassCard({
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="truncate">
                     {localTimeStr
-                      ? `⚠️ Süresi Geçti (${localTimeStr})`
-                      : "⚠️ Süresi Geçti"}
+                      ? `${t("cls_card_overdue", "⚠️ Süresi Geçti")} (${localTimeStr})`
+                      : t("cls_card_overdue", "⚠️ Süresi Geçti")}
                   </span>
                 </div>
 
@@ -515,8 +521,8 @@ export default function ClassCard({
                 <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                 <span className="truncate">
                   {classroom.next_session_at
-                    ? `📅 Sonraki Ders: ${formatLocalDateTime(classroom.next_session_at)}`
-                    : "Planlı oturum bekleniyor"}
+                    ? `📅 ${t("cls_card_next_lesson", "Sonraki Ders:")} ${formatLocalDateTime(classroom.next_session_at)}`
+                    : t("cls_card_waiting_sched", "Planlı oturum bekleniyor")}
                 </span>
               </div>
               {countdown.countdownText && (
