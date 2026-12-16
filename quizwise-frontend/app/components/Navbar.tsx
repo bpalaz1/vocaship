@@ -29,11 +29,18 @@ import { VocaShipLogo } from "./brand/VocaShipLogo";
 import { useTranslation } from "../context/LanguageContext";
 import { useAuth } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
+import { API_BASE } from "../config";
 import { getInitials, isImageAvatarUrl } from "../utils/avatarHelper";
+import {
+  formatWalletAmount,
+  WALLET_UPDATED_EVENT,
+  WalletState,
+} from "./payments/WalletTopUpModal";
 
 const AuthModal = dynamic(() => import("./auth/AuthModal"), { ssr: false });
 const SettingsModal = dynamic(() => import("./auth/SettingsModal"), { ssr: false });
 const CheckoutModal = dynamic(() => import("./payments/CheckoutModal"), { ssr: false });
+const WalletTopUpModal = dynamic(() => import("./payments/WalletTopUpModal"), { ssr: false });
 const WelcomeVoyageModal = dynamic(() => import("./auth/WelcomeVoyageModal"), { ssr: false });
 
 export default function Navbar() {
@@ -62,7 +69,49 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [isProCheckoutOpen, setIsProCheckoutOpen] = useState(false);
+  const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [walletCurrency, setWalletCurrency] = useState<string>("TRY");
   const [isLiveClubRoomOpen, setIsLiveClubRoomOpen] = useState(false);
+
+  const activeWalletUserId = String(user?.id || userProfile?.id || "").trim();
+
+  useEffect(() => {
+    if (!user || isGuest || !activeWalletUserId) {
+      setWalletBalance(0);
+      return;
+    }
+    let cancelled = false;
+    const loadBalance = async () => {
+      try {
+        const cleanBase = API_BASE.replace(/\/+$/, "");
+        const res = await fetch(
+          `${cleanBase}/api/v1/wallet/me?user_id=${encodeURIComponent(activeWalletUserId)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data?.wallet) {
+          setWalletBalance(Number(data.wallet.available_balance || 0));
+          setWalletCurrency(String(data.wallet.currency || "TRY"));
+        }
+      } catch {}
+    };
+    void loadBalance();
+
+    const handleWalletUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<WalletState>).detail;
+      if (detail && typeof detail.available_balance === "number") {
+        setWalletBalance(Number(detail.available_balance));
+        if (detail.currency) setWalletCurrency(String(detail.currency));
+      }
+    };
+    window.addEventListener(WALLET_UPDATED_EVENT, handleWalletUpdate);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(WALLET_UPDATED_EVENT, handleWalletUpdate);
+    };
+  }, [user, isGuest, activeWalletUserId]);
 
   useEffect(() => {
     const syncLiveClub = () => {
@@ -317,7 +366,20 @@ export default function Navbar() {
                   </button>
                 )
               ) : (
-                <div className="relative shrink-0 overflow-visible" ref={userDropdownRef}>
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  {/* Ön Ödemeli Cüzdan Bakiye Rozeti (Profil Menüsünün Solunda) */}
+                  <button
+                    type="button"
+                    data-testid="navbar-wallet-badge"
+                    onClick={() => setIsWalletModalOpen(true)}
+                    title={t("wallet_modal_title", "VocaShip Cüzdan & Bakiye")}
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 text-[11px] sm:text-xs font-black font-mono tabular-nums transition active:scale-95 cursor-pointer whitespace-nowrap shadow-sm"
+                  >
+                    <span>💳</span>
+                    <span>{formatWalletAmount(walletBalance, walletCurrency)}</span>
+                  </button>
+
+                  <div className="relative shrink-0 overflow-visible" ref={userDropdownRef}>
                   <button
                     type="button"
                     data-testid="navbar-user-capsule"
@@ -480,6 +542,7 @@ export default function Navbar() {
                     </div>
                   )}
                 </div>
+                </div>
               )}
 
               {/* Mobil Hamburger Menü Butonu */}
@@ -592,6 +655,16 @@ export default function Navbar() {
             ? `Ücretsiz PRO denemenizde ${computedTrialDaysLeft ?? 30} gün kaldı. Dilediğiniz zaman Paddle ile kesintisiz PRO aboneliğe geçebilirsiniz.`
             : undefined
         }
+      />
+
+      <WalletTopUpModal
+        isOpen={isWalletModalOpen}
+        onClose={() => setIsWalletModalOpen(false)}
+        currency={walletCurrency}
+        onTopUpSuccess={(updated) => {
+          setWalletBalance(Number(updated.available_balance || 0));
+          setWalletCurrency(String(updated.currency || "TRY"));
+        }}
       />
     </>
   );

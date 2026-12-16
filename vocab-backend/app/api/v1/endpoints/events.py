@@ -539,6 +539,27 @@ def get_event_by_invite_slug(
     max_participants = int(event_row.get("max_participants") or 12)
     linked_class = fetch_linked_class_summary(db, event_row.get("linked_class_id"))
 
+    event_price = float(event_row.get("price") or 0.0)
+    user_has_paid = bool(
+        event_price <= 0.0
+        or (clean_uid and clean_uid.lower() == event_host_id.lower())
+    )
+    if not user_has_paid and clean_uid:
+        try:
+            pay_res = (
+                db.table("event_attendees")
+                .select("payment_status")
+                .eq("event_id", ev_id)
+                .eq("user_id", clean_uid)
+                .limit(1)
+                .execute()
+            )
+            if pay_res.data and len(pay_res.data) > 0:
+                if str(pay_res.data[0].get("payment_status") or "").strip().lower() in ("paid", "subscription_active"):
+                    user_has_paid = True
+        except Exception:
+            pass
+
     return {
         **event_row,
         "host": host_info,
@@ -552,6 +573,7 @@ def get_event_by_invite_slug(
         "linked_class": linked_class,
         "linked_class_title": linked_class.get("name") if linked_class else None,
         "linked_class_slug": linked_class.get("invite_slug") if linked_class else None,
+        "user_has_paid": user_has_paid,
     }
 
 
@@ -742,12 +764,25 @@ def complete_event(
     if not was_already_completed and bool(event_row.get("is_recurring")):
         next_recurring_event = spawn_next_recurring_event(db, event_row)
 
+    escrow_settlement = None
+    try:
+        from app.api.v1.endpoints.wallet import settle_target_escrow
+        escrow_settlement = settle_target_escrow(
+            target_type="event",
+            target_id=event_id,
+            host_id=host_id,
+            db=db,
+        )
+    except Exception as exc:
+        logger.warning(f"[Events Complete] Wallet settlement notice for {event_id}: {exc}")
+
     return {
         "event_id": event_id,
         "visibility_status": "completed",
         "completed_at": now_iso,
         "completed_events_count": new_completed_count,
         "next_recurring_event": next_recurring_event,
+        "escrow_settlement": escrow_settlement,
         "message": "Etkinlik başarıyla tamamlandı.",
     }
 
@@ -1574,11 +1609,24 @@ def _cancel_host_event_impl(
             detail=f"Etkinlik iptal edilemedi: {exc}",
         )
 
+    refund_result = None
+    try:
+        from app.api.v1.endpoints.wallet import refund_target_escrow
+        refund_result = refund_target_escrow(
+            target_type="event",
+            target_id=event_id,
+            reason="cancelled",
+            db=db,
+        )
+    except Exception as exc:
+        logger.warning(f"[Events Cancel] Wallet refund notice for {event_id}: {exc}")
+
     return {
         "status": "cancelled",
         "event_id": event_id,
         "visibility_status": "expired",
         "is_recurring": False,
+        "refund": refund_result,
     }
 
 

@@ -1,0 +1,786 @@
+import logging
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
+from app.core.database import get_db
+from app.services import payment_service
+from app.services.classroom_service import IN_MEMORY_SESSION_ATTENDEES
+from app.services.event_service import fetch_event_attendee_stats
+
+logger = logging.getLogger("vocaship.wallet")
+router = APIRouter()
+
+# Bellek içi yedek depolar (uzak DB tablosu henüz oluşturulmamışsa bile kesintisiz çalışır)
+IN_MEMORY_WALLETS: Dict[str, Dict[str, Any]] = {}
+IN_MEMORY_WALLET_TXS: List[Dict[str, Any]] = []
+
+
+# =========================================================================
+# PYDANTIC ŞEMALARI
+# =========================================================================
+class WalletTopUpRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    amount: float = Field(..., gt=0, le=100000)
+    currency: str = Field(default="TRY")
+    provider: str = Field(default="sandbox")
+    card_last4: Optional[str] = Field(default=None)
+
+
+class WalletBookRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    target_type: Literal["classroom", "event"]
+    target_id: str = Field(..., min_length=1)
+    amount: float = Field(..., gt=0)
+    currency: str = Field(default="TRY")
+    session_id: Optional[str] = Field(default=None)
+    payment_choice: Optional[str] = Field(default="per_session")
+
+
+class WalletEscrowActionRequest(BaseModel):
+    target_type: Literal["classroom", "event"]
+    target_id: str = Field(..., min_length=1)
+    host_id: Optional[str] = Field(default=None)
+    session_id: Optional[str] = Field(default=None)
+    reason: Optional[str] = Field(default=None)
+
+
+# =========================================================================
+# İÇ YARDIMCI FONKSİYONLAR (SUPABASE + BELLEK YEDEĞİ)
+# =========================================================================
+def _round_money(val: Any) -> float:
+    try:
+        return round(float(val or 0.0), 2)
+    except Exception:
+        return 0.0
+
+
+def _normalize_wallet_row(row: Dict[str, Any], user_id: str, default_currency: str = "TRY") -> Dict[str, Any]:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    return {
+        "user_id": str(row.get("user_id") or user_id),
+        "available_balance": max(0.0, _round_money(row.get("available_balance", 0.0))),
+        "locked_balance": max(0.0, _round_money(row.get("locked_balance", 0.0))),
+        "currency": str(row.get("currency") or default_currency or "TRY").strip().upper(),
+        "created_at": row.get("created_at") or now_iso,
+        "updated_at": row.get("updated_at") or now_iso,
+    }
+
+
+def get_or_create_wallet(
+    user_id: str,
+    db: Any = None,
+    default_currency: str = "TRY",
+) -> Dict[str, Any]:
+    """Kullanıcının user_wallets kaydını getirir; yoksa 0.00 bakiye ile oluşturur."""
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        raise ValueError("user_id zorunludur.")
+
+    active_db = db if db is not None else get_db()
+    if active_db is not None:
+        try:
+            res = active_db.table("user_wallets").select("*").eq("user_id", clean_uid).limit(1).execute()
+            if res.data and len(res.data) > 0:
+                wallet = _normalize_wallet_row(dict(res.data[0]), clean_uid, default_currency)
+                IN_MEMORY_WALLETS[clean_uid] = wallet
+                return wallet
+        except Exception as exc:
+            logger.debug(f"[Wallet Get] DB select fallback for {clean_uid}: {exc}")
+
+    if clean_uid in IN_MEMORY_WALLETS:
+        return _normalize_wallet_row(IN_MEMORY_WALLETS[clean_uid], clean_uid, default_currency)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    new_wallet = {
+        "user_id": clean_uid,
+        "available_balance": 0.0,
+        "locked_balance": 0.0,
+        "currency": (default_currency or "TRY").strip().upper(),
+        "created_at": now_iso,
+        "updated_at": now_iso,
+    }
+
+    if active_db is not None:
+        try:
+            active_db.table("user_wallets").insert(new_wallet).execute()
+        except Exception as exc:
+            logger.debug(f"[Wallet Create] DB insert fallback for {clean_uid}: {exc}")
+
+    IN_MEMORY_WALLETS[clean_uid] = new_wallet
+    return new_wallet
+
+
+def _persist_wallet(wallet: Dict[str, Any], db: Any = None) -> Dict[str, Any]:
+    clean_uid = str(wallet.get("user_id") or "").strip()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    normalized = _normalize_wallet_row(
+        {
+            **wallet,
+            "updated_at": now_iso,
+        },
+        clean_uid,
+    )
+    IN_MEMORY_WALLETS[clean_uid] = normalized
+
+    active_db = db if db is not None else get_db()
+    if active_db is not None and clean_uid:
+        try:
+            existing = active_db.table("user_wallets").select("user_id").eq("user_id", clean_uid).limit(1).execute()
+            if existing.data and len(existing.data) > 0:
+                active_db.table("user_wallets").update(
+                    {
+                        "available_balance": normalized["available_balance"],
+                        "locked_balance": normalized["locked_balance"],
+                        "currency": normalized["currency"],
+                        "updated_at": now_iso,
+                    }
+                ).eq("user_id", clean_uid).execute()
+            else:
+                active_db.table("user_wallets").insert(normalized).execute()
+        except Exception as exc:
+            logger.debug(f"[Wallet Persist] DB write fallback for {clean_uid}: {exc}")
+
+    return normalized
+
+
+def _insert_wallet_tx(tx: Dict[str, Any], db: Any = None) -> Dict[str, Any]:
+    record = dict(tx)
+    if not record.get("id"):
+        record["id"] = str(uuid.uuid4())
+    if not record.get("created_at"):
+        record["created_at"] = datetime.now(timezone.utc).isoformat()
+
+    IN_MEMORY_WALLET_TXS.insert(0, record)
+    active_db = db if db is not None else get_db()
+    if active_db is not None:
+        try:
+            active_db.table("wallet_transactions").insert(record).execute()
+        except Exception as exc:
+            logger.debug(f"[Wallet Tx Insert] DB insert fallback: {exc}")
+    return record
+
+
+def _update_wallet_tx_status(tx_id: str, new_status: str, db: Any = None) -> None:
+    for item in IN_MEMORY_WALLET_TXS:
+        if str(item.get("id") or "") == str(tx_id):
+            item["status"] = new_status
+            break
+    active_db = db if db is not None else get_db()
+    if active_db is not None and tx_id:
+        try:
+            active_db.table("wallet_transactions").update({"status": new_status}).eq("id", tx_id).execute()
+        except Exception as exc:
+            logger.debug(f"[Wallet Tx Status Update] DB fallback for {tx_id}: {exc}")
+
+
+def get_wallet_transactions(user_id: str, db: Any = None, limit: int = 20) -> List[Dict[str, Any]]:
+    clean_uid = str(user_id or "").strip()
+    merged: Dict[str, Dict[str, Any]] = {}
+
+    for item in IN_MEMORY_WALLET_TXS:
+        if str(item.get("user_id") or "").strip() == clean_uid and item.get("id"):
+            merged[str(item["id"])] = dict(item)
+
+    active_db = db if db is not None else get_db()
+    if active_db is not None and clean_uid:
+        try:
+            res = (
+                active_db.table("wallet_transactions")
+                .select("*")
+                .eq("user_id", clean_uid)
+                .order("created_at", desc=True)
+                .limit(limit)
+                .execute()
+            )
+            for row in (res.data or []):
+                rid = str(row.get("id") or "")
+                if rid:
+                    merged[rid] = dict(row)
+        except Exception as exc:
+            logger.debug(f"[Wallet Tx List] DB select fallback for {clean_uid}: {exc}")
+
+    sorted_txs = sorted(
+        merged.values(),
+        key=lambda x: str(x.get("created_at") or ""),
+        reverse=True,
+    )
+    return sorted_txs[:limit]
+
+
+def _find_locked_bookings(
+    target_type: str,
+    target_id: str,
+    session_id: Optional[str] = None,
+    db: Any = None,
+) -> List[Dict[str, Any]]:
+    clean_type = str(target_type or "").strip().lower()
+    clean_tid = str(target_id or "").strip()
+    clean_sid = str(session_id or "").strip() or None
+
+    merged: Dict[str, Dict[str, Any]] = {}
+    for item in IN_MEMORY_WALLET_TXS:
+        if (
+            str(item.get("tx_type") or "").lower() == "booking_lock"
+            and str(item.get("status") or "").lower() == "locked"
+            and str(item.get("target_type") or "").lower() == clean_type
+            and str(item.get("target_id") or "").strip() == clean_tid
+        ):
+            if clean_sid and item.get("session_id") and str(item.get("session_id")).strip() != clean_sid:
+                continue
+            merged[str(item["id"])] = dict(item)
+
+    active_db = db if db is not None else get_db()
+    if active_db is not None and clean_tid:
+        try:
+            q = (
+                active_db.table("wallet_transactions")
+                .select("*")
+                .eq("tx_type", "booking_lock")
+                .eq("status", "locked")
+                .eq("target_type", clean_type)
+                .eq("target_id", clean_tid)
+            )
+            res = q.execute()
+            for row in (res.data or []):
+                if clean_sid and row.get("session_id") and str(row.get("session_id")).strip() != clean_sid:
+                    continue
+                rid = str(row.get("id") or "")
+                if rid:
+                    merged[rid] = dict(row)
+        except Exception as exc:
+            logger.debug(f"[Wallet Locked Lookup] DB fallback for {clean_type}/{clean_tid}: {exc}")
+
+    return list(merged.values())
+
+
+# =========================================================================
+# OTURUM TAMAMLANMA (%88 EĞİTMEN / %12 PLATFORM) & NO-SHOW / İPTAL İADE
+# =========================================================================
+def settle_target_escrow(
+    target_type: str,
+    target_id: str,
+    host_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    db: Any = None,
+) -> Dict[str, Any]:
+    """
+    Oturum 'completed' olduğunda ilgili katılımcıların locked_balance tutarını düşer:
+    - %88 net tutarı eğitmenin/organizatörün teacher_payouts kaydına işler.
+    - %12 tutarı platform komisyonu olarak kaydeder.
+    """
+    active_db = db if db is not None else get_db()
+    locks = _find_locked_bookings(target_type=target_type, target_id=target_id, session_id=session_id, db=active_db)
+    if not locks:
+        return {
+            "settled_count": 0,
+            "total_gross": 0.0,
+            "total_host_payout": 0.0,
+            "total_platform_fee": 0.0,
+        }
+
+    resolved_host_id = str(host_id or "").strip()
+    if not resolved_host_id and active_db is not None:
+        try:
+            if target_type == "classroom":
+                cls = payment_service.get_class_record(target_id, db=active_db)
+                if cls:
+                    resolved_host_id = str(cls.get("teacher_id") or "").strip()
+            elif target_type == "event":
+                ev_res = active_db.table("events").select("host_id").eq("id", target_id).limit(1).execute()
+                if ev_res.data and len(ev_res.data) > 0:
+                    resolved_host_id = str(ev_res.data[0].get("host_id") or "").strip()
+        except Exception:
+            pass
+
+    settled_count = 0
+    total_gross = 0.0
+    total_host_payout = 0.0
+    total_platform_fee = 0.0
+
+    for lock_tx in locks:
+        buyer_id = str(lock_tx.get("user_id") or "").strip()
+        amount = abs(_round_money(lock_tx.get("amount")))
+        currency = str(lock_tx.get("currency") or "TRY").upper()
+        if not buyer_id or amount <= 0:
+            continue
+
+        # 1. Alıcının bloke bakiyesini düş
+        wallet = get_or_create_wallet(buyer_id, db=active_db, default_currency=currency)
+        wallet["locked_balance"] = max(0.0, _round_money(wallet["locked_balance"] - amount))
+        _persist_wallet(wallet, db=active_db)
+
+        # 2. Kilit kaydını 'settled' işaretle (idempotent)
+        _update_wallet_tx_status(str(lock_tx["id"]), "settled", db=active_db)
+
+        # 3. Alıcı işlem geçmişine bilgilendirici hareket yaz
+        _insert_wallet_tx(
+            {
+                "id": str(uuid.uuid4()),
+                "user_id": buyer_id,
+                "tx_type": "booking_settled",
+                "amount": amount,
+                "currency": currency,
+                "status": "completed",
+                "target_type": target_type,
+                "target_id": target_id,
+                "session_id": lock_tx.get("session_id") or session_id,
+                "reference_id": str(lock_tx["id"]),
+                "description": "Oturum tamamlandı — bloke bakiye eğitmene aktarıldı",
+            },
+            db=active_db,
+        )
+
+        # 4. %88 Eğitmen Hakedişi + %12 Platform Komisyonu
+        split = payment_service.calculate_split(amount=amount, commission_rate=0.12)
+        total_gross = _round_money(total_gross + split["amount"])
+        total_host_payout = _round_money(total_host_payout + split["teacher_payout"])
+        total_platform_fee = _round_money(total_platform_fee + split["platform_fee"])
+
+        if resolved_host_id:
+            try:
+                payment_service.create_teacher_payout_record(
+                    teacher_id=resolved_host_id,
+                    class_id=target_id,
+                    gross_amount=split["amount"],
+                    currency=currency,
+                    session_id=lock_tx.get("session_id") or session_id,
+                    student_id=buyer_id,
+                    payment_type="wallet_escrow",
+                    payout_status="scheduled",
+                    db=active_db,
+                )
+            except Exception as exc:
+                logger.warning(f"[Wallet Settle] teacher_payouts insert warning: {exc}")
+
+        settled_count += 1
+
+    return {
+        "settled_count": settled_count,
+        "total_gross": total_gross,
+        "total_host_payout": total_host_payout,
+        "total_platform_fee": total_platform_fee,
+    }
+
+
+def refund_target_escrow(
+    target_type: str,
+    target_id: str,
+    reason: str = "no_show",
+    session_id: Optional[str] = None,
+    db: Any = None,
+) -> Dict[str, Any]:
+    """
+    Oturum no_show, expired (başlatılmadı) veya cancelled olduğunda ilgili katılımcıların
+    locked_balance tutarını düşüp available_balance hesabına eksiksiz geri ekler
+    (tx_type = 'booking_refund').
+    """
+    active_db = db if db is not None else get_db()
+    locks = _find_locked_bookings(target_type=target_type, target_id=target_id, session_id=session_id, db=active_db)
+    if not locks:
+        return {"refunded_count": 0, "total_refunded": 0.0}
+
+    refunded_count = 0
+    total_refunded = 0.0
+
+    for lock_tx in locks:
+        buyer_id = str(lock_tx.get("user_id") or "").strip()
+        amount = abs(_round_money(lock_tx.get("amount")))
+        currency = str(lock_tx.get("currency") or "TRY").upper()
+        if not buyer_id or amount <= 0:
+            continue
+
+        wallet = get_or_create_wallet(buyer_id, db=active_db, default_currency=currency)
+        wallet["locked_balance"] = max(0.0, _round_money(wallet["locked_balance"] - amount))
+        wallet["available_balance"] = _round_money(wallet["available_balance"] + amount)
+        _persist_wallet(wallet, db=active_db)
+
+        _update_wallet_tx_status(str(lock_tx["id"]), "refunded", db=active_db)
+
+        reason_note = (
+            "Eğitmen katılımı olmadı (no-show) — bloke bakiye iadesi"
+            if "no_show" in str(reason or "").lower()
+            else "Oturum iptal edildi — bloke bakiye cüzdana iade edildi"
+        )
+        _insert_wallet_tx(
+            {
+                "id": str(uuid.uuid4()),
+                "user_id": buyer_id,
+                "tx_type": "booking_refund",
+                "amount": amount,
+                "currency": currency,
+                "status": "completed",
+                "target_type": target_type,
+                "target_id": target_id,
+                "session_id": lock_tx.get("session_id") or session_id,
+                "reference_id": str(lock_tx["id"]),
+                "description": reason_note,
+            },
+            db=active_db,
+        )
+        refunded_count += 1
+        total_refunded = _round_money(total_refunded + amount)
+
+    return {
+        "refunded_count": refunded_count,
+        "total_refunded": total_refunded,
+    }
+
+
+def _mark_classroom_paid(
+    user_id: str,
+    class_id: str,
+    amount: float,
+    session_id: Optional[str],
+    payment_choice: str,
+    tx_ref: str,
+    db: Any,
+) -> str:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    payment_status = "subscription_active" if payment_choice == "monthly" else "paid"
+
+    existing_row = None
+    if db is not None:
+        try:
+            q = db.table("session_attendees").select("*").eq("class_id", class_id).eq("user_id", user_id)
+            res = q.execute()
+            if res.data and len(res.data) > 0:
+                existing_row = dict(res.data[0])
+        except Exception as exc:
+            logger.debug(f"[Wallet Classroom Check] DB warning: {exc}")
+
+    if not existing_row:
+        existing_row = next(
+            (a for a in IN_MEMORY_SESSION_ATTENDEES if a.get("class_id") == class_id and a.get("user_id") == user_id),
+            None,
+        )
+
+    if existing_row:
+        existing_row["payment_status"] = payment_status
+        existing_row["amount_paid"] = amount
+        existing_row["transaction_id"] = tx_ref
+        if session_id:
+            existing_row["session_id"] = session_id
+        if db is not None and existing_row.get("id"):
+            try:
+                db.table("session_attendees").update(
+                    {
+                        "payment_status": payment_status,
+                        "amount_paid": amount,
+                        "transaction_id": tx_ref,
+                        "updated_at": now_iso,
+                    }
+                ).eq("id", existing_row["id"]).execute()
+            except Exception:
+                try:
+                    db.table("session_attendees").update(
+                        {"payment_status": payment_status}
+                    ).eq("id", existing_row["id"]).execute()
+                except Exception:
+                    pass
+    else:
+        new_att = {
+            "id": str(uuid.uuid4()),
+            "class_id": class_id,
+            "session_id": session_id,
+            "user_id": user_id,
+            "payment_status": payment_status,
+            "amount_paid": amount,
+            "transaction_id": tx_ref,
+            "joined_at": now_iso,
+            "created_at": now_iso,
+        }
+        IN_MEMORY_SESSION_ATTENDEES.append(new_att)
+        if db is not None:
+            try:
+                db.table("session_attendees").insert(new_att).execute()
+            except Exception:
+                try:
+                    db.table("session_attendees").insert(
+                        {
+                            "id": new_att["id"],
+                            "class_id": class_id,
+                            "session_id": session_id,
+                            "user_id": user_id,
+                            "payment_status": payment_status,
+                        }
+                    ).execute()
+                except Exception as exc:
+                    logger.debug(f"[Wallet Classroom Insert] DB fallback: {exc}")
+
+        cls_rec = payment_service.get_class_record(class_id, db=db)
+        if cls_rec:
+            cls_rec["student_count"] = int(cls_rec.get("student_count") or 0) + 1
+            if db is not None:
+                try:
+                    db.table("classes").update({"student_count": cls_rec["student_count"]}).eq("id", class_id).execute()
+                except Exception:
+                    pass
+
+    return payment_status
+
+
+def _mark_event_paid(
+    user_id: str,
+    event_id: str,
+    db: Any,
+) -> Dict[str, Any]:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    max_participants = 12
+    event_row: Optional[Dict[str, Any]] = None
+
+    if db is not None:
+        try:
+            ev_res = db.table("events").select("*").eq("id", event_id).limit(1).execute()
+            if ev_res.data and len(ev_res.data) > 0:
+                event_row = dict(ev_res.data[0])
+                max_participants = int(event_row.get("max_participants") or 12)
+        except Exception:
+            pass
+
+    stats_before = fetch_event_attendee_stats(db, event_id) if db is not None else {"speaker_count": 0}
+    assigned_role = "speaker" if stats_before.get("speaker_count", 0) < max_participants else "listener"
+
+    if db is not None:
+        existing_att = None
+        try:
+            a_res = (
+                db.table("event_attendees")
+                .select("*")
+                .eq("event_id", event_id)
+                .eq("user_id", user_id)
+                .limit(1)
+                .execute()
+            )
+            if a_res.data and len(a_res.data) > 0:
+                existing_att = dict(a_res.data[0])
+        except Exception:
+            pass
+
+        if existing_att and existing_att.get("id"):
+            assigned_role = str(existing_att.get("role") or assigned_role)
+            try:
+                db.table("event_attendees").update({"payment_status": "paid"}).eq("id", existing_att["id"]).execute()
+            except Exception:
+                pass
+        else:
+            try:
+                db.table("event_attendees").insert(
+                    {
+                        "id": str(uuid.uuid4()),
+                        "event_id": event_id,
+                        "user_id": user_id,
+                        "role": assigned_role,
+                        "payment_status": "paid",
+                        "created_at": now_iso,
+                    }
+                ).execute()
+            except Exception as exc:
+                logger.debug(f"[Wallet Event Attendee Insert] DB warning: {exc}")
+
+        if event_row and str(event_row.get("visibility_status") or "").lower() == "draft_invite_only":
+            stats_after = fetch_event_attendee_stats(db, event_id)
+            if stats_after.get("total_attendees", 0) >= 2:
+                try:
+                    db.table("events").update({"visibility_status": "public_listed"}).eq("id", event_id).execute()
+                except Exception:
+                    pass
+
+    return {"role": assigned_role, "payment_status": "paid"}
+
+
+# =========================================================================
+# API UÇ NOKTALARI (/api/v1/wallet/...)
+# =========================================================================
+@router.get("/me", status_code=status.HTTP_200_OK)
+def get_my_wallet(
+    user_id: str = Query(..., description="Kullanıcı benzersiz kimliği"),
+    currency: str = Query(default="TRY", description="Varsayılan cüzdan para birimi"),
+    db: Any = Depends(get_db),
+):
+    """Kullanıcının user_wallets bakiyesini (yoksa 0.00 ile oluşturur) ve son 20 hareketini döndürür."""
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        raise HTTPException(status_code=400, detail="user_id parametresi zorunludur.")
+
+    wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
+    transactions = get_wallet_transactions(clean_uid, db=db, limit=20)
+    return {
+        "wallet": wallet,
+        "available_balance": wallet["available_balance"],
+        "locked_balance": wallet["locked_balance"],
+        "currency": wallet["currency"],
+        "transactions": transactions,
+    }
+
+
+@router.post("/top-up", status_code=status.HTTP_200_OK)
+def top_up_wallet(
+    payload: WalletTopUpRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Mevcut ödeme sağlayıcısı / Sandbox onayıyla kullanıcı cüzdanına bakiye yükler
+    ve wallet_transactions tablosuna tx_type='top_up' kaydı ekler.
+    """
+    clean_uid = payload.user_id.strip()
+    if not clean_uid:
+        raise HTTPException(status_code=400, detail="user_id zorunludur.")
+
+    amount = _round_money(payload.amount)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Yükleme tutarı 0'dan büyük olmalıdır.")
+
+    currency = (payload.currency or "TRY").strip().upper()
+    provider = (payload.provider or "sandbox").strip().lower()
+
+    wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
+    wallet["available_balance"] = _round_money(wallet["available_balance"] + amount)
+    wallet["currency"] = currency
+    updated_wallet = _persist_wallet(wallet, db=db)
+
+    ref_id = f"topup_{uuid.uuid4().hex[:12]}"
+    last4_note = f" (•••• {payload.card_last4})" if payload.card_last4 else ""
+    tx = _insert_wallet_tx(
+        {
+            "id": str(uuid.uuid4()),
+            "user_id": clean_uid,
+            "tx_type": "top_up",
+            "amount": amount,
+            "currency": currency,
+            "status": "completed",
+            "provider": provider,
+            "reference_id": ref_id,
+            "description": f"Cüzdana bakiye yükleme ({provider.upper()}){last4_note}",
+        },
+        db=db,
+    )
+
+    return {
+        "success": True,
+        "transaction": tx,
+        "wallet": updated_wallet,
+        "available_balance": updated_wallet["available_balance"],
+        "locked_balance": updated_wallet["locked_balance"],
+        "currency": updated_wallet["currency"],
+    }
+
+
+@router.post("/book-with-balance", status_code=status.HTTP_200_OK)
+def book_with_wallet_balance(
+    payload: WalletBookRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Cüzdan bakiyesiyle ücretli sınıf veya kulübe tek tıkla katılım:
+    - available_balance < amount -> 402 ('Yetersiz bakiye')
+    - available_balance -= amount, locked_balance += amount
+    - wallet_transactions'a tx_type='booking_lock' yazar
+    - Katılımcıyı ilgili sınıf veya kulübe payment_status='paid' olarak kaydeder.
+    """
+    clean_uid = payload.user_id.strip()
+    clean_tid = payload.target_id.strip()
+    amount = _round_money(payload.amount)
+    currency = (payload.currency or "TRY").strip().upper()
+
+    if not clean_uid or not clean_tid:
+        raise HTTPException(status_code=400, detail="user_id ve target_id zorunludur.")
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Ödeme tutarı 0'dan büyük olmalıdır.")
+
+    wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
+    if wallet["available_balance"] < amount:
+        missing = _round_money(amount - wallet["available_balance"])
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=f"Yetersiz bakiye. Eksik tutar: {missing:.2f} {wallet['currency']}",
+        )
+
+    wallet["available_balance"] = _round_money(wallet["available_balance"] - amount)
+    wallet["locked_balance"] = _round_money(wallet["locked_balance"] + amount)
+    updated_wallet = _persist_wallet(wallet, db=db)
+
+    lock_tx_id = str(uuid.uuid4())
+    ref_code = f"wbook_{uuid.uuid4().hex[:10]}"
+    tx = _insert_wallet_tx(
+        {
+            "id": lock_tx_id,
+            "user_id": clean_uid,
+            "tx_type": "booking_lock",
+            "amount": amount,
+            "currency": currency,
+            "status": "locked",
+            "target_type": payload.target_type,
+            "target_id": clean_tid,
+            "session_id": payload.session_id,
+            "provider": "wallet",
+            "reference_id": ref_code,
+            "description": (
+                "Ücretli ders kaydı (emanet bloke)"
+                if payload.target_type == "classroom"
+                else "Ücretli kulüp bileti (emanet bloke)"
+            ),
+        },
+        db=db,
+    )
+
+    if payload.target_type == "classroom":
+        payment_status = _mark_classroom_paid(
+            user_id=clean_uid,
+            class_id=clean_tid,
+            amount=amount,
+            session_id=payload.session_id,
+            payment_choice=(payload.payment_choice or "per_session").strip().lower(),
+            tx_ref=ref_code,
+            db=db,
+        )
+        extra_info: Dict[str, Any] = {"payment_status": payment_status}
+    else:
+        ev_info = _mark_event_paid(user_id=clean_uid, event_id=clean_tid, db=db)
+        extra_info = ev_info
+
+    return {
+        "success": True,
+        "access_granted": True,
+        "enrolled": True,
+        "target_type": payload.target_type,
+        "target_id": clean_tid,
+        "locked_amount": amount,
+        "currency": currency,
+        "wallet": updated_wallet,
+        "transaction": tx,
+        **extra_info,
+    }
+
+
+@router.post("/settle", status_code=status.HTTP_200_OK)
+def settle_escrow_endpoint(
+    payload: WalletEscrowActionRequest,
+    db: Any = Depends(get_db),
+):
+    """Tamamlanan oturumun bloke bakiyesini %88 eğitmen / %12 platform olarak çözümler."""
+    return settle_target_escrow(
+        target_type=payload.target_type,
+        target_id=payload.target_id.strip(),
+        host_id=payload.host_id,
+        session_id=payload.session_id,
+        db=db,
+    )
+
+
+@router.post("/refund", status_code=status.HTTP_200_OK)
+def refund_escrow_endpoint(
+    payload: WalletEscrowActionRequest,
+    db: Any = Depends(get_db),
+):
+    """İptal veya no-show durumunda bloke bakiyeleri katılımcı cüzdanlarına geri iade eder."""
+    return refund_target_escrow(
+        target_type=payload.target_type,
+        target_id=payload.target_id.strip(),
+        reason=payload.reason or "no_show",
+        session_id=payload.session_id,
+        db=db,
+    )

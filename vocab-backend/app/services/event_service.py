@@ -290,6 +290,11 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
                 try:
                     db.table("events").update({"visibility_status": "expired"}).eq("id", ev_id).execute()
                     expired_event_ids.append(ev_id)
+                    try:
+                        from app.api.v1.endpoints.wallet import refund_target_escrow
+                        refund_target_escrow(target_type="event", target_id=ev_id, reason="no_show", db=db)
+                    except Exception as w_exc:
+                        logger.warning(f"[Events Cleanup] Wallet refund notice for {ev_id}: {w_exc}")
                     if bool(ev.get("is_recurring")):
                         spawn_next_recurring_event(db, ev)
                 except Exception as upd_exc:
@@ -338,8 +343,19 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
                         completed_ok = True
                     except Exception as upd_exc:
                         logger.warning(f"[Events Cleanup] Could not complete stale live event {ev_id}: {upd_exc}")
-                if completed_ok and bool(ev.get("is_recurring")):
-                    spawn_next_recurring_event(db, ev)
+                if completed_ok:
+                    try:
+                        from app.api.v1.endpoints.wallet import settle_target_escrow
+                        settle_target_escrow(
+                            target_type="event",
+                            target_id=ev_id,
+                            host_id=str(ev.get("host_id") or "").strip() or None,
+                            db=db,
+                        )
+                    except Exception as w_exc:
+                        logger.warning(f"[Events Cleanup] Wallet settlement notice for {ev_id}: {w_exc}")
+                    if bool(ev.get("is_recurring")):
+                        spawn_next_recurring_event(db, ev)
     except Exception as exc:
         logger.warning(f"[Events Cleanup] General cleanup error: {exc}")
 

@@ -365,6 +365,12 @@ def archive_classroom_endpoint(
             ACTIVE_LIVE_SESSIONS.pop(code_key, None)
 
     _reset_board_state_for_class(clean_class_id, clear_active_session=True)
+    # Arşivleme sırasında hiç başlatılmamış (no-show/iptal) oturumların cüzdan blokelerini anında iade et
+    try:
+        from app.api.v1.endpoints.wallet import refund_target_escrow
+        refund_target_escrow(target_type="classroom", target_id=clean_class_id, reason="cancelled", db=active_db)
+    except Exception as _w_err:
+        print(f"[Archive Classroom Wallet Refund Notice]: {_w_err}")
     return result
 
 
@@ -988,11 +994,25 @@ def end_live_class_endpoint(
     if req_session_id:
         _reset_board_state_for_session(req_session_id)
 
+    # Cüzdan emanet blokelerini %88 eğitmen / %12 platform olarak çözümle
+    escrow_settlement = None
+    try:
+        from app.api.v1.endpoints.wallet import settle_target_escrow
+        escrow_settlement = settle_target_escrow(
+            target_type="classroom",
+            target_id=clean_class_id,
+            session_id=req_session_id,
+            db=active_db,
+        )
+    except Exception as _w_err:
+        print(f"[End-Live Wallet Settlement Notice]: {_w_err}")
+
     return {
         "status": "completed",
         "class_id": clean_class_id,
         "session_id": req_session_id,
         "ended_at": ended_at_iso,
+        "escrow_settlement": escrow_settlement,
     }
 
 
@@ -1054,10 +1074,76 @@ def complete_session_endpoint(
 
     if ended_class_id:
         _reset_board_state_for_class(str(ended_class_id), clear_active_session=True)
+        try:
+            from app.api.v1.endpoints.wallet import settle_target_escrow
+            settle_target_escrow(
+                target_type="classroom",
+                target_id=str(ended_class_id),
+                session_id=session_id,
+                db=db,
+            )
+        except Exception as _w_err:
+            print(f"[Complete Session Wallet Settlement Notice]: {_w_err}")
     else:
         _reset_board_state_for_session(session_id)
 
     return result
+
+
+@router.post("/sessions/{session_id}/no-show", status_code=status.HTTP_200_OK)
+@router.post("/sessions/{session_id}/cancel", status_code=status.HTTP_200_OK)
+def cancel_or_no_show_session_endpoint(
+    session_id: str,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    db: Client = Depends(get_db),
+):
+    """
+    Eğitmen gelmediğinde (no_show) veya oturum iptal edildiğinde oturumu kapatır
+    ve ilgili katılımcıların cüzdan bloke tutarlarını (locked_balance) anında
+    available_balance hesabına geri iade eder.
+    """
+    body = payload if isinstance(payload, dict) else {}
+    reason = str(body.get("reason") or "no_show").strip().lower()
+    class_id = str(body.get("class_id") or "").strip()
+    active_db = db if db is not None else get_db()
+
+    if not class_id:
+        try:
+            s_res = active_db.table("class_sessions").select("class_id").eq("id", session_id).limit(1).execute()
+            if s_res.data and len(s_res.data) > 0:
+                class_id = str(s_res.data[0].get("class_id") or "").strip()
+        except Exception:
+            pass
+
+    new_status = "no_show" if reason == "no_show" else "cancelled"
+    try:
+        active_db.table("class_sessions").update({"status": new_status}).eq("id", session_id).execute()
+    except Exception:
+        try:
+            active_db.table("class_sessions").update({"status": "expired"}).eq("id", session_id).execute()
+        except Exception:
+            pass
+
+    refund_result = {"refunded_count": 0, "total_refunded": 0.0}
+    if class_id:
+        try:
+            from app.api.v1.endpoints.wallet import refund_target_escrow
+            refund_result = refund_target_escrow(
+                target_type="classroom",
+                target_id=class_id,
+                reason=new_status,
+                session_id=session_id,
+                db=active_db,
+            )
+        except Exception as _w_err:
+            print(f"[Session No-Show/Cancel Refund Notice]: {_w_err}")
+
+    return {
+        "status": new_status,
+        "session_id": session_id,
+        "class_id": class_id,
+        "refund": refund_result,
+    }
 
 
 async def _parse_beacon_json(request: Request) -> Dict[str, Any]:

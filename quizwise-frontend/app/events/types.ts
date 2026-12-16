@@ -39,6 +39,7 @@ export interface EventItem {
   linked_class_title?: string | null;
   linked_class_slug?: string | null;
   total_attendees?: number;
+  user_has_paid?: boolean;
 }
 
 export interface DiscoverEventsParams {
@@ -114,6 +115,7 @@ export function normalizeEventItem(raw: any): EventItem {
       raw?.total_attendees ??
         (Number(raw?.speaker_count ?? 0) + Number(raw?.listener_count ?? 0))
     ),
+    user_has_paid: typeof raw?.user_has_paid === "boolean" ? raw.user_has_paid : undefined,
   };
 }
 

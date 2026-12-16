@@ -25,6 +25,12 @@ import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE } from "../../config";
 import ClassCheckoutModal from "../../components/classroom/ClassCheckoutModal";
+import WalletTopUpModal, {
+  dispatchWalletUpdated,
+  formatWalletAmount,
+  WALLET_UPDATED_EVENT,
+  WalletState,
+} from "../../components/payments/WalletTopUpModal";
 import { VocaShipLogo } from "../../components/brand/VocaShipLogo";
 
 function InviteJoinPageContent() {
@@ -56,6 +62,14 @@ function InviteJoinPageContent() {
   const [verifiedRoleOnPage, setVerifiedRoleOnPage] = useState<"teacher" | "student" | null>(null);
   const [hasAutoOpenedPay, setHasAutoOpenedPay] = useState<boolean>(false);
   const [reportStatus, setReportStatus] = useState<"idle" | "sending" | "sent">("idle");
+
+  // Ön Ödemeli Cüzdan Durumları
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [walletCurrency, setWalletCurrency] = useState<string>("TRY");
+  const [walletLoaded, setWalletLoaded] = useState<boolean>(false);
+  const [isWalletBooking, setIsWalletBooking] = useState<boolean>(false);
+  const [isWalletModalOpen, setIsWalletModalOpen] = useState<boolean>(false);
+  const [walletError, setWalletError] = useState<string | null>(null);
 
   // Kullanıcının Yerel Saat Dilimi
   const userTimezone =
@@ -157,6 +171,99 @@ function InviteJoinPageContent() {
       : perSessionPrice > 0
       ? perSessionPrice
       : monthlyPackagePrice;
+  const classCurrency = String(classData?.currency || "TRY").toUpperCase();
+  const hasEnoughWalletBalance = Boolean(user && walletBalance >= activeNetPrice && activeNetPrice > 0);
+  const missingWalletAmount = Math.max(0, Math.round((activeNetPrice - walletBalance) * 100) / 100);
+
+  // Kullanıcının cüzdan bakiyesini çek ve güncellemeleri dinle
+  useEffect(() => {
+    if (!user?.id) {
+      setWalletBalance(0);
+      setWalletLoaded(false);
+      return;
+    }
+    let cancelled = false;
+    const loadWallet = async () => {
+      try {
+        const cleanBase = API_BASE.replace(/\/+$/, "");
+        const res = await fetch(
+          `${cleanBase}/api/v1/wallet/me?user_id=${encodeURIComponent(user.id)}&currency=${encodeURIComponent(classCurrency)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data?.wallet) {
+          setWalletBalance(Number(data.wallet.available_balance || 0));
+          setWalletCurrency(String(data.wallet.currency || classCurrency));
+          setWalletLoaded(true);
+        }
+      } catch {}
+    };
+    void loadWallet();
+
+    const onWalletUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<WalletState>).detail;
+      if (detail && typeof detail.available_balance === "number") {
+        setWalletBalance(Number(detail.available_balance));
+        if (detail.currency) setWalletCurrency(String(detail.currency));
+        setWalletLoaded(true);
+      }
+    };
+    window.addEventListener(WALLET_UPDATED_EVENT, onWalletUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(WALLET_UPDATED_EVENT, onWalletUpdated);
+    };
+  }, [user?.id, classCurrency]);
+
+  const handleBookWithWallet = async () => {
+    if (!user) {
+      setPendingAutoJoin(true);
+      openAuthModal("register");
+      return;
+    }
+    if (!classData?.id || isWalletBooking) return;
+    setWalletError(null);
+    setIsWalletBooking(true);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const res = await fetch(`${cleanBase}/api/v1/wallet/book-with-balance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: user.id,
+          target_type: "classroom",
+          target_id: classData.id,
+          amount: activeNetPrice,
+          currency: classCurrency,
+          session_id:
+            selectedPaymentChoice === "per_session"
+              ? selectedSessionId || upcomingSessions[0]?.id || null
+              : null,
+          payment_choice: selectedPaymentChoice === "monthly" ? "monthly" : "per_session",
+        }),
+      });
+      if (res.status === 402) {
+        setIsWalletModalOpen(true);
+        return;
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setWalletError(err.detail || "Cüzdan ödemesi tamamlanamadı.");
+        return;
+      }
+      const data = await res.json();
+      if (data?.wallet) {
+        setWalletBalance(Number(data.wallet.available_balance || 0));
+        dispatchWalletUpdated(data.wallet);
+      }
+      handleClassPaymentSuccess(data);
+    } catch {
+      setWalletError(t("err_server_conn", "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edin."));
+    } finally {
+      setIsWalletBooking(false);
+    }
+  };
 
   // Öğrencinin bu derste zaten onaylı ödemesi ('paid' / 'subscription_active') veya eğitmen yetkisi var mı kontrol et
   useEffect(() => {
@@ -659,45 +766,117 @@ function InviteJoinPageContent() {
                 )}
               </div>
 
-              {/* Büyük Aksiyon Butonu */}
-              <button
-                type="button"
-                onClick={handleJoinOrRegister}
-                disabled={isJoining}
-                className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-xl transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-40 ${
-                  !isFreeClass
-                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-indigo-600/30"
-                    : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30"
-                }`}
-              >
-                {isJoining ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{t("game_join_checking", "Kontrol Ediliyor...")}</span>
-                  </>
-                ) : alreadyHasAccess ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>🚀 Canlı Sınıfa / Tahtaya Gir</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                ) : !isFreeClass ? (
-                  <>
-                    <CreditCard className="w-4 h-4" />
-                    <span>
-                      {selectedPaymentChoice === "monthly"
-                        ? `💳 Ödemeyi Tamamla & Katıl (${monthlyPackagePrice} ${classData.currency || "TRY"})`
-                        : `💳 Ödemeyi Tamamla & Katıl (${perSessionPrice} ${classData.currency || "TRY"})`}
+              {/* Cüzdan Bakiyesi Özeti & Tek Tıkla Katılım (Ücretli Sınıflar) */}
+              {!isFreeClass && !alreadyHasAccess && user && (
+                <div className="p-3.5 rounded-2xl bg-slate-950/85 border border-emerald-500/30 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-300 font-semibold">
+                      💳 {t("wallet_balance_short", "Cüzdan Bakiyen:")}
                     </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                ) : (
-                  <>
-                    <span>🟢 Derse Ücretsiz Katıl &amp; Takvimime Ekle</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+                    <span className="font-mono font-black text-emerald-300 tabular-nums">
+                      {walletLoaded ? formatWalletAmount(walletBalance, walletCurrency) : "..."}
+                    </span>
+                  </div>
+                  {walletLoaded && !hasEnoughWalletBalance && (
+                    <div className="flex items-center justify-between text-[11px] text-amber-300 font-bold">
+                      <span>{t("wallet_missing_lbl", "Eksik tutar:")}</span>
+                      <span className="font-mono tabular-nums">
+                        {formatWalletAmount(missingWalletAmount, classCurrency)}
+                      </span>
+                    </div>
+                  )}
+                  {walletError && (
+                    <p className="text-[11px] font-bold text-rose-400">{walletError}</p>
+                  )}
+                </div>
+              )}
+
+              {/* Büyük Aksiyon Butonu */}
+              {!isFreeClass && !alreadyHasAccess && user ? (
+                <div className="space-y-2">
+                  {hasEnoughWalletBalance ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleBookWithWallet()}
+                      disabled={isWalletBooking}
+                      className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                    >
+                      {isWalletBooking ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>{t("wallet_btn_loading", "Yükleniyor...")}</span>
+                        </>
+                      ) : (
+                        <>
+                          <CreditCard className="w-4 h-4" />
+                          <span>
+                            💳 {t("wallet_one_click_join", "Cüzdan Bakiyemle Tek Tıkla Katıl")} (
+                            {formatWalletAmount(activeNetPrice, classCurrency)})
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsWalletModalOpen(true)}
+                      className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-xs sm:text-sm shadow-xl shadow-indigo-600/30 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <span>+ {t("wallet_topup_and_join", "Cüzdana Bakiye Yükle ve Katıl")}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleJoinOrRegister}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] font-bold transition cursor-pointer"
+                  >
+                    {selectedPaymentChoice === "monthly"
+                      ? `Kart ile Doğrudan Öde (${monthlyPackagePrice} ${classCurrency})`
+                      : `Kart ile Doğrudan Öde (${perSessionPrice} ${classCurrency})`}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleJoinOrRegister}
+                  disabled={isJoining}
+                  className={`w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm shadow-xl transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-40 ${
+                    !isFreeClass
+                      ? "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-indigo-600/30"
+                      : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30"
+                  }`}
+                >
+                  {isJoining ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{t("game_join_checking", "Kontrol Ediliyor...")}</span>
+                    </>
+                  ) : alreadyHasAccess ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>🚀 Canlı Sınıfa / Tahtaya Gir</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  ) : !isFreeClass ? (
+                    <>
+                      <CreditCard className="w-4 h-4" />
+                      <span>
+                        {selectedPaymentChoice === "monthly"
+                          ? `💳 Ödemeyi Tamamla & Katıl (${monthlyPackagePrice} ${classCurrency})`
+                          : `💳 Ödemeyi Tamamla & Katıl (${perSessionPrice} ${classCurrency})`}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      <span>🟢 Derse Ücretsiz Katıl &amp; Takvimime Ekle</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              )}
 
               {!user && (
                 <p className="text-[11px] text-center text-slate-400">
@@ -746,6 +925,21 @@ function InviteJoinPageContent() {
             : null
         }
         onPaymentSuccess={handleClassPaymentSuccess}
+      />
+
+      <WalletTopUpModal
+        isOpen={isWalletModalOpen}
+        onClose={() => setIsWalletModalOpen(false)}
+        suggestedAmount={missingWalletAmount > 0 ? missingWalletAmount : activeNetPrice}
+        currency={classCurrency}
+        onTopUpSuccess={(updated) => {
+          setWalletBalance(Number(updated.available_balance || 0));
+          setWalletCurrency(String(updated.currency || classCurrency));
+          setWalletLoaded(true);
+          if (Number(updated.available_balance || 0) >= activeNetPrice) {
+            setIsWalletModalOpen(false);
+          }
+        }}
       />
 
       {/* Alt Bilgi */}

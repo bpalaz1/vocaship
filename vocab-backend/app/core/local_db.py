@@ -477,6 +477,31 @@ class LocalDatabaseClient:
                 updated_at TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS user_wallets (
+                user_id TEXT PRIMARY KEY,
+                available_balance REAL NOT NULL DEFAULT 0.0,
+                locked_balance REAL NOT NULL DEFAULT 0.0,
+                currency TEXT NOT NULL DEFAULT 'TRY',
+                created_at TEXT,
+                updated_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS wallet_transactions (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                tx_type TEXT NOT NULL,
+                amount REAL NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'TRY',
+                status TEXT NOT NULL DEFAULT 'completed',
+                target_type TEXT,
+                target_id TEXT,
+                session_id TEXT,
+                provider TEXT,
+                reference_id TEXT,
+                description TEXT,
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS classes (
                 id TEXT PRIMARY KEY,
                 teacher_id TEXT NOT NULL,

@@ -54,6 +54,12 @@ import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
 import EventCompletionModal from "../components/EventCompletionModal";
 import EventSmartBoard from "../components/EventSmartBoard";
+import WalletTopUpModal, {
+  dispatchWalletUpdated,
+  formatWalletAmount,
+  WALLET_UPDATED_EVENT,
+  WalletState,
+} from "../../components/payments/WalletTopUpModal";
 import {
   useSessionCountdown,
   SessionCountdownBadge,
@@ -1722,6 +1728,14 @@ export default function EventRoomPage() {
   const [sessionClickedWords, setSessionClickedWords] = useState<string[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
 
+  // Ön Ödemeli Cüzdan Bilet Kapısı
+  const [userHasPaidEvent, setUserHasPaidEvent] = useState<boolean>(false);
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [walletCurrency, setWalletCurrency] = useState<string>("TRY");
+  const [walletLoaded, setWalletLoaded] = useState<boolean>(false);
+  const [walletBooking, setWalletBooking] = useState<boolean>(false);
+  const [isWalletModalOpen, setIsWalletModalOpen] = useState<boolean>(false);
+
   // LiveKit bağlantı bilgileri
   const [lkToken, setLkToken] = useState<string>("");
   const [lkServerUrl, setLkServerUrl] = useState<string>("");
@@ -1764,7 +1778,9 @@ export default function EventRoomPage() {
         throw new Error(`HTTP ${res.status}`);
       }
       const data = await res.json();
-      setEvent(normalizeEventItem(data));
+      const norm = normalizeEventItem(data);
+      setEvent(norm);
+      setUserHasPaidEvent(Boolean(norm.user_has_paid || Number(norm.price || 0) <= 0));
     } catch {
       setNotFoundError(t("ev_lobby_load_err", "Etkinlik bilgileri yüklenemedi. Lütfen tekrar deneyin."));
       setEvent(null);
@@ -1795,6 +1811,59 @@ export default function EventRoomPage() {
   const isHost = Boolean(
     event && currentUserId && event.host_id.toLowerCase() === currentUserId.toLowerCase()
   );
+  const eventPrice = Number(event?.price || 0);
+  const eventCurrency = String(event?.currency || "TRY").toUpperCase();
+  const requiresWalletTicket = Boolean(
+    event && !isHost && eventPrice > 0 && !userHasPaidEvent
+  );
+  const hasEnoughWalletForEvent = Boolean(
+    currentUserId && walletBalance >= eventPrice && eventPrice > 0
+  );
+  const missingWalletForEvent = Math.max(
+    0,
+    Math.round((eventPrice - walletBalance) * 100) / 100
+  );
+
+  useEffect(() => {
+    if (!currentUserId || isGuest) {
+      setWalletBalance(0);
+      setWalletLoaded(false);
+      return;
+    }
+    let cancelled = false;
+    const loadWallet = async () => {
+      try {
+        const cleanBase = API_BASE.replace(/\/+$/, "");
+        const res = await fetch(
+          `${cleanBase}/api/v1/wallet/me?user_id=${encodeURIComponent(currentUserId)}&currency=${encodeURIComponent(eventCurrency)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data?.wallet) {
+          setWalletBalance(Number(data.wallet.available_balance || 0));
+          setWalletCurrency(String(data.wallet.currency || eventCurrency));
+          setWalletLoaded(true);
+        }
+      } catch {}
+    };
+    void loadWallet();
+
+    const onWalletUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<WalletState>).detail;
+      if (detail && typeof detail.available_balance === "number") {
+        setWalletBalance(Number(detail.available_balance));
+        if (detail.currency) setWalletCurrency(String(detail.currency));
+        setWalletLoaded(true);
+      }
+    };
+    window.addEventListener(WALLET_UPDATED_EVENT, onWalletUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(WALLET_UPDATED_EVENT, onWalletUpdated);
+    };
+  }, [currentUserId, isGuest, eventCurrency]);
+
   const lobbyIsClosed = Boolean(
     event &&
       (event.visibility_status === "expired" || event.visibility_status === "completed")
@@ -1806,6 +1875,59 @@ export default function EventRoomPage() {
     isHost,
     isLive: lobbyIsTrulyLive,
   });
+
+  const handleBookEventWithWallet = async () => {
+    if (!event) return;
+    setJoinError(null);
+    if (!user && isGuest) {
+      openRegistrationGate(
+        t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
+      );
+      return;
+    }
+    if (!currentUserId) {
+      setJoinError(t("ev_create_err_no_user", "Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın."));
+      return;
+    }
+    setWalletBooking(true);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const res = await fetch(`${cleanBase}/api/v1/wallet/book-with-balance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: currentUserId,
+          target_type: "event",
+          target_id: event.id,
+          amount: eventPrice,
+          currency: eventCurrency,
+        }),
+      });
+      if (res.status === 402) {
+        setIsWalletModalOpen(true);
+        return;
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setJoinError(err.detail || "Cüzdan bileti alınamadı.");
+        return;
+      }
+      const data = await res.json();
+      if (data?.wallet) {
+        setWalletBalance(Number(data.wallet.available_balance || 0));
+        dispatchWalletUpdated(data.wallet);
+      }
+      setUserHasPaidEvent(true);
+      await loadEventDetails();
+      if (!lobbyCountdown.isLocked) {
+        void handleJoinClub();
+      }
+    } catch {
+      setJoinError(t("ev_create_err_network", "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edin."));
+    } finally {
+      setWalletBooking(false);
+    }
+  };
 
   const handleCopyInviteLink = async () => {
     if (typeof window === "undefined") return;
@@ -2405,65 +2527,127 @@ export default function EventRoomPage() {
             </div>
           )}
 
-          {/* KATILIM BUTONU */}
-          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            {isClosed ? (
+          {/* KATILIM BUTONU (Ücretli Kulüplerde Cüzdan 1-Tık Ödeme Kapısı Dahil) */}
+          <div className="pt-2 space-y-2.5">
+            {!isClosed && requiresWalletTicket && (
               <div
-                className={`flex-1 py-3.5 px-5 rounded-2xl border text-sm font-bold text-center ${
+                className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
                   isDark
-                    ? "bg-slate-800 border-slate-700 text-slate-300"
-                    : "bg-slate-200 border-slate-300 text-slate-700"
+                    ? "bg-slate-950/85 border-emerald-500/35 text-slate-200"
+                    : "bg-emerald-50 border-emerald-300 text-slate-900"
                 }`}
               >
-                {event.visibility_status === "completed"
-                  ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
-                  : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
-              </div>
-            ) : lobbyCountdown.isLocked ? (
-              <button
-                type="button"
-                disabled
-                className={`flex-1 py-3.5 px-6 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed opacity-85 ${
-                  isDark
-                    ? "bg-slate-800/80 border-slate-700 text-slate-400"
-                    : "bg-slate-200 border-slate-300 text-slate-500"
-                }`}
-              >
-                <Lock className="w-4 h-4 shrink-0" />
-                <span>{lobbyCountdown.lockLabel}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={joining}
-                onClick={() => void handleJoinClub()}
-                className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/30 transition active:scale-[0.99] disabled:opacity-60 cursor-pointer"
-              >
-                {joining ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{t("ev_lobby_connecting", "Canlı Odaya Bağlanılıyor...")}</span>
-                  </>
-                ) : isHost ? (
-                  <span>
-                    🚀{" "}
-                    {isTrulyLive
-                      ? t("event_return_room_btn", "Odaya Dön")
-                      : t("event_start_btn", "Etkinliği Başlat")}
+                <span className="font-bold">
+                  💳 {t("wallet_balance_short", "Cüzdan Bakiyen:")}{" "}
+                  <span className="font-mono font-black text-emerald-500">
+                    {walletLoaded ? formatWalletAmount(walletBalance, walletCurrency) : "..."}
                   </span>
-                ) : isSpeakerFull ? (
-                  <>
-                    <Headphones className="w-4 h-4" />
-                    <span>🎧 {t("ev_lobby_join_listener", "Dinleyici Olarak Katıl")}</span>
-                  </>
-                ) : (
-                  <>
-                    <Mic className="w-4 h-4" />
-                    <span>🎙️ {t("event_join_btn", "Kulübe Katıl")}</span>
-                  </>
+                </span>
+                {walletLoaded && !hasEnoughWalletForEvent && (
+                  <span className="font-bold text-amber-500 font-mono">
+                    {t("wallet_missing_lbl", "Eksik tutar:")}{" "}
+                    {formatWalletAmount(missingWalletForEvent, eventCurrency)}
+                  </span>
                 )}
-              </button>
+              </div>
             )}
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              {isClosed ? (
+                <div
+                  className={`flex-1 py-3.5 px-5 rounded-2xl border text-sm font-bold text-center ${
+                    isDark
+                      ? "bg-slate-800 border-slate-700 text-slate-300"
+                      : "bg-slate-200 border-slate-300 text-slate-700"
+                  }`}
+                >
+                  {event.visibility_status === "completed"
+                    ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
+                    : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
+                </div>
+              ) : requiresWalletTicket ? (
+                hasEnoughWalletForEvent ? (
+                  <button
+                    type="button"
+                    disabled={walletBooking}
+                    onClick={() => void handleBookEventWithWallet()}
+                    className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/25 transition active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                  >
+                    {walletBooking ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{t("wallet_btn_loading", "Yükleniyor...")}</span>
+                      </>
+                    ) : (
+                      <span>
+                        💳 {t("wallet_one_click_join", "Cüzdan Bakiyemle Tek Tıkla Katıl")} (
+                        {formatWalletAmount(eventPrice, eventCurrency)})
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!user && isGuest) {
+                        openRegistrationGate(
+                          t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
+                        );
+                        return;
+                      }
+                      setIsWalletModalOpen(true);
+                    }}
+                    className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/30 transition active:scale-[0.99] cursor-pointer"
+                  >
+                    <span>+ {t("wallet_topup_and_join", "Cüzdana Bakiye Yükle ve Katıl")}</span>
+                  </button>
+                )
+              ) : lobbyCountdown.isLocked ? (
+                <button
+                  type="button"
+                  disabled
+                  className={`flex-1 py-3.5 px-6 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed opacity-85 ${
+                    isDark
+                      ? "bg-slate-800/80 border-slate-700 text-slate-400"
+                      : "bg-slate-200 border-slate-300 text-slate-500"
+                  }`}
+                >
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>{lobbyCountdown.lockLabel}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={joining}
+                  onClick={() => void handleJoinClub()}
+                  className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/30 transition active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                >
+                  {joining ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{t("ev_lobby_connecting", "Canlı Odaya Bağlanılıyor...")}</span>
+                    </>
+                  ) : isHost ? (
+                    <span>
+                      🚀{" "}
+                      {isTrulyLive
+                        ? t("event_return_room_btn", "Odaya Dön")
+                        : t("event_start_btn", "Etkinliği Başlat")}
+                    </span>
+                  ) : isSpeakerFull ? (
+                    <>
+                      <Headphones className="w-4 h-4" />
+                      <span>🎧 {t("ev_lobby_join_listener", "Dinleyici Olarak Katıl")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-4 h-4" />
+                      <span>🎙️ {t("event_join_btn", "Kulübe Katıl")}</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -2502,6 +2686,21 @@ export default function EventRoomPage() {
         userId={currentUserId}
         isHost={lkIsHost || isHost}
         extraWords={sessionClickedWords}
+      />
+
+      <WalletTopUpModal
+        isOpen={isWalletModalOpen}
+        onClose={() => setIsWalletModalOpen(false)}
+        suggestedAmount={missingWalletForEvent > 0 ? missingWalletForEvent : eventPrice}
+        currency={eventCurrency}
+        onTopUpSuccess={(updated) => {
+          setWalletBalance(Number(updated.available_balance || 0));
+          setWalletCurrency(String(updated.currency || eventCurrency));
+          setWalletLoaded(true);
+          if (Number(updated.available_balance || 0) >= eventPrice) {
+            setIsWalletModalOpen(false);
+          }
+        }}
       />
     </div>
   );
