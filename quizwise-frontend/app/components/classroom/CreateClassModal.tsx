@@ -207,13 +207,11 @@ export default function CreateClassModal({
   })();
 
   const dateOptions = useMemo(() => {
-    const locale = language === "en" ? "en-US" : "tr-TR";
     const formatDateLabel = (dt: Date) => {
       const dd = String(dt.getDate()).padStart(2, "0");
       const mm = String(dt.getMonth() + 1).padStart(2, "0");
       const yyyy = dt.getFullYear();
-      const dayName = dt.toLocaleDateString(locale, { weekday: "long" });
-      return `${dd}.${mm}.${yyyy} • ${dayName}`;
+      return `${dd}.${mm}.${yyyy}`;
     };
 
     const opts: Array<{ value: string; label: string }> = [];
@@ -237,7 +235,7 @@ export default function CreateClassModal({
     }
 
     return opts;
-  }, [language, startDate]);
+  }, [startDate]);
 
   const timeOptions = useMemo(() => {
     const opts: string[] = [];

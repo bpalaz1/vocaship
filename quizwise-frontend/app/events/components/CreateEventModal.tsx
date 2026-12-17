@@ -10,6 +10,7 @@ import {
   Globe2,
   Calendar,
   Clock,
+  ChevronDown,
   Users,
   Plus,
   Trash2,
@@ -186,6 +187,69 @@ export default function CreateEventModal({
       return "UTC";
     }
   }, []);
+
+  const dateOptions = useMemo(() => {
+    const toIso = (dt: Date) => {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, "0");
+      const d = String(dt.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    };
+    const toDisplay = (dt: Date) => {
+      const dd = String(dt.getDate()).padStart(2, "0");
+      const mm = String(dt.getMonth() + 1).padStart(2, "0");
+      const yyyy = dt.getFullYear();
+      return `${dd}.${mm}.${yyyy}`;
+    };
+
+    const opts: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    const base = new Date();
+    base.setHours(12, 0, 0, 0);
+
+    for (let i = 0; i < 60; i++) {
+      const dt = new Date(base.getTime());
+      dt.setDate(base.getDate() + i);
+      const iso = toIso(dt);
+      seen.add(iso);
+      opts.push({ value: iso, label: toDisplay(dt) });
+    }
+
+    if (localDate && !seen.has(localDate)) {
+      const customDt = new Date(`${localDate}T12:00:00`);
+      if (!isNaN(customDt.getTime())) {
+        opts.unshift({ value: localDate, label: toDisplay(customDt) });
+      }
+    }
+
+    return opts;
+  }, [localDate]);
+
+  const timeOptions = useMemo(() => {
+    const opts: string[] = [];
+    for (let hour = 7; hour <= 23; hour++) {
+      for (const minute of [0, 15, 30, 45]) {
+        opts.push(`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
+      }
+    }
+    if (localTime && !opts.includes(localTime)) {
+      opts.push(localTime);
+      opts.sort();
+    }
+    return opts;
+  }, [localTime]);
+
+  const durationSelectOptions = useMemo(() => {
+    const presets = [15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
+    if (
+      durationMinutes >= 15 &&
+      durationMinutes <= 60 &&
+      !presets.includes(durationMinutes)
+    ) {
+      return [...presets, durationMinutes].sort((a, b) => a - b);
+    }
+    return presets;
+  }, [durationMinutes]);
 
   // Modal her açıldığında formu sıfırla (boş takvim slotundan gelindiyse tarih/saati otomatik doldur)
   useEffect(() => {
@@ -740,7 +804,7 @@ export default function CreateEventModal({
                 </div>
               </div>
 
-              {/* Tarih ve Yerel Saat Seçici */}
+              {/* Tarih, Yerel Saat & Süre Combobox Satırı (CreateClassModal ile Birebir Uyumlu) */}
               <div className={`p-3.5 rounded-2xl border space-y-3 ${subBoxCls}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
@@ -758,121 +822,139 @@ export default function CreateEventModal({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="date"
-                    value={localDate}
-                    onChange={(e) => setLocalDate(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono focus:outline-none ${inputCls}`}
-                  />
-                  <input
-                    type="time"
-                    value={localTime}
-                    onChange={(e) => setLocalTime(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono focus:outline-none ${inputCls}`}
-                  />
-                </div>
-                <p className="text-[10px] text-slate-500 font-mono">
-                  {t("ev_create_utc_note", "Sunucuya otomatik UTC olarak kaydedilir:")}{" "}
-                  <span className={isDark ? "text-slate-300" : "text-slate-700"}>{scheduledUtcIso || "—"}</span>
-                </p>
-              </div>
-
-              {/* Süre (15–60 Dk) & Maksimum Konuşmacı Kontenjanı */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
-                      <Clock className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>{t("ev_create_duration_label", "Oturum Süresi")}</span>
+                <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1fr_1fr] gap-2">
+                  {/* Date Combobox (DD.MM.YYYY) */}
+                  <div className="space-y-1">
+                    <label className={`text-[10px] font-semibold block ${labelCls}`}>
+                      {t("cls_cm_date_lbl", "Tarih")}
                     </label>
-                    <span
-                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
-                        isDark
-                          ? "bg-slate-900 border-slate-700 text-indigo-300"
-                          : "bg-indigo-50 border-indigo-200 text-indigo-700"
-                      }`}
-                    >
-                      {t("ev_create_max_60_min", "Maks. 60 dk")}
-                    </span>
-                  </div>
-
-                  {/* Hızlı Seçim Butonları (30 / 45 / 60 dk) */}
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {([30, 45, 60] as const).map((mins) => (
-                      <button
-                        key={mins}
-                        type="button"
-                        onClick={() => setDurationMinutes(mins)}
-                        className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                          durationMinutes === mins
-                            ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
-                            : isDark
-                            ? "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
-                            : "bg-slate-50 border-slate-300 text-slate-700 hover:text-slate-950"
-                        }`}
+                    <div className="relative">
+                      <select
+                        required
+                        aria-label={t("cls_cm_date_lbl", "Tarih")}
+                        value={localDate}
+                        onChange={(e) => setLocalDate(e.target.value)}
+                        className={`w-full h-9 rounded-lg border pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none transition ${inputCls}`}
                       >
-                        {mins} {t("events_min_short", "dk")}
-                      </button>
-                    ))}
+                        {dateOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                    </div>
                   </div>
 
-                  {/* Senkronize Özel Dakika Girişi (15–60 dk, 60 üzeri otomatik 60'a sabitlenir) */}
-                  <div className="flex items-center gap-2">
-                    <span className={`text-[11px] font-semibold shrink-0 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                      {t("ev_create_custom_min_label", "Özel (15–60 dk)")}:
-                    </span>
-                    <div className="relative flex-1">
-                      <input
-                        type="number"
-                        min={15}
-                        max={60}
-                        value={durationMinutes}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          if (raw === "") {
-                            setDurationMinutes(15);
-                            return;
-                          }
-                          const num = Math.floor(Number(raw));
-                          if (!Number.isFinite(num)) return;
-                          setDurationMinutes(num > 60 ? 60 : Math.max(0, num));
-                        }}
-                        onBlur={() => {
-                          setDurationMinutes((prev) => Math.max(15, Math.min(60, Number(prev) || 45)));
-                        }}
-                        className={`w-full px-3 py-1.5 pr-9 rounded-xl border text-xs font-mono font-bold focus:outline-none ${inputCls}`}
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 pointer-events-none">
-                        {t("events_min_short", "dk")}
+                  {/* Time Combobox (07:00 - 23:45, 15 dk aralıklar) */}
+                  <div className="space-y-1">
+                    <label className={`text-[10px] font-semibold block ${labelCls}`}>
+                      {t("cls_cm_time_lbl", "Saat")}
+                    </label>
+                    <div className="relative">
+                      <select
+                        required
+                        aria-label={t("cls_cm_time_lbl", "Saat")}
+                        value={localTime}
+                        onChange={(e) => setLocalTime(e.target.value)}
+                        className={`w-full h-9 rounded-lg border pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none transition ${inputCls}`}
+                      >
+                        {timeOptions.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                    </div>
+                  </div>
+
+                  {/* Duration Combobox (15 - 60 dk) */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <label className={`text-[10px] font-semibold block ${labelCls}`}>
+                        {t("cls_cm_duration", "Süre")}
+                      </label>
+                      <span className="text-[9px] font-mono text-indigo-400 font-bold">
+                        {t("ev_create_max_60_min", "Maks. 60 dk")}
                       </span>
+                    </div>
+                    <div className="relative">
+                      <select
+                        aria-label={t("cls_cm_duration", "Süre")}
+                        value={durationMinutes}
+                        onChange={(e) => setDurationMinutes(Math.max(15, Math.min(60, Number(e.target.value) || 45)))}
+                        className={`w-full h-9 rounded-lg border pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none transition ${inputCls}`}
+                      >
+                        {durationSelectOptions.map((mins) => (
+                          <option key={mins} value={mins}>
+                            {mins} {t("events_min_short", "dk")}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
                     </div>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
-                      <Users className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>{t("ev_create_capacity_label", "Konuşmacı Kontenjanı")}</span>
-                    </label>
-                    <span className={`text-xs font-mono font-black ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
-                      {maxParticipants} {t("ev_create_people_unit", "Kişi")}
+                {/* Özel Dakika Girişi (15–60 dk) + UTC Önizleme */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
+                    <span className={`text-[10px] font-semibold ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                      {t("ev_create_custom_min_label", "Özel (15–60 dk)")}:
                     </span>
+                    <input
+                      type="number"
+                      min={15}
+                      max={60}
+                      value={durationMinutes}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === "") {
+                          setDurationMinutes(15);
+                          return;
+                        }
+                        const num = Math.floor(Number(raw));
+                        if (!Number.isFinite(num)) return;
+                        setDurationMinutes(num > 60 ? 60 : Math.max(0, num));
+                      }}
+                      onBlur={() => {
+                        setDurationMinutes((prev) => Math.max(15, Math.min(60, Number(prev) || 45)));
+                      }}
+                      className={`w-16 px-2 py-1 rounded-lg border text-[11px] font-mono font-bold focus:outline-none ${inputCls}`}
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min={4}
-                    max={15}
-                    value={maxParticipants}
-                    onChange={(e) => setMaxParticipants(Number(e.target.value))}
-                    className="w-full accent-indigo-500 cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[10px] font-mono text-slate-500">
-                    <span>4 {t("ev_create_people_unit", "Kişi")}</span>
-                    <span>{t("ev_create_recommended_cap", "12 (Önerilen)")}</span>
-                    <span>15 {t("ev_create_people_unit", "Kişi")}</span>
-                  </div>
+                  <p className="text-[10px] text-slate-500 font-mono">
+                    {t("ev_create_utc_note", "Sunucuya otomatik UTC olarak kaydedilir:")}{" "}
+                    <span className={isDark ? "text-slate-300" : "text-slate-700"}>{scheduledUtcIso || "—"}</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Maksimum Konuşmacı Kontenjanı */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                    <Users className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>{t("ev_create_capacity_label", "Konuşmacı Kontenjanı")}</span>
+                  </label>
+                  <span className={`text-xs font-mono font-black ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
+                    {maxParticipants} {t("ev_create_people_unit", "Kişi")}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={4}
+                  max={15}
+                  value={maxParticipants}
+                  onChange={(e) => setMaxParticipants(Number(e.target.value))}
+                  className="w-full accent-indigo-500 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] font-mono text-slate-500">
+                  <span>4 {t("ev_create_people_unit", "Kişi")}</span>
+                  <span>{t("ev_create_recommended_cap", "12 (Önerilen)")}</span>
+                  <span>15 {t("ev_create_people_unit", "Kişi")}</span>
                 </div>
               </div>
 
