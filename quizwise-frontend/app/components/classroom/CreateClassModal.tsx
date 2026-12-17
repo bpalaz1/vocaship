@@ -28,6 +28,7 @@ import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE, getApiBase } from "../../config";
+import { detectDefaultCurrency, SupportedCurrency } from "../../utils/currency";
 import { maskIban } from "./PayoutSetupModal";
 
 export interface CreateClassModalProps {
@@ -132,9 +133,13 @@ export default function CreateClassModal({
   // Katılım Modeli (Ücretsiz vs Ücretli VocaShip Canlı Sınıf Ödeme Modeli)
   const [isPaid, setIsPaid] = useState<boolean>(false);
   const [billingModel, setBillingModel] = useState<"per_session" | "monthly">("per_session");
-  const [price, setPrice] = useState<number>(250);
-  const [monthlyPrice, setMonthlyPrice] = useState<number>(800);
-  const [currency, setCurrency] = useState<"TRY" | "USD" | "EUR">("TRY");
+  const [currency, setCurrency] = useState<SupportedCurrency>(() => detectDefaultCurrency());
+  const [price, setPrice] = useState<number>(() =>
+    detectDefaultCurrency() === "TRY" ? 250 : 15
+  );
+  const [monthlyPrice, setMonthlyPrice] = useState<number>(() =>
+    detectDefaultCurrency() === "TRY" ? 800 : 50
+  );
 
   // Ders Açıklaması & Hedef Kitle
   const [description, setDescription] = useState("");
@@ -280,11 +285,12 @@ export default function CreateClassModal({
       setRecurringDay(defaultWeekday);
       setRecurringWeeks(4);
       setDurationMinutes(60);
+      const detectedCur = detectDefaultCurrency();
       setIsPaid(false);
       setBillingModel("per_session");
-      setPrice(250);
-      setMonthlyPrice(800);
-      setCurrency("TRY");
+      setCurrency(detectedCur);
+      setPrice(detectedCur === "TRY" ? 250 : 15);
+      setMonthlyPrice(detectedCur === "TRY" ? 800 : 50);
       setDescription("");
       setTargetAudience("");
       setWizardStep(1);

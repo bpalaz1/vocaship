@@ -44,6 +44,49 @@ router = APIRouter()
 _ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "live")
 _PUBLIC_SHOWCASE_STATUSES = ("public_listed", "live")
 _MAX_ACTIVE_EVENTS_PER_HOST = 3
+_EVENT_AML_PRICE_LIMITS: Dict[str, tuple] = {
+    "TRY": (50.0, 7500.0),
+    "USD": (2.0, 250.0),
+    "EUR": (2.0, 250.0),
+}
+
+
+def _validate_event_price_aml(
+    price: float,
+    currency: str,
+    is_paid: Optional[bool] = None,
+) -> float:
+    """
+    Ödeme güvenliği ve AML kuralları gereği kulüp bilet fiyatını doğrular.
+    Ücretsiz (is_paid=False veya price==0) kulüplerde 0.0 döndürür;
+    ücretli kulüplerde para birimine göre alt/üst sınırları zorlar (HTTP 422).
+    """
+    cur = str(currency or "TRY").strip().upper()
+    if cur not in _EVENT_AML_PRICE_LIMITS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Desteklenmeyen para birimi. Lütfen TRY, USD veya EUR seçin.",
+        )
+
+    raw_price = float(price or 0.0)
+    if is_paid is False or raw_price == 0.0:
+        return 0.0
+
+    min_cap, max_cap = _EVENT_AML_PRICE_LIMITS[cur]
+    if raw_price < min_cap or raw_price > max_cap:
+        limit_str = (
+            "50–7.500 ₺ (TRY)"
+            if cur == "TRY"
+            else f"{int(min_cap)}–{int(max_cap)} {cur}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "Ödeme güvenliği ve AML kuralları gereği kulüp ücreti belirlenen alt/üst limitler "
+                f"içinde olmalıdır ({limit_str})."
+            ),
+        )
+    return round(raw_price, 2)
 _EVENT_PDF_DIR = (
     "/tmp/vocaship_event_pdfs"
     if os.name != "nt"
@@ -209,6 +252,12 @@ async def create_event(
             detail="Kulüp süresi en az 15 dakika olmalıdır.",
         )
 
+    validated_price = _validate_event_price_aml(
+        price=payload.price,
+        currency=payload.currency,
+        is_paid=payload.is_paid,
+    )
+
     # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinlik kotasını kontrol et (maks. 3)
     try:
         host_events_res = (
@@ -261,7 +310,7 @@ async def create_event(
         "discussion_prompts": payload.discussion_prompts,
         "reading_text": payload.reading_text,
         "target_vocabulary": payload.target_vocabulary,
-        "price": float(payload.price),
+        "price": validated_price,
         "currency": payload.currency,
         "linked_class_id": payload.linked_class_id,
         "invite_slug": invite_slug,

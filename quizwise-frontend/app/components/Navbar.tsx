@@ -30,6 +30,7 @@ import { useTranslation } from "../context/LanguageContext";
 import { useAuth } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
 import { API_BASE } from "../config";
+import { detectDefaultCurrency } from "../utils/currency";
 import { getInitials, isImageAvatarUrl } from "../utils/avatarHelper";
 import {
   formatWalletAmount,
@@ -71,7 +72,7 @@ export default function Navbar() {
   const [isProCheckoutOpen, setIsProCheckoutOpen] = useState(false);
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number>(0);
-  const [walletCurrency, setWalletCurrency] = useState<string>("TRY");
+  const [walletCurrency, setWalletCurrency] = useState<string>(() => detectDefaultCurrency());
   const [isLiveClubRoomOpen, setIsLiveClubRoomOpen] = useState(false);
 
   const activeWalletUserId = String(user?.id || userProfile?.id || "").trim();
@@ -635,7 +636,6 @@ export default function Navbar() {
       <WalletTopUpModal
         isOpen={isWalletModalOpen}
         onClose={() => setIsWalletModalOpen(false)}
-        currency={walletCurrency}
         onTopUpSuccess={(updated) => {
           setWalletBalance(Number(updated.available_balance || 0));
           setWalletCurrency(String(updated.currency || "TRY"));

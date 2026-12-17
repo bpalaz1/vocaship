@@ -31,6 +31,11 @@ import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
+import {
+  detectDefaultCurrency,
+  EVENT_AML_LIMITS,
+  SupportedCurrency,
+} from "../../utils/currency";
 import CheckoutModal from "../../components/payments/CheckoutModal";
 import {
   CefrBand,
@@ -160,8 +165,10 @@ export default function CreateEventModal({
 
   // Adım 3 — Katılım Modeli (Ücretsiz vs Serbest Bilet Ücreti) & Öğrenci Bulma Hunisi
   const [isPaidTicket, setIsPaidTicket] = useState<boolean>(false);
-  const [ticketPrice, setTicketPrice] = useState<string>("50");
-  const [currency, setCurrency] = useState<"TRY" | "USD">("TRY");
+  const [currency, setCurrency] = useState<SupportedCurrency>(() => detectDefaultCurrency());
+  const [ticketPrice, setTicketPrice] = useState<string>(() =>
+    String(EVENT_AML_LIMITS[detectDefaultCurrency()].defaultPrice)
+  );
   const [teacherClasses, setTeacherClasses] = useState<TeacherClassOption[]>([]);
   const [loadingClasses, setLoadingClasses] = useState(false);
   const [linkedClassId, setLinkedClassId] = useState<string>("");
@@ -221,8 +228,9 @@ export default function CreateEventModal({
     setVocabInput("");
     setTargetVocabulary([]);
     setIsPaidTicket(false);
-    setTicketPrice("50");
-    setCurrency("TRY");
+    const detectedCur = detectDefaultCurrency();
+    setCurrency(detectedCur);
+    setTicketPrice(String(EVENT_AML_LIMITS[detectedCur].defaultPrice));
     setLinkedClassId("");
     setErrorMsg(null);
     setCreatedEvent(null);
@@ -356,6 +364,27 @@ export default function CreateEventModal({
     setPrompts((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const activeAmlLimits = EVENT_AML_LIMITS[currency] || EVENT_AML_LIMITS.USD;
+  const parsedTicketPriceLive = (() => {
+    const clean = ticketPrice.trim().replace(",", ".");
+    if (!clean) return NaN;
+    return Number(clean);
+  })();
+  const amlPriceError: string | null = (() => {
+    if (!isPaidTicket) return null;
+    if (
+      !Number.isFinite(parsedTicketPriceLive) ||
+      parsedTicketPriceLive < activeAmlLimits.min ||
+      parsedTicketPriceLive > activeAmlLimits.max
+    ) {
+      return `${t(
+        "ev_aml_limit_err",
+        "Ödeme güvenliği ve AML kuralları gereği bilet ücreti izin verilen alt/üst limitler içinde olmalıdır."
+      )} (${activeAmlLimits.rangeLabel})`;
+    }
+    return null;
+  })();
+
   // Adım 3 Gönderimi: POST /api/v1/events
   const handleCreateEvent = async () => {
     if (isSubmitting) return;
@@ -368,9 +397,9 @@ export default function CreateEventModal({
       return;
     }
 
-    const parsedTicketPrice = isPaidTicket ? Number(ticketPrice) : 0;
-    if (isPaidTicket && (!Number.isFinite(parsedTicketPrice) || parsedTicketPrice <= 0)) {
-      setErrorMsg(t("ev_create_err_price", "Lütfen ücretli bilet için 0'dan büyük geçerli bir tutar girin."));
+    const parsedTicketPrice = isPaidTicket ? parsedTicketPriceLive : 0;
+    if (isPaidTicket && amlPriceError) {
+      setErrorMsg(amlPriceError);
       return;
     }
 
@@ -409,6 +438,7 @@ export default function CreateEventModal({
           discussion_prompts: filledPrompts,
           reading_text: readingText.trim() || null,
           target_vocabulary: mergedVocabNames.map((w) => ({ word: w })),
+          is_paid: isPaidTicket,
           price: isPaidTicket ? parsedTicketPrice : 0,
           currency,
           linked_class_id: linkedClassId || null,
@@ -1177,12 +1207,17 @@ export default function CreateEventModal({
                         </label>
                         <input
                           type="number"
-                          min="1"
+                          min={activeAmlLimits.min}
+                          max={activeAmlLimits.max}
                           step="any"
                           value={ticketPrice}
                           onChange={(e) => setTicketPrice(e.target.value)}
-                          placeholder="5, 50, 100"
-                          className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-bold focus:outline-none ${inputCls}`}
+                          placeholder={activeAmlLimits.rangeLabel}
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-bold focus:outline-none ${
+                            amlPriceError
+                              ? "border-rose-500 ring-1 ring-rose-500/40"
+                              : ""
+                          } ${inputCls}`}
                         />
                       </div>
 
@@ -1192,12 +1227,42 @@ export default function CreateEventModal({
                         </label>
                         <select
                           value={currency}
-                          onChange={(e) => setCurrency(e.target.value as "TRY" | "USD")}
+                          onChange={(e) => {
+                            const nextCur = e.target.value as SupportedCurrency;
+                            const prevDefault = String(EVENT_AML_LIMITS[currency].defaultPrice);
+                            setCurrency(nextCur);
+                            if (ticketPrice.trim() === "" || ticketPrice.trim() === prevDefault) {
+                              setTicketPrice(String(EVENT_AML_LIMITS[nextCur].defaultPrice));
+                            }
+                          }}
                           className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer ${inputCls}`}
                         >
-                          <option value="TRY">🇹🇷 TRY (TL)</option>
+                          <option value="TRY">🇹🇷 TRY (₺)</option>
                           <option value="USD">🇺🇸 USD ($)</option>
+                          <option value="EUR">🇪🇺 EUR (€)</option>
                         </select>
+                      </div>
+                    </div>
+
+                    {/* Canlı AML Güvenlik Limiti İpucu ve Kırmızı Uyarı */}
+                    <div
+                      className={`p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${
+                        amlPriceError
+                          ? isDark
+                            ? "bg-rose-950/60 border-rose-700 text-rose-200 font-semibold"
+                            : "bg-rose-50 border-rose-300 text-rose-900 font-semibold"
+                          : isDark
+                          ? "bg-slate-950/70 border-slate-700/80 text-slate-300"
+                          : "bg-white/90 border-amber-300 text-amber-950"
+                      }`}
+                    >
+                      <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div>
+                          {t("ev_aml_limit_hint", "Ödeme güvenliği (AML) limiti")}:{" "}
+                          <strong className="font-mono">{activeAmlLimits.rangeLabel}</strong>
+                        </div>
+                        {amlPriceError && <div>{amlPriceError}</div>}
                       </div>
                     </div>
 
@@ -1209,10 +1274,10 @@ export default function CreateEventModal({
                       }`}
                     >
                       <span>{t("ev_create_split_note", "Tahsilatın %88'i organizatöre, %12'si platforma aktarılır.")}</span>
-                      {Number(ticketPrice) > 0 && (
+                      {!amlPriceError && parsedTicketPriceLive > 0 && (
                         <span className={`font-mono font-bold ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>
-                          {t("ev_create_net_payout", "Net Hakediş")}: {(Number(ticketPrice) * 0.88).toFixed(2)}{" "}
-                          {currency === "TRY" ? "TL" : "USD"}
+                          {t("ev_create_net_payout", "Net Hakediş")}: {(parsedTicketPriceLive * 0.88).toFixed(2)}{" "}
+                          {currency === "TRY" ? "₺" : currency}
                         </span>
                       )}
                     </div>
@@ -1508,9 +1573,9 @@ export default function CreateEventModal({
             {step === 3 && (
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || Boolean(amlPriceError)}
                 onClick={() => void handleCreateEvent()}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-black flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 disabled:opacity-60 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-black flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isSubmitting ? (
                   <>

@@ -33,7 +33,7 @@ export interface EventItem {
   reading_text?: string | null;
   target_vocabulary?: Array<{ word: string; meaning?: string } | string>;
   price: number;
-  currency: "TRY" | "USD";
+  currency: "TRY" | "USD" | "EUR";
   visibility_status: EventVisibilityStatus;
   linked_class_id?: string | null;
   linked_class_title?: string | null;
@@ -67,7 +67,8 @@ export function normalizeEventItem(raw: any): EventItem {
     cefrRaw === "A1-A2" || cefrRaw === "B1-B2" || cefrRaw === "C1-C2" ? cefrRaw : "ALL";
 
   const currencyRaw = String(raw?.currency || "TRY").toUpperCase();
-  const currency: "TRY" | "USD" = currencyRaw === "USD" ? "USD" : "TRY";
+  const currency: "TRY" | "USD" | "EUR" =
+    currencyRaw === "USD" ? "USD" : currencyRaw === "EUR" ? "EUR" : "TRY";
 
   const statusRaw = String(raw?.visibility_status || "public_listed").toLowerCase();
   const visibility_status: EventVisibilityStatus =

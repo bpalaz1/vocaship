@@ -24,6 +24,7 @@ import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
+import { detectDefaultCurrency } from "../../utils/currency";
 import {
   getOrInitPaddle,
   createPaddleEventCallback,
@@ -98,7 +99,7 @@ export default function WalletTopUpModal({
   isOpen,
   onClose,
   suggestedAmount,
-  currency = "TRY",
+  currency,
   onTopUpSuccess,
 }: WalletTopUpModalProps) {
   const { user } = useAuth();
@@ -112,7 +113,7 @@ export default function WalletTopUpModal({
   const wasOpenRef = useRef<boolean>(false);
 
   const [selectedCurrency, setSelectedCurrency] = useState<WalletCurrency>(() =>
-    normalizeCurrency(currency)
+    currency ? normalizeCurrency(currency) : detectDefaultCurrency()
   );
   const [amountInput, setAmountInput] = useState<string>("");
 
@@ -169,7 +170,9 @@ export default function WalletTopUpModal({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       setToast(null);
-      setSelectedCurrency(normalizeCurrency(currency));
+      setSelectedCurrency(
+        currency ? normalizeCurrency(currency) : detectDefaultCurrency()
+      );
       setAmountInput(
         suggestedAmount && suggestedAmount > 0 ? String(suggestedAmount) : ""
       );

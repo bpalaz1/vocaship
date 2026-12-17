@@ -24,8 +24,9 @@ class EventCreateRequest(BaseModel):
     target_vocabulary: List[Dict[str, Any]] = Field(
         default_factory=list, description="Opsiyonel hedef kelime listesi"
     )
+    is_paid: Optional[bool] = Field(default=None, description="Ücretli kulüp bayrağı (False ise ücret 0 kabul edilir)")
     price: float = Field(default=0.0, ge=0.0, description="Etkinlik ücreti (varsayılan 0)")
-    currency: Literal["TRY", "USD"] = Field(default="TRY", description="Para birimi: TRY veya USD")
+    currency: Literal["TRY", "USD", "EUR"] = Field(default="TRY", description="Para birimi: TRY, USD veya EUR")
     linked_class_id: Optional[str] = Field(
         default=None, description="Varsa bağlantılı özel sınıf kimliği"
     )
@@ -44,6 +45,14 @@ class EventCreateRequest(BaseModel):
         clean = value.strip()
         if len(clean) < 5 or len(clean) > 120:
             raise ValueError("Etkinlik başlığı 5 ile 120 karakter arasında olmalıdır.")
+        return clean
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def normalize_currency(cls, value: Any) -> str:
+        clean = str(value or "TRY").strip().upper()
+        if clean not in ("TRY", "USD", "EUR"):
+            raise ValueError("Para birimi TRY, USD veya EUR olmalıdır.")
         return clean
 
     @field_validator("target_lang")
