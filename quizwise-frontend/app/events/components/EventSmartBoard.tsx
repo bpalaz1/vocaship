@@ -156,6 +156,7 @@ export default function EventSmartBoard({
 
   // PDF & Ortak Metin Durumları
   const [pdfPages, setPdfPages] = useState<string[]>([]);
+  const [pdfAspectRatio, setPdfAspectRatio] = useState<number | null>(null);
   const [pdfFilename, setPdfFilename] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [uploadingPdf, setUploadingPdf] = useState<boolean>(false);
@@ -164,6 +165,11 @@ export default function EventSmartBoard({
   const [showTextNoteModal, setShowTextNoteModal] = useState<boolean>(false);
   const [draftSharedText, setDraftSharedText] = useState<string>(initialSharedText || "");
   const [pendingCanvasText, setPendingCanvasText] = useState<{ x: number; y: number; value: string } | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(CANVAS_W);
+
+  // Viewport & Stage referansları (gerçek zoom boyutlandırma ve kaydırma için)
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   // Gerçekçi Lazer İşaretçi (15 noktalı kuyruk izi + 500ms tıklama ping halkaları)
   const [laserTrail, setLaserTrail] = useState<LaserTrailPoint[]>([]);
@@ -270,7 +276,41 @@ export default function EventSmartBoard({
 
   useEffect(() => {
     redrawCanvas(currentPage);
-  }, [currentPage, pdfPages.length, redrawCanvas]);
+  }, [currentPage, pdfPages.length, zoom, pdfAspectRatio, redrawCanvas]);
+
+  // Viewport genişliğini ölç (zoom=100% taban boyutu için) ve Ctrl+Wheel zoom destekle
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+
+    const measure = () => {
+      const w = Math.round(vp.clientWidth);
+      if (w > 120) {
+        setViewportWidth((prev) => (Math.abs(prev - w) > 2 ? w : prev));
+      }
+    };
+    measure();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measure);
+      ro.observe(vp);
+    }
+
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 15 : -15;
+      setZoom((z) => Math.max(75, Math.min(250, z + delta)));
+    };
+    vp.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      vp.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", measure);
+    };
+  }, [isBoardFullscreen]);
 
   // Eski lazer izi & ping halkalarını temizle
   useEffect(() => {
@@ -299,19 +339,24 @@ export default function EventSmartBoard({
       const pdfDoc = await loadingTask.promise;
       const rendered: string[] = [];
       const maxPages = Math.min(pdfDoc.numPages || 0, 40);
+      let firstRatio: number | null = null;
 
       for (let p = 1; p <= maxPages; p++) {
         const page = await pdfDoc.getPage(p);
-        const viewport = page.getViewport({ scale: 1.5 });
+        const viewport = page.getViewport({ scale: 2.2 });
+        if (firstRatio === null && viewport.width > 0 && viewport.height > 0) {
+          firstRatio = viewport.width / viewport.height;
+        }
         const offCanvas = document.createElement("canvas");
         offCanvas.width = viewport.width;
         offCanvas.height = viewport.height;
         const ctx = offCanvas.getContext("2d");
         if (ctx) {
           await page.render({ canvasContext: ctx, viewport }).promise;
-          rendered.push(offCanvas.toDataURL("image/jpeg", 0.88));
+          rendered.push(offCanvas.toDataURL("image/jpeg", 0.9));
         }
       }
+      setPdfAspectRatio(firstRatio);
       setPdfPages(rendered);
     } catch (err) {
       console.warn("[EventSmartBoard] PDF render error:", err);
@@ -386,6 +431,7 @@ export default function EventSmartBoard({
           setSharedBoardText(String(msg.text || ""));
           if (msg.text) {
             setPdfPages([]);
+            setPdfAspectRatio(null);
           }
         } else if (msg.type === "EVENT_BOARD_LASER") {
           pushBoardLaserPoint(
@@ -508,6 +554,7 @@ export default function EventSmartBoard({
     setSharedBoardText(clean);
     if (clean) {
       setPdfPages([]);
+      setPdfAspectRatio(null);
     }
     setShowTextNoteModal(false);
     void publishBoardData({ type: "EVENT_BOARD_SHARED_TEXT", text: clean });
@@ -826,10 +873,17 @@ export default function EventSmartBoard({
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1">{zoom}%</span>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(200, z + 25))}
+              onClick={() => setZoom(100)}
+              className="px-1.5 hover:text-indigo-400 cursor-pointer"
+              title="100%"
+            >
+              {zoom}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(250, z + 25))}
               className="p-1 hover:text-indigo-500 cursor-pointer"
               title="+25%"
             >
@@ -935,9 +989,10 @@ export default function EventSmartBoard({
 
       {/* ANA TAHTA SAHNESİ: EKRAN PAYLAŞIMI VEYA PDF + ŞEFFAF ÇİZİM TUVALİ */}
       <div
-        className={`relative flex-1 bg-slate-950/90 overflow-auto p-3 sm:p-4 flex flex-col items-center justify-center ${
-          isBoardFullscreen ? "min-h-0" : "min-h-[420px]"
-        }`}
+        ref={viewportRef}
+        className={`relative flex-1 w-full h-full bg-slate-950/90 overflow-auto p-3 sm:p-4 flex ${
+          zoom > 100 ? "items-start justify-start" : "items-center justify-center"
+        } ${isBoardFullscreen ? "min-h-0" : "min-h-[420px] max-h-[68vh]"}`}
       >
         {activeScreenTrack && isTrackReference(activeScreenTrack) ? (
           <div className="w-full space-y-2">
@@ -954,36 +1009,49 @@ export default function EventSmartBoard({
             </div>
           </div>
         ) : loadingPdf ? (
-          <div className="py-16 flex flex-col items-center justify-center gap-3">
+          <div className="py-16 w-full flex flex-col items-center justify-center gap-3">
             <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
             <p className="text-xs text-slate-400 font-semibold">
               {t("ev_board_pdf_preparing", "PDF sayfaları hazırlanıyor...")}
             </p>
           </div>
         ) : (
-          <div
-            className="relative rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 bg-white select-none transition-transform origin-top"
-            style={{
-              width: "100%",
-              maxWidth: `${Math.round((CANVAS_W * zoom) / 100)}px`,
-              aspectRatio: `${CANVAS_W} / ${CANVAS_H}`,
-            }}
-          >
-            {/* Zemin: Yüklü PDF Sayfası, Ortak Metin veya Temiz Beyaz Akıllı Tahta */}
-            {pdfPages.length > 0 && pdfPages[currentPage - 1] ? (
-              <img
-                src={pdfPages[currentPage - 1]}
-                alt={`PDF Sayfa ${currentPage}`}
-                draggable={false}
-                className="w-full h-full object-contain bg-white pointer-events-none select-none"
-              />
-            ) : sharedBoardText ? (
-              <div className="w-full h-full bg-white p-6 sm:p-8 overflow-y-auto pointer-events-none select-none">
-                <p className="text-slate-800 text-sm sm:text-base leading-relaxed whitespace-pre-wrap font-medium">
-                  {sharedBoardText}
-                </p>
-              </div>
-            ) : (
+          (() => {
+            const baseStageW = Math.max(280, Math.min(CANVAS_W, viewportWidth - 32));
+            const effectiveAspect =
+              pdfPages.length > 0 && pdfAspectRatio ? pdfAspectRatio : CANVAS_W / CANVAS_H;
+            const scaledW = Math.round(baseStageW * (zoom / 100));
+            const scaledH = Math.round(scaledW / effectiveAspect);
+
+            return (
+              <div
+                ref={stageRef}
+                className={`relative shrink-0 rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 bg-white select-none ${
+                  zoom <= 100 ? "mx-auto" : ""
+                }`}
+                style={{
+                  width: `${scaledW}px`,
+                  height: `${scaledH}px`,
+                }}
+              >
+                {/* Zemin: Yüklü PDF Sayfası, Ortak Metin veya Temiz Beyaz Akıllı Tahta */}
+                {pdfPages.length > 0 && pdfPages[currentPage - 1] ? (
+                  <img
+                    src={pdfPages[currentPage - 1]}
+                    alt={`PDF Sayfa ${currentPage}`}
+                    draggable={false}
+                    className="w-full h-full block bg-white pointer-events-none select-none"
+                  />
+                ) : sharedBoardText ? (
+                  <div className="w-full h-full bg-white p-6 sm:p-8 overflow-y-auto pointer-events-none select-none">
+                    <p
+                      className="text-slate-800 leading-relaxed whitespace-pre-wrap font-medium"
+                      style={{ fontSize: `${Math.max(12, Math.round(15 * (zoom / 100)))}px` }}
+                    >
+                      {sharedBoardText}
+                    </p>
+                  </div>
+                ) : (
               <div className="w-full h-full bg-white flex flex-col items-center justify-center text-slate-400 gap-2 pointer-events-none">
                 <FileText className="w-10 h-10 text-slate-300" />
                 <p className="text-xs sm:text-sm font-bold text-slate-500 px-4 text-center">
@@ -1074,6 +1142,8 @@ export default function EventSmartBoard({
               defaultColor="#ff1744"
             />
           </div>
+            );
+          })()
         )}
       </div>
 

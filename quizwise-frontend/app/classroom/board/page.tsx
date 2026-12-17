@@ -1358,7 +1358,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [pdfUrl, activeFileType, wordHtml, activeExcelSheet, pptSlides, currentPdfPage, isTeacher, isFullscreen]);
+  }, [pdfUrl, activeFileType, wordHtml, activeExcelSheet, pptSlides, currentPdfPage, isTeacher, isFullscreen, isScreenSharing, isWhiteboardOpen, boardBackground]);
 
   useEffect(() => {
     syncCanvasSize();
@@ -2189,6 +2189,25 @@ function SmartBoardConsoleInner({
     setPan({ x: 0, y: 0 });
     emitViewportThrottled({ zoom: 1.0 });
   };
+
+  // Eğitmen için Ctrl + Wheel / Pinch ile pürüzsüz yakınlaştırma
+  useEffect(() => {
+    if (!isTeacher) return;
+    const sc = scrollContainerRef.current;
+    if (!sc) return;
+    const handleCtrlWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.15 : -0.15;
+      setScale((prev) => {
+        const next = Math.max(0.75, Math.min(2.5, +(prev + step).toFixed(2)));
+        emitViewportThrottled({ zoom: next });
+        return next;
+      });
+    };
+    sc.addEventListener("wheel", handleCtrlWheel, { passive: false });
+    return () => sc.removeEventListener("wheel", handleCtrlWheel);
+  }, [isTeacher, pdfUrl, isScreenSharing, isWhiteboardOpen, boardBackground, emitViewportThrottled]);
 
   // Eğitmen: Son çizimi geri al (öğrencinin yaptığı çizimler dahil)
   const handleUndoCanvas = useCallback(() => {
@@ -4926,21 +4945,31 @@ function SmartBoardConsoleInner({
               }`}
             >
               <div
-                style={{
-                  transform: isTeacher ? `scale(${scale})` : "none",
-                  transformOrigin: "top center",
-                  width: isTeacher && scale > 1 ? `${scale * 100}%` : "100%",
-                  minHeight: "100%",
-                  position: "relative",
-                  transition: isPanning ? "none" : "transform 0.15s ease-out",
-                }}
-                className="relative flex justify-center items-center w-full p-1 sm:p-3"
+                className={`relative min-h-full flex p-1 sm:p-3 ${
+                  isTeacher && scale > 1
+                    ? "min-w-fit items-start justify-start"
+                    : "w-full items-center justify-center"
+                }`}
               >
-                {/* DocumentStageWrapper: Ekran paylaşımı video sınırlarına kilitli sahne */}
+                {/* DocumentStageWrapper: Ekran paylaşımı video sınırlarına kilitli sahne (gerçek zoom boyutlu) */}
                 <div
                   ref={stageRef}
                   data-document-stage="true"
-                  className="relative inline-block mx-auto my-auto w-full max-w-5xl aspect-video bg-black overflow-hidden rounded-lg select-none"
+                  style={
+                    isTeacher
+                      ? {
+                          width: `${Math.round(
+                            Math.max(320, Math.min(1024, (stageViewportSize.width || 1040) - 24)) *
+                              scale
+                          )}px`,
+                          aspectRatio: "16 / 9",
+                          flexShrink: 0,
+                        }
+                      : undefined
+                  }
+                  className={`relative shrink-0 aspect-video bg-black overflow-hidden rounded-lg select-none ${
+                    !isTeacher ? "w-full max-w-5xl mx-auto my-auto" : scale <= 1 ? "mx-auto" : ""
+                  }`}
                 >
                   <video
                     ref={screenVideoRef}
@@ -4999,9 +5028,14 @@ function SmartBoardConsoleInner({
                   return (
                     <div
                       ref={pdfWrapperRef}
-                      className="relative w-full min-h-full flex items-center justify-center p-2"
+                      className={`relative min-h-full flex p-2 ${
+                        isTeacher && scale > 1
+                          ? "min-w-fit items-start justify-start"
+                          : "w-full items-center justify-center"
+                      }`}
                     >
                       <div
+                        className={scale <= 1 ? "mx-auto" : ""}
                         style={{
                           width: Math.round(PPT_VIRTUAL_WIDTH * effectivePptScale),
                           height: Math.round(PPT_VIRTUAL_HEIGHT * effectivePptScale),
@@ -5053,9 +5087,14 @@ function SmartBoardConsoleInner({
                   return (
                     <div
                       ref={pdfWrapperRef}
-                      className="relative w-full flex flex-col items-center py-3 px-2"
+                      className={`relative flex flex-col py-3 px-2 ${
+                        isTeacher && scale > 1
+                          ? "min-w-fit items-start justify-start"
+                          : "w-full items-center"
+                      }`}
                     >
                       <div
+                        className={scale <= 1 ? "mx-auto" : ""}
                         style={{
                           width: Math.round(DOC_VIRTUAL_WIDTH * effectiveDocScale),
                           height: Math.round(docVirtualHeight * effectiveDocScale),
@@ -5103,25 +5142,40 @@ function SmartBoardConsoleInner({
                   );
                 }
 
+                const basePdfW = Math.max(
+                  320,
+                  Math.min(896, (stageViewportSize.width || 920) - 32)
+                );
+                const scaledPdfW = Math.round(basePdfW * scale);
+
                 return (
                   <div
                     ref={pdfWrapperRef}
-                    style={{
-                      transform: isTeacher ? `scale(${scale})` : "none",
-                      transformOrigin: "top center",
-                      width: isTeacher && scale > 1 ? `${scale * 100}%` : "100%",
-                      position: "relative",
-                      transition: isPanning ? "none" : "transform 0.15s ease-out",
-                    }}
-                    className={`relative flex flex-col items-center w-full ${
-                      isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"
-                    }`}
+                    className={`relative flex flex-col ${
+                      isTeacher && scale > 1
+                        ? "min-w-fit items-start justify-start"
+                        : "w-full items-center"
+                    } ${isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"}`}
                   >
-                    {/* DocumentStageWrapper: Çizim <canvas> katmanını yalnızca render edilen PDF piksel sınırlarına kilitler */}
+                    {/* DocumentStageWrapper: Gerçek zoom boyutlu PDF + şeffaf çizim & lazer katmanı */}
                     <div
                       ref={stageRef}
                       data-document-stage="true"
-                      className="relative inline-block mx-auto my-auto w-full max-w-4xl bg-white shadow-2xl rounded-xl overflow-hidden select-none"
+                      style={
+                        isTeacher
+                          ? {
+                              width: `${scaledPdfW}px`,
+                              flexShrink: 0,
+                            }
+                          : undefined
+                      }
+                      className={`relative shrink-0 bg-white shadow-2xl rounded-xl overflow-hidden select-none ${
+                        !isTeacher
+                          ? "w-full max-w-4xl mx-auto my-auto"
+                          : scale <= 1
+                          ? "mx-auto"
+                          : ""
+                      }`}
                     >
                       {activeFileType !== "pdf" ? (
                         <UniversalFileStageContent
@@ -5151,7 +5205,7 @@ function SmartBoardConsoleInner({
                               <img
                                 src={pageSrc}
                                 alt={`Ders Sayfası ${idx + 1}`}
-                                className="w-full h-auto block object-contain select-none pointer-events-none"
+                                className="w-full h-auto block select-none pointer-events-none"
                                 onLoad={syncCanvasSize}
                               />
                             </div>
@@ -5194,35 +5248,36 @@ function SmartBoardConsoleInner({
               </div>
             </div>
           ) : isTeacher && hasActiveTemplateStage ? (
-            /* Eğitmen boş tahta / şablon / defter zemini sahnesi (16:9 sabit normalize oran) */
+            /* Eğitmen boş tahta / şablon / defter zemini sahnesi (gerçek zoom boyutlu, kaydırılabilir) */
             <div
               ref={scrollContainerRef}
               onMouseDown={handlePanMouseDown}
               onMouseMove={handlePanMouseMove}
               onMouseUp={handlePanMouseUp}
               onMouseLeave={handlePanMouseUp}
-              className="w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center p-2 sm:p-4 select-none"
+              className={`w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex p-2 sm:p-4 select-none ${
+                scale > 1 ? "items-start justify-start" : "items-center justify-center"
+              }`}
             >
               <div
+                ref={stageRef}
+                data-document-stage="true"
                 style={{
-                  transform: `scale(${scale})`,
-                  transformOrigin: "center center",
-                  transition: isPanning ? "none" : "transform 0.15s ease-out",
+                  width: `${Math.round(
+                    Math.max(320, Math.min(1024, (stageViewportSize.width || 1040) - 32)) *
+                      scale
+                  )}px`,
+                  aspectRatio: "16 / 9",
+                  flexShrink: 0,
                 }}
-                className="w-full flex items-center justify-center"
+                className={`relative shrink-0 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${
+                  scale <= 1 ? "mx-auto my-auto" : ""
+                } ${isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"}`}
               >
-                <div
-                  ref={stageRef}
-                  data-document-stage="true"
-                  className={`relative inline-block mx-auto my-auto w-full max-w-5xl aspect-video rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${
-                    isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"
-                  }`}
-                >
-                  {renderStageBackgroundAndTemplate(false)}
-                  {renderDrawingCanvas()}
-                  {renderInteractiveOverlay()}
-                  {renderLaserSvg()}
-                </div>
+                {renderStageBackgroundAndTemplate(false)}
+                {renderDrawingCanvas()}
+                {renderInteractiveOverlay()}
+                {renderLaserSvg()}
               </div>
             </div>
           ) : (
