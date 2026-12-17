@@ -42,7 +42,11 @@ export default function ClassLiveQRModal({
   const resolvedClassName = className || t("cls_card_live", "Canlı Ders");
   const [copied, setCopied] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [origin, setOrigin] = useState("http://localhost:3000");
+  const [origin, setOrigin] = useState(() =>
+    typeof window !== "undefined"
+      ? window.location.origin
+      : (process.env.NEXT_PUBLIC_APP_URL || "https://vocaship.vercel.app").replace(/\/+$/, "")
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined") {

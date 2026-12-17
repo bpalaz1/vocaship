@@ -184,7 +184,12 @@ export default function ClassCard({
   const handleCopyInviteLink = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!inviteSlug || typeof window === "undefined") return;
-    const url = `${window.location.origin}/join/${encodeURIComponent(inviteSlug)}`;
+    const baseOrigin = (
+      window.location.origin ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      "https://vocaship.vercel.app"
+    ).replace(/\/+$/, "");
+    const url = `${baseOrigin}/join/${encodeURIComponent(inviteSlug)}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedInvite(true);

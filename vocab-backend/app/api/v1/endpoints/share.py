@@ -1,3 +1,4 @@
+import os
 import random
 import string
 import logging
@@ -145,7 +146,7 @@ async def create_share(payload: CreateShareRequest):
         "story": story_data,
         "data": extra_data,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "share_url": f"http://localhost:3000/?join={pin}"
+        "share_url": f"{os.getenv('FRONTEND_URL', 'https://vocaship.vercel.app').rstrip('/')}/?join={pin}"
     }
 
     # Store in memory

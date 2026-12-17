@@ -49,7 +49,10 @@ export default function ShareModal({
         async function createCode() {
             setLoading(true);
             try {
-                const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+                const origin =
+                    typeof window !== "undefined"
+                        ? window.location.origin
+                        : (process.env.NEXT_PUBLIC_APP_URL || "https://vocaship.vercel.app").replace(/\/+$/, "");
 
                 const payload = {
                     item_type: itemType,

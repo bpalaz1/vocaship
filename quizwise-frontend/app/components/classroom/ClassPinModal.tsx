@@ -45,7 +45,11 @@ export default function ClassPinModal({
 }: ClassPinModalProps) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
-  const [origin, setOrigin] = useState("http://localhost:3000");
+  const [origin, setOrigin] = useState(() =>
+    typeof window !== "undefined"
+      ? window.location.origin
+      : (process.env.NEXT_PUBLIC_APP_URL || "https://vocaship.vercel.app").replace(/\/+$/, "")
+  );
   const [activePin, setActivePin] = useState<string>(classCode || "");
   const [guestStudent, setGuestStudent] = useState<string | null>(
     "Caner T. (Misafir)"

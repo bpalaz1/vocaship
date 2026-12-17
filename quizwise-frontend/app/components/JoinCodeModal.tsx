@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { X, ArrowRight, Loader2, KeyRound, AlertCircle, Sparkles } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 import { API_BASE, resilientFetch } from "../config";
+import { extractJoinPinFromInput } from "./classroom/JoinClassModal";
 
 interface JoinCodeModalProps {
     isOpen: boolean;
@@ -21,9 +22,24 @@ export default function JoinCodeModal({ isOpen, onClose, onJoinSuccess }: JoinCo
 
     const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setError(null);
-        let val = e.target.value.toUpperCase();
-        // If user enters 4 digits without prefix, we can let them type freely or auto-prefix
-        setCode(val);
+        const rawVal = e.target.value;
+        const looksLikeUrl =
+            /^https?:\/\//i.test(rawVal) ||
+            rawVal.includes("/join/") ||
+            rawVal.includes("?join=") ||
+            rawVal.includes("/");
+        const nextVal = looksLikeUrl
+            ? extractJoinPinFromInput(rawVal).slice(0, 20)
+            : rawVal.toUpperCase().slice(0, 20);
+        setCode(nextVal);
+    };
+
+    const handleCodePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+        e.preventDefault();
+        setError(null);
+        const pasted = e.clipboardData?.getData("text") || "";
+        const extracted = extractJoinPinFromInput(pasted).slice(0, 20);
+        setCode(extracted);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -93,9 +109,9 @@ export default function JoinCodeModal({ isOpen, onClose, onJoinSuccess }: JoinCo
                             <input
                                 type="text"
                                 autoFocus
-                                maxLength={10}
                                 placeholder={t("placeholder_join_pin", "Örn: QW-8492 veya 8492")}
                                 value={code}
+                                onPaste={handleCodePaste}
                                 onChange={handleCodeChange}
                                 className="w-full bg-slate-950 border-2 border-slate-800 focus:border-emerald-500 rounded-2xl px-4 py-3.5 text-center font-mono text-xl sm:text-2xl font-bold tracking-widest text-white placeholder-slate-600 outline-none transition uppercase selection:bg-emerald-500 selection:text-slate-950"
                             />

@@ -55,7 +55,11 @@ function HostConsoleContent() {
   const [durationGoal, setDurationGoal] = useState<string>("boss_barrage"); // '3m' | '5m' | 'boss_barrage'
   const [className, setClassName] = useState<string>(() => t("brd_host_default_room", "Sosyal Oyun Odası"));
   const [classPin, setClassPin] = useState<string>("VRG-8421");
-  const [origin, setOrigin] = useState<string>("http://localhost:3000");
+  const [origin, setOrigin] = useState<string>(() =>
+    typeof window !== "undefined"
+      ? window.location.origin
+      : (process.env.NEXT_PUBLIC_APP_URL || "https://vocaship.vercel.app").replace(/\/+$/, "")
+  );
 
   // Oyun Durumu
   const [gameStatus, setGameStatus] = useState<"lobby" | "running" | "ended">("lobby");

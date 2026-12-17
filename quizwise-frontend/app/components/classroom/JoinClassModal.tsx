@@ -17,6 +17,62 @@ export interface JoinClassModalProps {
 type JoinTabMode = "pin" | "qr";
 
 /**
+ * Yapıştırılan tam davet URL'sinden (?join=..., /join/..., /events/...) veya ham metinden
+ * temiz PIN / slug kodunu ayıklar (örn. https://vocaship.vercel.app/join/VRG-2535 -> VRG-2535).
+ */
+export function extractJoinPinFromInput(rawValue: string): string {
+  const text = String(rawValue || "").trim();
+  if (!text) return "";
+
+  const looksLikeUrl =
+    /^https?:\/\//i.test(text) ||
+    text.includes("/join/") ||
+    text.includes("/events/") ||
+    text.includes("?join=") ||
+    text.includes("&join=") ||
+    text.includes("/");
+
+  if (looksLikeUrl) {
+    try {
+      const normalizedUrl = /^https?:\/\//i.test(text)
+        ? text
+        : `https://vocaship.local${text.startsWith("/") ? text : `/${text}`}`;
+      const parsed = new URL(normalizedUrl);
+
+      const joinParam =
+        parsed.searchParams.get("join") ||
+        parsed.searchParams.get("pin") ||
+        parsed.searchParams.get("code");
+      if (joinParam && joinParam.trim()) {
+        return decodeURIComponent(joinParam).trim().toUpperCase();
+      }
+
+      const pathMatch = parsed.pathname.match(/\/(?:join|events)\/([^/?#]+)/i);
+      if (pathMatch && pathMatch[1]) {
+        return decodeURIComponent(pathMatch[1]).trim().toUpperCase();
+      }
+
+      const segments = parsed.pathname
+        .split("/")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (segments.length > 0) {
+        return decodeURIComponent(segments[segments.length - 1]).trim().toUpperCase();
+      }
+    } catch {
+      const fallbackMatch =
+        text.match(/[?&](?:join|pin|code)=([^&#\s]+)/i) ||
+        text.match(/\/(?:join|events)\/([^/?#\s]+)/i);
+      if (fallbackMatch && fallbackMatch[1]) {
+        return decodeURIComponent(fallbackMatch[1]).trim().toUpperCase();
+      }
+    }
+  }
+
+  return text.replace(/\s+/g, "").toUpperCase();
+}
+
+/**
  * Karekoddan okunan URL veya ham metni hedef rota ya da PIN koduna ayrıştırır.
  */
 function parseScannedQrPayload(
@@ -374,10 +430,26 @@ export default function JoinClassModal({
           <form onSubmit={handlePinFormSubmit} className="space-y-3 pt-1">
             <input
               type="text"
-              maxLength={14}
               placeholder={t("cls_pin_ph", "Örn: PEF-842")}
               value={studentPin}
-              onChange={(e) => onStudentPinChange(e.target.value.toUpperCase())}
+              onPaste={(e) => {
+                e.preventDefault();
+                const pastedText = e.clipboardData?.getData("text") || "";
+                const extracted = extractJoinPinFromInput(pastedText).slice(0, 20);
+                onStudentPinChange(extracted);
+              }}
+              onChange={(e) => {
+                const rawVal = e.target.value;
+                const looksLikeUrl =
+                  /^https?:\/\//i.test(rawVal) ||
+                  rawVal.includes("/join/") ||
+                  rawVal.includes("?join=") ||
+                  rawVal.includes("/");
+                const cleaned = looksLikeUrl
+                  ? extractJoinPinFromInput(rawVal).slice(0, 20)
+                  : rawVal.toUpperCase().slice(0, 20);
+                onStudentPinChange(cleaned);
+              }}
               className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-4 py-3 text-center font-mono font-extrabold text-xl tracking-[0.2em] text-white uppercase placeholder-slate-600 focus:outline-none"
             />
             <button
