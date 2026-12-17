@@ -1780,7 +1780,13 @@ export default function EventRoomPage() {
       const data = await res.json();
       const norm = normalizeEventItem(data);
       setEvent(norm);
-      setUserHasPaidEvent(Boolean(norm.user_has_paid || Number(norm.price || 0) <= 0));
+      const alreadyPaid = Boolean(
+        norm.user_has_paid ||
+          norm.payment_status === "paid" ||
+          norm.payment_status === "subscription_active" ||
+          Number(norm.price || 0) <= 0
+      );
+      setUserHasPaidEvent(alreadyPaid);
     } catch {
       setNotFoundError(t("ev_lobby_load_err", "Etkinlik bilgileri yüklenemedi. Lütfen tekrar deneyin."));
       setEvent(null);
@@ -1813,8 +1819,22 @@ export default function EventRoomPage() {
   );
   const eventPrice = Number(event?.price || 0);
   const eventCurrency = String(event?.currency || "TRY").toUpperCase();
+  const hasActivePaidTicket = Boolean(
+    userHasPaidEvent ||
+      event?.user_has_paid ||
+      event?.payment_status === "paid" ||
+      event?.payment_status === "subscription_active"
+  );
+  const isAlreadyRegisteredParticipant = Boolean(
+    event &&
+      !isHost &&
+      (event.is_registered ||
+        event.payment_status === "paid" ||
+        event.payment_status === "subscription_active" ||
+        (eventPrice > 0 && hasActivePaidTicket))
+  );
   const requiresWalletTicket = Boolean(
-    event && !isHost && eventPrice > 0 && !userHasPaidEvent
+    event && !isHost && eventPrice > 0 && !hasActivePaidTicket
   );
   const hasEnoughWalletForEvent = Boolean(
     currentUserId && walletBalance >= eventPrice && eventPrice > 0
@@ -1866,7 +1886,10 @@ export default function EventRoomPage() {
 
   const lobbyIsClosed = Boolean(
     event &&
-      (event.visibility_status === "expired" || event.visibility_status === "completed")
+      (event.visibility_status === "expired" ||
+        event.visibility_status === "completed" ||
+        event.visibility_status === "cancelled" ||
+        event.visibility_status === "no_show")
   );
   const lobbyIsTrulyLive = Boolean(event && isEventTrulyLive(event));
   const lobbyCountdown = useSessionCountdown({
@@ -1958,8 +1981,8 @@ export default function EventRoomPage() {
     const token = getAuthToken();
 
     try {
-      // 1. Organizatör değilse önce /register çağır (ücretsiz kullanıcılar PRO olmadan doğrudan kayıt olur)
-      if (!isHost) {
+      // 1. Organizatör veya zaten kayıtlı/biletli katılımcı değilse önce /register çağır (mevcut koltuğu ve ödemeyi koru)
+      if (!isHost && !isAlreadyRegisteredParticipant) {
         const regRes = await fetch(
           `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/register`,
           {
@@ -2028,8 +2051,19 @@ export default function EventRoomPage() {
       }
       if (!lkRes.ok) {
         const errBody = await lkRes.json().catch(() => ({}));
+        const detailStr = String(errBody?.detail || "");
+        if (lkRes.status === 402 || detailStr === "PAYMENT_REQUIRED") {
+          setUserHasPaidEvent(false);
+          await loadEventDetails();
+          return;
+        }
+        if (detailStr.startsWith("EVENT_CLOSED")) {
+          await loadEventDetails();
+          setJoinError(t("ev_lobby_cancelled_msg", "Bu kulüp etkinliği sona erdi veya iptal edildi."));
+          return;
+        }
         setJoinError(
-          errBody?.detail || `${t("ev_room_livekit_err", "Canlı oda bağlantısı kurulamadı")} (HTTP ${lkRes.status}).`
+          detailStr || `${t("ev_room_livekit_err", "Canlı oda bağlantısı kurulamadı")} (HTTP ${lkRes.status}).`
         );
         return;
       }
@@ -2217,7 +2251,7 @@ export default function EventRoomPage() {
   const totalAttendees = Number(event.total_attendees ?? speakerCount + Number(event.listener_count || 0));
   const fillPercent = Math.min(100, Math.round((speakerCount / maxSpeakers) * 100));
   const isSpeakerFull = speakerCount >= maxSpeakers;
-  const isClosed = event.visibility_status === "expired" || event.visibility_status === "completed";
+  const isClosed = lobbyIsClosed;
   const isTrulyLive = isEventTrulyLive(event);
   const localTimeStr = formatLocalEventDateTime(event.scheduled_at, language);
   const localClockStr = formatLocalEventClock(event.scheduled_at, language);
@@ -2563,6 +2597,8 @@ export default function EventRoomPage() {
                 >
                   {event.visibility_status === "completed"
                     ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
+                    : event.visibility_status === "cancelled" || event.visibility_status === "no_show"
+                    ? t("ev_lobby_cancelled_msg", "Bu kulüp etkinliği iptal edildi veya gerçekleştirilemedi.")
                     : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
                 </div>
               ) : requiresWalletTicket ? (
@@ -2606,21 +2642,37 @@ export default function EventRoomPage() {
                 <button
                   type="button"
                   disabled
-                  className={`flex-1 py-3.5 px-6 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed opacity-85 ${
-                    isDark
+                  className={`flex-1 py-3.5 px-6 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed opacity-90 ${
+                    isAlreadyRegisteredParticipant
+                      ? isDark
+                        ? "bg-emerald-500/15 border-emerald-500/45 text-emerald-200"
+                        : "bg-emerald-100 border-emerald-400 text-emerald-900"
+                      : isDark
                       ? "bg-slate-800/80 border-slate-700 text-slate-400"
                       : "bg-slate-200 border-slate-300 text-slate-500"
                   }`}
                 >
-                  <Lock className="w-4 h-4 shrink-0" />
-                  <span>{lobbyCountdown.lockLabel}</span>
+                  {isAlreadyRegisteredParticipant ? (
+                    <Check className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Lock className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>
+                    {isAlreadyRegisteredParticipant
+                      ? `${t("event_registered_wait_btn", "Kayıtlısın • Başlamasını Bekle")} • ${lobbyCountdown.lockLabel}`
+                      : lobbyCountdown.lockLabel}
+                  </span>
                 </button>
               ) : (
                 <button
                   type="button"
                   disabled={joining}
                   onClick={() => void handleJoinClub()}
-                  className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/30 transition active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                  className={`flex-1 py-3.5 px-6 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl transition active:scale-[0.99] disabled:opacity-60 cursor-pointer ${
+                    isAlreadyRegisteredParticipant
+                      ? "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-600/30"
+                      : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-indigo-600/30"
+                  }`}
                 >
                   {joining ? (
                     <>
@@ -2633,6 +2685,10 @@ export default function EventRoomPage() {
                       {isTrulyLive
                         ? t("event_return_room_btn", "Odaya Dön")
                         : t("event_start_btn", "Etkinliği Başlat")}
+                    </span>
+                  ) : isAlreadyRegisteredParticipant ? (
+                    <span>
+                      🚀 {t("event_rejoin_room_btn", "Kulübe Dön")}
                     </span>
                   ) : isSpeakerFull ? (
                     <>

@@ -589,21 +589,22 @@ def _mark_event_paid(
                 db.table("event_attendees")
                 .select("*")
                 .eq("event_id", event_id)
-                .eq("user_id", user_id)
-                .limit(1)
                 .execute()
             )
-            if a_res.data and len(a_res.data) > 0:
-                existing_att = dict(a_res.data[0])
+            for row in (a_res.data or []):
+                if str(row.get("user_id") or "").strip().lower() == user_id.strip().lower():
+                    existing_att = dict(row)
+                    break
         except Exception:
             pass
 
         if existing_att and existing_att.get("id"):
             assigned_role = str(existing_att.get("role") or assigned_role)
-            try:
-                db.table("event_attendees").update({"payment_status": "paid"}).eq("id", existing_att["id"]).execute()
-            except Exception:
-                pass
+            if str(existing_att.get("payment_status") or "").strip().lower() not in ("paid", "subscription_active"):
+                try:
+                    db.table("event_attendees").update({"payment_status": "paid"}).eq("id", existing_att["id"]).execute()
+                except Exception:
+                    pass
         else:
             try:
                 db.table("event_attendees").insert(
@@ -1050,6 +1051,132 @@ def confirm_paddle_wallet_topup(
     }
 
 
+def _find_existing_active_booking(
+    user_id: str,
+    target_type: str,
+    target_id: str,
+    session_id: Optional[str],
+    db: Any,
+) -> Optional[Dict[str, Any]]:
+    """
+    Kullanıcının ilgili sınıf veya kulüp için daha önce onaylanmış ('paid', 'free', 'subscription_active')
+    bir katılım kaydı ya da aktif bloke ödemesi olup olmadığını kontrol eder (çift ödeme engeli).
+    """
+    clean_uid = str(user_id or "").strip()
+    clean_uid_low = clean_uid.lower()
+    clean_tid = str(target_id or "").strip()
+    clean_type = str(target_type or "").strip().lower()
+    clean_sid = str(session_id or "").strip()
+    active_pay_statuses = ("paid", "free", "subscription_active")
+
+    if not clean_uid or not clean_tid:
+        return None
+
+    if clean_type == "event":
+        if db is not None:
+            # 1. Organizatör kendi etkinliği için asla ücretlendirilmez
+            try:
+                ev_res = db.table("events").select("id, host_id").eq("id", clean_tid).limit(1).execute()
+                if ev_res.data and len(ev_res.data) > 0:
+                    host_id = str(ev_res.data[0].get("host_id") or "").strip()
+                    if host_id and host_id.lower() == clean_uid_low:
+                        return {"role": "speaker", "payment_status": "host"}
+            except Exception as exc:
+                logger.debug(f"[Wallet Idempotency] Event host check warning: {exc}")
+
+            # 2. event_attendees tablosunda payment_status IN ('paid', 'free', 'subscription_active') kontrolü
+            try:
+                att_res = (
+                    db.table("event_attendees")
+                    .select("*")
+                    .eq("event_id", clean_tid)
+                    .execute()
+                )
+                for row in (att_res.data or []):
+                    if str(row.get("user_id") or "").strip().lower() != clean_uid_low:
+                        continue
+                    p_status = str(row.get("payment_status") or "").strip().lower()
+                    if p_status in active_pay_statuses:
+                        return {
+                            "role": str(row.get("role") or "speaker"),
+                            "payment_status": p_status,
+                        }
+            except Exception as exc:
+                logger.debug(f"[Wallet Idempotency] Event attendee check warning: {exc}")
+    elif clean_type == "classroom":
+        # 1. Bellek içi session_attendees kontrolü
+        for row in IN_MEMORY_SESSION_ATTENDEES:
+            if (
+                str(row.get("class_id") or "").strip() == clean_tid
+                and str(row.get("user_id") or "").strip().lower() == clean_uid_low
+            ):
+                p_status = str(row.get("payment_status") or "").strip().lower()
+                row_sid = str(row.get("session_id") or "").strip()
+                if p_status == "subscription_active" or (
+                    p_status in active_pay_statuses and (not clean_sid or not row_sid or row_sid == clean_sid)
+                ):
+                    return {"payment_status": p_status}
+
+        # 2. DB session_attendees kontrolü
+        if db is not None:
+            try:
+                s_res = (
+                    db.table("session_attendees")
+                    .select("*")
+                    .eq("class_id", clean_tid)
+                    .eq("user_id", clean_uid)
+                    .execute()
+                )
+                for row in (s_res.data or []):
+                    p_status = str(row.get("payment_status") or "").strip().lower()
+                    row_sid = str(row.get("session_id") or "").strip()
+                    if p_status == "subscription_active" or (
+                        p_status in active_pay_statuses and (not clean_sid or not row_sid or row_sid == clean_sid)
+                    ):
+                        return {"payment_status": p_status}
+            except Exception as exc:
+                logger.debug(f"[Wallet Idempotency] Classroom attendee check warning: {exc}")
+
+    # 3. Aktif/tamamlanmış wallet_transactions booking_lock kaydı kontrolü (ek güvenlik katmanı)
+    for tx in IN_MEMORY_WALLET_TXS:
+        if (
+            str(tx.get("tx_type") or "").lower() == "booking_lock"
+            and str(tx.get("status") or "").lower() in ("locked", "settled", "completed")
+            and str(tx.get("user_id") or "").strip().lower() == clean_uid_low
+            and str(tx.get("target_type") or "").lower() == clean_type
+            and str(tx.get("target_id") or "").strip() == clean_tid
+        ):
+            tx_sid = str(tx.get("session_id") or "").strip()
+            if clean_type == "event" or not clean_sid or not tx_sid or tx_sid == clean_sid:
+                if clean_type == "event":
+                    return _mark_event_paid(user_id=clean_uid, event_id=clean_tid, db=db)
+                return {"payment_status": "paid"}
+
+    if db is not None:
+        try:
+            tx_res = (
+                db.table("wallet_transactions")
+                .select("*")
+                .eq("user_id", clean_uid)
+                .eq("tx_type", "booking_lock")
+                .eq("target_type", clean_type)
+                .eq("target_id", clean_tid)
+                .execute()
+            )
+            for row in (tx_res.data or []):
+                if str(row.get("status") or "").strip().lower() not in ("locked", "settled", "completed"):
+                    continue
+                tx_sid = str(row.get("session_id") or "").strip()
+                if clean_type == "event" or not clean_sid or not tx_sid or tx_sid == clean_sid:
+                    if clean_type == "event":
+                        return _mark_event_paid(user_id=clean_uid, event_id=clean_tid, db=db)
+                    return {"payment_status": "paid"}
+        except Exception as exc:
+            logger.debug(f"[Wallet Idempotency] Wallet tx check warning: {exc}")
+
+    return None
+
+
 @router.post("/book-with-balance", status_code=status.HTTP_200_OK)
 def book_with_wallet_balance(
     payload: WalletBookRequest,
@@ -1057,6 +1184,7 @@ def book_with_wallet_balance(
 ):
     """
     Cüzdan bakiyesiyle ücretli sınıf veya kulübe tek tıkla katılım:
+    - Önce mevcut aktif bilet/katılım kaydını kontrol eder (çift ödeme engeli / idempotency).
     - available_balance < amount -> 402 ('Yetersiz bakiye')
     - available_balance -= amount, locked_balance += amount
     - wallet_transactions'a tx_type='booking_lock' yazar
@@ -1071,6 +1199,29 @@ def book_with_wallet_balance(
         raise HTTPException(status_code=400, detail="user_id ve target_id zorunludur.")
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Ödeme tutarı 0'dan büyük olmalıdır.")
+
+    # 0. IDEMPOTENCY: Aktif kayıt/bilet zaten varsa bakiye düşmeden ve yeni lock yazmadan doğrudan erişim ver
+    existing_booking = _find_existing_active_booking(
+        user_id=clean_uid,
+        target_type=payload.target_type,
+        target_id=clean_tid,
+        session_id=payload.session_id,
+        db=db,
+    )
+    if existing_booking is not None:
+        current_wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
+        return {
+            "success": True,
+            "already_booked": True,
+            "access_granted": True,
+            "enrolled": True,
+            "target_type": payload.target_type,
+            "target_id": clean_tid,
+            "locked_amount": 0.0,
+            "currency": current_wallet["currency"],
+            "wallet": current_wallet,
+            **existing_booking,
+        }
 
     wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
     if wallet["available_balance"] < amount:

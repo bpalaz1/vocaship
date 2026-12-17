@@ -451,6 +451,7 @@ export default function EventsDiscoverPage() {
         club_type: clubType,
         time_filter: timeFilter,
         search: debouncedSearch,
+        user_id: currentUserId || undefined,
       });
       setRecommended(data.recommended.slice(0, 4));
       setEvents(data.events);
@@ -462,7 +463,7 @@ export default function EventsDiscoverPage() {
     } finally {
       setLoading(false);
     }
-  }, [targetLang, cefrLevel, clubType, timeFilter, debouncedSearch, t]);
+  }, [targetLang, cefrLevel, clubType, timeFilter, debouncedSearch, currentUserId, t]);
 
   useEffect(() => {
     void loadDiscoverEvents();

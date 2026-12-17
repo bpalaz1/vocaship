@@ -7,7 +7,9 @@ export type EventVisibilityStatus =
   | "public_listed"
   | "live"
   | "completed"
-  | "expired";
+  | "expired"
+  | "cancelled"
+  | "no_show";
 export type EventTimeFilter = "all" | "live" | "today" | "week";
 
 export interface EventItem {
@@ -40,6 +42,9 @@ export interface EventItem {
   linked_class_slug?: string | null;
   total_attendees?: number;
   user_has_paid?: boolean;
+  is_registered?: boolean;
+  payment_status?: string | null;
+  user_role?: "speaker" | "listener" | string | null;
 }
 
 export interface DiscoverEventsParams {
@@ -48,6 +53,7 @@ export interface DiscoverEventsParams {
   club_type?: string;
   time_filter?: EventTimeFilter;
   search?: string;
+  user_id?: string;
 }
 
 export interface DiscoverEventsResponse {
@@ -76,7 +82,9 @@ export function normalizeEventItem(raw: any): EventItem {
     statusRaw === "public_listed" ||
     statusRaw === "live" ||
     statusRaw === "completed" ||
-    statusRaw === "expired"
+    statusRaw === "expired" ||
+    statusRaw === "cancelled" ||
+    statusRaw === "no_show"
       ? statusRaw
       : "public_listed";
 
@@ -117,6 +125,9 @@ export function normalizeEventItem(raw: any): EventItem {
         (Number(raw?.speaker_count ?? 0) + Number(raw?.listener_count ?? 0))
     ),
     user_has_paid: typeof raw?.user_has_paid === "boolean" ? raw.user_has_paid : undefined,
+    is_registered: typeof raw?.is_registered === "boolean" ? raw.is_registered : undefined,
+    payment_status: typeof raw?.payment_status === "string" ? raw.payment_status : null,
+    user_role: typeof raw?.user_role === "string" ? raw.user_role : null,
   };
 }
 
@@ -223,6 +234,9 @@ export async function fetchDiscoverEvents(
   }
   if (params.search && params.search.trim()) {
     query.set("search", params.search.trim());
+  }
+  if (params.user_id && params.user_id.trim()) {
+    query.set("user_id", params.user_id.trim());
   }
 
   const base = API_BASE.replace(/\/+$/, "");

@@ -43,6 +43,7 @@ router = APIRouter()
 
 _ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "live")
 _PUBLIC_SHOWCASE_STATUSES = ("public_listed", "live")
+_CLOSED_EVENT_STATUSES = ("expired", "completed", "cancelled", "no_show")
 _MAX_ACTIVE_EVENTS_PER_HOST = 3
 _EVENT_AML_PRICE_LIMITS: Dict[str, tuple] = {
     "TRY": (50.0, 7500.0),
@@ -215,6 +216,60 @@ def _get_event_by_id(db: Any, event_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _get_user_event_attendee(db: Any, event_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+    """Kullanıcının ilgili etkinlikteki event_attendees kaydını (case-insensitive) döndürür."""
+    clean_ev = str(event_id or "").strip()
+    clean_uid = str(user_id or "").strip()
+    if not clean_ev or not clean_uid:
+        return None
+    try:
+        res = db.table("event_attendees").select("*").eq("event_id", clean_ev).execute()
+        for row in (res.data or []):
+            if str(row.get("user_id") or "").strip().lower() == clean_uid.lower():
+                return dict(row)
+    except Exception as exc:
+        logger.debug(f"[Events] Attendee lookup warning for {clean_ev}/{clean_uid}: {exc}")
+    return None
+
+
+def _has_active_event_wallet_lock(db: Any, event_id: str, user_id: str) -> bool:
+    """Kullanıcının bu etkinlik için aktif/tamamlanmış cüzdan booking_lock ödemesi var mı kontrol eder."""
+    clean_ev = str(event_id or "").strip()
+    clean_uid = str(user_id or "").strip()
+    if not clean_ev or not clean_uid:
+        return False
+    try:
+        from app.api.v1.endpoints.wallet import IN_MEMORY_WALLET_TXS
+
+        for tx in IN_MEMORY_WALLET_TXS:
+            if (
+                str(tx.get("tx_type") or "").lower() == "booking_lock"
+                and str(tx.get("status") or "").lower() in ("locked", "settled", "completed")
+                and str(tx.get("target_type") or "").lower() == "event"
+                and str(tx.get("target_id") or "").strip() == clean_ev
+                and str(tx.get("user_id") or "").strip().lower() == clean_uid.lower()
+            ):
+                return True
+    except Exception:
+        pass
+    try:
+        res = (
+            db.table("wallet_transactions")
+            .select("status")
+            .eq("user_id", clean_uid)
+            .eq("tx_type", "booking_lock")
+            .eq("target_type", "event")
+            .eq("target_id", clean_ev)
+            .execute()
+        )
+        for row in (res.data or []):
+            if str(row.get("status") or "").strip().lower() in ("locked", "settled", "completed"):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 # =========================================================================
 # 1. ETKİNLİK OLUŞTURMA (POST /api/v1/events)
 # =========================================================================
@@ -350,6 +405,7 @@ def discover_events(
     club_type: Optional[str] = Query(None, description="Kulüp türü (speaking, reading, writing)"),
     time_filter: str = Query("all", description="Zaman filtresi: live | today | week | all"),
     search: Optional[str] = Query(None, description="Başlık, konu, metin veya organizatör araması"),
+    user_id: Optional[str] = Query(None, description="Opsiyonel mevcut kullanıcı kimliği (kayıt/bilet durumu için)"),
     db: Any = Depends(get_db),
 ):
     """
@@ -443,6 +499,53 @@ def discover_events(
             if clean_search in haystack:
                 searched.append(item)
         ranked = searched
+
+    clean_uid_for_discover = str(user_id or "").strip()
+    if clean_uid_for_discover and ranked:
+        user_att_by_event: Dict[str, Dict[str, Any]] = {}
+        try:
+            att_res = (
+                db.table("event_attendees")
+                .select("event_id, role, payment_status, is_banned")
+                .eq("user_id", clean_uid_for_discover)
+                .execute()
+            )
+            for row in (att_res.data or []):
+                eid = str(row.get("event_id") or "").strip()
+                if eid:
+                    user_att_by_event[eid] = dict(row)
+        except Exception:
+            pass
+
+        for item in ranked:
+            eid = str(item.get("id") or "").strip()
+            ev_host = str(item.get("host_id") or "").strip()
+            ev_price = float(item.get("price") or 0.0)
+            is_ev_host = bool(ev_host and ev_host.lower() == clean_uid_for_discover.lower())
+            att = user_att_by_event.get(eid)
+            att_pay = str((att or {}).get("payment_status") or "").strip().lower()
+            has_paid_ticket = bool(
+                is_ev_host
+                or ev_price <= 0.0
+                or att_pay in ("paid", "free", "subscription_active")
+                or _has_active_event_wallet_lock(db, eid, clean_uid_for_discover)
+            )
+            is_reg = bool(
+                is_ev_host
+                or (att is not None and not bool(att.get("is_banned")))
+                or (ev_price > 0.0 and has_paid_ticket)
+            )
+            item["is_registered"] = is_reg
+            item["user_has_paid"] = has_paid_ticket
+            item["payment_status"] = (
+                "host"
+                if is_ev_host
+                else ("paid" if (ev_price > 0.0 and has_paid_ticket) else (att_pay or ("free" if ev_price <= 0.0 else None)))
+            )
+            if att and att.get("role"):
+                item["user_role"] = str(att.get("role"))
+            elif is_ev_host:
+                item["user_role"] = "speaker"
 
     return {
         "recommended": ranked[:4],
@@ -589,25 +692,37 @@ def get_event_by_invite_slug(
     linked_class = fetch_linked_class_summary(db, event_row.get("linked_class_id"))
 
     event_price = float(event_row.get("price") or 0.0)
+    is_ev_host = bool(clean_uid and clean_uid.lower() == event_host_id.lower())
+    user_att = _get_user_event_attendee(db, ev_id, clean_uid) if (clean_uid and not is_ev_host) else None
+    att_pay_status = str((user_att or {}).get("payment_status") or "").strip().lower()
+    has_wallet_lock = bool(
+        clean_uid and not is_ev_host and event_price > 0.0 and _has_active_event_wallet_lock(db, ev_id, clean_uid)
+    )
     user_has_paid = bool(
         event_price <= 0.0
-        or (clean_uid and clean_uid.lower() == event_host_id.lower())
+        or is_ev_host
+        or att_pay_status in ("paid", "free", "subscription_active")
+        or has_wallet_lock
     )
-    if not user_has_paid and clean_uid:
-        try:
-            pay_res = (
-                db.table("event_attendees")
-                .select("payment_status")
-                .eq("event_id", ev_id)
-                .eq("user_id", clean_uid)
-                .limit(1)
-                .execute()
-            )
-            if pay_res.data and len(pay_res.data) > 0:
-                if str(pay_res.data[0].get("payment_status") or "").strip().lower() in ("paid", "subscription_active"):
-                    user_has_paid = True
-        except Exception:
-            pass
+    is_registered = bool(
+        is_ev_host
+        or (user_att is not None and not bool(user_att.get("is_banned")))
+        or has_wallet_lock
+    )
+    resolved_payment_status = (
+        "host"
+        if is_ev_host
+        else (
+            "paid"
+            if (event_price > 0.0 and user_has_paid)
+            else (att_pay_status or ("free" if (is_registered and event_price <= 0.0) else None))
+        )
+    )
+    resolved_user_role = (
+        "speaker"
+        if is_ev_host
+        else (str(user_att.get("role")) if (user_att and user_att.get("role")) else None)
+    )
 
     return {
         **event_row,
@@ -623,21 +738,25 @@ def get_event_by_invite_slug(
         "linked_class_title": linked_class.get("name") if linked_class else None,
         "linked_class_slug": linked_class.get("invite_slug") if linked_class else None,
         "user_has_paid": user_has_paid,
+        "is_registered": is_registered,
+        "payment_status": resolved_payment_status,
+        "user_role": resolved_user_role,
     }
 
 
 # =========================================================================
-# 4. ETKİNLİĞE KAYIT & 2 KATILIMCI VİTRİN EŞİĞİ (POST /api/v1/events/{event_id}/register)
+# 4. ETKİNLİĞE KAYIT & 2 KATILIMCI VİTRİN EŞİĞİ (POST /api/v1/events/{event_id}/register & /join)
 # =========================================================================
 @router.post("/{event_id}/register", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/join", status_code=status.HTTP_200_OK)
 def register_for_event(
     event_id: str,
     payload: EventRegisterRequest,
     db: Any = Depends(get_db),
 ):
     """
-    Kullanıcıyı (ücretsiz veya PRO) kulüp etkinliğine kaydeder:
-    - PRO zorunluluğu yalnızca yeni kulüp oluştururken aranır; katılımcılar ücretsiz katılabilir.
+    Kullanıcıyı (ücretsiz veya PRO) kulüp etkinliğine kaydeder (idempotent):
+    - Organizatör veya zaten kayıtlı kullanıcı tekrar çağırırsa mevcut rolü ve kotayı korur.
     - speaker_count < max_participants ise 'speaker', aksi halde 'listener' rolü atar.
     - Etkinlik 'draft_invite_only' durumundaysa ve toplam katılımcı >= 2 olduysa
       visibility_status alanını otomatik 'public_listed' olarak günceller.
@@ -650,36 +769,56 @@ def register_for_event(
         )
 
     current_status = str(event_row.get("visibility_status") or "draft_invite_only").strip().lower()
-    if current_status in ("expired", "completed"):
+    if current_status in _CLOSED_EVENT_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="EVENT_CLOSED",
         )
 
     event_host_id = str(event_row.get("host_id") or "").strip()
-    if (
-        payload.user_id.lower() != event_host_id.lower()
-        and _is_user_banned_from_event(db, event_id, payload.user_id)
-    ):
+    is_host = payload.user_id.lower() == event_host_id.lower()
+    if not is_host and _is_user_banned_from_event(db, event_id, payload.user_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=_BANNED_DETAIL_MESSAGE,
         )
 
     stats_before = fetch_event_attendee_stats(db, event_id)
-    existing_roles: Dict[str, str] = stats_before["attendee_roles"]
     max_participants = int(event_row.get("max_participants") or 12)
+    event_price = float(event_row.get("price") or 0.0)
 
-    already_registered = payload.user_id in existing_roles
+    if is_host:
+        return {
+            "event_id": event_id,
+            "user_id": payload.user_id,
+            "role": "speaker",
+            "already_registered": True,
+            "payment_status": "host",
+            "speaker_count": stats_before["speaker_count"],
+            "listener_count": stats_before["listener_count"],
+            "total_attendees": stats_before["total_attendees"],
+            "spots_remaining": max(0, max_participants - stats_before["speaker_count"]),
+            "visibility_status": current_status,
+            "promoted_to_public": False,
+        }
+
+    existing_att = _get_user_event_attendee(db, event_id, payload.user_id)
+    already_registered = existing_att is not None
     if already_registered:
-        assigned_role = existing_roles[payload.user_id]
+        assigned_role = str(existing_att.get("role") or "speaker")
     else:
         assigned_role = "speaker" if stats_before["speaker_count"] < max_participants else "listener"
+        initial_pay_status = (
+            "free"
+            if event_price <= 0.0
+            else ("paid" if _has_active_event_wallet_lock(db, event_id, payload.user_id) else "pending")
+        )
         attendee_record = {
             "id": str(uuid.uuid4()),
             "event_id": event_id,
             "user_id": payload.user_id,
             "role": assigned_role,
+            "payment_status": initial_pay_status,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
         try:
@@ -900,18 +1039,22 @@ def create_event_livekit_token(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
 
     current_status = str(event_row.get("visibility_status") or "draft_invite_only").strip().lower()
-    if current_status in ("expired", "completed"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="EVENT_CLOSED")
+    if current_status in _CLOSED_EVENT_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"EVENT_CLOSED:{current_status}",
+        )
 
     user_row = _get_user_by_id(db, payload.user_id) or {}
 
-    is_host = str(event_row.get("host_id") or "").strip() == payload.user_id
+    is_host = str(event_row.get("host_id") or "").strip().lower() == payload.user_id.lower()
     if not is_host and _is_user_banned_from_event(db, event_id, payload.user_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=_BANNED_DETAIL_MESSAGE,
         )
     max_participants = int(event_row.get("max_participants") or 12)
+    event_price = float(event_row.get("price") or 0.0)
     effective_visibility_status = current_status
 
     if is_host:
@@ -947,11 +1090,33 @@ def create_event_livekit_token(
             except Exception:
                 pass
     else:
-        stats_before = fetch_event_attendee_stats(db, event_id)
-        existing_roles: Dict[str, str] = stats_before["attendee_roles"]
-        if payload.user_id in existing_roles:
-            effective_role = existing_roles[payload.user_id]
+        existing_att = _get_user_event_attendee(db, event_id, payload.user_id)
+        att_pay_status = str((existing_att or {}).get("payment_status") or "").strip().lower()
+        has_wallet_lock = (
+            event_price > 0.0 and _has_active_event_wallet_lock(db, event_id, payload.user_id)
+        )
+        has_paid = bool(
+            event_price <= 0.0
+            or att_pay_status in ("paid", "free", "subscription_active")
+            or has_wallet_lock
+        )
+
+        if event_price > 0.0 and not has_paid:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail="PAYMENT_REQUIRED",
+            )
+
+        if existing_att is not None:
+            # Zaten kayıtlı/biletli katılımcı: kotayı artırma, mevcut rolü (speaker/listener) koru
+            effective_role = str(existing_att.get("role") or "speaker")
+            if has_wallet_lock and att_pay_status not in ("paid", "subscription_active") and existing_att.get("id"):
+                try:
+                    _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"payment_status": "paid"})
+                except Exception:
+                    pass
         else:
+            stats_before = fetch_event_attendee_stats(db, event_id)
             effective_role = (
                 "speaker" if stats_before["speaker_count"] < max_participants else "listener"
             )
@@ -960,6 +1125,7 @@ def create_event_livekit_token(
                 "event_id": event_id,
                 "user_id": payload.user_id,
                 "role": effective_role,
+                "payment_status": "free" if event_price <= 0.0 else "paid",
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
             try:

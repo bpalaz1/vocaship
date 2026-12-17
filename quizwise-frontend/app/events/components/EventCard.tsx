@@ -84,7 +84,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
 
   const [copied, setCopied] = useState(false);
   const [addingCalendar, setAddingCalendar] = useState(false);
-  const [addedToCalendar, setAddedToCalendar] = useState(false);
+  const [addedToCalendar, setAddedToCalendar] = useState(Boolean(event.is_registered));
   const [liveSpeakerCount, setLiveSpeakerCount] = useState<number>(
     Math.max(0, Number(event.speaker_count || 0))
   );
@@ -97,7 +97,18 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const meta = CLUB_TYPE_META[event.club_type] || CLUB_TYPE_META.speaking;
   const isLive = isEventTrulyLive(event);
   const isClosed =
-    event.visibility_status === "completed" || event.visibility_status === "expired";
+    event.visibility_status === "completed" ||
+    event.visibility_status === "expired" ||
+    event.visibility_status === "cancelled" ||
+    event.visibility_status === "no_show";
+  const isPaid = Number(event.price || 0) > 0;
+  const hasActiveTicketOrRegistration = Boolean(
+    !isEventHost &&
+      (event.is_registered ||
+        event.payment_status === "paid" ||
+        event.payment_status === "subscription_active" ||
+        (isPaid && event.user_has_paid))
+  );
   const countdown = useSessionCountdown({
     scheduledAt: isClosed ? null : event.scheduled_at,
     durationMinutes: event.duration_minutes || 45,
@@ -111,11 +122,16 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const isSpeakerFull = speakers >= maxSpeakers;
   const ratingVal = Number(event.host_rating || 0);
   const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language);
-  const isPaid = Number(event.price || 0) > 0;
-  const priceLabel = isPaid
+  const priceLabel = hasActiveTicketOrRegistration
+    ? t("event_ticket_active_badge", "✓ Biletin Aktif")
+    : isPaid
     ? `💰 ${event.price} ${event.currency} • ${t("events_badge_paid", "Ücretli")}`
     : `🟢 ${t("events_badge_free", "Ücretsiz")}`;
-  const priceBadgeClass = isPaid
+  const priceBadgeClass = hasActiveTicketOrRegistration
+    ? isDark
+      ? "bg-emerald-500/20 border-emerald-400/55 text-emerald-200"
+      : "bg-emerald-100 border-emerald-400 text-emerald-900"
+    : isPaid
     ? isDark
       ? "bg-amber-500/20 border-amber-400/55 text-amber-200"
       : "bg-amber-100 border-amber-400 text-amber-900"
@@ -417,22 +433,42 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
       >
         <div className="flex items-center gap-2">
           {!isClosed && countdown.isLocked ? (
-            <button
-              type="button"
-              disabled
-              className={`flex-1 py-2.5 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-not-allowed opacity-85 ${
-                isDark
-                  ? "bg-slate-800/80 border-slate-700 text-slate-400"
-                  : "bg-slate-200 border-slate-300 text-slate-500"
-              }`}
-            >
-              <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{countdown.lockLabel}</span>
-            </button>
+            hasActiveTicketOrRegistration ? (
+              <Link
+                href={detailHref}
+                className={`flex-1 py-2.5 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
+                  isDark
+                    ? "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/45 text-emerald-200"
+                    : "bg-emerald-100 hover:bg-emerald-200 border-emerald-400 text-emerald-900"
+                }`}
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {t("event_registered_wait_btn", "Kayıtlısın • Başlamasını Bekle")}
+                </span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className={`flex-1 py-2.5 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-not-allowed opacity-85 ${
+                  isDark
+                    ? "bg-slate-800/80 border-slate-700 text-slate-400"
+                    : "bg-slate-200 border-slate-300 text-slate-500"
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{countdown.lockLabel}</span>
+              </button>
+            )
           ) : (
             <Link
               href={detailHref}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-[0.98]"
+              className={`flex-1 py-2.5 px-4 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition active:scale-[0.98] ${
+                hasActiveTicketOrRegistration
+                  ? "bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/25"
+                  : "bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/20"
+              }`}
             >
               <span>
                 {isEventHost
@@ -441,6 +477,8 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
                         ? t("event_return_room_btn", "Odaya Dön")
                         : t("event_start_btn", "Etkinliği Başlat")
                     }`
+                  : hasActiveTicketOrRegistration
+                  ? `🚀 ${t("event_rejoin_room_btn", "Kulübe Dön")}`
                   : `🎙️ ${t("event_join_btn", "Kulübe Katıl")}`}
               </span>
               <ArrowRight className="w-3.5 h-3.5" />
