@@ -784,30 +784,90 @@ export default function CreateClassModal({
                 </span>
               </div>
 
-              {/* Seçilen Ders & Net Ücret Özeti */}
-              <div className="p-3.5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block">
-                    Oluşturulacak Ücretli Ders
-                  </span>
-                  <div className="text-sm font-black text-slate-900 dark:text-white truncate">
-                    {className.trim()}
+              {/* Seçilen Ders & Şeffaf Ödeme / Komisyon / Net Hakediş Dökümü */}
+              {(() => {
+                const grossAmount =
+                  Number(billingModel === "monthly" ? monthlyPrice : price) || 0;
+                const platformFee = Number((grossAmount * 0.12).toFixed(2));
+                const teacherNet = Number((grossAmount - platformFee).toFixed(2));
+                const numLocale =
+                  language === "en"
+                    ? "en-US"
+                    : language === "de"
+                    ? "de-DE"
+                    : language === "fr"
+                    ? "fr-FR"
+                    : language === "es"
+                    ? "es-ES"
+                    : language === "it"
+                    ? "it-IT"
+                    : language === "ru"
+                    ? "ru-RU"
+                    : "tr-TR";
+                const fmtMoney = (val: number) =>
+                  val.toLocaleString(numLocale, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  });
+                const billingTag =
+                  billingModel === "monthly"
+                    ? t("cls_iban_per_monthly_tag", "Aylık Paket Başı")
+                    : t("cls_iban_per_lesson_tag", "Ders Başı");
+
+                return (
+                  <div className="p-4 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 space-y-3">
+                    {/* Üst Satır: Sınıf Adı, Tarih/Saat, Süre & Ödeme Tipi Rozeti */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block">
+                          {t("cls_iban_paid_summary_hdr", "Oluşturulacak Ücretli Ders")}
+                        </span>
+                        <div className="text-sm font-black text-slate-900 dark:text-white truncate">
+                          {className.trim()}
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                          {scheduleType === "recurring"
+                            ? `${recurringWeeks} Haftalık Oturum • ${durationMinutes} ${t("cls_min_short", "dk")}`
+                            : `${startDate} • ${startTime} (${durationMinutes} ${t("cls_min_short", "dk")})`}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-400/35 text-[10px] font-extrabold text-indigo-800 dark:text-indigo-200 shrink-0">
+                        {billingTag}
+                      </span>
+                    </div>
+
+                    {/* Ayırıcı Çizgi & 3 Satırlı Şeffaf Hakediş Dökümü */}
+                    <div className="pt-2.5 border-t border-indigo-200/80 dark:border-indigo-500/25 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-700 dark:text-slate-300 font-semibold">
+                          {t("cls_iban_student_pays", "Öğrencinin Ödeyeceği")} ({billingTag}):
+                        </span>
+                        <span className="font-mono font-black text-slate-900 dark:text-white tabular-nums">
+                          {fmtMoney(grossAmount)} {currency}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">
+                          {t("cls_iban_platform_fee", "Platform Komisyonu (%12)")}:
+                        </span>
+                        <span className="font-mono font-semibold text-rose-600 dark:text-rose-400/90 tabular-nums">
+                          -{fmtMoney(platformFee)} {currency}
+                        </span>
+                      </div>
+
+                      <div className="pt-1.5 border-t border-indigo-200/60 dark:border-indigo-500/20 flex items-center justify-between gap-2">
+                        <span className="text-emerald-800 dark:text-emerald-300 font-extrabold">
+                          {t("cls_iban_teacher_net", "Eğitmen Net Hakedişi (%88)")}:
+                        </span>
+                        <span className="font-mono font-black text-sm text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          {fmtMoney(teacherNet)} {currency}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                    {scheduleType === "recurring"
-                      ? `${recurringWeeks} Haftalık Oturum • ${durationMinutes} dk`
-                      : `${startDate} • ${startTime} (${durationMinutes} dk)`}
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-base font-black font-mono text-indigo-700 dark:text-amber-300">
-                    {billingModel === "monthly" ? monthlyPrice : price} {currency}
-                  </div>
-                  <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-400">
-                    {billingModel === "monthly" ? "Aylık Tek Ödeme" : "Ders Başı Net Ücret"}
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* IBAN Yükleniyor / Kayıtlı IBAN Kartı / Yeni veya Düzenle Formu */}
               {isCheckingIban ? (
