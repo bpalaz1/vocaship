@@ -162,6 +162,7 @@ export default function CreateClassModal({
   const [ibanCountry, setIbanCountry] = useState<"TR" | "GLOBAL">("TR");
   const [ibanFullName, setIbanFullName] = useState<string>("");
   const [ibanInput, setIbanInput] = useState<string>("");
+  const [ibanTckn, setIbanTckn] = useState<string>("");
   const [isSavingIban, setIsSavingIban] = useState<boolean>(false);
 
   // İşlem Durumları
@@ -299,8 +300,9 @@ export default function CreateClassModal({
       setSavedIbanProfile(null);
       setIsEditingIban(false);
       setIbanCountry("TR");
-      setIbanFullName(user?.fullName || userProfile?.full_name || "");
+      setIbanFullName("");
       setIbanInput("");
+      setIbanTckn("");
       setIsSavingIban(false);
       setErrorMessage(null);
       setCreatedClassData(null);
@@ -544,23 +546,52 @@ export default function CreateClassModal({
         return;
       }
 
+      const cleanTckn = ibanTckn.replace(/\D/g, "").slice(0, 11);
+      if (ibanCountry === "TR" && cleanTckn.length !== 11) {
+        setErrorMessage("Türkiye bireysel hesapları için 11 haneli T.C. Kimlik Numarası (TCKN) zorunludur.");
+        return;
+      }
+
       const userId = String(user?.id || userProfile?.id || userProfile?.username || "").trim();
       if (!userId) {
         setErrorMessage("Oturum bilgisi bulunamadı. Lütfen tekrar giriş yapın.");
         return;
       }
 
+      const isGlobalEmail = ibanCountry === "GLOBAL" && cleanIban.includes("@");
+      const payoutPayload: Record<string, any> =
+        ibanCountry === "TR"
+          ? {
+              user_id: userId,
+              country: "TR",
+              country_code: "TR",
+              account_type: "individual",
+              payout_method: "tr_iban",
+              full_name: ibanFullName.trim(),
+              legal_full_name: ibanFullName.trim(),
+              iban: cleanIban,
+              identity_number: cleanTckn,
+              tckn: cleanTckn,
+            }
+          : {
+              user_id: userId,
+              country: "GLOBAL",
+              country_code: "INTL",
+              account_type: "individual",
+              payout_method: isGlobalEmail ? "wise_payoneer" : "intl_bank",
+              full_name: ibanFullName.trim(),
+              legal_full_name: ibanFullName.trim(),
+              iban: isGlobalEmail ? "" : cleanIban.replace(/\s+/g, "").toUpperCase(),
+              payout_email: isGlobalEmail ? cleanIban.toLowerCase() : null,
+              identity_number: null,
+            };
+
       setIsSavingIban(true);
       try {
         const res = await fetch(`${API_BASE}/api/v1/payments/payout-profile`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            user_id: userId,
-            country: ibanCountry,
-            full_name: ibanFullName.trim(),
-            iban: cleanIban,
-          }),
+          body: JSON.stringify(payoutPayload),
         });
 
         if (!res.ok) {
@@ -858,6 +889,8 @@ export default function CreateClassModal({
                       onClick={() => {
                         setIbanCountry("TR");
                         setIbanInput("");
+                        setIbanTckn("");
+                        setErrorMessage(null);
                       }}
                       className={`p-2.5 rounded-xl border text-left text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
                         ibanCountry === "TR"
@@ -873,6 +906,8 @@ export default function CreateClassModal({
                       onClick={() => {
                         setIbanCountry("GLOBAL");
                         setIbanInput("");
+                        setIbanTckn("");
+                        setErrorMessage(null);
                       }}
                       className={`p-2.5 rounded-xl border text-left text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
                         ibanCountry === "GLOBAL"
@@ -927,6 +962,33 @@ export default function CreateClassModal({
                       className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider focus:outline-none focus:border-indigo-500"
                     />
                   </div>
+
+                  {/* T.C. Kimlik Numarası (Yalnızca Türkiye / TR IBAN seçiliyken) */}
+                  {ibanCountry === "TR" && (
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 flex items-center justify-between">
+                        <span>T.C. Kimlik Numarası (11 Hane)</span>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {ibanTckn.length}/11
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={11}
+                        required
+                        value={ibanTckn}
+                        onChange={(e) =>
+                          setIbanTckn(e.target.value.replace(/\D/g, "").slice(0, 11))
+                        }
+                        placeholder="11 haneli T.C. kimlik numaranız"
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider focus:outline-none focus:border-indigo-500"
+                      />
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Ödeme kuruluşu ve yasal hakediş doğrulaması için gereklidir.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
