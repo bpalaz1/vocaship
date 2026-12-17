@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Eye, EyeOff, X } from "lucide-react";
 import { useLanguage } from "../../../context/LanguageContext";
+import SmartMagnifierLens from "../../../components/shared/SmartMagnifierLens";
 import {
   type SpotlightState,
   type PageLayerState,
@@ -47,6 +48,7 @@ export interface BoardInteractiveStageOverlayProps {
   isTeacher: boolean;
   isClozeDrawMode: boolean;
   isMagnifierActive: boolean;
+  onCloseMagnifier?: () => void;
   spotlight: SpotlightState;
   onSpotlightChange: (next: SpotlightState, reliable?: boolean) => void;
   pageLayer: PageLayerState;
@@ -68,6 +70,7 @@ export default function BoardInteractiveStageOverlay({
   isTeacher,
   isClozeDrawMode,
   isMagnifierActive,
+  onCloseMagnifier,
   spotlight,
   onSpotlightChange,
   pageLayer,
@@ -87,9 +90,6 @@ export default function BoardInteractiveStageOverlay({
     y1: number;
   } | null>(null);
 
-  // 2. Büyüteç imleç konumu & mini 2x canvas
-  const [lensPos, setLensPos] = useState<{ x: number; y: number } | null>(null);
-  const lensCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastEmitRef = useRef<number>(0);
 
   // Sürükleme durumu (tek ref ile sıfır gereksiz re-render)
@@ -109,67 +109,6 @@ export default function BoardInteractiveStageOverlay({
     }
     return false;
   };
-
-  // 🔍 2x Akıllı Büyüteç çizimi
-  useEffect(() => {
-    if (!isMagnifierActive || !lensPos) return;
-    const stage = stageRef.current;
-    const lensCanvas = lensCanvasRef.current;
-    if (!stage || !lensCanvas) return;
-    const ctx = lensCanvas.getContext("2d");
-    if (!ctx) return;
-
-    const LENS_SIZE = 156;
-    const ZOOM = 2;
-    const stageRect = stage.getBoundingClientRect();
-    if (stageRect.width <= 0 || stageRect.height <= 0) return;
-
-    ctx.clearRect(0, 0, LENS_SIZE, LENS_SIZE);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, LENS_SIZE, LENS_SIZE);
-
-    const viewHalf = LENS_SIZE / (2 * ZOOM);
-    const leftInStage = lensPos.x - viewHalf;
-    const topInStage = lensPos.y - viewHalf;
-
-    // Görünür PDF <img> veya <video> katmanlarını 2x örnekle
-    const mediaEls = stage.querySelectorAll("img, video");
-    mediaEls.forEach((node) => {
-      const el = node as HTMLImageElement | HTMLVideoElement;
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return;
-      const elLeft = r.left - stageRect.left;
-      const elTop = r.top - stageRect.top;
-      if (
-        elLeft + r.width < leftInStage ||
-        elLeft > leftInStage + viewHalf * 2 ||
-        elTop + r.height < topInStage ||
-        elTop > topInStage + viewHalf * 2
-      ) {
-        return;
-      }
-      const natW = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth;
-      const natH = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight;
-      if (!natW || !natH) return;
-      const dx = (elLeft - leftInStage) * ZOOM;
-      const dy = (elTop - topInStage) * ZOOM;
-      try {
-        ctx.drawImage(el, 0, 0, natW, natH, dx, dy, r.width * ZOOM, r.height * ZOOM);
-      } catch {}
-    });
-
-    // Üstüne çizim <canvas> katmanını 2x örnekle
-    const drawCanvas = drawingCanvasRef.current;
-    if (drawCanvas && drawCanvas.width > 0 && drawCanvas.height > 0) {
-      const sx = (leftInStage / stageRect.width) * drawCanvas.width;
-      const sy = (topInStage / stageRect.height) * drawCanvas.height;
-      const sw = ((viewHalf * 2) / stageRect.width) * drawCanvas.width;
-      const sh = ((viewHalf * 2) / stageRect.height) * drawCanvas.height;
-      try {
-        ctx.drawImage(drawCanvas, sx, sy, sw, sh, 0, 0, LENS_SIZE, LENS_SIZE);
-      } catch {}
-    }
-  }, [isMagnifierActive, lensPos, stageRef, drawingCanvasRef]);
 
   // Global pointer move/up dinleyicisi (akıcı sürükleme)
   useEffect(() => {
@@ -525,33 +464,15 @@ export default function BoardInteractiveStageOverlay({
         </div>
       )}
 
-      {/* 5. 🔍 AKILLI BÜYÜTEÇ (2x MERCEK — yalnızca eğitmen açtığında) */}
-      {isTeacher && isMagnifierActive && (
-        <div
-          onPointerMove={(e) => {
-            const rect = stageRef.current?.getBoundingClientRect();
-            if (!rect) return;
-            setLensPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-          }}
-          onPointerLeave={() => setLensPos(null)}
-          className="absolute inset-0 z-35 pointer-events-auto cursor-none"
-        >
-          {lensPos && (
-            <div
-              style={{
-                left: lensPos.x - 78,
-                top: lensPos.y - 78,
-              }}
-              className="pointer-events-none absolute w-[156px] h-[156px] rounded-full border-4 border-indigo-400 shadow-2xl overflow-hidden ring-2 ring-white/80 bg-white"
-            >
-              <canvas ref={lensCanvasRef} width={156} height={156} className="w-full h-full block" />
-              <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-slate-900/80 text-white font-mono text-[9px] font-bold">
-                2x
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+      {/* 5. 🔍 AKILLI BÜYÜTEÇ (2x Canlı Mercek — Zoom/Scroll/CORS Bağımsız, pointer-events-none) */}
+      <SmartMagnifierLens
+        active={isTeacher && isMagnifierActive}
+        stageRef={stageRef}
+        drawingCanvasRef={drawingCanvasRef}
+        onClose={onCloseMagnifier}
+        lensSize={172}
+        zoomFactor={2}
+      />
     </div>
   );
 }

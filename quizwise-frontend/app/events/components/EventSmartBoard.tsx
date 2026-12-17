@@ -20,6 +20,7 @@ import {
   Trash2,
   ZoomIn,
   ZoomOut,
+  Search,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -44,6 +45,7 @@ import LaserPointerOverlay, {
   type LaserPingItem,
   type LaserTrailPoint,
 } from "../../components/shared/LaserPointerOverlay";
+import SmartMagnifierLens from "../../components/shared/SmartMagnifierLens";
 
 export interface EventSmartBoardProps {
   eventId: string;
@@ -152,6 +154,7 @@ export default function EventSmartBoard({
   const [activeTool, setActiveTool] = useState<BoardTool>("pen");
   const [penColor, setPenColor] = useState<string>("#ef4444");
   const [zoom, setZoom] = useState<number>(100);
+  const [isMagnifierActive, setIsMagnifierActive] = useState<boolean>(false);
   const [allowParticipantDraw, setAllowParticipantDraw] = useState<boolean>(false);
 
   // PDF & Ortak Metin Durumları
@@ -590,7 +593,7 @@ export default function EventSmartBoard({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!canDraw) return;
+    if (!canDraw || isMagnifierActive) return;
     const pt = getNormalizedPoint(e);
 
     if (activeTool === "laser") {
@@ -624,7 +627,7 @@ export default function EventSmartBoard({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!canDraw) return;
+    if (!canDraw || isMagnifierActive) return;
     const pt = getNormalizedPoint(e);
 
     if (activeTool === "laser") {
@@ -891,6 +894,23 @@ export default function EventSmartBoard({
             </button>
           </div>
 
+          {/* 2x Akıllı Büyüteç Anahtarı */}
+          <button
+            type="button"
+            onClick={() => setIsMagnifierActive((prev) => !prev)}
+            title="🔍 2x"
+            className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer ${
+              isMagnifierActive
+                ? "bg-indigo-600 border-indigo-400 text-white shadow-md shadow-indigo-600/30"
+                : isDark || isBoardFullscreen
+                ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
+                : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span className="font-mono text-[10px]">2x</span>
+          </button>
+
           {isHost && (
             <>
               <button
@@ -1078,7 +1098,9 @@ export default function EventSmartBoard({
               onPointerUp={handlePointerUp}
               onPointerLeave={handlePointerUp}
               className={`absolute inset-0 w-full h-full touch-none ${
-                canDraw
+                isMagnifierActive
+                  ? "cursor-zoom-in"
+                  : canDraw
                   ? activeTool === "text"
                     ? "cursor-text"
                     : "cursor-crosshair"
@@ -1140,6 +1162,16 @@ export default function EventSmartBoard({
               headFadeMs={1200}
               pingDurationMs={500}
               defaultColor="#ff1744"
+            />
+
+            {/* 2x Akıllı Büyüteç Merceği (pointer-events-none) */}
+            <SmartMagnifierLens
+              active={isMagnifierActive}
+              stageRef={stageRef}
+              drawingCanvasRef={canvasRef}
+              onClose={() => setIsMagnifierActive(false)}
+              lensSize={172}
+              zoomFactor={2}
             />
           </div>
             );

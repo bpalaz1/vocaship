@@ -3850,6 +3850,7 @@ function SmartBoardConsoleInner({
         isTeacher={isTeacher}
         isClozeDrawMode={isTeacher && activeTool === "cloze"}
         isMagnifierActive={isTeacher && isMagnifierActive}
+        onCloseMagnifier={() => setIsMagnifierActive(false)}
         spotlight={spotlight}
         onSpotlightChange={handleSpotlightChange}
         pageLayer={activePageLayer}
@@ -4196,19 +4197,37 @@ function SmartBoardConsoleInner({
                   <button
                     type="button"
                     onClick={() => {
+                      if (isMagnifierActive && !isFocusPopoverOpen) {
+                        setIsMagnifierActive(false);
+                        return;
+                      }
                       const next = !isFocusPopoverOpen;
                       closeAllToolPopovers();
                       setIsFocusPopoverOpen(next);
                     }}
                     className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
-                      spotlight.active || isMagnifierActive || isFocusPopoverOpen
+                      isMagnifierActive
+                        ? "bg-indigo-600 text-white border border-indigo-400 shadow-md shadow-indigo-600/35"
+                        : spotlight.active || isFocusPopoverOpen
                         ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
                         : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
                     }`}
-                    title="🔦 Odak Perdesi & 🔍 Büyüteç"
+                    title={
+                      isMagnifierActive
+                        ? "🔍 Büyüteç Aktif (Kapatmak için tıkla veya Esc)"
+                        : "🔦 Odak Perdesi & 🔍 Büyüteç"
+                    }
                   >
-                    <Flashlight className="w-4 h-4" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80 absolute bottom-1 right-1" />
+                    {isMagnifierActive ? (
+                      <Search className="w-4 h-4" />
+                    ) : (
+                      <Flashlight className="w-4 h-4" />
+                    )}
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full absolute bottom-1 right-1 ${
+                        isMagnifierActive ? "bg-emerald-300 animate-pulse" : "bg-amber-400/80"
+                      }`}
+                    />
                   </button>
 
                   {isFocusPopoverOpen && (
