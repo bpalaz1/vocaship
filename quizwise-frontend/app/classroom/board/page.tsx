@@ -3806,7 +3806,7 @@ function SmartBoardConsoleInner({
       <LaserPointerOverlay
         trail={laserTrail}
         pings={laserPings}
-        trailDurationMs={350}
+        trailDurationMs={280}
         headFadeMs={1200}
         pingDurationMs={500}
         defaultColor="#ff1744"

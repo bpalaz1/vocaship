@@ -59,7 +59,7 @@ function hexToRgba(hex: string, alpha: number): string {
 export default function LaserPointerOverlay({
   trail,
   pings = [],
-  trailDurationMs = 350,
+  trailDurationMs = 280,
   headFadeMs = 1200,
   pingDurationMs = 500,
   defaultColor = DEFAULT_LASER_RED,
@@ -146,14 +146,14 @@ export default function LaserPointerOverlay({
             const x2 = curr.nx * w;
             const y2 = curr.ny * h;
 
-            // Dış neon iz katmanı (6px -> 0px)
+            // Dış neon iz katmanı (2.5px -> 0px, keskin 280ms kuyruk)
             ctx.save();
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
             ctx.strokeStyle = segColor;
-            ctx.globalAlpha = Math.min(0.95, smoothLife);
-            ctx.lineWidth = Math.max(0.5, 6 * life * dpr);
-            ctx.shadowBlur = 22 * dpr;
+            ctx.globalAlpha = Math.min(0.9, smoothLife);
+            ctx.lineWidth = Math.max(0.35, 2.5 * life * dpr);
+            ctx.shadowBlur = 10 * dpr;
             ctx.shadowColor = segColor;
             ctx.beginPath();
             ctx.moveTo(x1, y1);
@@ -161,11 +161,11 @@ export default function LaserPointerOverlay({
             ctx.stroke();
 
             // İç parlak beyaz çekirdek izi
-            ctx.shadowBlur = 6 * dpr;
+            ctx.shadowBlur = 3 * dpr;
             ctx.shadowColor = "#ffffff";
             ctx.strokeStyle = "#ffffff";
-            ctx.globalAlpha = Math.min(0.85, smoothLife * 0.85);
-            ctx.lineWidth = Math.max(0.35, 2.2 * life * dpr);
+            ctx.globalAlpha = Math.min(0.8, smoothLife * 0.8);
+            ctx.lineWidth = Math.max(0.25, 1.0 * life * dpr);
             ctx.beginPath();
             ctx.moveTo(x1, y1);
             ctx.lineTo(x2, y2);
@@ -228,7 +228,7 @@ export default function LaserPointerOverlay({
         className="pointer-events-none absolute inset-0 w-full h-full"
       />
 
-      {/* 2. Tıklama Dalgası (500ms Ping Ripple) */}
+      {/* 2. Tıklama Dalgası (Keskin Ping Ripple: scale 0.4 -> 1.8, 1.5px kenar) */}
       {activePings.map((ping) => {
         const pingColor = ping.color || defaultColor;
         return (
@@ -238,10 +238,10 @@ export default function LaserPointerOverlay({
               style={{
                 left: `${ping.nx * 100}%`,
                 top: `${ping.ny * 100}%`,
-                width: "26px",
-                height: "26px",
-                border: `2.5px solid ${pingColor}`,
-                boxShadow: `0 0 12px ${pingColor}, 0 0 26px ${hexToRgba(pingColor, 0.75)}, inset 0 0 10px ${hexToRgba(pingColor, 0.45)}`,
+                width: "16px",
+                height: "16px",
+                border: `1.5px solid ${pingColor}`,
+                boxShadow: `0 0 6px ${pingColor}, 0 0 12px ${hexToRgba(pingColor, 0.65)}`,
               }}
             />
             <span
@@ -249,18 +249,18 @@ export default function LaserPointerOverlay({
               style={{
                 left: `${ping.nx * 100}%`,
                 top: `${ping.ny * 100}%`,
-                width: "16px",
-                height: "16px",
-                border: "1.5px solid rgba(255, 255, 255, 0.9)",
-                boxShadow: `0 0 10px ${pingColor}`,
-                animationDelay: "60ms",
+                width: "10px",
+                height: "10px",
+                border: "1px solid rgba(255, 255, 255, 0.85)",
+                boxShadow: `0 0 5px ${pingColor}`,
+                animationDelay: "50ms",
               }}
             />
           </React.Fragment>
         );
       })}
 
-      {/* 3. Gerçekçi 3 Katmanlı Parlayan Lazer Noktası */}
+      {/* 3. Keskin ve Gerçekçi 3 Katmanlı Parlayan Lazer Noktası */}
       {head && headAlpha > 0.01 && (
         <div
           className="pointer-events-none absolute"
@@ -271,36 +271,36 @@ export default function LaserPointerOverlay({
             transition: "opacity 90ms linear",
           }}
         >
-          {/* Katman 3: Dış Yanıp Sönen / Nefes Alan Hale (36px) */}
+          {/* Katman 3: Dış Yanıp Sönen / Nefes Alan Hale (15px) */}
           <span
             className="pointer-events-none absolute rounded-full animate-laser-halo"
             style={{
-              width: "36px",
-              height: "36px",
-              background: `radial-gradient(circle, ${hexToRgba(headColor, 0.55)} 0%, ${hexToRgba(headColor, 0.22)} 48%, ${hexToRgba(headColor, 0)} 75%)`,
-              boxShadow: `0 0 28px ${hexToRgba(headColor, 0.55)}`,
+              width: "15px",
+              height: "15px",
+              background: `radial-gradient(circle, ${hexToRgba(headColor, 0.52)} 0%, ${hexToRgba(headColor, 0.2)} 52%, ${hexToRgba(headColor, 0)} 78%)`,
+              boxShadow: `0 0 10px ${hexToRgba(headColor, 0.45)}`,
             }}
           />
 
-          {/* Katman 2: Orta Neon Halka (18px yoğun glow) */}
+          {/* Katman 2: Orta Kırmızı Neon Halka (8px, dar glow) */}
           <span
             className="pointer-events-none absolute rounded-full -translate-x-1/2 -translate-y-1/2"
             style={{
-              width: "18px",
-              height: "18px",
-              background: `radial-gradient(circle, #ffffff 0%, ${headColor} 52%, ${hexToRgba(headColor, 0.35)} 100%)`,
-              boxShadow: `0 0 10px ${headColor}, 0 0 24px ${headColor}, 0 0 42px ${hexToRgba(headColor, 0.72)}`,
+              width: "8px",
+              height: "8px",
+              background: `radial-gradient(circle, #ffffff 0%, ${headColor} 58%, ${hexToRgba(headColor, 0.4)} 100%)`,
+              boxShadow: `0 0 4px ${headColor}, 0 0 10px ${hexToRgba(headColor, 0.75)}`,
             }}
           />
 
-          {/* Katman 1: İç Sıcak Beyaz Çekirdek (7px saf beyaz / açık pembe merkez) */}
+          {/* Katman 1: İç Sıcak Beyaz Çekirdek (3.5px saf beyaz merkez) */}
           <span
             className="pointer-events-none absolute rounded-full animate-laser-core"
             style={{
-              width: "7px",
-              height: "7px",
+              width: "3.5px",
+              height: "3.5px",
               backgroundColor: "#ffffff",
-              boxShadow: `0 0 6px #ffffff, 0 0 10px #ffcdd2, 0 0 14px ${headColor}`,
+              boxShadow: `0 0 3px #ffffff, 0 0 5px #ffcdd2`,
             }}
           />
         </div>

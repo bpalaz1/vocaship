@@ -218,11 +218,11 @@ html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
 @keyframes laserHaloPulse {
   0%, 100% {
     transform: translate(-50%, -50%) scale(0.85);
-    opacity: 0.45;
+    opacity: 0.35;
   }
   50% {
-    transform: translate(-50%, -50%) scale(1.25);
-    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1.18);
+    opacity: 0.8;
   }
 }
 
@@ -232,18 +232,18 @@ html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
     opacity: 0.94;
   }
   50% {
-    transform: translate(-50%, -50%) scale(1.08);
+    transform: translate(-50%, -50%) scale(1.06);
     opacity: 1;
   }
 }
 
 @keyframes laserPingRipple {
   0% {
-    transform: translate(-50%, -50%) scale(0.3);
-    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.88;
   }
   100% {
-    transform: translate(-50%, -50%) scale(2.8);
+    transform: translate(-50%, -50%) scale(1.8);
     opacity: 0;
   }
 }
