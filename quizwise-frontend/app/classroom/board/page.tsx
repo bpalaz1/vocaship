@@ -115,6 +115,9 @@ import { API_BASE } from "../../config";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
+import LaserPointerOverlay, {
+  type LaserPingItem,
+} from "../../components/shared/LaserPointerOverlay";
 import {
   useBoardRealtimeSync,
   BoardStrokeEvent,
@@ -623,7 +626,7 @@ function SmartBoardConsoleInner({
   const [penColor, setPenColor] = useState<string>("#ef4444");
   const [isPenPopoverOpen, setIsPenPopoverOpen] = useState(false);
   const [isLaserPopoverOpen, setIsLaserPopoverOpen] = useState(false);
-  const [laserColor, setLaserColor] = useState<string>("#EF4444");
+  const [laserColor, setLaserColor] = useState<string>("#ff1744");
   const [isShapePopoverOpen, setIsShapePopoverOpen] = useState(false);
   const [isFocusPopoverOpen, setIsFocusPopoverOpen] = useState(false);
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState(false);
@@ -886,11 +889,22 @@ function SmartBoardConsoleInner({
     } catch {}
   }, []);
 
-  // Lazer İşaretçi (1.2 saniye sonra kaybolan iz)
+  // Gerçekçi Lazer İşaretçi (15 noktalı kuyruk izi + 500ms tıklama ping halkaları)
   const [laserTrail, setLaserTrail] = useState<
     Array<{ nx: number; ny: number; ts: number; color: string }>
   >([]);
+  const [laserPings, setLaserPings] = useState<LaserPingItem[]>([]);
   const isLaserDownRef = useRef(false);
+  const lastLaserNetEmitRef = useRef(0);
+
+  const triggerLaserPing = useCallback((nx: number, ny: number, color: string) => {
+    const now = Date.now();
+    const id = `ping-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    setLaserPings((prev) => [
+      ...prev.filter((p) => now - p.ts < 560).slice(-6),
+      { id, nx, ny, ts: now, color },
+    ]);
+  }, []);
 
   // Tahta Metin Kutusu
   const [textInputBox, setTextInputBox] = useState<{
@@ -1427,13 +1441,22 @@ function SmartBoardConsoleInner({
 
   // Lazer izini 1.2 saniye sonra otomatik temizle
   useEffect(() => {
-    if (laserTrail.length === 0) return;
+    if (laserTrail.length === 0 && laserPings.length === 0) return;
     const timer = setInterval(() => {
-      const cutoff = Date.now() - 1200;
-      setLaserTrail((prev) => prev.filter((p) => p.ts >= cutoff));
-    }, 80);
+      const now = Date.now();
+      const trailCutoff = now - 1300;
+      const pingCutoff = now - 600;
+      setLaserTrail((prev) => {
+        const next = prev.filter((p) => p.ts >= trailCutoff);
+        return next.length === prev.length ? prev : next;
+      });
+      setLaserPings((prev) => {
+        const next = prev.filter((p) => p.ts >= pingCutoff);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 120);
     return () => clearInterval(timer);
-  }, [laserTrail.length]);
+  }, [laserTrail.length, laserPings.length]);
 
   // Fullscreen Kontrolü
   const toggleFullscreen = () => {
@@ -2636,17 +2659,23 @@ function SmartBoardConsoleInner({
       ctx.fillText(payload.text, payload.x * sx, payload.y * sy);
       ctx.restore();
     },
-    onRemoteLaser: ({ nx, ny, color }) => {
+    onRemoteLaser: ({ nx, ny, color, ping }) => {
       if (typeof nx !== "number" || typeof ny !== "number") return;
+      const clampedX = Math.max(0, Math.min(1, nx));
+      const clampedY = Math.max(0, Math.min(1, ny));
+      const resolvedColor = typeof color === "string" && color ? color : "#ff1744";
       setLaserTrail((prev) => [
-        ...prev.slice(-18),
+        ...prev.slice(-14),
         {
-          nx: Math.max(0, Math.min(1, nx)),
-          ny: Math.max(0, Math.min(1, ny)),
+          nx: clampedX,
+          ny: clampedY,
           ts: Date.now(),
-          color: typeof color === "string" && color ? color : "#EF4444",
+          color: resolvedColor,
         },
       ]);
+      if (ping) {
+        triggerLaserPing(clampedX, clampedY, resolvedColor);
+      }
     },
     onRemoteClear: () => {
       const canvas = canvasRef.current;
@@ -3220,17 +3249,22 @@ function SmartBoardConsoleInner({
         redrawAllStrokes();
       } else if (msg.type === "LASER_MOVE" && msg.visible !== false) {
         if (typeof msg.x === "number" && typeof msg.y === "number") {
+          const clampedX = Math.max(0, Math.min(1, msg.x));
+          const clampedY = Math.max(0, Math.min(1, msg.y));
           const remoteColor =
-            typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#EF4444";
+            typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#ff1744";
           setLaserTrail((prev) => [
-            ...prev.slice(-18),
+            ...prev.slice(-14),
             {
-              nx: Math.max(0, Math.min(1, msg.x)),
-              ny: Math.max(0, Math.min(1, msg.y)),
+              nx: clampedX,
+              ny: clampedY,
               ts: Date.now(),
               color: remoteColor,
             },
           ]);
+          if (msg.ping) {
+            triggerLaserPing(clampedX, clampedY, remoteColor);
+          }
         }
       } else if (msg.type === "CLEAR_PAGE") {
         const pNum = typeof msg.pageNum === "number" ? msg.pageNum : 1;
@@ -3442,30 +3476,36 @@ function SmartBoardConsoleInner({
     }
   };
 
-  const pushLaserPoint = (clientX: number, clientY: number) => {
+  const pushLaserPoint = (clientX: number, clientY: number, isPing = false) => {
     const targetEl = stageRef.current || workspaceRef.current;
     if (!targetEl) return;
     const rect = targetEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-    const activeLaserColor = laserColor || "#EF4444";
+    const activeLaserColor = laserColor || "#ff1744";
+    const now = Date.now();
     setLaserTrail((prev) => [
-      ...prev.slice(-18),
-      { nx, ny, ts: Date.now(), color: activeLaserColor },
+      ...prev.slice(-14),
+      { nx, ny, ts: now, color: activeLaserColor },
     ]);
-    if (isTeacher) {
-      broadcastLaser(nx, ny, activeLaserColor);
+    if (isPing) {
+      triggerLaserPing(nx, ny, activeLaserColor);
+    }
+    if (isTeacher && (isPing || now - lastLaserNetEmitRef.current >= 28)) {
+      lastLaserNetEmitRef.current = now;
+      broadcastLaser(nx, ny, activeLaserColor, isPing);
       teacherPublish(
         {
           type: "LASER_MOVE",
           x: nx,
           y: ny,
           color: activeLaserColor,
+          ping: isPing,
           pageNum: currentPdfPage,
           visible: true,
         },
-        { reliable: false }
+        { reliable: isPing }
       );
     }
   };
@@ -3486,7 +3526,7 @@ function SmartBoardConsoleInner({
     if (activeTool === "laser") {
       if (!isTeacher) return;
       isLaserDownRef.current = true;
-      pushLaserPoint(clientX, clientY);
+      pushLaserPoint(clientX, clientY, true);
       return;
     }
 
@@ -3740,58 +3780,18 @@ function SmartBoardConsoleInner({
     shapeSnapshotRef.current = null;
   };
 
-  // 🔴 İnce & Çok Renkli Lazer İşaretçi Katmanı (Normalize % koordinatlarla her scale'de piksel hassas)
+  // 🔴 Gerçekçi 3 Katmanlı Parlayan Lazer İşaretçi + 350ms Kuyruk İzi + 500ms Tıklama Halkası
   const renderLaserSvg = () => {
-    if (laserTrail.length === 0) return null;
-    const now = Date.now();
-    const head = laserTrail[laserTrail.length - 1];
-    const headColor = head?.color || "#EF4444";
-    const headOpacity = Math.max(0, 1 - (now - head.ts) / 1100);
-
+    if (laserTrail.length === 0 && laserPings.length === 0) return null;
     return (
-      <svg className="pointer-events-none absolute inset-0 w-full h-full z-30">
-        {laserTrail.map((pt, i) => {
-          if (i === 0) return null;
-          const prev = laserTrail[i - 1];
-          // Uzak sıçramalarda çizgi bağlama (yeni dokunuş başlangıcı)
-          if (pt.ts - prev.ts > 260) return null;
-          const age = (now - pt.ts) / 1000;
-          const opacity = Math.max(0, (1 - age) * 0.85);
-          if (opacity <= 0.02) return null;
-          const segColor = pt.color || "#EF4444";
-          return (
-            <line
-              key={`seg-${pt.ts}-${i}`}
-              x1={`${prev.nx * 100}%`}
-              y1={`${prev.ny * 100}%`}
-              x2={`${pt.nx * 100}%`}
-              y2={`${pt.ny * 100}%`}
-              stroke={segColor}
-              strokeOpacity={opacity}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-            />
-          );
-        })}
-        {head && headOpacity > 0.02 && (
-          <g style={{ filter: `drop-shadow(0 0 6px ${headColor})` }}>
-            <circle
-              cx={`${head.nx * 100}%`}
-              cy={`${head.ny * 100}%`}
-              r={4.2}
-              fill={headColor}
-              fillOpacity={headOpacity}
-            />
-            <circle
-              cx={`${head.nx * 100}%`}
-              cy={`${head.ny * 100}%`}
-              r={1.6}
-              fill="#ffffff"
-              fillOpacity={Math.min(1, headOpacity + 0.15)}
-            />
-          </g>
-        )}
-      </svg>
+      <LaserPointerOverlay
+        trail={laserTrail}
+        pings={laserPings}
+        trailDurationMs={350}
+        headFadeMs={1200}
+        pingDurationMs={500}
+        defaultColor="#ff1744"
+      />
     );
   };
 
@@ -4145,7 +4145,7 @@ function SmartBoardConsoleInner({
                   {isLaserPopoverOpen && (
                     <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
                       {[
-                        { color: "#EF4444", label: "Kırmızı Lazer" },
+                        { color: "#ff1744", label: "Kırmızı Lazer" },
                         { color: "#10B981", label: "Yeşil Lazer" },
                         { color: "#3B82F6", label: "Mavi Lazer" },
                         { color: "#F59E0B", label: "Sarı / Amber Lazer" },

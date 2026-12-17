@@ -213,3 +213,49 @@ html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
     opacity: 0;
   }
 }
+
+/* Gerçekçi Akıllı Tahta Lazer İşaretçi Animasyonları */
+@keyframes laserHaloPulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 0.95;
+  }
+}
+
+@keyframes laserCoreShimmer {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.95);
+    opacity: 0.94;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes laserPingRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.8);
+    opacity: 0;
+  }
+}
+
+.animate-laser-halo {
+  animation: laserHaloPulse 0.85s ease-in-out infinite;
+}
+
+.animate-laser-core {
+  animation: laserCoreShimmer 0.42s ease-in-out infinite;
+}
+
+.animate-laser-ping {
+  animation: laserPingRipple 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

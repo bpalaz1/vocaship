@@ -40,6 +40,10 @@ import {
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAppTheme } from "../../context/ThemeContext";
+import LaserPointerOverlay, {
+  type LaserPingItem,
+  type LaserTrailPoint,
+} from "../../components/shared/LaserPointerOverlay";
 
 export interface EventSmartBoardProps {
   eventId: string;
@@ -64,13 +68,6 @@ interface BoardTextItem {
   y: number;
   text: string;
   color: string;
-}
-
-interface LaserSpot {
-  x: number;
-  y: number;
-  color: string;
-  ts: number;
 }
 
 const PEN_COLORS = [
@@ -168,9 +165,31 @@ export default function EventSmartBoard({
   const [draftSharedText, setDraftSharedText] = useState<string>(initialSharedText || "");
   const [pendingCanvasText, setPendingCanvasText] = useState<{ x: number; y: number; value: string } | null>(null);
 
-  // Lazer İşaretçi
-  const [laserSpot, setLaserSpot] = useState<LaserSpot | null>(null);
+  // Gerçekçi Lazer İşaretçi (15 noktalı kuyruk izi + 500ms tıklama ping halkaları)
+  const [laserTrail, setLaserTrail] = useState<LaserTrailPoint[]>([]);
+  const [laserPings, setLaserPings] = useState<LaserPingItem[]>([]);
   const lastLaserSendRef = useRef<number>(0);
+
+  const pushBoardLaserPoint = useCallback(
+    (nx: number, ny: number, color: string, isPing = false) => {
+      const now = Date.now();
+      const clampedX = Math.max(0, Math.min(1, nx));
+      const clampedY = Math.max(0, Math.min(1, ny));
+      const laserHex = color.toLowerCase() === "#ef4444" ? "#ff1744" : color || "#ff1744";
+      setLaserTrail((prev) => [
+        ...prev.slice(-14),
+        { nx: clampedX, ny: clampedY, ts: now, color: laserHex },
+      ]);
+      if (isPing) {
+        const id = `ev-ping-${now}-${Math.random().toString(36).slice(2, 7)}`;
+        setLaserPings((prev) => [
+          ...prev.filter((p) => now - p.ts < 560).slice(-6),
+          { id, nx: clampedX, ny: clampedY, ts: now, color: laserHex },
+        ]);
+      }
+    },
+    []
+  );
 
   // Tuval & Sayfa Bazlı Çizim / Metin Deposu
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -253,14 +272,22 @@ export default function EventSmartBoard({
     redrawCanvas(currentPage);
   }, [currentPage, pdfPages.length, redrawCanvas]);
 
-  // Lazer noktasını 900ms sonra söndür
+  // Eski lazer izi & ping halkalarını temizle
   useEffect(() => {
-    if (!laserSpot) return;
-    const timer = setTimeout(() => {
-      setLaserSpot((prev) => (prev && Date.now() - prev.ts >= 850 ? null : prev));
-    }, 900);
-    return () => clearTimeout(timer);
-  }, [laserSpot]);
+    if (laserTrail.length === 0 && laserPings.length === 0) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setLaserTrail((prev) => {
+        const next = prev.filter((p) => now - p.ts < 1300);
+        return next.length === prev.length ? prev : next;
+      });
+      setLaserPings((prev) => {
+        const next = prev.filter((p) => now - p.ts < 600);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 120);
+    return () => clearInterval(timer);
+  }, [laserTrail.length, laserPings.length]);
 
   // ArrayBuffer'dan PDF sayfalarını DataURL olarak render et
   const renderPdfBuffer = useCallback(async (buffer: ArrayBuffer) => {
@@ -361,12 +388,12 @@ export default function EventSmartBoard({
             setPdfPages([]);
           }
         } else if (msg.type === "EVENT_BOARD_LASER") {
-          setLaserSpot({
-            x: Number(msg.x || 0),
-            y: Number(msg.y || 0),
-            color: String(msg.color || "#ef4444"),
-            ts: Date.now(),
-          });
+          pushBoardLaserPoint(
+            Number(msg.x || 0),
+            Number(msg.y || 0),
+            String(msg.color || "#ff1744"),
+            Boolean(msg.ping)
+          );
         } else if (msg.type === "EVENT_BOARD_DRAW_PERM") {
           const allowed = Boolean(msg.allowed);
           setAllowParticipantDraw(allowed);
@@ -383,7 +410,7 @@ export default function EventSmartBoard({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, fetchRemoteBoardPdf, redrawCanvas, onNotify]);
+  }, [room, fetchRemoteBoardPdf, redrawCanvas, onNotify, pushBoardLaserPoint]);
 
   // Organizatör PDF yükleme
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -520,8 +547,13 @@ export default function EventSmartBoard({
     const pt = getNormalizedPoint(e);
 
     if (activeTool === "laser") {
-      setLaserSpot({ x: pt.x, y: pt.y, color: penColor, ts: Date.now() });
-      void publishBoardData({ type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: penColor }, false);
+      const laserHex = penColor.toLowerCase() === "#ef4444" ? "#ff1744" : penColor || "#ff1744";
+      pushBoardLaserPoint(pt.x, pt.y, laserHex, true);
+      lastLaserSendRef.current = Date.now();
+      void publishBoardData(
+        { type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: laserHex, ping: true },
+        true
+      );
       return;
     }
 
@@ -549,12 +581,15 @@ export default function EventSmartBoard({
     const pt = getNormalizedPoint(e);
 
     if (activeTool === "laser") {
-      if (e.buttons === 0 && e.pointerType === "mouse") return;
-      setLaserSpot({ x: pt.x, y: pt.y, color: penColor, ts: Date.now() });
+      const laserHex = penColor.toLowerCase() === "#ef4444" ? "#ff1744" : penColor || "#ff1744";
+      pushBoardLaserPoint(pt.x, pt.y, laserHex, false);
       const now = Date.now();
-      if (now - lastLaserSendRef.current > 45) {
+      if (now - lastLaserSendRef.current > 32) {
         lastLaserSendRef.current = now;
-        void publishBoardData({ type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: penColor }, false);
+        void publishBoardData(
+          { type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: laserHex, ping: false },
+          false
+        );
       }
       return;
     }
@@ -1029,28 +1064,15 @@ export default function EventSmartBoard({
               </div>
             )}
 
-            {/* Canlı Lazer Noktası */}
-            {laserSpot && (
-              <div
-                className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 transition-all duration-75"
-                style={{
-                  left: `${laserSpot.x * 100}%`,
-                  top: `${laserSpot.y * 100}%`,
-                }}
-              >
-                <span
-                  className="block w-3.5 h-3.5 rounded-full animate-ping absolute inset-0 opacity-70"
-                  style={{ backgroundColor: laserSpot.color }}
-                />
-                <span
-                  className="block w-3.5 h-3.5 rounded-full shadow-lg border border-white relative"
-                  style={{
-                    backgroundColor: laserSpot.color,
-                    boxShadow: `0 0 14px 4px ${laserSpot.color}`,
-                  }}
-                />
-              </div>
-            )}
+            {/* Gerçekçi 3 Katmanlı Parlayan Lazer Noktası + Kuyruk İzi + Ping Halkası */}
+            <LaserPointerOverlay
+              trail={laserTrail}
+              pings={laserPings}
+              trailDurationMs={350}
+              headFadeMs={1200}
+              pingDurationMs={500}
+              defaultColor="#ff1744"
+            />
           </div>
         )}
       </div>
