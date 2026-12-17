@@ -1533,6 +1533,8 @@ function SmartBoardConsoleInner({
   };
 
   const lastLoadedPdfVersionRef = useRef<number>(0);
+  const lastLoadedFileUrlRef = useRef<string>("");
+  const inFlightFileUrlRef = useRef<string>("");
   const serverPdfMetaRef = useRef<{
     pdfUrl: string;
     fileName: string;
@@ -1866,6 +1868,8 @@ function SmartBoardConsoleInner({
         return await renderPdfFromArrayBuffer(arrayBuffer, fileName, targetPage);
       }
 
+      // Önce activeFileType'ı güncelle ki yükleme sırasında asla PDF iframe dalına düşüp PPTX indirmesin
+      setActiveFileType(resolvedType);
       setPdfFileName(fileName);
       setPdfUrl("remote-synced");
       setPdfPageImages([]);
@@ -1907,7 +1911,15 @@ function SmartBoardConsoleInner({
       fileType?: BoardFileType,
       activeSheet?: string
     ) => {
-      if (version && version === lastLoadedPdfVersionRef.current) {
+      const fullUrl = pdfPathOrUrl.startsWith("http")
+        ? pdfPathOrUrl
+        : `${API_BASE}${pdfPathOrUrl.startsWith("/") ? "" : "/"}${pdfPathOrUrl}`;
+
+      const alreadyLoaded =
+        (Boolean(version) && version === lastLoadedPdfVersionRef.current) ||
+        (Boolean(fullUrl) && fullUrl === lastLoadedFileUrlRef.current);
+
+      if (alreadyLoaded) {
         setCurrentPdfPage(pageNum);
         if (activeSheet) {
           setActiveExcelSheet(activeSheet);
@@ -1916,15 +1928,19 @@ function SmartBoardConsoleInner({
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
-      const fullUrl = pdfPathOrUrl.startsWith("http")
-        ? pdfPathOrUrl
-        : `${API_BASE}${pdfPathOrUrl.startsWith("/") ? "" : "/"}${pdfPathOrUrl}`;
+
+      if (fullUrl && inFlightFileUrlRef.current === fullUrl) {
+        return;
+      }
+
+      inFlightFileUrlRef.current = fullUrl;
       try {
         const res = await fetch(fullUrl);
         if (!res.ok) return;
         const buf = await res.arrayBuffer();
         const detectedType = fileType || detectBoardFileType(fileName, res.headers.get("content-type"));
         if (version) lastLoadedPdfVersionRef.current = version;
+        lastLoadedFileUrlRef.current = fullUrl;
         await renderUniversalFileFromArrayBuffer(
           buf,
           fileName || "Ders Dosyası",
@@ -1934,6 +1950,10 @@ function SmartBoardConsoleInner({
         );
       } catch (err) {
         console.warn("Sunucu dosya indirme hatası:", err);
+      } finally {
+        if (inFlightFileUrlRef.current === fullUrl) {
+          inFlightFileUrlRef.current = "";
+        }
       }
     },
     [renderUniversalFileFromArrayBuffer]
@@ -1965,8 +1985,10 @@ function SmartBoardConsoleInner({
         }
 
         if (!hasRemoteFile || isStaleSession) {
-          if (active && lastLoadedPdfVersionRef.current !== 0) {
+          if (active && (lastLoadedPdfVersionRef.current !== 0 || lastLoadedFileUrlRef.current !== "")) {
             lastLoadedPdfVersionRef.current = 0;
+            lastLoadedFileUrlRef.current = "";
+            inFlightFileUrlRef.current = "";
             setPdfFile(null);
             setPdfUrl(null);
             setPdfFileName(null);
@@ -2011,10 +2033,18 @@ function SmartBoardConsoleInner({
     e.target.value = "";
     if (!file) return;
     setPdfFile(file);
-    const url = URL.createObjectURL(file);
-    setPdfUrl(url);
 
     const detectedType = detectBoardFileType(file.name, file.type);
+    setActiveFileType(detectedType);
+    setPdfFileName(file.name);
+    // PPTX/DOCX/XLSX dosyalarını asla blob URL ile iframe'e verme (tarayıcı indirmesini tetikler)
+    if (detectedType === "pdf") {
+      const url = URL.createObjectURL(file);
+      setPdfUrl(url);
+    } else {
+      setPdfUrl("local-parsed");
+    }
+
     let extractedFullText = "";
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -2046,6 +2076,11 @@ function SmartBoardConsoleInner({
           data.file_ext ||
           (file.name.includes(".") ? `.${file.name.split(".").pop()?.toLowerCase()}` : undefined);
         lastLoadedPdfVersionRef.current = ver;
+        if (servedUrl) {
+          lastLoadedFileUrlRef.current = servedUrl.startsWith("http")
+            ? servedUrl
+            : `${API_BASE}${servedUrl.startsWith("/") ? "" : "/"}${servedUrl}`;
+        }
         serverPdfMetaRef.current = {
           pdfUrl: servedUrl,
           fileName: data.active_pdf_filename || file.name,
@@ -2095,6 +2130,8 @@ function SmartBoardConsoleInner({
     strokesByPageRef.current = {};
     serverPdfMetaRef.current = null;
     lastLoadedPdfVersionRef.current = 0;
+    lastLoadedFileUrlRef.current = "";
+    inFlightFileUrlRef.current = "";
     handleClearCanvas();
     broadcastPdfClear();
     const roomKeyLower = String(classId || "").trim().toLowerCase();
@@ -3233,6 +3270,8 @@ function SmartBoardConsoleInner({
         strokesByPageRef.current = {};
         serverPdfMetaRef.current = null;
         lastLoadedPdfVersionRef.current = 0;
+        lastLoadedFileUrlRef.current = "";
+        inFlightFileUrlRef.current = "";
         redrawAllStrokes();
       } else if (msg.type === "MATERIAL_SHARED") {
         setIncomingMaterial({
@@ -5231,11 +5270,12 @@ function SmartBoardConsoleInner({
                           ))}
                         </div>
                       ) : (
-                        <iframe
-                          src={`${pdfUrl}#toolbar=0&navpanes=0`}
-                          className="w-full aspect-[1/1.414] block border-none pointer-events-none"
-                          title="Ders PDF Sunumu"
-                        />
+                        <div className="w-full min-h-[420px] bg-white flex flex-col items-center justify-center gap-3 p-8 text-slate-600 select-none">
+                          <div className="w-8 h-8 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                          <span className="text-xs font-semibold">
+                            {t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}
+                          </span>
+                        </div>
                       )}
 
                       {renderStageBackgroundAndTemplate(true)}

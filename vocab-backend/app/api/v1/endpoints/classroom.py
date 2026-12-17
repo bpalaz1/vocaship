@@ -1547,14 +1547,13 @@ async def get_board_file(class_id: str):
     _, ext = os.path.splitext(file_path)
     default_mime, _ = _ALLOWED_BOARD_FILE_MIME.get(ext.lower(), ("application/octet-stream", "pdf"))
     media_type = state.get("mime_type") or default_mime
-    filename = state.get("active_pdf_filename") or f"{_safe_board_class_id(norm_cid)}{ext}"
     return FileResponse(
         path=file_path,
         media_type=media_type,
-        filename=filename,
         headers={
+            "Content-Disposition": "inline",
             "Access-Control-Allow-Origin": "*",
-            "Cache-Control": "no-store, max-age=0",
+            "Cache-Control": "public, max-age=3600",
         },
     )
 

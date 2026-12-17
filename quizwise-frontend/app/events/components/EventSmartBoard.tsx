@@ -173,6 +173,8 @@ export default function EventSmartBoard({
   // Viewport & Stage referansları (gerçek zoom boyutlandırma ve kaydırma için)
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const lastLoadedBoardPdfUrlRef = useRef<string>("");
+  const inFlightBoardPdfUrlRef = useRef<string>("");
 
   // Gerçekçi Lazer İşaretçi (15 noktalı kuyruk izi + 500ms tıklama ping halkaları)
   const [laserTrail, setLaserTrail] = useState<LaserTrailPoint[]>([]);
@@ -369,21 +371,34 @@ export default function EventSmartBoard({
     }
   }, [onNotify]);
 
-  // Backend'den kayıtlı PDF'i çek
+  // Backend'den kayıtlı PDF'i çek (aynı URL zaten yüklüyse tekrar fetch etme)
   const fetchRemoteBoardPdf = useCallback(
     async (versionTag?: number | string) => {
       const cleanBase = API_BASE.replace(/\/+$/, "");
       const url = `${cleanBase}/api/v1/events/${encodeURIComponent(eventId)}/board-pdf${
         versionTag ? `?v=${versionTag}` : ""
       }`;
+      if (
+        url === lastLoadedBoardPdfUrlRef.current ||
+        url === inFlightBoardPdfUrlRef.current
+      ) {
+        return;
+      }
+      inFlightBoardPdfUrlRef.current = url;
       try {
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await fetch(url);
         if (!res.ok) return;
         const buf = await res.arrayBuffer();
         if (buf.byteLength > 0) {
+          lastLoadedBoardPdfUrlRef.current = url;
           await renderPdfBuffer(buf);
         }
-      } catch {}
+      } catch {
+      } finally {
+        if (inFlightBoardPdfUrlRef.current === url) {
+          inFlightBoardPdfUrlRef.current = "";
+        }
+      }
     },
     [eventId, renderPdfBuffer]
   );

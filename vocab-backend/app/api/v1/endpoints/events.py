@@ -1781,7 +1781,8 @@ def get_event_board_pdf(event_id: str):
         path=target_path,
         media_type="application/pdf",
         headers={
-            "Cache-Control": "no-store, max-age=0",
+            "Content-Disposition": "inline",
+            "Cache-Control": "public, max-age=3600",
             "Access-Control-Allow-Origin": "*",
         },
     )
