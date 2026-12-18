@@ -13,28 +13,28 @@ export interface EventAmlLimit {
 
 export const EVENT_AML_LIMITS: Record<SupportedCurrency, EventAmlLimit> = {
   TRY: {
-    min: 50,
+    min: 0.01,
     max: 7500,
     symbol: "₺",
     code: "TRY",
     defaultPrice: 100,
-    rangeLabel: "50 – 7.500 ₺",
+    rangeLabel: "Maks. 7.500 ₺",
   },
   USD: {
-    min: 2,
+    min: 0.01,
     max: 250,
     symbol: "$",
     code: "USD",
     defaultPrice: 10,
-    rangeLabel: "$2 – $250",
+    rangeLabel: "Max $250",
   },
   EUR: {
-    min: 2,
+    min: 0.01,
     max: 250,
     symbol: "€",
     code: "EUR",
     defaultPrice: 10,
-    rangeLabel: "€2 – €250",
+    rangeLabel: "Max €250",
   },
 };
 
@@ -111,5 +111,5 @@ export function isEventPriceWithinAml(
   currency: SupportedCurrency
 ): boolean {
   const limits = EVENT_AML_LIMITS[currency] || EVENT_AML_LIMITS.USD;
-  return Number.isFinite(price) && price >= limits.min && price <= limits.max;
+  return Number.isFinite(price) && price > 0 && price <= limits.max;
 }

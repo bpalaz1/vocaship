@@ -223,13 +223,13 @@ class PayoutProfileUpsert(BaseModel):
 
 
 AML_LIMIT_ERROR_MSG = (
-    "Kara para ile mücadele ve ödeme güvenliği kuralları gereği ücret belirlenen alt/üst limitler içinde olmalıdır."
+    "Ücretli ders için 0'dan büyük ve izin verilen üst limit içinde bir tutar girin."
 )
 
 AML_PRICING_LIMITS: Dict[str, Dict[str, tuple]] = {
-    "TRY": {"per_session": (50.0, 7500.0), "monthly": (100.0, 30000.0)},
-    "USD": {"per_session": (2.0, 250.0), "monthly": (5.0, 1000.0)},
-    "EUR": {"per_session": (2.0, 250.0), "monthly": (5.0, 1000.0)},
+    "TRY": {"per_session": (0.01, 7500.0), "monthly": (0.01, 30000.0)},
+    "USD": {"per_session": (0.01, 250.0), "monthly": (0.01, 1000.0)},
+    "EUR": {"per_session": (0.01, 250.0), "monthly": (0.01, 1000.0)},
 }
 
 
@@ -251,18 +251,22 @@ def validate_aml_pricing_limits(
 
     if model == "free":
         if p != 0.0 or mp != 0.0:
-            raise ValueError(AML_LIMIT_ERROR_MSG)
+            raise ValueError("Ücretsiz sınıf için tutar 0 olmalıdır.")
         return
 
     limits = AML_PRICING_LIMITS[curr]
     if model in ("per_session", "both"):
-        min_p, max_p = limits["per_session"]
-        if p < min_p or p > max_p:
-            raise ValueError(AML_LIMIT_ERROR_MSG)
+        _, max_p = limits["per_session"]
+        if p <= 0.0:
+            raise ValueError("Ücretli bilet için 0'dan büyük bir tutar girin.")
+        if p > max_p:
+            raise ValueError(f"Ders başı ücret izin verilen üst limiti aşamaz (Maks. {int(max_p)} {curr}).")
     if model in ("monthly", "both"):
-        min_m, max_m = limits["monthly"]
-        if mp < min_m or mp > max_m:
-            raise ValueError(AML_LIMIT_ERROR_MSG)
+        _, max_m = limits["monthly"]
+        if mp <= 0.0:
+            raise ValueError("Ücretli aylık paket için 0'dan büyük bir tutar girin.")
+        if mp > max_m:
+            raise ValueError(f"Aylık ücret izin verilen üst limiti aşamaz (Maks. {int(max_m)} {curr}).")
 
 
 class ClassCreateRequest(BaseModel):

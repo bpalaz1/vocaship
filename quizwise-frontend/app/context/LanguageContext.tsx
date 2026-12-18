@@ -910,6 +910,8 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_remove_btn: "Arka Planı Kaldır",
     vbg_privacy_note: "Sanal arka plan tarayıcıda yerel olarak uygulanır ($0 Maliyet / Tarayıcı Tabanlı AI)",
     payout_settlement_currency_notice: "Yerel para birimi ({local}) gösterim içindir; uluslararası ödemeler/aktarımlar {settlement} üzerinden işlenir.",
+    ev_price_gt_zero: "Ücretli bilet için 0'dan büyük bir tutar girin.",
+    ev_price_max_err: "Bilet ücreti izin verilen üst limiti aşamaz.",
   },
   en: {
     // Welcome Screen (WelcomeVoyageModal)
@@ -1788,6 +1790,8 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_remove_btn: "Remove Background",
     vbg_privacy_note: "Virtual background runs locally in your browser ($0 Cost / Client-Side AI)",
     payout_settlement_currency_notice: "Local currency ({local}) is for display; international payouts and transfers are processed in {settlement}.",
+    ev_price_gt_zero: "Please enter an amount greater than 0 for a paid ticket.",
+    ev_price_max_err: "Ticket price cannot exceed the maximum allowed limit.",
   },
   de: {
     // Willkommensbildschirm (WelcomeVoyageModal)
@@ -2662,6 +2666,8 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_remove_btn: "Hintergrund entfernen",
     vbg_privacy_note: "Virtueller Hintergrund läuft lokal im Browser (0 $ Kosten / Browser-KI)",
     payout_settlement_currency_notice: "Die lokale Währung ({local}) dient der Anzeige; internationale Auszahlungen werden in {settlement} abgewickelt.",
+    ev_price_gt_zero: "Bitte gib für ein kostenpflichtiges Ticket einen Betrag größer als 0 ein.",
+    ev_price_max_err: "Der Ticketpreis darf das zulässige Maximum nicht überschreiten.",
   },
   es: {
     // Pantalla de Bienvenida (WelcomeVoyageModal)
@@ -3527,6 +3533,8 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_remove_btn: "Quitar Fondo",
     vbg_privacy_note: "El fondo virtual se aplica localmente en tu navegador ($0 Costo / IA Local)",
     payout_settlement_currency_notice: "La moneda local ({local}) es solo informativa; los pagos internacionales se procesan en {settlement}.",
+    ev_price_gt_zero: "Introduce un importe mayor que 0 para un boleto de pago.",
+    ev_price_max_err: "El precio del boleto no puede superar el límite máximo permitido.",
   },
   fr: {
     // Écran d'Accueil (WelcomeVoyageModal)
@@ -4392,6 +4400,8 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_remove_btn: "Retirer le Fond",
     vbg_privacy_note: "L'arrière-plan virtuel s'exécute localement dans votre navigateur (0 $ / IA Locale)",
     payout_settlement_currency_notice: "La devise locale ({local}) est affichée à titre indicatif ; les paiements internationaux sont traités en {settlement}.",
+    ev_price_gt_zero: "Veuillez saisir un montant supérieur à 0 pour un billet payant.",
+    ev_price_max_err: "Le prix du billet ne peut pas dépasser le plafond autorisé.",
   },
   it: {
     ...IT_RU_TRANSLATIONS.it,
@@ -4424,6 +4434,8 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_remove_btn: "Rimuovi Sfondo",
     vbg_privacy_note: "Lo sfondo virtuale viene eseguito localmente nel browser (0 $ / IA Locale)",
     payout_settlement_currency_notice: "La valuta locale ({local}) è solo per visualizzazione; i pagamenti internazionali vengono elaborati in {settlement}.",
+    ev_price_gt_zero: "Inserisci un importo maggiore di 0 per un biglietto a pagamento.",
+    ev_price_max_err: "Il prezzo del biglietto non può superare il limite massimo consentito.",
   },
   ru: {
     ...IT_RU_TRANSLATIONS.ru,
@@ -4456,6 +4468,8 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_remove_btn: "Убрать фон",
     vbg_privacy_note: "Виртуальный фон работает локально в браузере ($0 / Локальный ИИ)",
     payout_settlement_currency_notice: "Местная валюта ({local}) указана для отображения; международные выплаты обрабатываются в {settlement}.",
+    ev_price_gt_zero: "Введите сумму больше 0 для платного билета.",
+    ev_price_max_err: "Цена билета не может превышать максимально допустимый лимит.",
   },
 };
 

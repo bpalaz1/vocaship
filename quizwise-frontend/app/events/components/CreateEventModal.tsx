@@ -434,14 +434,13 @@ export default function CreateEventModal({
   })();
   const amlPriceError: string | null = (() => {
     if (!isPaidTicket) return null;
-    if (
-      !Number.isFinite(parsedTicketPriceLive) ||
-      parsedTicketPriceLive < activeAmlLimits.min ||
-      parsedTicketPriceLive > activeAmlLimits.max
-    ) {
+    if (!Number.isFinite(parsedTicketPriceLive) || parsedTicketPriceLive <= 0) {
+      return t("ev_price_gt_zero", "Ücretli bilet için 0'dan büyük bir tutar girin.");
+    }
+    if (parsedTicketPriceLive > activeAmlLimits.max) {
       return `${t(
-        "ev_aml_limit_err",
-        "Ödeme güvenliği ve AML kuralları gereği bilet ücreti izin verilen alt/üst limitler içinde olmalıdır."
+        "ev_price_max_err",
+        "Bilet ücreti izin verilen üst limiti aşamaz."
       )} (${activeAmlLimits.rangeLabel})`;
     }
     return null;
@@ -1287,12 +1286,12 @@ export default function CreateEventModal({
                         </label>
                         <input
                           type="number"
-                          min={activeAmlLimits.min}
+                          min="0.01"
                           max={activeAmlLimits.max}
                           step="any"
                           value={ticketPrice}
                           onChange={(e) => setTicketPrice(e.target.value)}
-                          placeholder={activeAmlLimits.rangeLabel}
+                          placeholder="0.01"
                           className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-bold focus:outline-none ${
                             amlPriceError
                               ? "border-rose-500 ring-1 ring-rose-500/40"
@@ -1324,27 +1323,19 @@ export default function CreateEventModal({
                       </div>
                     </div>
 
-                    {/* Canlı AML Güvenlik Limiti İpucu ve Kırmızı Uyarı */}
-                    <div
-                      className={`p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${
-                        amlPriceError
-                          ? isDark
-                            ? "bg-rose-950/60 border-rose-700 text-rose-200 font-semibold"
-                            : "bg-rose-50 border-rose-300 text-rose-900 font-semibold"
-                          : isDark
-                          ? "bg-slate-950/70 border-slate-700/80 text-slate-300"
-                          : "bg-white/90 border-amber-300 text-amber-950"
-                      }`}
-                    >
-                      <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      <div className="space-y-0.5">
-                        <div>
-                          {t("ev_aml_limit_hint", "Ödeme güvenliği (AML) limiti")}:{" "}
-                          <strong className="font-mono">{activeAmlLimits.rangeLabel}</strong>
-                        </div>
-                        {amlPriceError && <div>{amlPriceError}</div>}
+                    {/* Yalnızca <= 0 veya üst limit aşımında uyarı göster */}
+                    {amlPriceError && (
+                      <div
+                        className={`p-2.5 rounded-xl border text-[11px] flex items-start gap-2 font-semibold ${
+                          isDark
+                            ? "bg-rose-950/60 border-rose-700 text-rose-200"
+                            : "bg-rose-50 border-rose-300 text-rose-900"
+                        }`}
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{amlPriceError}</span>
                       </div>
-                    </div>
+                    )}
 
                     <div
                       className={`flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t ${

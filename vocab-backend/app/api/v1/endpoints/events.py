@@ -45,10 +45,10 @@ _ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "live")
 _PUBLIC_SHOWCASE_STATUSES = ("public_listed", "live")
 _CLOSED_EVENT_STATUSES = ("expired", "completed", "cancelled", "no_show")
 _MAX_ACTIVE_EVENTS_PER_HOST = 3
-_EVENT_AML_PRICE_LIMITS: Dict[str, tuple] = {
-    "TRY": (50.0, 7500.0),
-    "USD": (2.0, 250.0),
-    "EUR": (2.0, 250.0),
+_EVENT_MAX_PRICE_LIMITS: Dict[str, float] = {
+    "TRY": 7500.0,
+    "USD": 250.0,
+    "EUR": 250.0,
 }
 
 
@@ -58,12 +58,12 @@ def _validate_event_price_aml(
     is_paid: Optional[bool] = None,
 ) -> float:
     """
-    Ödeme güvenliği ve AML kuralları gereği kulüp bilet fiyatını doğrular.
+    Kulüp bilet fiyatını doğrular.
     Ücretsiz (is_paid=False veya price==0) kulüplerde 0.0 döndürür;
-    ücretli kulüplerde para birimine göre alt/üst sınırları zorlar (HTTP 422).
+    ücretli kulüplerde 0'dan büyük herhangi bir tutara izin verir (yalnızca üst limit korunur).
     """
     cur = str(currency or "TRY").strip().upper()
-    if cur not in _EVENT_AML_PRICE_LIMITS:
+    if cur not in _EVENT_MAX_PRICE_LIMITS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Desteklenmeyen para birimi. Lütfen TRY, USD veya EUR seçin.",
@@ -73,19 +73,18 @@ def _validate_event_price_aml(
     if is_paid is False or raw_price == 0.0:
         return 0.0
 
-    min_cap, max_cap = _EVENT_AML_PRICE_LIMITS[cur]
-    if raw_price < min_cap or raw_price > max_cap:
-        limit_str = (
-            "50–7.500 ₺ (TRY)"
-            if cur == "TRY"
-            else f"{int(min_cap)}–{int(max_cap)} {cur}"
-        )
+    if raw_price <= 0.0:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                "Ödeme güvenliği ve AML kuralları gereği kulüp ücreti belirlenen alt/üst limitler "
-                f"içinde olmalıdır ({limit_str})."
-            ),
+            detail="Ücretli bilet için 0'dan büyük bir tutar girin.",
+        )
+
+    max_cap = _EVENT_MAX_PRICE_LIMITS[cur]
+    if raw_price > max_cap:
+        max_str = "7.500 ₺ (TRY)" if cur == "TRY" else f"{int(max_cap)} {cur}"
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Bilet ücreti izin verilen üst limiti aşamaz (Maks. {max_str}).",
         )
     return round(raw_price, 2)
 _EVENT_PDF_DIR = (

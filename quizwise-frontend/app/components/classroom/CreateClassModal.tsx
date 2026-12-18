@@ -46,37 +46,25 @@ export interface CreateClassModalProps {
 const AML_LIMITS: Record<
   "TRY" | "USD" | "EUR",
   {
-    perSessionMin: number;
     perSessionMax: number;
-    monthlyMin: number;
     monthlyMax: number;
     symbol: string;
-    label: string;
   }
 > = {
   TRY: {
-    perSessionMin: 50,
     perSessionMax: 7500,
-    monthlyMin: 100,
     monthlyMax: 30000,
     symbol: "TL",
-    label: "Güvenlik limiti: Ders başı 50–7.500 TL, Aylık 100–30.000 TL",
   },
   USD: {
-    perSessionMin: 2,
     perSessionMax: 250,
-    monthlyMin: 5,
     monthlyMax: 1000,
     symbol: "USD",
-    label: "Güvenlik limiti: Ders başı 2–250 USD, Aylık 5–1.000 USD",
   },
   EUR: {
-    perSessionMin: 2,
     perSessionMax: 250,
-    monthlyMin: 5,
     monthlyMax: 1000,
     symbol: "EUR",
-    label: "Güvenlik limiti: Ders başı 2–250 EUR, Aylık 5–1.000 EUR",
   },
 };
 
@@ -191,14 +179,20 @@ export default function CreateClassModal({
     if (!isPaid) return null;
     if (billingModel === "per_session") {
       const p = Number(price);
-      if (!Number.isFinite(p) || p < activeCurrencyLimits.perSessionMin || p > activeCurrencyLimits.perSessionMax) {
-        return `Ders başı ücret ${activeCurrencyLimits.perSessionMin}–${activeCurrencyLimits.perSessionMax} ${activeCurrencyLimits.symbol} aralığında olmalıdır.`;
+      if (!Number.isFinite(p) || p <= 0) {
+        return "Ücretli bilet için 0'dan büyük bir tutar girin.";
+      }
+      if (p > activeCurrencyLimits.perSessionMax) {
+        return `Ders başı ücret en fazla ${activeCurrencyLimits.perSessionMax} ${activeCurrencyLimits.symbol} olabilir.`;
       }
     }
     if (billingModel === "monthly") {
       const mp = Number(monthlyPrice);
-      if (!Number.isFinite(mp) || mp < activeCurrencyLimits.monthlyMin || mp > activeCurrencyLimits.monthlyMax) {
-        return `Aylık tek ödeme ${activeCurrencyLimits.monthlyMin}–${activeCurrencyLimits.monthlyMax} ${activeCurrencyLimits.symbol} aralığında olmalıdır.`;
+      if (!Number.isFinite(mp) || mp <= 0) {
+        return "Ücretli aylık paket için 0'dan büyük bir tutar girin.";
+      }
+      if (mp > activeCurrencyLimits.monthlyMax) {
+        return `Aylık tek ödeme en fazla ${activeCurrencyLimits.monthlyMax} ${activeCurrencyLimits.symbol} olabilir.`;
       }
     }
     return null;
@@ -1397,7 +1391,7 @@ export default function CreateClassModal({
                             if (opt.id === "per_session") {
                               if (
                                 !Number.isFinite(price) ||
-                                price < activeCurrencyLimits.perSessionMin ||
+                                price <= 0 ||
                                 price > activeCurrencyLimits.perSessionMax
                               ) {
                                 setPrice(currency === "TRY" ? 250 : 15);
@@ -1405,7 +1399,7 @@ export default function CreateClassModal({
                             } else {
                               if (
                                 !Number.isFinite(monthlyPrice) ||
-                                monthlyPrice < activeCurrencyLimits.monthlyMin ||
+                                monthlyPrice <= 0 ||
                                 monthlyPrice > activeCurrencyLimits.monthlyMax
                               ) {
                                 setMonthlyPrice(currency === "TRY" ? 800 : 50);
@@ -1439,8 +1433,9 @@ export default function CreateClassModal({
                       <input
                         type="number"
                         disabled={billingModel !== "per_session"}
-                        min={activeCurrencyLimits.perSessionMin}
+                        min="0.01"
                         max={activeCurrencyLimits.perSessionMax}
+                        step="any"
                         value={billingModel === "per_session" ? price : 0}
                         onChange={(e) => setPrice(Number(e.target.value))}
                         className={`w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none transition ${
@@ -1464,8 +1459,9 @@ export default function CreateClassModal({
                       <input
                         type="number"
                         disabled={billingModel !== "monthly"}
-                        min={activeCurrencyLimits.monthlyMin}
+                        min="0.01"
                         max={activeCurrencyLimits.monthlyMax}
+                        step="any"
                         value={billingModel === "monthly" ? monthlyPrice : 0}
                         onChange={(e) => setMonthlyPrice(Number(e.target.value))}
                         className={`w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none transition ${
@@ -1477,22 +1473,13 @@ export default function CreateClassModal({
                     </div>
                   </div>
 
-                  {/* Canlı AML Limit Bilgisi ve Uyarı */}
-                  <div
-                    className={`p-2.5 rounded-xl text-[11px] flex items-start gap-2 border ${
-                      amlValidationError
-                        ? "bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300 font-semibold"
-                        : "bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-500/30 text-indigo-900 dark:text-indigo-200"
-                    }`}
-                  >
-                    <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <div>
-                      <div>{activeCurrencyLimits.label}</div>
-                      {amlValidationError && (
-                        <div className="mt-0.5 text-rose-700 dark:text-rose-300">{amlValidationError}</div>
-                      )}
+                  {/* Yalnızca <= 0 veya üst limit aşımında uyarı göster */}
+                  {amlValidationError && (
+                    <div className="p-2.5 rounded-xl text-[11px] flex items-start gap-2 border bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300 font-semibold">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{amlValidationError}</span>
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
             </div>
