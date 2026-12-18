@@ -1,10 +1,11 @@
-import { API_BASE } from "../config";
+import { API_BASE, resilientFetch } from "../config";
 
 export type ClubType = "speaking" | "reading" | "writing";
 export type CefrBand = "A1-A2" | "B1-B2" | "C1-C2" | "ALL";
 export type EventVisibilityStatus =
   | "draft_invite_only"
   | "public_listed"
+  | "scheduled"
   | "live"
   | "completed"
   | "expired"
@@ -45,6 +46,7 @@ export interface EventItem {
   is_registered?: boolean;
   payment_status?: string | null;
   user_role?: "speaker" | "listener" | string | null;
+  created_at?: string | null;
 }
 
 export interface DiscoverEventsParams {
@@ -59,6 +61,7 @@ export interface DiscoverEventsParams {
 export interface DiscoverEventsResponse {
   recommended: EventItem[];
   events: EventItem[];
+  my_events?: EventItem[];
   total: number;
 }
 
@@ -80,6 +83,7 @@ export function normalizeEventItem(raw: any): EventItem {
   const visibility_status: EventVisibilityStatus =
     statusRaw === "draft_invite_only" ||
     statusRaw === "public_listed" ||
+    statusRaw === "scheduled" ||
     statusRaw === "live" ||
     statusRaw === "completed" ||
     statusRaw === "expired" ||
@@ -128,6 +132,7 @@ export function normalizeEventItem(raw: any): EventItem {
     is_registered: typeof raw?.is_registered === "boolean" ? raw.is_registered : undefined,
     payment_status: typeof raw?.payment_status === "string" ? raw.payment_status : null,
     user_role: typeof raw?.user_role === "string" ? raw.user_role : null,
+    created_at: typeof raw?.created_at === "string" ? raw.created_at : null,
   };
 }
 
@@ -253,8 +258,11 @@ export async function fetchDiscoverEvents(
   const qs = query.toString();
   const url = `${base}/api/v1/events/discover${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await resilientFetch(url, {
     method: "GET",
+    timeoutMs: 30000,
+    retries: 2,
+    retryDelayMs: 1500,
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
   });
@@ -270,10 +278,14 @@ export async function fetchDiscoverEvents(
   const events = Array.isArray(data?.events)
     ? data.events.map(normalizeEventItem)
     : [];
+  const my_events = Array.isArray(data?.my_events)
+    ? data.my_events.map(normalizeEventItem)
+    : [];
 
   return {
     recommended,
     events,
+    my_events,
     total: Number(data?.total ?? events.length),
   };
 }
@@ -292,8 +304,11 @@ export async function fetchMyManagedEvents(userId: string): Promise<{
   }
   const base = API_BASE.replace(/\/+$/, "");
   const url = `${base}/api/v1/events/my-events?user_id=${encodeURIComponent(cleanUid)}`;
-  const res = await fetch(url, {
+  const res = await resilientFetch(url, {
     method: "GET",
+    timeoutMs: 30000,
+    retries: 2,
+    retryDelayMs: 1500,
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
   });

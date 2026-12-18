@@ -41,8 +41,8 @@ logger = logging.getLogger("vocaship.events.api")
 
 router = APIRouter()
 
-_ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "live")
-_PUBLIC_SHOWCASE_STATUSES = ("public_listed", "live")
+_ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "scheduled", "live")
+_PUBLIC_SHOWCASE_STATUSES = ("public_listed", "scheduled", "live")
 _CLOSED_EVENT_STATUSES = ("expired", "completed", "cancelled", "no_show")
 _MAX_ACTIVE_EVENTS_PER_HOST = 3
 _EVENT_MAX_PRICE_LIMITS: Dict[str, float] = {
@@ -424,6 +424,24 @@ def discover_events(
         except Exception as exc:
             logger.warning(f"[Events Discover] Query warning for status {st}: {exc}")
 
+    clean_uid_for_discover = str(user_id or "").strip()
+    host_active_events: List[Dict[str, Any]] = []
+    if clean_uid_for_discover and clean_uid_for_discover.lower() not in ("none", "null", "undefined"):
+        try:
+            host_res = (
+                db.table("events")
+                .select("*")
+                .eq("host_id", clean_uid_for_discover)
+                .execute()
+            )
+            for hrow in (host_res.data or []):
+                hst = str(hrow.get("visibility_status") or "").strip().lower()
+                if hst not in _CLOSED_EVENT_STATUSES:
+                    host_active_events.append(dict(hrow))
+                    raw_events.append(dict(hrow))
+        except Exception as exc:
+            logger.warning(f"[Events Discover] Host active events query warning for {clean_uid_for_discover}: {exc}")
+
     # Çift kayıtları ayıkla
     deduped: Dict[str, Dict[str, Any]] = {}
     for ev in raw_events:
@@ -443,7 +461,15 @@ def discover_events(
     pre_filtered: List[Dict[str, Any]] = []
     for ev in events_list:
         ev_status = str(ev.get("visibility_status") or "").strip().lower()
-        if ev_status not in _PUBLIC_SHOWCASE_STATUSES:
+        ev_host_id = str(ev.get("host_id") or "").strip()
+        is_requesting_host = bool(
+            clean_uid_for_discover
+            and ev_host_id
+            and ev_host_id.lower() == clean_uid_for_discover.lower()
+        )
+        if ev_status in _CLOSED_EVENT_STATUSES:
+            continue
+        if ev_status not in _PUBLIC_SHOWCASE_STATUSES and not is_requesting_host:
             continue
 
         sched_dt = parse_iso_utc(ev.get("scheduled_at"))
@@ -499,7 +525,6 @@ def discover_events(
                 searched.append(item)
         ranked = searched
 
-    clean_uid_for_discover = str(user_id or "").strip()
     if clean_uid_for_discover and ranked:
         user_att_by_event: Dict[str, Dict[str, Any]] = {}
         try:
@@ -546,9 +571,21 @@ def discover_events(
             elif is_ev_host:
                 item["user_role"] = "speaker"
 
+    enriched_my_events = enrich_and_rank_events(db, host_active_events) if host_active_events else []
+    enriched_my_events.sort(
+        key=lambda r: str(r.get("created_at") or r.get("scheduled_at") or ""),
+        reverse=True,
+    )
+    public_recommended = [
+        item
+        for item in ranked
+        if str(item.get("visibility_status") or "").strip().lower() in _PUBLIC_SHOWCASE_STATUSES
+    ][:4]
+
     return {
-        "recommended": ranked[:4],
+        "recommended": public_recommended,
         "events": ranked,
+        "my_events": enriched_my_events,
         "total": len(ranked),
     }
 
@@ -591,7 +628,7 @@ def get_my_managed_events(
     active_rows = [
         dict(row)
         for row in rows
-        if str(row.get("visibility_status") or "").strip().lower() in _ACTIVE_EVENT_STATUSES
+        if str(row.get("visibility_status") or "").strip().lower() not in _CLOSED_EVENT_STATUSES
     ]
 
     # created_at azalan sırada sırala (en yeni en üstte)

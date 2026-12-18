@@ -459,6 +459,19 @@ export default function EventsDiscoverPage() {
       });
       setRecommended(data.recommended.slice(0, 4));
       setEvents(data.events);
+      if (currentUserId && Array.isArray(data.my_events) && data.my_events.length > 0) {
+        setMyEvents((prev) => {
+          const map = new Map<string, EventItem>();
+          for (const item of [...data.my_events!, ...prev]) {
+            const st = String(item.visibility_status || "").toLowerCase();
+            if (st === "completed" || st === "cancelled" || st === "expired" || st === "no_show") {
+              continue;
+            }
+            if (!map.has(item.id)) map.set(item.id, item);
+          }
+          return Array.from(map.values());
+        });
+      }
     } catch (err) {
       console.warn("[EventsPage] Keşif verisi alınamadı:", err);
       setErrorMsg(t("events_load_error", "Kulüpler şu an yüklenemedi. Lütfen birazdan tekrar deneyin."));
@@ -545,13 +558,43 @@ export default function EventsDiscoverPage() {
     setDebouncedSearch("");
   };
 
-  // Organizatörün kendi kulüpleri sadece "Yönettiğim Kulüpler" panelinde görünsün, vitrinlerde tekrar etmesin
-  const filteredRecommended = recommended.filter(
-    (ev) => !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase()
-  );
-  const filteredEvents = events.filter(
-    (ev) => !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase()
-  );
+  // Kullanıcının kendi aktif/taslak kulüplerini (My Managed Clubs) birleştir ve kapalıları dışla
+  const closedStatuses = new Set(["completed", "cancelled", "expired", "no_show"]);
+  const managedHostEvents = useMemo(() => {
+    if (!currentUserId) return [];
+    const uidLower = currentUserId.toLowerCase();
+    const map = new Map<string, EventItem>();
+    for (const ev of myEvents) {
+      const st = String(ev.visibility_status || "").toLowerCase();
+      if (!closedStatuses.has(st)) {
+        map.set(ev.id, ev);
+      }
+    }
+    for (const ev of events) {
+      const st = String(ev.visibility_status || "").toLowerCase();
+      if (ev.host_id?.toLowerCase() === uidLower && !closedStatuses.has(st) && !map.has(ev.id)) {
+        map.set(ev.id, ev);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      String(b.created_at || b.scheduled_at || "").localeCompare(
+        String(a.created_at || a.scheduled_at || "")
+      )
+    );
+  }, [myEvents, events, currentUserId]);
+
+  // Organizatörün kendi kulüpleri sadece "Yönettiğim Kulüpler" panelinde görünsün;
+  // All Active Clubs sayacı ve vitrini yalnızca halka açık (draft olmayan) diğer kulüpleri göstersin
+  const filteredRecommended = recommended.filter((ev) => {
+    const st = String(ev.visibility_status || "").toLowerCase();
+    if (st === "draft_invite_only" || closedStatuses.has(st)) return false;
+    return !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase();
+  });
+  const filteredEvents = events.filter((ev) => {
+    const st = String(ev.visibility_status || "").toLowerCase();
+    if (st === "draft_invite_only" || closedStatuses.has(st)) return false;
+    return !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase();
+  });
 
   return (
     <div
@@ -751,7 +794,7 @@ export default function EventsDiscoverPage() {
         {/* =================================================================== */}
         {/* 1B. 👑 YÖNETTİĞİM KULÜPLER (X / 3) ŞERİDİ                           */}
         {/* =================================================================== */}
-        {myEvents.length > 0 && (
+        {managedHostEvents.length > 0 && (
           <section
             className={`p-4 sm:p-5 rounded-3xl border space-y-3.5 transition-colors ${
               isDark
@@ -775,7 +818,7 @@ export default function EventsDiscoverPage() {
                     isDark ? "text-white" : "text-slate-900"
                   }`}
                 >
-                  👑 {t("events_managed_title", "Yönettiğim Kulüpler")} ({myEvents.length} / {maxManagedQuota})
+                  👑 {t("events_managed_title", "Yönettiğim Kulüpler")} ({managedHostEvents.length} / {maxManagedQuota})
                 </h2>
               </div>
               <span
@@ -785,12 +828,12 @@ export default function EventsDiscoverPage() {
                     : "bg-indigo-50 border-indigo-200 text-indigo-700"
                 }`}
               >
-                {myEvents.length}/{maxManagedQuota}
+                {managedHostEvents.length}/{maxManagedQuota}
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {myEvents.map((ev) => (
+              {managedHostEvents.map((ev) => (
                 <ManagedClubCard
                   key={`managed-${ev.id}`}
                   ev={ev}
@@ -1149,7 +1192,10 @@ export default function EventsDiscoverPage() {
           setIsCreateModalOpen(false);
           setPrefilledEventSlotIso(null);
         }}
-        onEventCreated={() => {
+        onEventCreated={(created) => {
+          if (created && created.id) {
+            setMyEvents((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+          }
           void loadMyEvents();
           void loadDiscoverEvents();
           setTimelineRefreshKey((k) => k + 1);
