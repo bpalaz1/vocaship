@@ -12,7 +12,84 @@ import {
 } from "livekit-client";
 
 export type VirtualBackgroundMode = "none" | "blur" | "preset" | "custom";
-export type VirtualBackgroundPresetId = "library" | "nature" | "office";
+export type VirtualBackgroundPresetId =
+  | "mountain-lake"
+  | "pine-forest"
+  | "sunset-sea"
+  | "autumn-park"
+  | "snow-peaks"
+  | "library"
+  | "modern-office"
+  | "minimal-classroom";
+
+export interface VirtualBgPresetOption {
+  id: "none" | "blur" | VirtualBackgroundPresetId;
+  kind: "none" | "blur" | "preset";
+  labelKey: string;
+  fallbackLabel: string;
+  imagePath?: string;
+}
+
+export const VIRTUAL_BG_PRESETS: VirtualBgPresetOption[] = [
+  { id: "none", kind: "none", labelKey: "vbg_preset_original", fallbackLabel: "Orijinal (Kamera)" },
+  { id: "blur", kind: "blur", labelKey: "vbg_preset_blur", fallbackLabel: "Hafif Bulanık (Blur)" },
+  {
+    id: "mountain-lake",
+    kind: "preset",
+    labelKey: "vbg_preset_mountain_lake",
+    fallbackLabel: "Dağ & Göl Manzarası",
+    imagePath: "/backgrounds/mountain-lake.webp",
+  },
+  {
+    id: "pine-forest",
+    kind: "preset",
+    labelKey: "vbg_preset_pine_forest",
+    fallbackLabel: "Çam Ormanı",
+    imagePath: "/backgrounds/pine-forest.webp",
+  },
+  {
+    id: "sunset-sea",
+    kind: "preset",
+    labelKey: "vbg_preset_sunset_sea",
+    fallbackLabel: "Deniz & Gün Batımı",
+    imagePath: "/backgrounds/sunset-sea.webp",
+  },
+  {
+    id: "autumn-park",
+    kind: "preset",
+    labelKey: "vbg_preset_autumn_park",
+    fallbackLabel: "Sonbahar Parkı",
+    imagePath: "/backgrounds/autumn-park.webp",
+  },
+  {
+    id: "snow-peaks",
+    kind: "preset",
+    labelKey: "vbg_preset_snow_peaks",
+    fallbackLabel: "Karlı Zirveler",
+    imagePath: "/backgrounds/snow-peaks.webp",
+  },
+  {
+    id: "library",
+    kind: "preset",
+    labelKey: "vbg_preset_library",
+    fallbackLabel: "Sade Kütüphane",
+    imagePath: "/backgrounds/library.webp",
+  },
+  {
+    id: "modern-office",
+    kind: "preset",
+    labelKey: "vbg_preset_modern_office",
+    fallbackLabel: "Modern Ofis",
+    imagePath: "/backgrounds/modern-office.webp",
+  },
+  {
+    id: "minimal-classroom",
+    kind: "preset",
+    labelKey: "vbg_preset_minimal_classroom",
+    fallbackLabel: "Minimal Sınıf",
+    imagePath: "/backgrounds/minimal-classroom.webp",
+  },
+];
 
 export interface VirtualBackgroundConfig {
   mode: VirtualBackgroundMode;
@@ -59,9 +136,14 @@ const LS_FALLBACK_CUSTOM_KEY = "vocaship_vbg_custom_v1";
 const MAX_CUSTOM_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export const VIRTUAL_BACKGROUND_PRESET_IDS: VirtualBackgroundPresetId[] = [
+  "mountain-lake",
+  "pine-forest",
+  "sunset-sea",
+  "autumn-park",
+  "snow-peaks",
   "library",
-  "nature",
-  "office",
+  "modern-office",
+  "minimal-classroom",
 ];
 
 // ---- IndexedDB / localStorage helpers for persisting user's custom image ----
@@ -219,9 +301,63 @@ function readFileAsCompressedDataUrl(file: File): Promise<string> {
   });
 }
 
-// ---- Procedural High-Definition Studio Preset Renderer ($0 CDN / Instant Load) ----
+// ---- Procedural High-Definition Landscape & Studio Preset Renderer + Lazy Image Cache ($0 Cost) ----
 
 const presetPreviewCache: Partial<Record<VirtualBackgroundPresetId, string>> = {};
+const presetHtmlImageCache = new Map<string, HTMLImageElement>();
+const presetExternalAttempted = new Set<string>();
+
+export function getOrLazyLoadPresetImage(
+  presetId: VirtualBackgroundPresetId,
+  onReady?: () => void
+): HTMLImageElement | null {
+  if (typeof window === "undefined" || typeof document === "undefined") return null;
+  const cached = presetHtmlImageCache.get(presetId);
+  if (cached && cached.complete && cached.naturalWidth > 0) {
+    return cached;
+  }
+
+  // 1. Anında 1280x720 yüksek çözünürlüklü yerel Canvas sahnesi üretip Map<string, HTMLImageElement> önbelleğine al
+  if (!cached) {
+    try {
+      const c = document.createElement("canvas");
+      c.width = 1280;
+      c.height = 720;
+      const ctx = c.getContext("2d");
+      if (ctx) {
+        drawPresetBackground(ctx, presetId, 1280, 720);
+        const fallbackImg = new Image();
+        fallbackImg.onload = () => onReady?.();
+        fallbackImg.src = c.toDataURL("image/jpeg", 0.9);
+        presetHtmlImageCache.set(presetId, fallbackImg);
+      }
+    } catch {}
+  }
+
+  // 2. İsteğe bağlı olarak public/backgrounds/{presetId}.webp mevcutsa (yalnızca seçildiğinde lazy-load) üzerine yükselt
+  if (!presetExternalAttempted.has(presetId)) {
+    presetExternalAttempted.add(presetId);
+    const presetMeta = VIRTUAL_BG_PRESETS.find((p) => p.id === presetId);
+    if (presetMeta?.imagePath) {
+      fetch(presetMeta.imagePath, { method: "HEAD" })
+        .then((res) => {
+          if (!res.ok) return;
+          const realImg = new Image();
+          realImg.crossOrigin = "anonymous";
+          realImg.onload = () => {
+            if (realImg.naturalWidth > 0) {
+              presetHtmlImageCache.set(presetId, realImg);
+              onReady?.();
+            }
+          };
+          realImg.src = presetMeta.imagePath!;
+        })
+        .catch(() => {});
+    }
+  }
+
+  return presetHtmlImageCache.get(presetId) || null;
+}
 
 export function drawPresetBackground(
   ctx: CanvasRenderingContext2D,
@@ -241,7 +377,6 @@ export function drawPresetBackground(
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Warm desk lamp glow (left & upper-right)
     const lampGlow = ctx.createRadialGradient(
       width * 0.2,
       height * 0.25,
@@ -256,39 +391,27 @@ export function drawPresetBackground(
     ctx.fillStyle = lampGlow;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle bookshelf bays
     const shelves = 4;
     const shelfGap = height / (shelves + 0.35);
     const bookColors = [
-      "#7c2d12",
-      "#1e3a5f",
-      "#365314",
-      "#581c87",
-      "#78350f",
-      "#334155",
-      "#881337",
-      "#475569",
-      "#92400e",
-      "#1f2937",
+      "#7c2d12", "#1e3a5f", "#365314", "#581c87", "#78350f",
+      "#334155", "#881337", "#475569", "#92400e", "#1f2937",
     ];
 
     for (let s = 0; s < shelves; s++) {
       const shelfY = Math.round((s + 0.85) * shelfGap);
-      // Shelf cavity shadow
       ctx.fillStyle = "rgba(10, 8, 6, 0.45)";
       ctx.fillRect(width * 0.04, shelfY - shelfGap * 0.72, width * 0.92, shelfGap * 0.72);
 
-      // Books along the shelf
       let bx = width * 0.06;
       let idx = s * 13 + 3;
       while (bx < width * 0.92) {
-        const bw = Math.max(12, Math.round(width * (0.014 + ((idx * 7) % 10) * 0.0014)));
+        const bw = Math.max(10, Math.round(width * (0.014 + ((idx * 7) % 10) * 0.0014)));
         const bh = Math.round(shelfGap * (0.44 + ((idx * 11) % 7) * 0.036));
-        const gap = (idx % 9 === 0) ? width * 0.035 : 2;
+        const gap = idx % 9 === 0 ? width * 0.035 : 2;
         if (bx + bw < width * 0.93) {
           ctx.fillStyle = bookColors[idx % bookColors.length];
           ctx.fillRect(bx, shelfY - bh, bw, bh);
-          // Spine highlight
           ctx.fillStyle = "rgba(255, 245, 225, 0.12)";
           ctx.fillRect(bx + 2, shelfY - bh + 6, 2, bh - 12);
           ctx.fillStyle = "rgba(251, 191, 36, 0.22)";
@@ -298,37 +421,30 @@ export function drawPresetBackground(
         idx++;
       }
 
-      // Solid oak shelf plank
       const plankGrad = ctx.createLinearGradient(0, shelfY, 0, shelfY + 14);
       plankGrad.addColorStop(0, "#6b4423");
       plankGrad.addColorStop(0.5, "#4a2e17");
       plankGrad.addColorStop(1, "#2a180b");
       ctx.fillStyle = plankGrad;
-      ctx.fillRect(width * 0.03, shelfY, width * 0.94, Math.max(8, Math.round(height * 0.02)));
+      ctx.fillRect(width * 0.03, shelfY, width * 0.94, Math.max(6, Math.round(height * 0.02)));
     }
 
-    // Vertical walnut pillars
     ctx.fillStyle = "#3a2313";
-    const pillarW = Math.max(10, Math.round(width * 0.022));
+    const pillarW = Math.max(8, Math.round(width * 0.022));
     [0.03, 0.34, 0.66, 0.95].forEach((pos) => {
       ctx.fillRect(width * pos, 0, pillarW, height);
     });
 
-    // Soft studio depth-of-field vignette
     const vignette = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.45,
-      width * 0.15,
-      width * 0.5,
-      height * 0.5,
-      width * 0.72
+      width * 0.5, height * 0.45, width * 0.15,
+      width * 0.5, height * 0.5, width * 0.72
     );
     vignette.addColorStop(0, "rgba(255, 232, 194, 0.05)");
     vignette.addColorStop(1, "rgba(9, 7, 5, 0.58)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
-  } else if (presetId === "nature") {
-    // Serene golden-hour alpine vista: soft pastel sky, misty layered mountains, calm lake
+  } else if (presetId === "mountain-lake") {
+    // Serene golden-hour alpine vista: soft pastel sky, misty layered mountains, calm reflective lake
     const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.68);
     skyGrad.addColorStop(0, "#0f2942");
     skyGrad.addColorStop(0.38, "#1e4e68");
@@ -337,14 +453,9 @@ export function drawPresetBackground(
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Warm sun glow near horizon
     const sunGrad = ctx.createRadialGradient(
-      width * 0.72,
-      height * 0.46,
-      width * 0.01,
-      width * 0.72,
-      height * 0.46,
-      width * 0.38
+      width * 0.72, height * 0.46, width * 0.01,
+      width * 0.72, height * 0.46, width * 0.38
     );
     sunGrad.addColorStop(0, "rgba(255, 244, 214, 0.85)");
     sunGrad.addColorStop(0.28, "rgba(253, 211, 145, 0.38)");
@@ -352,8 +463,7 @@ export function drawPresetBackground(
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Distant mountain range
-    ctx.fillStyle = "rgba(38, 70, 92, 0.65)";
+    ctx.fillStyle = "rgba(38, 70, 92, 0.68)";
     ctx.beginPath();
     ctx.moveTo(0, height * 0.66);
     ctx.lineTo(width * 0.16, height * 0.38);
@@ -367,8 +477,7 @@ export function drawPresetBackground(
     ctx.closePath();
     ctx.fill();
 
-    // Midground misty evergreen ridge
-    ctx.fillStyle = "rgba(22, 56, 58, 0.85)";
+    ctx.fillStyle = "rgba(22, 56, 58, 0.88)";
     ctx.beginPath();
     ctx.moveTo(0, height * 0.72);
     ctx.lineTo(width * 0.12, height * 0.52);
@@ -382,7 +491,6 @@ export function drawPresetBackground(
     ctx.closePath();
     ctx.fill();
 
-    // Calm alpine lake reflection
     const lakeGrad = ctx.createLinearGradient(0, height * 0.66, 0, height);
     lakeGrad.addColorStop(0, "#2f5f6d");
     lakeGrad.addColorStop(0.45, "#193a47");
@@ -390,38 +498,309 @@ export function drawPresetBackground(
     ctx.fillStyle = lakeGrad;
     ctx.fillRect(0, height * 0.66, width, height * 0.34);
 
-    // Subtle sunlit water shimmer
     const shimmer = ctx.createLinearGradient(width * 0.55, height * 0.66, width * 0.88, height);
-    shimmer.addColorStop(0, "rgba(253, 224, 168, 0.28)");
+    shimmer.addColorStop(0, "rgba(253, 224, 168, 0.30)");
     shimmer.addColorStop(1, "rgba(253, 224, 168, 0)");
     ctx.fillStyle = shimmer;
     ctx.fillRect(width * 0.48, height * 0.66, width * 0.44, height * 0.34);
+  } else if (presetId === "pine-forest") {
+    // Misty emerald pine forest with warm morning sunbeams filtering through tall silhouettes
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+    bgGrad.addColorStop(0, "#0b241c");
+    bgGrad.addColorStop(0.45, "#143d2d");
+    bgGrad.addColorStop(0.78, "#1f533c");
+    bgGrad.addColorStop(1, "#0a1d15");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
 
-    // Foreground soft foliage bokeh circles
-    const bokehSpots = [
-      { x: 0.08, y: 0.84, r: 0.07, c: "rgba(16, 185, 129, 0.16)" },
-      { x: 0.15, y: 0.92, r: 0.09, c: "rgba(6, 78, 59, 0.35)" },
-      { x: 0.91, y: 0.85, r: 0.08, c: "rgba(52, 211, 153, 0.14)" },
-      { x: 0.84, y: 0.94, r: 0.10, c: "rgba(6, 78, 59, 0.35)" },
-    ];
-    for (const spot of bokehSpots) {
-      const g = ctx.createRadialGradient(
-        width * spot.x,
-        height * spot.y,
-        0,
-        width * spot.x,
-        height * spot.y,
-        width * spot.r
-      );
-      g.addColorStop(0, spot.c);
+    // Sunbeam glow from upper left
+    const mistGlow = ctx.createRadialGradient(
+      width * 0.32, height * 0.18, width * 0.02,
+      width * 0.42, height * 0.35, width * 0.62
+    );
+    mistGlow.addColorStop(0, "rgba(217, 249, 157, 0.38)");
+    mistGlow.addColorStop(0.45, "rgba(110, 231, 183, 0.14)");
+    mistGlow.addColorStop(1, "rgba(6, 78, 59, 0)");
+    ctx.fillStyle = mistGlow;
+    ctx.fillRect(0, 0, width, height);
+
+    // Diagonal light rays
+    ctx.fillStyle = "rgba(236, 253, 245, 0.07)";
+    for (let r = 0; r < 4; r++) {
+      ctx.beginPath();
+      const startX = width * (0.14 + r * 0.16);
+      ctx.moveTo(startX, 0);
+      ctx.lineTo(startX + width * 0.07, 0);
+      ctx.lineTo(startX + width * 0.28, height);
+      ctx.lineTo(startX + width * 0.16, height);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Layered pine tree silhouettes (far -> near)
+    const drawPineLayer = (color: string, count: number, baseY: number, scaleH: number, seed: number) => {
+      ctx.fillStyle = color;
+      for (let i = 0; i < count; i++) {
+        const tx = (width / (count - 1)) * i + (((i * 37 + seed) % 17) - 8) * (width * 0.004);
+        const th = height * (scaleH + (((i * 23 + seed) % 9) * 0.022));
+        const tw = th * 0.34;
+        const topY = baseY - th;
+        ctx.beginPath();
+        ctx.moveTo(tx, topY);
+        ctx.lineTo(tx + tw * 0.5, baseY);
+        ctx.lineTo(tx - tw * 0.5, baseY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillRect(0, baseY - 2, width, height - baseY + 4);
+    };
+
+    drawPineLayer("rgba(15, 53, 39, 0.55)", 15, height * 0.78, 0.42, 3);
+    drawPineLayer("rgba(10, 41, 30, 0.78)", 12, height * 0.88, 0.52, 11);
+    drawPineLayer("rgba(6, 28, 20, 0.94)", 9, height * 1.0, 0.56, 19);
+
+    // Soft emerald foliage bokeh
+    [
+      { x: 0.12, y: 0.25, r: 0.06, c: "rgba(167, 243, 208, 0.18)" },
+      { x: 0.82, y: 0.34, r: 0.08, c: "rgba(52, 211, 153, 0.15)" },
+      { x: 0.65, y: 0.72, r: 0.07, c: "rgba(134, 239, 172, 0.12)" },
+    ].forEach((b) => {
+      const g = ctx.createRadialGradient(width * b.x, height * b.y, 0, width * b.x, height * b.y, width * b.r);
+      g.addColorStop(0, b.c);
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(width * spot.x, height * spot.y, width * spot.r, 0, Math.PI * 2);
+      ctx.arc(width * b.x, height * b.y, width * b.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (presetId === "sunset-sea") {
+    // Warm coastal sunset over calm shimmering sea
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.62);
+    skyGrad.addColorStop(0, "#1e1b4b");
+    skyGrad.addColorStop(0.32, "#6b21a8");
+    skyGrad.addColorStop(0.64, "#db2777");
+    skyGrad.addColorStop(0.86, "#f97316");
+    skyGrad.addColorStop(1, "#fde68a");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height * 0.62);
+
+    // Glowing setting sun on horizon
+    const sunX = width * 0.54;
+    const sunY = height * 0.56;
+    const sunHalo = ctx.createRadialGradient(sunX, sunY, width * 0.02, sunX, sunY, width * 0.35);
+    sunHalo.addColorStop(0, "rgba(255, 251, 235, 0.95)");
+    sunHalo.addColorStop(0.22, "rgba(253, 186, 116, 0.62)");
+    sunHalo.addColorStop(0.6, "rgba(244, 114, 182, 0.18)");
+    sunHalo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = sunHalo;
+    ctx.fillRect(0, 0, width, height * 0.65);
+
+    ctx.fillStyle = "#fffbeb";
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, width * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ocean water
+    const seaGrad = ctx.createLinearGradient(0, height * 0.60, 0, height);
+    seaGrad.addColorStop(0, "#7c2d12");
+    seaGrad.addColorStop(0.25, "#3b0764");
+    seaGrad.addColorStop(0.65, "#1e1b4b");
+    seaGrad.addColorStop(1, "#090d1f");
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, height * 0.60, width, height * 0.40);
+
+    // Shimmering sun reflection ripples on the water
+    for (let i = 0; i < 16; i++) {
+      const ry = height * (0.62 + i * 0.023);
+      const rw = width * Math.max(0.05, 0.24 - i * 0.01);
+      ctx.fillStyle = `rgba(254, 215, 170, ${Math.max(0.08, 0.46 - i * 0.022)})`;
+      ctx.fillRect(sunX - rw / 2, ry, rw, Math.max(2, height * 0.006));
+    }
+
+    // Distant coastal headland silhouette
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.61);
+    ctx.quadraticCurveTo(width * 0.18, height * 0.51, width * 0.34, height * 0.61);
+    ctx.closePath();
+    ctx.fill();
+  } else if (presetId === "autumn-park") {
+    // Golden-hour autumn park with warm amber/copper canopy and sunlit path
+    const skyGrad = ctx.createLinearGradient(0, 0, width, height);
+    skyGrad.addColorStop(0, "#451a03");
+    skyGrad.addColorStop(0.38, "#78350f");
+    skyGrad.addColorStop(0.72, "#b45309");
+    skyGrad.addColorStop(1, "#291205");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    const sunBurst = ctx.createRadialGradient(
+      width * 0.62, height * 0.32, width * 0.02,
+      width * 0.62, height * 0.32, width * 0.55
+    );
+    sunBurst.addColorStop(0, "rgba(254, 243, 199, 0.72)");
+    sunBurst.addColorStop(0.35, "rgba(251, 191, 36, 0.32)");
+    sunBurst.addColorStop(1, "rgba(120, 53, 15, 0)");
+    ctx.fillStyle = sunBurst;
+    ctx.fillRect(0, 0, width, height);
+
+    // Park walkway & autumn lawn
+    const groundGrad = ctx.createLinearGradient(0, height * 0.66, 0, height);
+    groundGrad.addColorStop(0, "#7c2d12");
+    groundGrad.addColorStop(1, "#2a1005");
+    ctx.fillStyle = groundGrad;
+    ctx.fillRect(0, height * 0.66, width, height * 0.34);
+
+    // Tree trunks
+    ctx.fillStyle = "rgba(41, 17, 7, 0.78)";
+    [0.12, 0.28, 0.78, 0.91].forEach((tx, idx) => {
+      const tw = width * (0.028 + (idx % 2) * 0.01);
+      ctx.fillRect(width * tx, height * 0.22, tw, height * 0.58);
+    });
+
+    // Warm golden, crimson & ochre foliage canopy bokeh
+    const autumnClusters = [
+      { x: 0.14, y: 0.22, r: 0.20, c: "rgba(234, 88, 12, 0.48)" },
+      { x: 0.30, y: 0.18, r: 0.22, c: "rgba(245, 158, 11, 0.45)" },
+      { x: 0.50, y: 0.14, r: 0.18, c: "rgba(251, 191, 36, 0.36)" },
+      { x: 0.76, y: 0.20, r: 0.24, c: "rgba(185, 28, 28, 0.42)" },
+      { x: 0.90, y: 0.28, r: 0.20, c: "rgba(217, 119, 6, 0.46)" },
+      { x: 0.22, y: 0.76, r: 0.12, c: "rgba(251, 191, 36, 0.22)" },
+      { x: 0.80, y: 0.80, r: 0.14, c: "rgba(234, 88, 12, 0.24)" },
+    ];
+    for (const c of autumnClusters) {
+      const g = ctx.createRadialGradient(width * c.x, height * c.y, 0, width * c.x, height * c.y, width * c.r);
+      g.addColorStop(0, c.c);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(width * c.x, height * c.y, width * c.r, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (presetId === "snow-peaks") {
+    // Crisp Nordic snow-capped peaks with pink alpenglow & misty blue valleys
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.72);
+    skyGrad.addColorStop(0, "#0f172a");
+    skyGrad.addColorStop(0.36, "#1e3a8a");
+    skyGrad.addColorStop(0.72, "#7dd3fc");
+    skyGrad.addColorStop(1, "#fce7f3");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Back snow ridge
+    ctx.fillStyle = "#cbd5e1";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.72);
+    ctx.lineTo(width * 0.18, height * 0.34);
+    ctx.lineTo(width * 0.36, height * 0.56);
+    ctx.lineTo(width * 0.56, height * 0.24);
+    ctx.lineTo(width * 0.76, height * 0.50);
+    ctx.lineTo(width * 0.90, height * 0.30);
+    ctx.lineTo(width, height * 0.46);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Shaded glacial blue mountain facets
+    ctx.fillStyle = "rgba(30, 58, 138, 0.42)";
+    [
+      [0.18, 0.34, 0.04, 0.72, 0.22, 0.72],
+      [0.56, 0.24, 0.38, 0.72, 0.58, 0.72],
+      [0.90, 0.30, 0.76, 0.72, 0.92, 0.72],
+    ].forEach(([px, py, lx, ly, mx, my]) => {
+      ctx.beginPath();
+      ctx.moveTo(width * px, height * py);
+      ctx.lineTo(width * lx, height * ly);
+      ctx.lineTo(width * mx, height * my);
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    // Sunlit white & rose snow highlights
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    [
+      [0.18, 0.34, 0.24, 0.52, 0.14, 0.48],
+      [0.56, 0.24, 0.65, 0.46, 0.52, 0.44],
+      [0.90, 0.30, 0.98, 0.48, 0.86, 0.46],
+    ].forEach(([px, py, rx, ry, bx, by]) => {
+      ctx.beginPath();
+      ctx.moveTo(width * px, height * py);
+      ctx.lineTo(width * rx, height * ry);
+      ctx.lineTo(width * bx, height * by);
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    // Atmospheric valley mist
+    const mist = ctx.createLinearGradient(0, height * 0.58, 0, height);
+    mist.addColorStop(0, "rgba(224, 242, 254, 0)");
+    mist.addColorStop(0.55, "rgba(186, 230, 253, 0.48)");
+    mist.addColorStop(1, "#0f172a");
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, height * 0.58, width, height * 0.42);
+  } else if (presetId === "minimal-classroom") {
+    // Bright serene minimalist classroom: soft slate-sage board wall, warm wood trim, natural window light
+    const wallGrad = ctx.createLinearGradient(0, 0, width, height);
+    wallGrad.addColorStop(0, "#f1f5f9");
+    wallGrad.addColorStop(0.55, "#e2e8f0");
+    wallGrad.addColorStop(1, "#cbd5e1");
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Classic minimalist matte-green/slate teaching board in center-left
+    const bx = width * 0.08;
+    const by = height * 0.12;
+    const bw = width * 0.54;
+    const bh = height * 0.56;
+    ctx.fillStyle = "#1e3a34";
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = Math.max(5, Math.round(width * 0.01));
+    ctx.strokeRect(bx, by, bw, bh);
+
+    // Subtle chalk grid accent lines
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.lineWidth = 1;
+    for (let r = 1; r <= 4; r++) {
+      ctx.beginPath();
+      ctx.moveTo(bx + 18, by + (bh / 5) * r);
+      ctx.lineTo(bx + bw - 18, by + (bh / 5) * r);
+      ctx.stroke();
+    }
+
+    // Bright classroom window on right
+    const wx = width * 0.70;
+    const wy = height * 0.10;
+    const ww = width * 0.24;
+    const wh = height * 0.58;
+    const wGrad = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+    wGrad.addColorStop(0, "#ffffff");
+    wGrad.addColorStop(1, "#bae6fd");
+    ctx.fillStyle = wGrad;
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = Math.max(3, Math.round(width * 0.006));
+    ctx.strokeRect(wx, wy, ww, wh);
+
+    // Warm oak wainscoting / desk rail at bottom
+    const woodGrad = ctx.createLinearGradient(0, height * 0.78, 0, height);
+    woodGrad.addColorStop(0, "#d6b08c");
+    woodGrad.addColorStop(1, "#9a6b42");
+    ctx.fillStyle = woodGrad;
+    ctx.fillRect(0, height * 0.78, width, height * 0.22);
+
+    // Soft daylight bloom
+    const bloom = ctx.createRadialGradient(
+      wx + ww * 0.4, wy + wh * 0.35, width * 0.02,
+      wx + ww * 0.2, wy + wh * 0.45, width * 0.55
+    );
+    bloom.addColorStop(0, "rgba(255, 255, 255, 0.35)");
+    bloom.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0, 0, width, height);
   } else {
-    // Modern minimalist architectural office: bright daylight window, slate/warm acoustic panels, soft greenery
+    // Modern minimalist architectural office ("modern-office"): bright daylight window, oak slats, artwork & plant
     const roomGrad = ctx.createLinearGradient(0, 0, width, height);
     roomGrad.addColorStop(0, "#1e293b");
     roomGrad.addColorStop(0.45, "#283548");
@@ -429,7 +808,6 @@ export function drawPresetBackground(
     ctx.fillStyle = roomGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Architectural daylight window on right
     const winX = width * 0.56;
     const winY = height * 0.08;
     const winW = width * 0.38;
@@ -441,7 +819,6 @@ export function drawPresetBackground(
     ctx.fillStyle = winGrad;
     ctx.fillRect(winX, winY, winW, winH);
 
-    // Subtle frosted window mullions
     ctx.strokeStyle = "rgba(30, 41, 59, 0.55)";
     ctx.lineWidth = Math.max(4, Math.round(width * 0.008));
     ctx.strokeRect(winX, winY, winW, winH);
@@ -452,21 +829,15 @@ export function drawPresetBackground(
     ctx.lineTo(winX + winW, winY + winH * 0.52);
     ctx.stroke();
 
-    // Soft daylight spill across room
     const lightSpill = ctx.createRadialGradient(
-      winX + winW * 0.4,
-      winY + winH * 0.4,
-      width * 0.05,
-      winX + winW * 0.2,
-      winY + winH * 0.5,
-      width * 0.68
+      winX + winW * 0.4, winY + winH * 0.4, width * 0.05,
+      winX + winW * 0.2, winY + winH * 0.5, width * 0.68
     );
     lightSpill.addColorStop(0, "rgba(226, 232, 240, 0.22)");
     lightSpill.addColorStop(1, "rgba(15, 23, 42, 0)");
     ctx.fillStyle = lightSpill;
     ctx.fillRect(0, 0, width, height);
 
-    // Warm oak acoustic wall slats on left
     const slatCount = 10;
     const slatStart = width * 0.05;
     const slatSpan = width * 0.34;
@@ -476,7 +847,6 @@ export function drawPresetBackground(
       ctx.fillRect(slatStart + i * slatStep, height * 0.06, slatStep * 0.56, height * 0.72);
     }
 
-    // Minimal framed geometric artwork
     const artX = width * 0.16;
     const artY = height * 0.18;
     const artW = width * 0.16;
@@ -493,14 +863,12 @@ export function drawPresetBackground(
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(artX + artW * 0.24, artY + artH * 0.74, artW * 0.52, Math.max(3, height * 0.01));
 
-    // Credenza desk surface at bottom
     const deskGrad = ctx.createLinearGradient(0, height * 0.78, 0, height);
     deskGrad.addColorStop(0, "#334155");
     deskGrad.addColorStop(1, "#0f172a");
     ctx.fillStyle = deskGrad;
     ctx.fillRect(0, height * 0.78, width, height * 0.22);
 
-    // Potted indoor plant silhouette (bottom-left)
     ctx.fillStyle = "rgba(16, 185, 129, 0.26)";
     ctx.beginPath();
     ctx.ellipse(width * 0.11, height * 0.72, width * 0.055, height * 0.11, -0.35, 0, Math.PI * 2);
@@ -675,6 +1043,9 @@ class ClientVirtualBackgroundProcessor
     this.config = { ...initialConfig };
     this.onFatalError = onFatalError;
     this.targetFps = detectLowPowerOrMobileDevice() ? 24 : 28;
+    if (initialConfig.mode === "preset") {
+      getOrLazyLoadPresetImage(initialConfig.presetId);
+    }
     if (initialConfig.customImageUrl) {
       this.loadCustomImage(initialConfig.customImageUrl);
     }
@@ -682,6 +1053,9 @@ class ClientVirtualBackgroundProcessor
 
   updateConfig(next: VirtualBackgroundConfig) {
     this.config = { ...next };
+    if (next.mode === "preset") {
+      getOrLazyLoadPresetImage(next.presetId);
+    }
     if (next.customImageUrl && next.customImageUrl !== this.customImgUrlLoaded) {
       this.loadCustomImage(next.customImageUrl);
     } else if (!next.customImageUrl) {
@@ -998,10 +1372,20 @@ class ClientVirtualBackgroundProcessor
       ctx.drawImage(img, dx, dy, drawW, drawH);
       ctx.filter = "none";
     } else {
-      const presetCanvas = this.getPresetCanvas(cfg.presetId, w, h);
+      const cachedImg = getOrLazyLoadPresetImage(cfg.presetId);
       const subtleDepthBlur = cfg.blendStrength >= 75 ? Math.round(((cfg.blendStrength - 70) / 30) * 2.5) : 0;
       ctx.filter = subtleDepthBlur > 0 ? `blur(${subtleDepthBlur}px)` : "none";
-      ctx.drawImage(presetCanvas, 0, 0, w, h);
+      if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+        const scale = Math.max(w / cachedImg.naturalWidth, h / cachedImg.naturalHeight);
+        const drawW = cachedImg.naturalWidth * scale;
+        const drawH = cachedImg.naturalHeight * scale;
+        const dx = (w - drawW) / 2;
+        const dy = (h - drawH) / 2;
+        ctx.drawImage(cachedImg, dx, dy, drawW, drawH);
+      } else {
+        const presetCanvas = this.getPresetCanvas(cfg.presetId, w, h);
+        ctx.drawImage(presetCanvas, 0, 0, w, h);
+      }
       ctx.filter = "none";
     }
     ctx.restore();
@@ -1047,7 +1431,7 @@ export function useVirtualBackground({
 }: UseVirtualBackgroundOptions): UseVirtualBackgroundResult {
   // Always start disabled ("none") by default to protect mobile & desktop CPU until chosen
   const [mode, setModeState] = useState<VirtualBackgroundMode>("none");
-  const [presetId, setPresetIdState] = useState<VirtualBackgroundPresetId>("library");
+  const [presetId, setPresetIdState] = useState<VirtualBackgroundPresetId>("mountain-lake");
   const [customImageUrl, setCustomImageUrl] = useState<string | null>(null);
   const [customImageName, setCustomImageName] = useState<string | null>(null);
   const [blendStrength, setBlendStrengthState] = useState<number>(65);
@@ -1060,7 +1444,7 @@ export function useVirtualBackground({
   const attachedTrackSidRef = useRef<string | null>(null);
   const configRef = useRef<VirtualBackgroundConfig>({
     mode: "none",
-    presetId: "library",
+    presetId: "mountain-lake",
     customImageUrl: null,
     blendStrength: 65,
   });
@@ -1236,6 +1620,7 @@ export function useVirtualBackground({
 
   const selectPreset = useCallback((nextPreset: VirtualBackgroundPresetId) => {
     setError(null);
+    getOrLazyLoadPresetImage(nextPreset);
     setPresetIdState(nextPreset);
     setModeState("preset");
   }, []);
@@ -1297,9 +1682,7 @@ export function useVirtualBackground({
       | { mode: "custom" }
     > = [
       { mode: "blur" },
-      { mode: "preset", presetId: "library" },
-      { mode: "preset", presetId: "nature" },
-      { mode: "preset", presetId: "office" },
+      ...VIRTUAL_BACKGROUND_PRESET_IDS.map((id) => ({ mode: "preset" as const, presetId: id })),
       ...(customImageUrl ? [{ mode: "custom" as const }] : []),
     ];
 

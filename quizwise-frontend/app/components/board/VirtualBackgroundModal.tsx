@@ -18,6 +18,8 @@ import {
 import { useLanguage } from "../../context/LanguageContext";
 import {
   getPresetPreviewDataUrl,
+  VIRTUAL_BG_PRESETS,
+  VIRTUAL_BACKGROUND_PRESET_IDS,
   type UseVirtualBackgroundResult,
   type VirtualBackgroundPresetId,
 } from "./useVirtualBackground";
@@ -46,15 +48,13 @@ export function VirtualBackgroundModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
-  const presetPreviews = useMemo<Record<VirtualBackgroundPresetId, string>>(() => {
-    if (!isOpen) {
-      return { library: "", nature: "", office: "" };
+  const presetPreviews = useMemo<Partial<Record<VirtualBackgroundPresetId, string>>>(() => {
+    if (!isOpen) return {};
+    const map: Partial<Record<VirtualBackgroundPresetId, string>> = {};
+    for (const id of VIRTUAL_BACKGROUND_PRESET_IDS) {
+      map[id] = getPresetPreviewDataUrl(id);
     }
-    return {
-      library: getPresetPreviewDataUrl("library"),
-      nature: getPresetPreviewDataUrl("nature"),
-      office: getPresetPreviewDataUrl("office"),
-    };
+    return map;
   }, [isOpen]);
 
   // Close on Escape key
@@ -129,7 +129,7 @@ export function VirtualBackgroundModal({
         onClick={(e) => e.stopPropagation()}
         className={
           positionClassName ||
-          "fixed top-16 right-3 sm:right-6 z-50 bg-slate-900/95 border border-slate-700/80 backdrop-blur-md rounded-2xl shadow-2xl w-[360px] max-w-[92vw] text-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          "fixed top-16 right-3 sm:right-6 z-50 bg-slate-900/95 border border-slate-700/80 backdrop-blur-md rounded-2xl shadow-2xl w-[392px] max-w-[94vw] text-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         }
       >
         <input
@@ -237,161 +237,145 @@ export function VirtualBackgroundModal({
 
           {/* Tab Content */}
           {activeTab === "presets" ? (
-            /* 3x2 Preset Grid */
-            <div className="grid grid-cols-3 gap-2">
-              {/* 1. Orijinal (Kamera) */}
-              <button
-                type="button"
-                onClick={() => setMode("none")}
-                className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
-                  mode === "none"
-                    ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
-                    : "border-slate-700/80 hover:border-indigo-400/60 bg-slate-950/80"
-                }`}
-              >
-                <div className="relative h-16 w-full bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 flex items-center justify-center">
-                  <Camera className="w-5 h-5 text-slate-300 group-hover:scale-110 transition" />
-                  {mode === "none" && activeBadge}
-                </div>
-                <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-slate-200 truncate text-center">
-                  {t("vbg_preset_original", "Orijinal")}
-                </div>
-              </button>
+            <div className="space-y-2.5">
+              {/* 10'lu Hazır Fon Izgarası (Orijinal + Bulanık + 8 Manzara/Ortam) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[320px] overflow-y-auto pr-1">
+                {VIRTUAL_BG_PRESETS.map((opt) => {
+                  const isSelected =
+                    opt.kind === "none"
+                      ? mode === "none"
+                      : opt.kind === "blur"
+                      ? mode === "blur"
+                      : mode === "preset" && presetId === opt.id;
+                  const label = t(opt.labelKey, opt.fallbackLabel);
+                  const previewUrl =
+                    opt.kind === "preset"
+                      ? presetPreviews[opt.id as VirtualBackgroundPresetId]
+                      : "";
 
-              {/* 2. Hafif Bulanık (Blur) */}
-              <button
-                type="button"
-                onClick={() => setMode("blur")}
-                className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
-                  mode === "blur"
-                    ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
-                    : "border-slate-700/80 hover:border-indigo-400/60 bg-slate-950/80"
-                }`}
-              >
-                <div className="relative h-16 w-full bg-gradient-to-br from-indigo-500/40 via-sky-500/30 to-violet-600/40 flex items-center justify-center overflow-hidden">
-                  <div className="absolute inset-0 backdrop-blur-md bg-white/10" />
-                  <div className="relative z-10 w-8 h-8 rounded-full bg-white/20 border border-white/30 flex items-center justify-center">
-                    <Sparkles className="w-4 h-4 text-white" />
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        if (opt.kind === "none") setMode("none");
+                        else if (opt.kind === "blur") setMode("blur");
+                        else selectPreset(opt.id as VirtualBackgroundPresetId);
+                      }}
+                      title={label}
+                      className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
+                        isSelected
+                          ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
+                          : "border-slate-700/80 hover:border-indigo-400/60 bg-slate-950/80"
+                      }`}
+                    >
+                      {opt.kind === "none" ? (
+                        <div className="relative h-16 w-full bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 flex items-center justify-center">
+                          <Camera className="w-5 h-5 text-slate-300 group-hover:scale-110 transition" />
+                          {isSelected && activeBadge}
+                        </div>
+                      ) : opt.kind === "blur" ? (
+                        <div className="relative h-16 w-full bg-gradient-to-br from-indigo-500/40 via-sky-500/30 to-violet-600/40 flex items-center justify-center overflow-hidden">
+                          <div className="absolute inset-0 backdrop-blur-md bg-white/10" />
+                          <div className="relative z-10 w-8 h-8 rounded-full bg-white/20 border border-white/30 flex items-center justify-center">
+                            <Sparkles className="w-4 h-4 text-white" />
+                          </div>
+                          {isSelected && activeBadge}
+                        </div>
+                      ) : (
+                        <div className="relative h-16 w-full bg-slate-800 overflow-hidden">
+                          {previewUrl && (
+                            <img
+                              src={previewUrl}
+                              alt={label}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-105 transition"
+                            />
+                          )}
+                          {isSelected && activeBadge}
+                        </div>
+                      )}
+                      <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-slate-200 truncate text-center">
+                        {label}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Kayıtlı Özel Fon Varsa Hızlı Seçim Şeridi */}
+              {customImageUrl && (
+                <div
+                  className={`flex items-center justify-between gap-2 p-2 rounded-xl border transition ${
+                    mode === "custom"
+                      ? "border-emerald-400 ring-2 ring-emerald-400/30 bg-emerald-950/30"
+                      : "border-slate-700/80 bg-slate-950/80"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setMode("custom")}
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <img
+                      src={customImageUrl}
+                      alt={customImageName || t("vbg_preset_custom_saved", "Kendi Fonum")}
+                      className="w-11 h-7 rounded-lg object-cover border border-slate-700 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-slate-100 truncate">
+                        {t("vbg_preset_custom_saved", "Kendi Fonum")}
+                      </p>
+                      <p className="text-[9px] text-slate-400 truncate">
+                        {customImageName || "custom-bg.jpg"}
+                      </p>
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {mode === "custom" ? (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-slate-950 text-[9px] font-black tracking-wide uppercase flex items-center gap-0.5">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        {t("vbg_active_badge", "AKTİF")}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setMode("custom")}
+                        className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer transition"
+                      >
+                        {t("vbg_apply_btn", "Uygula")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void removeCustomBackground()}
+                      className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 cursor-pointer transition"
+                      title={t("vbg_delete_custom", "Özel Fonu Sil")}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
                   </div>
-                  {mode === "blur" && activeBadge}
                 </div>
-                <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-slate-200 truncate text-center">
-                  {t("vbg_preset_blur", "Hafif Bulanık")}
-                </div>
-              </button>
+              )}
 
-              {/* 3. Sade Kütüphane */}
+              {/* Tam Genişlikte + Kendi Fonunu Yükle Butonu */}
               <button
                 type="button"
-                onClick={() => selectPreset("library")}
-                className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
-                  mode === "preset" && presetId === "library"
-                    ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
-                    : "border-slate-700/80 hover:border-indigo-400/60 bg-slate-950/80"
-                }`}
+                onClick={triggerFilePicker}
+                disabled={uploading}
+                className="w-full py-2.5 px-3 rounded-xl border border-dashed border-indigo-400/55 hover:border-indigo-400 bg-indigo-950/30 hover:bg-indigo-950/50 text-indigo-200 hover:text-white text-[11px] font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
               >
-                <div className="relative h-16 w-full bg-amber-950 overflow-hidden">
-                  {presetPreviews.library && (
-                    <img
-                      src={presetPreviews.library}
-                      alt={t("vbg_preset_library", "Sade Kütüphane")}
-                      className="w-full h-full object-cover group-hover:scale-105 transition"
-                    />
+                {uploading ? (
+                  <Loader2 className="w-3.5 h-3.5 text-indigo-300 animate-spin shrink-0" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                )}
+                <span className="truncate">
+                  {t(
+                    "vbg_upload_full_btn",
+                    "+ Kendi Fonunu Yükle (PNG / JPG / WebP — Maks. 5 MB)"
                   )}
-                  {mode === "preset" && presetId === "library" && activeBadge}
-                </div>
-                <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-slate-200 truncate text-center">
-                  {t("vbg_preset_library", "Kütüphane")}
-                </div>
-              </button>
-
-              {/* 4. Doğa & Manzara */}
-              <button
-                type="button"
-                onClick={() => selectPreset("nature")}
-                className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
-                  mode === "preset" && presetId === "nature"
-                    ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
-                    : "border-slate-700/80 hover:border-indigo-400/60 bg-slate-950/80"
-                }`}
-              >
-                <div className="relative h-16 w-full bg-emerald-950 overflow-hidden">
-                  {presetPreviews.nature && (
-                    <img
-                      src={presetPreviews.nature}
-                      alt={t("vbg_preset_nature", "Doğa & Manzara")}
-                      className="w-full h-full object-cover group-hover:scale-105 transition"
-                    />
-                  )}
-                  {mode === "preset" && presetId === "nature" && activeBadge}
-                </div>
-                <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-slate-200 truncate text-center">
-                  {t("vbg_preset_nature", "Doğa & Manzara")}
-                </div>
-              </button>
-
-              {/* 5. Modern Ofis */}
-              <button
-                type="button"
-                onClick={() => selectPreset("office")}
-                className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
-                  mode === "preset" && presetId === "office"
-                    ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
-                    : "border-slate-700/80 hover:border-indigo-400/60 bg-slate-950/80"
-                }`}
-              >
-                <div className="relative h-16 w-full bg-slate-800 overflow-hidden">
-                  {presetPreviews.office && (
-                    <img
-                      src={presetPreviews.office}
-                      alt={t("vbg_preset_office", "Modern Ofis")}
-                      className="w-full h-full object-cover group-hover:scale-105 transition"
-                    />
-                  )}
-                  {mode === "preset" && presetId === "office" && activeBadge}
-                </div>
-                <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-slate-200 truncate text-center">
-                  {t("vbg_preset_office", "Modern Ofis")}
-                </div>
-              </button>
-
-              {/* 6. + Kendi Fonunu Yükle */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (customImageUrl && mode !== "custom") {
-                    setMode("custom");
-                  } else {
-                    triggerFilePicker();
-                  }
-                }}
-                className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
-                  mode === "custom"
-                    ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
-                    : "border-dashed border-slate-600 hover:border-indigo-400 bg-slate-950/70"
-                }`}
-              >
-                <div className="relative h-16 w-full flex items-center justify-center overflow-hidden bg-slate-900/90">
-                  {customImageUrl ? (
-                    <>
-                      <img
-                        src={customImageUrl}
-                        alt={customImageName || t("vbg_preset_custom", "Özel Fon")}
-                        className="w-full h-full object-cover group-hover:scale-105 transition"
-                      />
-                      {mode === "custom" && activeBadge}
-                    </>
-                  ) : uploading ? (
-                    <Loader2 className="w-5 h-5 text-indigo-400 animate-spin" />
-                  ) : (
-                    <Upload className="w-5 h-5 text-indigo-400 group-hover:scale-110 transition" />
-                  )}
-                </div>
-                <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-indigo-300 truncate text-center">
-                  {customImageUrl
-                    ? t("vbg_preset_custom_saved", "Kendi Fonum")
-                    : t("vbg_preset_upload", "+ Fon Yükle")}
-                </div>
+                </span>
               </button>
             </div>
           ) : (
