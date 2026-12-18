@@ -129,12 +129,12 @@ html[data-theme="light"] :is(
 
 /* Açık Mod: Yalnızca gerçekten koyu/renkli arka planlı butonlarda ve koyu üst barlarda beyaz yazı kontrastını koru */
 html[data-theme="light"] :is(button, a):is(
-  [class*="bg-slate-900"]:not([class*="dark:bg-"]),
-  [class*="bg-indigo-600"],
-  [class*="bg-purple-600"],
-  [class*="bg-violet-600"],
-  [class*="bg-emerald-600"],
-  [class*="bg-rose-600"]
+  [class*="bg-slate-900"]:not([class*="dark:bg-slate-900"]),
+  [class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]),
+  [class*="bg-purple-600"]:not([class*="dark:bg-purple-600"]),
+  [class*="bg-violet-600"]:not([class*="dark:bg-violet-600"]),
+  [class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]),
+  [class*="bg-rose-600"]:not([class*="dark:bg-rose-600"])
 ):not([class*="text-slate-"]):not([class*="text-emerald-9"]):not([class*="text-rose-9"]):not([class*="from-amber-"]) {
   color: #ffffff !important;
 }

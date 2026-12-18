@@ -38,6 +38,12 @@ import { API_BASE } from "../../config";
 import AvatarPickerModal from "../profile/AvatarPickerModal";
 import { getInitials, isImageAvatarUrl } from "../../utils/avatarHelper";
 import { NEURAL_VOICES, setStoredNeuralVoice, getLocalizedNeuralVoice } from "../../utils/ttsVoices";
+import {
+  PAYOUT_COUNTRIES,
+  detectSuggestedCountryCode,
+  getCountryCurrencyInfo,
+  normalizePayoutCountryCode,
+} from "../../utils/countries";
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -94,22 +100,12 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  // Sekme 4: Ödeme & Hakediş Profili ve Ödemeler (TR vs Uluslararası)
-  const detectSuggestedPayoutRegion = useCallback((activeLang: string): "TR" | "INTL" => {
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (tz === "Europe/Istanbul" || tz === "Asia/Istanbul") return "TR";
-      const navLang = (typeof navigator !== "undefined" ? navigator.language : "") || "";
-      if (navLang.toLowerCase().startsWith("tr")) return "TR";
-    } catch {}
-    return activeLang === "tr" ? "TR" : "INTL";
-  }, []);
-
-  const [payoutCountryCode, setPayoutCountryCode] = useState<"TR" | "INTL">(() =>
-    detectSuggestedPayoutRegion(language)
+  // Sekme 4: Ödeme & Hakediş Profili ve Ödemeler (Ülke Bazlı Para Birimi & Form)
+  const [payoutCountryCode, setPayoutCountryCode] = useState<string>(() =>
+    detectSuggestedCountryCode(language)
   );
   const [payoutMethod, setPayoutMethod] = useState<"tr_iban" | "intl_bank" | "wise_payoneer">(() =>
-    detectSuggestedPayoutRegion(language) === "TR" ? "tr_iban" : "intl_bank"
+    detectSuggestedCountryCode(language) === "TR" ? "tr_iban" : "intl_bank"
   );
   const [accountType, setAccountType] = useState<"individual" | "company">("individual");
   const [legalFullName, setLegalFullName] = useState("");
@@ -154,9 +150,12 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         const pData = await profileRes.json();
         if (pData?.has_profile && pData.profile) {
           const prof = pData.profile;
-          const resolvedCode = String(prof.country_code || prof.country || "TR").toUpperCase();
+          const resolvedCode = normalizePayoutCountryCode(
+            prof.country_code || prof.country,
+            language
+          );
           const isTr = resolvedCode === "TR";
-          setPayoutCountryCode(isTr ? "TR" : "INTL");
+          setPayoutCountryCode(resolvedCode);
           const resolvedMethod = isTr
             ? "tr_iban"
             : prof.payout_method === "wise_payoneer"
@@ -174,7 +173,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
           setPayoutEmail(!isTr && prof.payout_email ? String(prof.payout_email) : "");
           setSubMerchantKey(prof.sub_merchant_key || "");
         } else {
-          const suggested = detectSuggestedPayoutRegion(language);
+          const suggested = detectSuggestedCountryCode(language);
           setPayoutCountryCode(suggested);
           setPayoutMethod(suggested === "TR" ? "tr_iban" : "intl_bank");
           setSavedMaskedIdentity("");
@@ -186,7 +185,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         setPayoutSummary({
           total_pending_amount: Number(sData.total_pending_amount ?? sData.pending_balance ?? 0),
           total_paid_amount: Number(sData.total_paid_amount ?? sData.paid_balance ?? 0),
-          currency: sData.currency || (payoutCountryCode === "TR" ? "TRY" : "USD"),
+          currency: sData.currency || getCountryCurrencyInfo(payoutCountryCode, language).displayCurrency,
           scheduled_payouts: Array.isArray(sData.scheduled_payouts) ? sData.scheduled_payouts : [],
           paid_payouts: Array.isArray(sData.paid_payouts) ? sData.paid_payouts : [],
         });
@@ -196,7 +195,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
     } finally {
       setPayoutLoading(false);
     }
-  }, [payoutUserId, detectSuggestedPayoutRegion, language]);
+  }, [payoutUserId, language]);
 
   useEffect(() => {
     if (isOpen && activeTab === "payout") {
@@ -374,7 +373,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
     const isTr = payoutCountryCode === "TR";
     let requestBody: Record<string, any> = {
       user_id: payoutUserId,
-      country: isTr ? "TR" : "GLOBAL",
+      country: payoutCountryCode,
       country_code: payoutCountryCode,
       payout_method: isTr ? "tr_iban" : payoutMethod,
       account_type: isTr ? accountType : "individual",
@@ -1039,16 +1038,11 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
             {/* SEKME 4: ÖDEME & HAKEDİŞ                                           */}
             {/* =================================================================== */}
             {activeTab === "payout" && (() => {
-              const isTrRegion = payoutCountryCode === "TR";
-              const intlFallbackCurrency =
-                language === "de" || language === "fr" || language === "es" || language === "it"
-                  ? "EUR"
-                  : "USD";
-              const summaryCurrency = isTrRegion
-                ? "TRY"
-                : payoutSummary?.currency && payoutSummary.currency !== "TRY"
-                ? payoutSummary.currency
-                : intlFallbackCurrency;
+              const selectedCountry = getCountryCurrencyInfo(payoutCountryCode, language);
+              const isTrRegion = selectedCountry.code === "TR";
+              const summaryCurrency = selectedCountry.displayCurrency;
+              const needsSettlementNote =
+                selectedCountry.displayCurrency !== selectedCountry.settlementCurrency;
 
               return (
               <div className="space-y-4 animate-in fade-in duration-200">
@@ -1115,49 +1109,55 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                     )}
                   </div>
 
-                  {/* Ülke / Bölge Seçici (TR vs Uluslararası) */}
+                  {/* Ülke / Bölge Açılır Kutusu (Country Dropdown) */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                      <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                      <span>{t("payout_region_label", "Ülke / Bölge")}</span>
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPayoutCountryCode("TR");
-                          setPayoutMethod("tr_iban");
-                          setPayoutToast(null);
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                          isTrRegion
-                            ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
-                            : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
-                        }`}
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="settings-payout-country-select"
+                        className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
                       >
-                        <span className="text-base shrink-0">🇹🇷</span>
-                        <span className="text-xs font-bold">{t("payout_region_tr", "Türkiye")}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPayoutCountryCode("INTL");
-                          if (payoutMethod === "tr_iban") {
-                            setPayoutMethod("intl_bank");
-                          }
-                          setPayoutToast(null);
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                          !isTrRegion
-                            ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
-                            : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
-                        }`}
-                      >
-                        <span className="text-base shrink-0">🌍</span>
-                        <span className="text-xs font-bold">{t("payout_region_intl", "Uluslararası (Diğer Ülkeler)")}</span>
-                      </button>
+                        <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <span>{t("payout_region_label", "Ülke / Bölge")}</span>
+                      </label>
+                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/40 text-[10px] font-mono font-bold text-indigo-800 dark:text-indigo-200">
+                        {selectedCountry.displayCurrency}
+                      </span>
                     </div>
+                    <select
+                      id="settings-payout-country-select"
+                      value={selectedCountry.code}
+                      onChange={(e) => {
+                        const nextCode = e.target.value;
+                        setPayoutCountryCode(nextCode);
+                        if (nextCode === "TR") {
+                          setPayoutMethod("tr_iban");
+                        } else if (payoutMethod === "tr_iban") {
+                          setPayoutMethod("intl_bank");
+                        }
+                        setPayoutToast(null);
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-indigo-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+                    >
+                      {PAYOUT_COUNTRIES.map((country) => (
+                        <option key={country.code} value={country.code}>
+                          {country.flag} {country.name} ({country.displayCurrency})
+                        </option>
+                      ))}
+                    </select>
+
+                    {needsSettlementNote && (
+                      <div className="px-3 py-2 rounded-xl bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-500/35 text-[11px] font-medium text-sky-900 dark:text-sky-200 leading-snug">
+                        ℹ️{" "}
+                        {t(
+                          "payout_settlement_currency_notice",
+                          "Yerel para birimi ({local}) gösterim içindir; uluslararası ödemeler/aktarımlar {settlement} üzerinden işlenir.",
+                          {
+                            local: selectedCountry.displayCurrency,
+                            settlement: selectedCountry.settlementCurrency,
+                          }
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* DURUM A: TÜRKİYE */}
@@ -1174,11 +1174,17 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                             onClick={() => setAccountType("individual")}
                             className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
                               accountType === "individual"
-                                ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
-                                : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
+                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                             }`}
                           >
-                            <User className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                            <User
+                              className={`w-4 h-4 shrink-0 ${
+                                accountType === "individual"
+                                  ? "text-white"
+                                  : "text-indigo-600 dark:text-indigo-400"
+                              }`}
+                            />
                             <span className="text-xs font-bold">{t("payout_acct_individual", "Bireysel (TCKN)")}</span>
                           </button>
 
@@ -1187,11 +1193,17 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                             onClick={() => setAccountType("company")}
                             className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
                               accountType === "company"
-                                ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
-                                : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
+                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                             }`}
                           >
-                            <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                            <Building2
+                              className={`w-4 h-4 shrink-0 ${
+                                accountType === "company"
+                                  ? "text-white"
+                                  : "text-indigo-600 dark:text-indigo-400"
+                              }`}
+                            />
                             <span className="text-xs font-bold">{t("payout_acct_company", "Şirket / Serbest Meslek (VKN)")}</span>
                           </button>
                         </div>
@@ -1290,11 +1302,17 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                             }}
                             className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
                               payoutMethod !== "wise_payoneer"
-                                ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
-                                : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
+                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                             }`}
                           >
-                            <Landmark className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                            <Landmark
+                              className={`w-4 h-4 shrink-0 ${
+                                payoutMethod !== "wise_payoneer"
+                                  ? "text-white"
+                                  : "text-indigo-600 dark:text-indigo-400"
+                              }`}
+                            />
                             <span className="text-xs font-bold">
                               {t("payout_method_intl_bank", "Uluslararası Banka (IBAN / SWIFT)")}
                             </span>
@@ -1308,11 +1326,17 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                             }}
                             className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
                               payoutMethod === "wise_payoneer"
-                                ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-1 ring-indigo-500/40"
-                                : "bg-white border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
+                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                             }`}
                           >
-                            <Mail className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <Mail
+                              className={`w-4 h-4 shrink-0 ${
+                                payoutMethod === "wise_payoneer"
+                                  ? "text-white"
+                                  : "text-emerald-600 dark:text-emerald-400"
+                              }`}
+                            />
                             <span className="text-xs font-bold">
                               {t("payout_method_wise", "Wise / Payoneer / Stripe")}
                             </span>

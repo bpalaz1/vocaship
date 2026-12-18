@@ -909,6 +909,7 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_switch_btn: "Fon Değiştir",
     vbg_remove_btn: "Arka Planı Kaldır",
     vbg_privacy_note: "Sanal arka plan tarayıcıda yerel olarak uygulanır ($0 Maliyet / Tarayıcı Tabanlı AI)",
+    payout_settlement_currency_notice: "Yerel para birimi ({local}) gösterim içindir; uluslararası ödemeler/aktarımlar {settlement} üzerinden işlenir.",
   },
   en: {
     // Welcome Screen (WelcomeVoyageModal)
@@ -1786,6 +1787,7 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_switch_btn: "Switch Background",
     vbg_remove_btn: "Remove Background",
     vbg_privacy_note: "Virtual background runs locally in your browser ($0 Cost / Client-Side AI)",
+    payout_settlement_currency_notice: "Local currency ({local}) is for display; international payouts and transfers are processed in {settlement}.",
   },
   de: {
     // Willkommensbildschirm (WelcomeVoyageModal)
@@ -2659,6 +2661,7 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_switch_btn: "Hintergrund wechseln",
     vbg_remove_btn: "Hintergrund entfernen",
     vbg_privacy_note: "Virtueller Hintergrund läuft lokal im Browser (0 $ Kosten / Browser-KI)",
+    payout_settlement_currency_notice: "Die lokale Währung ({local}) dient der Anzeige; internationale Auszahlungen werden in {settlement} abgewickelt.",
   },
   es: {
     // Pantalla de Bienvenida (WelcomeVoyageModal)
@@ -3523,6 +3526,7 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_switch_btn: "Cambiar Fondo",
     vbg_remove_btn: "Quitar Fondo",
     vbg_privacy_note: "El fondo virtual se aplica localmente en tu navegador ($0 Costo / IA Local)",
+    payout_settlement_currency_notice: "La moneda local ({local}) es solo informativa; los pagos internacionales se procesan en {settlement}.",
   },
   fr: {
     // Écran d'Accueil (WelcomeVoyageModal)
@@ -4387,6 +4391,7 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_switch_btn: "Changer de Fond",
     vbg_remove_btn: "Retirer le Fond",
     vbg_privacy_note: "L'arrière-plan virtuel s'exécute localement dans votre navigateur (0 $ / IA Locale)",
+    payout_settlement_currency_notice: "La devise locale ({local}) est affichée à titre indicatif ; les paiements internationaux sont traités en {settlement}.",
   },
   it: {
     ...IT_RU_TRANSLATIONS.it,
@@ -4418,6 +4423,7 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_switch_btn: "Cambia Sfondo",
     vbg_remove_btn: "Rimuovi Sfondo",
     vbg_privacy_note: "Lo sfondo virtuale viene eseguito localmente nel browser (0 $ / IA Locale)",
+    payout_settlement_currency_notice: "La valuta locale ({local}) è solo per visualizzazione; i pagamenti internazionali vengono elaborati in {settlement}.",
   },
   ru: {
     ...IT_RU_TRANSLATIONS.ru,
@@ -4449,6 +4455,7 @@ export const UI_TRANSLATIONS: Record<Language, Record<string, string>> = {
     vbg_switch_btn: "Сменить фон",
     vbg_remove_btn: "Убрать фон",
     vbg_privacy_note: "Виртуальный фон работает локально в браузере ($0 / Локальный ИИ)",
+    payout_settlement_currency_notice: "Местная валюта ({local}) указана для отображения; международные выплаты обрабатываются в {settlement}.",
   },
 };
 
