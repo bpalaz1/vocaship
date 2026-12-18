@@ -40,9 +40,16 @@ import {
   X,
   PenTool,
   Lock,
+  Image as ImageIcon,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { getAuthToken } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
+import {
+  useVirtualBackground,
+  type UseVirtualBackgroundResult,
+} from "./useVirtualBackground";
+import { VirtualBackgroundModal } from "./VirtualBackgroundModal";
 
 export interface RaisedHandEntry {
   identity: string;
@@ -72,7 +79,30 @@ export interface LiveKitBoardContextValue {
   publishBoardData: (payload: Record<string, any>, options?: { reliable?: boolean }) => Promise<void>;
   subscribeBoardData: (listener: (payload: any, senderIdentity?: string) => void) => () => void;
   subscribeParticipantDisconnected: (listener: (identity: string) => void) => () => void;
+  virtualBg: UseVirtualBackgroundResult;
+  isVirtualBgOpen: boolean;
+  setIsVirtualBgOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
+
+const DEFAULT_VIRTUAL_BG: UseVirtualBackgroundResult = {
+  mode: "none",
+  presetId: "library",
+  customImageUrl: null,
+  customImageName: null,
+  blendStrength: 65,
+  isLoadingModel: false,
+  isSupported: true,
+  isActive: false,
+  error: null,
+  setMode: () => {},
+  selectPreset: () => {},
+  setBlendStrength: () => {},
+  uploadCustomBackground: async () => ({ ok: false }),
+  removeCustomBackground: async () => {},
+  clearBackground: () => {},
+  cycleBackground: () => {},
+  clearError: () => {},
+};
 
 const LiveKitBoardContext = createContext<LiveKitBoardContextValue>({
   isConnected: false,
@@ -96,6 +126,9 @@ const LiveKitBoardContext = createContext<LiveKitBoardContextValue>({
   publishBoardData: async () => {},
   subscribeBoardData: () => () => {},
   subscribeParticipantDisconnected: () => () => {},
+  virtualBg: DEFAULT_VIRTUAL_BG,
+  isVirtualBgOpen: false,
+  setIsVirtualBgOpen: () => {},
 });
 
 export function useLiveKitBoard() {
@@ -162,8 +195,15 @@ function LiveKitBoardBridge({
   );
   const [isConnected, setIsConnected] = useState(false);
   const [screenExpanded, setScreenExpanded] = useState(true);
+  const [isVirtualBgOpen, setIsVirtualBgOpen] = useState(false);
   const isTogglingMicRef = useRef(false);
   const isTogglingCamRef = useRef(false);
+
+  const virtualBg = useVirtualBackground({
+    room,
+    localParticipant,
+    isCameraEnabled,
+  });
 
   const dataListenersRef = useRef<Set<(payload: any, senderIdentity?: string) => void>>(new Set());
   const disconnectListenersRef = useRef<Set<(identity: string) => void>>(new Set());
@@ -441,6 +481,9 @@ function LiveKitBoardBridge({
       publishBoardData,
       subscribeBoardData,
       subscribeParticipantDisconnected,
+      virtualBg,
+      isVirtualBgOpen,
+      setIsVirtualBgOpen,
     }),
     [
       isConnected,
@@ -466,6 +509,8 @@ function LiveKitBoardBridge({
       publishBoardData,
       subscribeBoardData,
       subscribeParticipantDisconnected,
+      virtualBg,
+      isVirtualBgOpen,
     ]
   );
 
@@ -473,6 +518,14 @@ function LiveKitBoardBridge({
     <LiveKitBoardContext.Provider value={ctxValue}>
       <RoomAudioRenderer />
       {children}
+
+      <VirtualBackgroundModal
+        isOpen={isVirtualBgOpen}
+        onClose={() => setIsVirtualBgOpen(false)}
+        virtualBg={virtualBg}
+        isCameraEnabled={isCameraEnabled}
+        onEnableCamera={!isCameraEnabled ? toggleCamera : undefined}
+      />
 
       {/* Canlı Ekran Paylaşımı Sahnesi (Track.Source.ScreenShare) */}
       {activeScreenTrack && screenExpanded && (
@@ -535,6 +588,7 @@ export function TeamsParticipantGallery({
   allowedStudentIdentities = {},
   onToggleStudentDraw,
 }: TeamsParticipantGalleryProps) {
+  const { t } = useLanguage();
   const [viewMode, setViewMode] = useState<"grid" | "speaker">("grid");
   const [collapsed, setCollapsed] = useState(false);
   const [pinnedIdentity, setPinnedIdentity] = useState<string | null>(null);
@@ -545,6 +599,9 @@ export function TeamsParticipantGallery({
     toggleMicrophone,
     toggleCamera,
     toggleScreenShare,
+    virtualBg,
+    isVirtualBgOpen,
+    setIsVirtualBgOpen,
   } = useLiveKitBoard();
 
   const participants = useParticipants();
@@ -915,6 +972,23 @@ export function TeamsParticipantGallery({
         >
           {isCameraEnabled ? <Video className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <VideoOff className="w-3.5 h-3.5 shrink-0" />}
           <span>Kamera</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsVirtualBgOpen((prev) => !prev)}
+          className={`relative py-2 px-2.5 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
+            virtualBg.isActive || isVirtualBgOpen
+              ? "bg-indigo-600/25 text-indigo-200 border border-indigo-400/60 shadow-sm ring-1 ring-indigo-400/40"
+              : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
+          }`}
+          title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
+          aria-label={t("vbg_btn_label", "Arka Plan")}
+        >
+          <ImageIcon className="w-3.5 h-3.5 shrink-0 text-indigo-300" />
+          {virtualBg.isActive && (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-1 right-1" />
+          )}
         </button>
 
         {role === "student" && onToggleRaiseHand && (

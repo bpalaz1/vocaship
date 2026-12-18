@@ -56,6 +56,7 @@ import {
   Undo2,
   FolderOpen,
   CreditCard,
+  Image as ImageIcon,
 } from "lucide-react";
 import BoardTimer from "./components/BoardTimer";
 import {
@@ -571,6 +572,9 @@ function SmartBoardConsoleInner({
     subscribeBoardData,
     subscribeParticipantDisconnected,
     disconnectRoom,
+    virtualBg,
+    isVirtualBgOpen,
+    setIsVirtualBgOpen,
   } = useLiveKitBoard();
 
   const [isInstructorPresent, setIsInstructorPresent] = useState(false);
@@ -4113,6 +4117,24 @@ function SmartBoardConsoleInner({
             </>
           )}
 
+          {/* Sanal Arka Plan (Virtual Background) Popover Tetikleyici */}
+          <button
+            type="button"
+            onClick={() => setIsVirtualBgOpen((prev) => !prev)}
+            className={`relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 ${
+              virtualBg.isActive || isVirtualBgOpen
+                ? "bg-indigo-600/25 text-indigo-200 border-indigo-400/60 hover:bg-indigo-600/35 ring-1 ring-indigo-400/40"
+                : "bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border-slate-700"
+            }`}
+            title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
+          >
+            <ImageIcon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+            <span className="hidden md:inline">{t("vbg_btn_label", "Arka Plan")}</span>
+            {virtualBg.isActive && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            )}
+          </button>
+
           {/* Gerçek Tarayıcı Tam Ekran Butonu */}
           <button
             type="button"
@@ -5675,6 +5697,22 @@ function SmartBoardConsoleInner({
           >
             {isCameraActive ? <Video className="w-3.5 h-3.5 shrink-0" /> : <VideoOff className="w-3.5 h-3.5 shrink-0" />}
             <span>Kamera</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsVirtualBgOpen((prev) => !prev)}
+            className={`relative p-1.5 rounded-full transition cursor-pointer pointer-events-auto touch-manipulation active:scale-95 ${
+              virtualBg.isActive || isVirtualBgOpen
+                ? "bg-indigo-600 text-white font-bold ring-1 ring-indigo-400/60"
+                : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
+            }`}
+            title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
+            aria-label={t("vbg_btn_label", "Arka Plan")}
+          >
+            <ImageIcon className="w-3.5 h-3.5" />
+            {virtualBg.isActive && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-0.5 right-0.5" />
+            )}
           </button>
           {!isTeacher && (
             <button
