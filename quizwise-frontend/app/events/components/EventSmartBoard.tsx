@@ -174,7 +174,14 @@ export default function EventSmartBoard({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const lastLoadedBoardPdfUrlRef = useRef<string>("");
+  const lastLoadedBoardPdfVersionRef = useRef<string>("");
   const inFlightBoardPdfUrlRef = useRef<string>("");
+  const pdfPagesCountRef = useRef<number>(0);
+  const onNotifyRef = useRef(onNotify);
+  const tRef = useRef(t);
+  pdfPagesCountRef.current = pdfPages.length;
+  onNotifyRef.current = onNotify;
+  tRef.current = t;
 
   // Gerçekçi Lazer İşaretçi (15 noktalı kuyruk izi + 500ms tıklama ping halkaları)
   const [laserTrail, setLaserTrail] = useState<LaserTrailPoint[]>([]);
@@ -361,29 +368,43 @@ export default function EventSmartBoard({
           rendered.push(offCanvas.toDataURL("image/jpeg", 0.9));
         }
       }
+      pdfPagesCountRef.current = rendered.length;
       setPdfAspectRatio(firstRatio);
       setPdfPages(rendered);
     } catch (err) {
       console.warn("[EventSmartBoard] PDF render error:", err);
-      onNotify?.(t("ev_board_pdf_err", "PDF sayfaları işlenirken bir sorun oluştu."));
+      onNotifyRef.current?.(tRef.current("ev_board_pdf_err", "PDF sayfaları işlenirken bir sorun oluştu."));
     } finally {
       setLoadingPdf(false);
     }
-  }, [onNotify]);
+  }, []);
 
-  // Backend'den kayıtlı PDF'i çek (aynı URL zaten yüklüyse tekrar fetch etme)
+  // Backend'den kayıtlı PDF'i çek (aynı URL/versiyon zaten yüklüyse ASLA tekrar fetch/render etme)
   const fetchRemoteBoardPdf = useCallback(
     async (versionTag?: number | string) => {
       const cleanBase = API_BASE.replace(/\/+$/, "");
+      const cleanVersion =
+        versionTag !== undefined && versionTag !== null && String(versionTag).trim() !== ""
+          ? String(versionTag).trim()
+          : "";
       const url = `${cleanBase}/api/v1/events/${encodeURIComponent(eventId)}/board-pdf${
-        versionTag ? `?v=${versionTag}` : ""
+        cleanVersion ? `?v=${encodeURIComponent(cleanVersion)}` : ""
       }`;
+
+      // Aynı versiyon veya zaten yüklü bir PDF üzerine versiyonsuz tekrar çağrı gelirse yeniden yükleme
       if (
-        url === lastLoadedBoardPdfUrlRef.current ||
+        (cleanVersion &&
+          cleanVersion === lastLoadedBoardPdfVersionRef.current &&
+          pdfPagesCountRef.current > 0) ||
+        (!cleanVersion &&
+          lastLoadedBoardPdfUrlRef.current !== "" &&
+          pdfPagesCountRef.current > 0) ||
+        (url === lastLoadedBoardPdfUrlRef.current && pdfPagesCountRef.current > 0) ||
         url === inFlightBoardPdfUrlRef.current
       ) {
         return;
       }
+
       inFlightBoardPdfUrlRef.current = url;
       try {
         const res = await fetch(url);
@@ -391,6 +412,9 @@ export default function EventSmartBoard({
         const buf = await res.arrayBuffer();
         if (buf.byteLength > 0) {
           lastLoadedBoardPdfUrlRef.current = url;
+          if (cleanVersion) {
+            lastLoadedBoardPdfVersionRef.current = cleanVersion;
+          }
           await renderPdfBuffer(buf);
         }
       } catch {
@@ -403,10 +427,10 @@ export default function EventSmartBoard({
     [eventId, renderPdfBuffer]
   );
 
-  // İlk açılışta mevcut PDF varsa yükle
+  // İlk açılışta (veya yalnızca eventId değiştiğinde) mevcut PDF varsa yükle
   useEffect(() => {
     void fetchRemoteBoardPdf();
-  }, [fetchRemoteBoardPdf]);
+  }, [eventId, fetchRemoteBoardPdf]);
 
   // LiveKit DataChannel dinleyicisi (PDF, sayfa, çizim, lazer, temizleme, ortak çizim izni)
   useEffect(() => {
@@ -419,11 +443,29 @@ export default function EventSmartBoard({
         const remoteSender = String(msg.senderId || participant?.identity || "").trim();
 
         if (msg.type === "EVENT_BOARD_PDF") {
-          setPdfFilename(String(msg.filename || t("ev_board_shared_pdf", "Paylaşılan PDF")));
-          setCurrentPage(Number(msg.pageNum || 1));
+          const incomingVersion =
+            msg.version !== undefined && msg.version !== null ? String(msg.version).trim() : "";
+          const incomingPage = Math.max(1, Number(msg.pageNum || 1));
+
+          // Aynı PDF versiyonu zaten yüklüyse yeniden indirme/titreme yapma; yalnızca sayfayı sessizce güncelle
+          if (
+            incomingVersion &&
+            incomingVersion === lastLoadedBoardPdfVersionRef.current &&
+            pdfPagesCountRef.current > 0
+          ) {
+            if (incomingPage !== currentPageRef.current) {
+              setCurrentPage(incomingPage);
+            }
+            return;
+          }
+
+          setPdfFilename(String(msg.filename || tRef.current("ev_board_shared_pdf", "Paylaşılan PDF")));
+          setCurrentPage(incomingPage);
           strokesByPageRef.current = {};
-          void fetchRemoteBoardPdf(msg.version || Date.now());
-          onNotify?.(t("ev_board_host_uploaded_pdf", "📄 Organizatör tahtaya yeni bir PDF yükledi."));
+          void fetchRemoteBoardPdf(incomingVersion || undefined);
+          onNotifyRef.current?.(
+            tRef.current("ev_board_host_uploaded_pdf", "📄 Organizatör tahtaya yeni bir PDF yükledi.")
+          );
         } else if (msg.type === "EVENT_BOARD_PAGE" && typeof msg.pageNum === "number") {
           setCurrentPage(Math.max(1, msg.pageNum));
         } else if (msg.type === "EVENT_BOARD_STROKE" && msg.stroke) {
@@ -452,6 +494,8 @@ export default function EventSmartBoard({
           if (msg.text) {
             setPdfPages([]);
             setPdfAspectRatio(null);
+            lastLoadedBoardPdfUrlRef.current = "";
+            lastLoadedBoardPdfVersionRef.current = "";
           }
         } else if (msg.type === "EVENT_BOARD_LASER") {
           // Kendi lazer sinyali (echo) geldiyse ikinci nokta çizme
@@ -465,10 +509,10 @@ export default function EventSmartBoard({
         } else if (msg.type === "EVENT_BOARD_DRAW_PERM") {
           const allowed = Boolean(msg.allowed);
           setAllowParticipantDraw(allowed);
-          onNotify?.(
+          onNotifyRef.current?.(
             allowed
-              ? t("ev_board_collab_on_toast", "✏️ Organizatör katılımcı çizimine izin verdi!")
-              : t("ev_board_collab_off_toast", "🔒 Organizatör katılımcı çizimini kapattı.")
+              ? tRef.current("ev_board_collab_on_toast", "✏️ Organizatör katılımcı çizimine izin verdi!")
+              : tRef.current("ev_board_collab_off_toast", "🔒 Organizatör katılımcı çizimini kapattı.")
           );
         }
       } catch {}
@@ -478,7 +522,7 @@ export default function EventSmartBoard({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, localParticipant?.identity, fetchRemoteBoardPdf, redrawCanvas, onNotify, pushBoardLaserPoint]);
+  }, [room, localParticipant?.identity, fetchRemoteBoardPdf, redrawCanvas, pushBoardLaserPoint]);
 
   // Organizatör PDF yükleme
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -512,6 +556,11 @@ export default function EventSmartBoard({
       }
 
       const data = await res.json();
+      const uploadedVersion = String(data.version || Date.now());
+      lastLoadedBoardPdfVersionRef.current = uploadedVersion;
+      lastLoadedBoardPdfUrlRef.current = `${cleanBase}/api/v1/events/${encodeURIComponent(
+        eventId
+      )}/board-pdf?v=${encodeURIComponent(uploadedVersion)}`;
       setPdfFilename(file.name);
       setCurrentPage(1);
       strokesByPageRef.current = {};
@@ -520,7 +569,7 @@ export default function EventSmartBoard({
 
       await publishBoardData({
         type: "EVENT_BOARD_PDF",
-        version: data.version || Date.now(),
+        version: uploadedVersion,
         filename: file.name,
         pageNum: 1,
       });
@@ -1090,6 +1139,7 @@ export default function EventSmartBoard({
                 {/* Zemin: Yüklü PDF Sayfası, Ortak Metin veya Temiz Beyaz Akıllı Tahta */}
                 {pdfPages.length > 0 && pdfPages[currentPage - 1] ? (
                   <img
+                    key={`${lastLoadedBoardPdfUrlRef.current || pdfFilename || "ev-pdf"}-p-${currentPage}`}
                     src={pdfPages[currentPage - 1]}
                     alt={`PDF Sayfa ${currentPage}`}
                     draggable={false}
