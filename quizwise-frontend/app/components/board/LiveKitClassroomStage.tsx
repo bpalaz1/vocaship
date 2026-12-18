@@ -50,6 +50,10 @@ import {
   type UseVirtualBackgroundResult,
 } from "./useVirtualBackground";
 import { VirtualBackgroundModal } from "./VirtualBackgroundModal";
+import {
+  VideoDockSwitcher,
+  type VideoDockPosition,
+} from "./useVideoDockPosition";
 
 export interface RaisedHandEntry {
   identity: string;
@@ -575,6 +579,8 @@ export interface TeamsParticipantGalleryProps {
   allowAllStudentsDraw?: boolean;
   allowedStudentIdentities?: Record<string, boolean>;
   onToggleStudentDraw?: (identity: string) => void;
+  dockPosition?: VideoDockPosition;
+  onChangeDockPosition?: (pos: VideoDockPosition) => void;
 }
 
 export function TeamsParticipantGallery({
@@ -587,8 +593,11 @@ export function TeamsParticipantGallery({
   allowAllStudentsDraw = false,
   allowedStudentIdentities = {},
   onToggleStudentDraw,
+  dockPosition = "right",
+  onChangeDockPosition,
 }: TeamsParticipantGalleryProps) {
   const { t } = useLanguage();
+  const isHorizontal = dockPosition === "top" || dockPosition === "bottom";
   const [viewMode, setViewMode] = useState<"grid" | "speaker">("grid");
   const [collapsed, setCollapsed] = useState(false);
   const [pinnedIdentity, setPinnedIdentity] = useState<string | null>(null);
@@ -689,7 +698,11 @@ export function TeamsParticipantGallery({
       <div
         key={`${p.identity}-${trackRef.source}`}
         className={`group relative rounded-xl overflow-hidden bg-slate-950 border transition-all ${
-          isLarge ? "aspect-video w-full" : useTwoColGrid ? "aspect-video w-full" : "aspect-video w-full"
+          isHorizontal
+            ? "w-36 sm:w-44 shrink-0 h-full aspect-video"
+            : isLarge
+            ? "aspect-video w-full"
+            : "aspect-video w-full"
         } ${
           isRaised
             ? "ring-2 ring-amber-400 border-amber-400/80 shadow-lg shadow-amber-500/20"
@@ -839,14 +852,24 @@ export function TeamsParticipantGallery({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col rounded-2xl bg-slate-950/75 border border-slate-800/80 overflow-hidden">
-      {/* Başlık Barı */}
-      <div className="shrink-0 px-3 py-2 bg-slate-900/90 border-b border-slate-800/80 flex flex-col gap-1.5">
+    <div
+      className={`flex-1 min-h-0 min-w-0 flex rounded-2xl bg-slate-950/75 border border-slate-800/80 overflow-hidden ${
+        isHorizontal ? "flex-row items-stretch h-full" : "flex-col"
+      }`}
+    >
+      {/* Başlık Barı + 4 Yönlü Yerleşim Seçici */}
+      <div
+        className={`shrink-0 bg-slate-900/90 flex flex-col justify-center gap-1.5 ${
+          isHorizontal
+            ? "px-2.5 py-1.5 border-r border-slate-800/80 w-44 sm:w-48"
+            : "px-3 py-2 border-b border-slate-800/80"
+        }`}
+      >
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
             <Users className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
             <span className="text-[11px] font-bold text-slate-100 truncate">
-              Katılımcılar ({totalCount})
+              {t("brd_participants", "Katılımcılar")} ({totalCount})
             </span>
             {raisedCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-[10px] font-black shrink-0">
@@ -855,53 +878,67 @@ export function TeamsParticipantGallery({
             )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                viewMode === "grid"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800"
-              }`}
-              title="Izgara Görünümü"
-            >
-              <LayoutGrid className="w-3 h-3" />
-              <span>Izgara</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("speaker")}
-              className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                viewMode === "speaker"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800"
-              }`}
-              title="Konuşan Görünümü"
-            >
-              <UserCheck className="w-3 h-3" />
-              <span>Konuşan</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCollapsed((prev) => !prev)}
-              className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              title={collapsed ? "Galeriyi Aç" : "Galeriyi Daralt"}
-            >
-              {collapsed ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
+          {!isHorizontal && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                  viewMode === "grid"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                }`}
+                title="Izgara Görünümü"
+              >
+                <LayoutGrid className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("speaker")}
+                className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                  viewMode === "speaker"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                }`}
+                title="Konuşan Görünümü"
+              >
+                <UserCheck className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCollapsed((prev) => !prev)}
+                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                title={collapsed ? "Galeriyi Aç" : "Galeriyi Daralt"}
+              >
+                {collapsed ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* 4 Yönlü Kamera Paneli Konum Seçicisi (Sol / Sağ / Üst / Alt) */}
+        {onChangeDockPosition && (
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-semibold text-slate-400 truncate">
+              {t("dock_pos_group", "Kamera Konumu")}
+            </span>
+            <VideoDockSwitcher
+              position={dockPosition}
+              onChange={onChangeDockPosition}
+              compact
+            />
+          </div>
+        )}
 
         {/* Eğitmen İçin Toplu El İndirme Şeridi */}
         {role === "teacher" && raisedCount > 0 && (
           <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30">
             <span className="text-[10px] font-bold text-amber-200 truncate">
-              ✋ {raisedCount} öğrenci söz bekliyor
+              ✋ {raisedCount}
             </span>
             <button
               type="button"
@@ -914,11 +951,17 @@ export function TeamsParticipantGallery({
         )}
       </div>
 
-      {/* Kaydırılabilir Adaptif Katılımcı Galerisi */}
-      {!collapsed && (
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5 scrollbar-thin">
-          {/* Sabitlenmiş (Pinned) Büyük Önizleme */}
-          {pinnedTrack && (
+      {/* Kaydırılabilir Adaptif Katılımcı Galerisi (Dikey: 1/2 Sütun Izgara | Yatay: Sabit Genişlikli Şerit) */}
+      {(!collapsed || isHorizontal) && (
+        <div
+          className={`flex-1 min-h-0 min-w-0 scrollbar-thin ${
+            isHorizontal
+              ? "flex flex-row items-center gap-2 overflow-x-auto overflow-y-hidden px-2 py-1.5 h-full"
+              : "overflow-y-auto p-2.5 space-y-2.5"
+          }`}
+        >
+          {/* Sabitlenmiş (Pinned) Büyük Önizleme (Dikey modda) */}
+          {!isHorizontal && pinnedTrack && (
             <div className="space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 px-0.5 block">
                 📌 Sabitlenen Görünüm
@@ -927,25 +970,34 @@ export function TeamsParticipantGallery({
             </div>
           )}
 
-          {/* Adaptif Izgara: <=3 kişi tek sütun, >=4 kişi (15+ kamera) 2 sütun */}
+          {/* Adaptif Izgara / Yatay Şerit */}
           {visibleGridTracks.length === 0 ? (
-            <div className="py-6 text-center text-[11px] text-slate-400">
+            <div className="py-4 px-3 text-center text-[11px] text-slate-400 whitespace-nowrap">
               Odaya bağlanılıyor...
             </div>
           ) : (
             <div
-              className={`grid gap-2 ${
-                useTwoColGrid ? "grid-cols-2" : "grid-cols-1"
-              }`}
+              className={
+                isHorizontal
+                  ? "flex flex-row items-center gap-2 h-full"
+                  : `grid gap-2 ${useTwoColGrid ? "grid-cols-2" : "grid-cols-1"}`
+              }
             >
+              {isHorizontal && pinnedTrack && renderTile(pinnedTrack, false)}
               {visibleGridTracks.map((tr) => renderTile(tr, false))}
             </div>
           )}
         </div>
       )}
 
-      {/* B) Canlı İletişim Kontrol Şeridi (Teams Galerisinin En Altına Sabit) */}
-      <div className="shrink-0 flex items-center justify-center gap-1.5 p-2.5 border-t border-slate-800/80 bg-slate-900/95">
+      {/* B) Canlı İletişim Kontrol Şeridi */}
+      <div
+        className={`shrink-0 flex items-center justify-center gap-1.5 bg-slate-900/95 ${
+          isHorizontal
+            ? "flex-wrap px-2 py-1.5 border-l border-slate-800/80 max-w-[200px]"
+            : "p-2.5 border-t border-slate-800/80"
+        }`}
+      >
         <button
           type="button"
           onClick={toggleMicrophone}

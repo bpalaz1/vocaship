@@ -58,6 +58,11 @@ import EventCompletionModal from "../components/EventCompletionModal";
 import EventSmartBoard from "../components/EventSmartBoard";
 import { useVirtualBackground } from "../../components/board/useVirtualBackground";
 import { VirtualBackgroundModal } from "../../components/board/VirtualBackgroundModal";
+import {
+  useVideoDockPosition,
+  getDockContainerFlexClass,
+  VideoDockSwitcher,
+} from "../../components/board/useVideoDockPosition";
 import WalletTopUpModal, {
   dispatchWalletUpdated,
   formatWalletAmount,
@@ -206,6 +211,11 @@ function ClubLiveStage({
   const [kickingUserId, setKickingUserId] = useState<string | null>(null);
   const [copiedRoomInvite, setCopiedRoomInvite] = useState(false);
   const [isVirtualBgOpen, setIsVirtualBgOpen] = useState(false);
+  const {
+    effectiveDockPosition: videoDockPosition,
+    setDockPosition: setVideoDockPosition,
+    isHorizontal: isVideoDockHorizontal,
+  } = useVideoDockPosition("right");
 
   const virtualBg = useVirtualBackground({
     room,
@@ -897,10 +907,14 @@ function ClubLiveStage({
         </div>
       )}
 
-      {/* ANA 2 SÜTUNLU CANLI SAHNE */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* SOL / MERKEZ SAHNE */}
-        <section className="lg:col-span-8 flex flex-col gap-4">
+      {/* ANA 4 YÖNLÜ ESNEK CANLI SAHNE (TAHTA & KAMERA GALERİSİ) */}
+      <main
+        className={`flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-4 ${getDockContainerFlexClass(
+          videoDockPosition
+        )} gap-4 min-h-0`}
+      >
+        {/* MERKEZ SAHNE (AMAÇ & SORULAR / AKILLI TAHTA) */}
+        <section className="flex-1 min-w-0 min-h-0 flex flex-col gap-4">
           {/* SAHNE MODU ANAHTARI: [ 💬 Amaç & Sorular | 🎨 Akıllı Tahta ] */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
@@ -1245,28 +1259,50 @@ function ClubLiveStage({
           )}
         </section>
 
-        {/* SAĞ SÜTUN: KAMERA GALERİSİ, MODERASYON & ÖĞRENCİ BULMA HUNİSİ */}
-        <aside className="lg:col-span-4 flex flex-col gap-4">
+        {/* 4 YÖNLÜ KONUMLANDIRILABİLİR KAMERA GALERİSİ & MODERASYON PANELİ */}
+        <aside
+          className={`shrink-0 flex flex-col gap-3 ${
+            isVideoDockHorizontal ? "w-full" : "w-64 lg:w-72 xl:w-80"
+          }`}
+        >
           <div
-            className={`rounded-3xl border p-4 space-y-3 ${
+            className={`rounded-3xl border ${
+              isVideoDockHorizontal ? "p-3 space-y-2" : "p-4 space-y-3"
+            } ${
               isDark ? "bg-slate-900/90 border-slate-800 shadow-xl" : "bg-[#f8fafc] border-slate-300 shadow-sm"
             }`}
           >
-            <div className="flex items-center justify-between">
-              <h2
-                className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
-                  isDark ? "text-white" : "text-slate-900"
-                }`}
-              >
-                <Users className={`w-3.5 h-3.5 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
-                <span>{t("ev_room_live_participants", "Canlı Katılımcılar")}</span>
-              </h2>
-              <span className="text-[11px] font-mono font-bold text-slate-400">
-                {participants.length} {t("ev_create_people_unit", "Kişi")}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2
+                  className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 truncate ${
+                    isDark ? "text-white" : "text-slate-900"
+                  }`}
+                >
+                  <Users className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
+                  <span className="truncate">{t("ev_room_live_participants", "Canlı Katılımcılar")}</span>
+                </h2>
+                <span className="text-[11px] font-mono font-bold text-slate-400 shrink-0">
+                  ({participants.length})
+                </span>
+              </div>
+              <VideoDockSwitcher
+                position={videoDockPosition}
+                onChange={setVideoDockPosition}
+                isDark={isDark}
+                compact
+              />
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div
+              className={
+                isVideoDockHorizontal
+                  ? "flex flex-row items-center gap-2.5 overflow-x-auto overflow-y-hidden h-28 sm:h-32 pb-1"
+                  : `grid gap-2.5 max-h-[60vh] overflow-y-auto pr-0.5 ${
+                      participants.length <= 3 ? "grid-cols-1" : "grid-cols-2"
+                    }`
+              }
+            >
               {participants.map((p) => {
                 const trackRef = trackByIdentity.get(p.identity);
                 const speaking = p.isSpeaking;
@@ -1282,6 +1318,8 @@ function ClubLiveStage({
                   <div
                     key={p.identity}
                     className={`relative aspect-video rounded-2xl bg-slate-950 overflow-hidden border-2 transition-all ${
+                      isVideoDockHorizontal ? "w-36 sm:w-44 shrink-0 h-full" : "w-full"
+                    } ${
                       hasRaisedHand
                         ? "border-amber-400 ring-2 ring-amber-400/50 shadow-lg shadow-amber-500/25"
                         : speaking

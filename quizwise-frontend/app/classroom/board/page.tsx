@@ -112,6 +112,10 @@ import {
   useLiveKitBoard,
   type RaisedHandEntry,
 } from "../../components/board/LiveKitClassroomStage";
+import {
+  useVideoDockPosition,
+  getDockContainerFlexClass,
+} from "../../components/board/useVideoDockPosition";
 import { API_BASE } from "../../config";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -591,6 +595,11 @@ function SmartBoardConsoleInner({
   const lastShapeEndRef = useRef<{ x: number; y: number } | null>(null);
 
   // 2. Ekran & PDF Materyali Durumları
+  const {
+    effectiveDockPosition: videoDockPosition,
+    setDockPosition: setVideoDockPosition,
+    isHorizontal: isVideoDockHorizontal,
+  } = useVideoDockPosition("right");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -1379,7 +1388,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl, docVirtualHeight]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl, docVirtualHeight, videoDockPosition]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -4523,13 +4532,17 @@ function SmartBoardConsoleInner({
       />
 
       {/* ========================================================================= */}
-      {/* 2. ANA ÇALIŞMA ALANI (PDF VEYA EKRAN PAYLAŞIMI + ŞEFFAF CANVAS) & SAĞ PANEL */}
+      {/* 2. ANA ÇALIŞMA ALANI (PDF VEYA EKRAN PAYLAŞIMI + ŞEFFAF CANVAS) & 4 YÖNLÜ KAMERA PANELİ */}
       {/* ========================================================================= */}
-      <main className="flex-1 min-h-0 flex overflow-hidden relative w-full">
-        {/* SOL: DERS ÇALIŞMA SAHNESİ */}
+      <main
+        className={`flex-1 min-h-0 ${getDockContainerFlexClass(
+          videoDockPosition
+        )} overflow-hidden relative w-full`}
+      >
+        {/* DERS ÇALIŞMA SAHNESİ */}
         <section
           ref={workspaceRef}
-          className="flex-1 min-w-0 bg-slate-950 flex flex-col relative overflow-hidden p-2 select-none"
+          className="flex-1 min-w-0 min-h-0 bg-slate-950 flex flex-col relative overflow-hidden p-2 select-none"
         >
           <div className="w-full h-full flex flex-col relative min-w-0">
             {/* A) SOL DİKEY PEDAGOJİK ÇİZİM ÇUBUĞU (Yalnızca Eğitmen) */}
@@ -5844,63 +5857,91 @@ function SmartBoardConsoleInner({
           </div>
         </section>
 
-        {/* SAĞ: TEAMS TARZI BİRLEŞİK KATILIMCI GALERİSİ & DERS EYLEMLERİ */}
-        <aside className="hidden lg:flex w-80 shrink-0 bg-slate-900 border-l border-slate-800 p-3 flex-col gap-3 h-full overflow-hidden select-none z-20">
-          {/* 1. ÜST BLOK (SABİT): LESSON ACTIONS (Yalnızca Eğitmen İçin) */}
+        {/* 4 YÖNLÜ KONUMLANDIRILABİLİR TEAMS KATILIMCI GALERİSİ & DERS EYLEMLERİ */}
+        <aside
+          className={`hidden lg:flex shrink-0 bg-slate-900 border-slate-800 overflow-hidden select-none z-20 ${
+            isVideoDockHorizontal
+              ? `w-full h-28 sm:h-32 flex-row items-center gap-2.5 px-3 py-1.5 ${
+                  videoDockPosition === "top" ? "border-b" : "border-t"
+                }`
+              : `w-64 xl:w-72 flex-col gap-3 p-3 h-full ${
+                  videoDockPosition === "left" ? "border-r" : "border-l"
+                }`
+          }`}
+        >
+          {/* 1. LESSON ACTIONS (Yalnızca Eğitmen İçin) */}
           {isTeacher && (
-          <div className="space-y-2 shrink-0">
-            <div className="flex items-center justify-between pb-1.5 border-b border-slate-800/80">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                {t("brd_actions_hdr", "Ders İçi Eylemler")}
-              </span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                {t("brd_live_console", "Canlı Konsol")}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {/* BUTON 1: SÜRE (TIMER) */}
-              <button
-                type="button"
-                onClick={() => setIsTimerOpen(true)}
-                className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition group shadow-sm active:scale-95 cursor-pointer"
-                title={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
-              >
-                <Timer className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
-                <span>{t("brd_timer_btn", "⏱️ Süre")}</span>
-              </button>
-
-              {/* BUTON 2: 📧 NOT / MATERYAL GÖNDER */}
-              <button
-                type="button"
-                onClick={() => setIsSendMaterialOpen(true)}
-                className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition group shadow-sm active:scale-95 cursor-pointer"
-                title={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
-              >
-                <Send className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform" />
-                <span>{t("brd_mat_btn", "📧 Materyal")}</span>
-              </button>
-            </div>
-
-            {/* BUTON 3: ⚡ DERSİ BİTİR (END LESSON) */}
-            <button
-              type="button"
-              disabled={isEndingLesson}
-              onClick={handleCompleteLesson}
-              className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-black text-xs flex items-center justify-between shadow-md shadow-emerald-600/20 transition group active:scale-95 cursor-pointer"
+            <div
+              className={
+                isVideoDockHorizontal
+                  ? "shrink-0 flex flex-col gap-1.5 w-44"
+                  : "space-y-2 shrink-0"
+              }
             >
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-300 group-hover:rotate-12 transition-transform" />
-                <span>{isEndingLesson ? t("brd_ending", "Tamamlanıyor...") : t("brd_end_lesson", "⚡ Dersi Bitir")}</span>
+              {!isVideoDockHorizontal && (
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-800/80">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                    {t("brd_actions_hdr", "Ders İçi Eylemler")}
+                  </span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                    {t("brd_live_console", "Canlı Konsol")}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {/* BUTON 1: SÜRE (TIMER) */}
+                <button
+                  type="button"
+                  onClick={() => setIsTimerOpen(true)}
+                  className={`${
+                    isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
+                  } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
+                  title={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
+                >
+                  <Timer className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform shrink-0" />
+                  <span className="truncate">{t("brd_timer_btn", "⏱️ Süre")}</span>
+                </button>
+
+                {/* BUTON 2: 📧 NOT / MATERYAL GÖNDER */}
+                <button
+                  type="button"
+                  onClick={() => setIsSendMaterialOpen(true)}
+                  className={`${
+                    isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
+                  } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
+                  title={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
+                >
+                  <Send className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform shrink-0" />
+                  <span className="truncate">{t("brd_mat_btn", "📧 Materyal")}</span>
+                </button>
               </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-700/80 text-emerald-100">
-                {t("brd_archive_lbl", "Arşivle")}
-              </span>
-            </button>
-          </div>
+
+              {/* BUTON 3: ⚡ DERSİ BİTİR (END LESSON) */}
+              <button
+                type="button"
+                disabled={isEndingLesson}
+                onClick={handleCompleteLesson}
+                className={`w-full ${
+                  isVideoDockHorizontal ? "py-1.5 px-2.5 text-[11px]" : "py-2.5 px-3 text-xs"
+                } rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-black flex items-center justify-between shadow-md shadow-emerald-600/20 transition group active:scale-95 cursor-pointer`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 group-hover:rotate-12 transition-transform shrink-0" />
+                  <span className="truncate">
+                    {isEndingLesson ? t("brd_ending", "Tamamlanıyor...") : t("brd_end_lesson", "⚡ Dersi Bitir")}
+                  </span>
+                </div>
+                {!isVideoDockHorizontal && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-700/80 text-emerald-100 shrink-0">
+                    {t("brd_archive_lbl", "Arşivle")}
+                  </span>
+                )}
+              </button>
+            </div>
           )}
 
-          {/* 2. ALT BLOK (KAYDIRILABİLİR): TEK BİRLEŞİK TEAMS KATILIMCI GALERİSİ (15+ KAMERA) */}
+          {/* 2. TEK BİRLEŞİK TEAMS KATILIMCI GALERİSİ (4 YÖNLÜ KONUMLANDIRMA DESTEKLİ) */}
           <TeamsParticipantGallery
             role={isTeacher ? "teacher" : "student"}
             raisedHands={raisedHands}
@@ -5911,13 +5952,17 @@ function SmartBoardConsoleInner({
             allowAllStudentsDraw={isTeacher ? allowStudentDraw : roomAllowAllDraw}
             allowedStudentIdentities={allowedStudentIdentities}
             onToggleStudentDraw={isTeacher ? handleToggleSingleStudentDraw : undefined}
+            dockPosition={videoDockPosition}
+            onChangeDockPosition={setVideoDockPosition}
           />
 
-          {/* 3. ALT DURUM BİLGİSİ */}
-          <div className="shrink-0 p-2 rounded-xl bg-slate-950/80 border border-slate-800/80 text-[10px] text-slate-400 flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <span>{t("brd_zero_audio_badge", "🔒 Sıfır Ses Kaydı • LiveKit SFU Aktif")}</span>
-          </div>
+          {/* 3. ALT DURUM BİLGİSİ (Yalnızca Dikey Modda) */}
+          {!isVideoDockHorizontal && (
+            <div className="shrink-0 p-2 rounded-xl bg-slate-950/80 border border-slate-800/80 text-[10px] text-slate-400 flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span>{t("brd_zero_audio_badge", "🔒 Sıfır Ses Kaydı • LiveKit SFU Aktif")}</span>
+            </div>
+          )}
         </aside>
       </main>
 
