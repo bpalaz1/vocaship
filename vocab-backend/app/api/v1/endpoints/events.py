@@ -94,6 +94,15 @@ _EVENT_PDF_DIR = (
     else os.path.join(tempfile.gettempdir(), "vocaship_event_pdfs")
 )
 _EVENT_BOARD_META: Dict[str, Dict[str, Any]] = {}
+_ALLOWED_EVENT_BOARD_FILE_MIME: Dict[str, tuple[str, str]] = {
+    ".pdf": ("application/pdf", "pdf"),
+    ".doc": ("application/msword", "word"),
+    ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "word"),
+    ".xls": ("application/vnd.ms-excel", "excel"),
+    ".xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "excel"),
+    ".ppt": ("application/vnd.ms-powerpoint", "ppt"),
+    ".pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "ppt"),
+}
 _BANNED_EVENT_USERS: Dict[str, set] = {}
 _BANNED_DETAIL_MESSAGE = (
     "Bu kulüp etkinliğinden organizatör tarafından kalıcı olarak çıkarıldınız."
@@ -135,8 +144,23 @@ def _safe_event_pdf_key(event_id: str) -> str:
     return clean or "event"
 
 
-def _event_pdf_path(event_id: str) -> str:
-    return os.path.join(_EVENT_PDF_DIR, f"{_safe_event_pdf_key(event_id)}.pdf")
+def _event_pdf_path(event_id: str, ext: str = ".pdf") -> str:
+    safe_ext = ext.lower() if ext.lower() in _ALLOWED_EVENT_BOARD_FILE_MIME else ".pdf"
+    return os.path.join(_EVENT_PDF_DIR, f"{_safe_event_pdf_key(event_id)}{safe_ext}")
+
+
+def _find_existing_event_board_file(event_id: str) -> Optional[str]:
+    safe_key = _safe_event_pdf_key(event_id)
+    meta = _EVENT_BOARD_META.get(safe_key)
+    if meta:
+        meta_path = str(meta.get("file_path") or "").strip()
+        if meta_path and os.path.isfile(meta_path):
+            return meta_path
+    for ext in _ALLOWED_EVENT_BOARD_FILE_MIME.keys():
+        candidate = os.path.join(_EVENT_PDF_DIR, f"{safe_key}{ext}")
+        if os.path.isfile(candidate):
+            return candidate
+    return None
 
 
 def _extract_missing_column(err_text: str) -> Optional[str]:
@@ -1808,70 +1832,151 @@ def create_event_ticket_checkout(
 
 
 # =========================================================================
-# 11. AKILLI TAHTA PDF YÜKLEME & SUNUMU (POST/GET /api/v1/events/{event_id}/board-pdf)
+# 11. AKILLI TAHTA ÇOKLU DOSYA YÜKLEME & SUNUMU (PDF, PPT/PPTX, DOC/DOCX, XLS/XLSX)
 # =========================================================================
+@router.post("/{event_id}/board-file", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/board-file/", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.post("/{event_id}/board-pdf", status_code=status.HTTP_200_OK)
 @router.post("/{event_id}/board-pdf/", status_code=status.HTTP_200_OK, include_in_schema=False)
-async def upload_event_board_pdf(
+async def upload_event_board_file(
     event_id: str,
     file: UploadFile = File(...),
 ):
     """
-    Organizatörün canlı kulüp akıllı tahtasına yüklediği PDF dosyasını
-    /tmp/vocaship_event_pdfs/{event_id}.pdf olarak kaydeder ve page_num = 1 bilgisini döner.
+    Organizatörün canlı kulüp akıllı tahtasına yüklediği PDF, PowerPoint, Word veya Excel dosyasını
+    kaydeder ve tüm katılımcılar için metadata + inline erişim URL'si döner.
     """
     content = await file.read()
     if not content:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Boş PDF dosyası yüklenemez.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Boş dosya yüklenemez.")
 
     raw_name = str(file.filename or f"{_safe_event_pdf_key(event_id)}.pdf").strip()
-    is_pdf = raw_name.lower().endswith(".pdf") or content[:5] == b"%PDF-" or (file.content_type or "").lower() == "application/pdf"
-    if not is_pdf:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Yalnızca geçerli PDF dosyaları yüklenebilir.",
-        )
+    _, raw_ext = os.path.splitext(raw_name.lower())
+
+    if raw_ext not in _ALLOWED_EVENT_BOARD_FILE_MIME:
+        # İçerik sihirli baytı PDF ise yine de kabul et
+        if content[:5] == b"%PDF-" or (file.content_type or "").lower() == "application/pdf":
+            raw_ext = ".pdf"
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Desteklenen formatlar: PDF, PPT, PPTX, DOC, DOCX, XLS, XLSX.",
+            )
+
+    mime_type, file_type = _ALLOWED_EVENT_BOARD_FILE_MIME[raw_ext]
 
     os.makedirs(_EVENT_PDF_DIR, exist_ok=True)
-    target_path = _event_pdf_path(event_id)
+    safe_key = _safe_event_pdf_key(event_id)
+    # Aynı etkinlik için farklı uzantılı eski dosyaları temizle
+    for old_ext in _ALLOWED_EVENT_BOARD_FILE_MIME.keys():
+        if old_ext != raw_ext:
+            old_path = os.path.join(_EVENT_PDF_DIR, f"{safe_key}{old_ext}")
+            if os.path.isfile(old_path):
+                try:
+                    os.remove(old_path)
+                except OSError:
+                    pass
+
+    target_path = _event_pdf_path(event_id, raw_ext)
     with open(target_path, "wb") as f:
         f.write(content)
 
     version = int(time.time() * 1000)
-    safe_key = _safe_event_pdf_key(event_id)
+    served_url = f"/api/v1/events/{event_id}/board-file?v={version}"
     _EVENT_BOARD_META[safe_key] = {
         "event_id": event_id,
+        "has_file": True,
         "filename": raw_name,
+        "file_ext": raw_ext,
+        "file_type": file_type,
+        "mime_type": mime_type,
+        "file_path": target_path,
         "page_num": 1,
+        "active_sheet": "",
         "version": version,
         "size_bytes": len(content),
+        "file_url": served_url,
+        "pdf_url": served_url,
     }
 
     return {
         "status": "uploaded",
         "event_id": event_id,
         "filename": raw_name,
+        "file_ext": raw_ext,
+        "file_type": file_type,
+        "mime_type": mime_type,
         "page_num": 1,
         "version": version,
-        "pdf_url": f"/api/v1/events/{event_id}/board-pdf?v={version}",
+        "file_url": served_url,
+        "pdf_url": served_url,
     }
 
 
+@router.get("/{event_id}/board-state", status_code=status.HTTP_200_OK)
+@router.get("/{event_id}/board-state/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def get_event_board_state(event_id: str):
+    """Katılımcıların odaya geç girdiğinde aktif tahta dosyasını ve türünü öğrenmesi için hafif durum ucu."""
+    safe_key = _safe_event_pdf_key(event_id)
+    target_path = _find_existing_event_board_file(event_id)
+    if not target_path or not os.path.isfile(target_path):
+        return {
+            "has_file": False,
+            "file_url": None,
+            "filename": None,
+            "file_ext": None,
+            "file_type": None,
+            "page_num": 1,
+            "active_sheet": "",
+            "version": 0,
+        }
+
+    meta = _EVENT_BOARD_META.get(safe_key) or {}
+    _, ext = os.path.splitext(target_path.lower())
+    default_mime, default_type = _ALLOWED_EVENT_BOARD_FILE_MIME.get(ext, ("application/pdf", "pdf"))
+    version = int(meta.get("version") or int(os.path.getmtime(target_path) * 1000))
+    served_url = meta.get("file_url") or f"/api/v1/events/{event_id}/board-file?v={version}"
+    return {
+        "has_file": True,
+        "file_url": served_url,
+        "pdf_url": served_url,
+        "filename": meta.get("filename") or f"document{ext}",
+        "file_ext": meta.get("file_ext") or ext,
+        "file_type": meta.get("file_type") or default_type,
+        "mime_type": meta.get("mime_type") or default_mime,
+        "page_num": int(meta.get("page_num") or 1),
+        "active_sheet": str(meta.get("active_sheet") or ""),
+        "version": version,
+    }
+
+
+@router.get("/{event_id}/board-file", status_code=status.HTTP_200_OK)
+@router.get("/{event_id}/board-file/", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.get("/{event_id}/board-pdf", status_code=status.HTTP_200_OK)
 @router.get("/{event_id}/board-pdf/", status_code=status.HTTP_200_OK, include_in_schema=False)
-def get_event_board_pdf(event_id: str):
-    """Kayıtlı etkinlik akıllı tahta PDF dosyasını application/pdf olarak sunar."""
-    target_path = _event_pdf_path(event_id)
-    if not os.path.isfile(target_path):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOARD_PDF_NOT_FOUND")
+def get_event_board_file(event_id: str):
+    """Kayıtlı etkinlik akıllı tahta dosyasını doğru Content-Type ve Content-Disposition: inline ile sunar."""
+    safe_key = _safe_event_pdf_key(event_id)
+    target_path = _find_existing_event_board_file(event_id)
+    if not target_path or not os.path.isfile(target_path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOARD_FILE_NOT_FOUND")
+
+    meta = _EVENT_BOARD_META.get(safe_key) or {}
+    _, ext = os.path.splitext(target_path.lower())
+    default_mime, default_type = _ALLOWED_EVENT_BOARD_FILE_MIME.get(ext, ("application/octet-stream", "pdf"))
+    media_type = str(meta.get("mime_type") or default_mime)
+    file_type = str(meta.get("file_type") or default_type)
 
     return FileResponse(
         path=target_path,
-        media_type="application/pdf",
+        media_type=media_type,
         headers={
             "Content-Disposition": "inline",
             "Cache-Control": "public, max-age=3600",
             "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "X-Board-File-Type, X-Board-File-Ext",
+            "X-Board-File-Type": file_type,
+            "X-Board-File-Ext": ext,
         },
     )
 
