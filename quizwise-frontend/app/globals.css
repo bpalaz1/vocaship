@@ -259,3 +259,12 @@ html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
 .animate-laser-ping {
   animation: laserPingRipple 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

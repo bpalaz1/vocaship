@@ -270,11 +270,10 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-50 w-full max-w-[100vw] h-16 bg-[#0B0F19]/95 backdrop-blur-xl border-b border-slate-800/80 shadow-lg overflow-visible">
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-full w-full max-w-[100vw] overflow-visible">
-          <div className="flex items-center justify-between h-full gap-1.5 sm:gap-4 min-w-0 overflow-visible">
-            {/* SOL: LOGO & İSİM */}
-            <div className="flex items-center space-x-2 shrink-0 min-w-0">
+      <header className="fixed top-0 left-0 right-0 z-50 w-full max-w-full h-16 bg-[#0B0F19]/95 backdrop-blur-xl border-b border-slate-800/80 shadow-lg overflow-visible">
+        <div className="max-w-7xl mx-auto w-full max-w-full h-full px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 overflow-visible">
+            {/* SOL BÖLGE: LOGO (asla sıkışmaz) */}
+            <div className="flex items-center shrink-0">
               <Link
                 href="/"
                 className="flex items-center group hover:scale-[1.02] active:scale-95 transition-all duration-150 shrink-0"
@@ -286,14 +285,17 @@ export default function Navbar() {
               </Link>
             </div>
 
-            {/* ORTA: 5 ANA BAĞLANTI (Kütüphanem, Okuma, Speaking, Oyun, Sınıfım) */}
-            <nav className="hidden md:flex items-center space-x-1 lg:space-x-1.5">
+            {/* ORTA BÖLGE: 7 ANA SEKME (yatay telefon & dar tabletlerde akıcı yatay kaydırma) */}
+            <nav
+              aria-label="Primary Navigation"
+              className="hidden md:flex flex-1 min-w-0 items-center justify-start xl:justify-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap py-1"
+            >
               {navLinks.map((item) => {
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`relative flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold hover:scale-[1.02] active:scale-95 transition-all duration-150 whitespace-nowrap shrink-0 ${
+                    className={`relative flex items-center space-x-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold hover:scale-[1.02] active:scale-95 transition-all duration-150 whitespace-nowrap shrink-0 ${
                       item.isActive
                         ? "bg-gradient-to-r from-indigo-500/20 to-emerald-500/15 border border-emerald-500/30 text-white shadow-sm font-bold"
                         : "text-slate-400 hover:bg-slate-800/60 hover:text-white transition-all border border-transparent"
@@ -309,8 +311,8 @@ export default function Navbar() {
               })}
             </nav>
 
-            {/* SAĞ: DİL SEÇİCİ, CÜZDAN BAKİYESİ & KULLANICI KAPSÜLÜ VEYA GİRİŞ/KAYIT */}
-            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 min-w-0 overflow-visible">
+            {/* SAĞ BÖLGE: DİL SEÇİCİ, CÜZDAN, PROFİL & HAMBURGER (her genişlikte sağda sabit) */}
+            <div className="shrink-0 flex items-center gap-1.5 sm:gap-2 overflow-visible">
               {/* Dil Seçici (🇹🇷 TR, EN, DE, ES, FR, IT, RU) */}
               <LanguageSelector align="right" />
 
@@ -382,7 +384,7 @@ export default function Navbar() {
                     </div>
 
                     {/* Yanında yalnızca kullanıcı adı */}
-                    <span className="text-xs font-bold text-slate-100 tracking-tight max-w-[68px] sm:max-w-[160px] truncate">
+                    <span className="text-xs font-bold text-slate-100 tracking-tight max-w-[60px] sm:max-w-[90px] xl:max-w-[140px] truncate">
                       {currentUsername.replace(/^@+/, "")}
                     </span>
 
@@ -393,11 +395,11 @@ export default function Navbar() {
                     />
                   </button>
 
-                  {/* MİNİMAL DROPDOWN MENÜ (Yalnızca oturum açıkken — mobilde dikey kaydırmalı) */}
+                  {/* MİNİMAL DROPDOWN MENÜ (Yalnızca oturum açıkken — yatay/dikey mobilde kaydırmalı) */}
                   {isUserDropdownOpen && (
                     <div
                       data-theme-preserve="dark"
-                      className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-76px)] overflow-y-auto overscroll-contain z-[9999] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-2 pb-6 space-y-1 animate-in fade-in zoom-in-95 duration-150"
+                      className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-68px)] overflow-y-auto overscroll-contain z-[9999] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-2 pb-5 space-y-1 animate-in fade-in zoom-in-95 duration-150"
                     >
                       {/* Kullanıcı Özeti Başlığı */}
                       <div className="px-3 py-2 border-b border-slate-800/80 flex items-center gap-2.5">
@@ -519,12 +521,11 @@ export default function Navbar() {
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
             </div>
-          </div>
         </div>
 
         {/* MOBİL MENÜ AÇILIR PANEL (Dikey kaydırmalı, Çıkış Yap dahil) */}
         {mobileMenuOpen && (
-          <div className="md:hidden w-full max-w-[100vw] max-h-[calc(100dvh-76px)] overflow-y-auto overscroll-contain border-t border-slate-800 bg-slate-950/98 px-4 pt-3 pb-6 space-y-2 shadow-2xl">
+          <div className="md:hidden w-full max-w-full max-h-[calc(100dvh-68px)] overflow-y-auto overscroll-contain border-t border-slate-800 bg-slate-950/98 px-4 pt-3 pb-6 space-y-2 shadow-2xl">
             <div className="space-y-1">
               {navLinks.map((item) => (
                 <Link

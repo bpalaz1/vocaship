@@ -65,7 +65,7 @@ export default function LanguageSelector({ align = "right", className = "" }: La
         <div
           className={`absolute ${
             align === "left" ? "left-0" : "right-0"
-          } top-full mt-2 w-56 bg-slate-900/98 border border-slate-700/90 rounded-2xl shadow-2xl p-1.5 z-50 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 ring-1 ring-white/10`}
+          } top-full mt-2 w-56 max-h-[calc(100dvh-68px)] overflow-y-auto overscroll-contain bg-slate-900/98 border border-slate-700/90 rounded-2xl shadow-2xl p-1.5 z-[9999] backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150 ring-1 ring-white/10`}
           role="menu"
         >
           {/* Menü Başlığı */}
