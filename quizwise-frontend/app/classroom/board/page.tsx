@@ -1480,13 +1480,33 @@ function SmartBoardConsoleInner({
     return () => document.removeEventListener("fullscreenchange", handleFs);
   }, []);
 
-  // PDF.js Kütüphanesini Dinamik Olarak CDN'den Yükle
-  const loadPdfJs = async (): Promise<any> => {
+  // PDF.js Kütüphanesini Dinamik Olarak CDN'den Yükle (tekil Promise ile çift script enjeksiyonunu önler)
+  const pdfJsPromiseRef = useRef<Promise<any> | null>(null);
+  const loadPdfJs = useCallback(async (): Promise<any> => {
     if (typeof window === "undefined") return null;
     if ((window as any).pdfjsLib) return (window as any).pdfjsLib;
-    return new Promise((resolve) => {
+    if (pdfJsPromiseRef.current) return pdfJsPromiseRef.current;
+    pdfJsPromiseRef.current = new Promise((resolve) => {
+      const existing = document.querySelector('script[data-vocaship-pdfjs="1"]');
+      if (existing) {
+        existing.addEventListener(
+          "load",
+          () => {
+            const lib = (window as any).pdfjsLib;
+            if (lib) {
+              lib.GlobalWorkerOptions.workerSrc =
+                "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+            }
+            resolve(lib || null);
+          },
+          { once: true }
+        );
+        existing.addEventListener("error", () => resolve(null), { once: true });
+        return;
+      }
       const script = document.createElement("script");
       script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+      script.setAttribute("data-vocaship-pdfjs", "1");
       script.onload = () => {
         const lib = (window as any).pdfjsLib;
         if (lib) {
@@ -1495,10 +1515,14 @@ function SmartBoardConsoleInner({
         }
         resolve(lib);
       };
-      script.onerror = () => resolve(null);
+      script.onerror = () => {
+        pdfJsPromiseRef.current = null;
+        resolve(null);
+      };
       document.head.appendChild(script);
     });
-  };
+    return pdfJsPromiseRef.current;
+  }, []);
 
   // PDF Metin Çıkarıcı (Client-side regex fallback)
   const extractTextFromPdf = async (file: File): Promise<string> => {
@@ -1538,9 +1562,24 @@ function SmartBoardConsoleInner({
 
   const lastLoadedPdfVersionRef = useRef<number>(0);
   const lastLoadedFileUrlRef = useRef<string>("");
+  const lastProcessedPdfUrlRef = useRef<string>("");
   const lastLoadedFileSignatureRef = useRef<string>("");
   const inFlightFileUrlRef = useRef<string>("");
   const inFlightFileSignatureRef = useRef<string>("");
+  const failedPdfFetchRef = useRef<{ url: string; count: number; lastAttempt: number }>({
+    url: "",
+    count: 0,
+    lastAttempt: 0,
+  });
+  const [activeRemoteFileUrl, setActiveRemoteFileUrl] = useState<string>("");
+  const pendingRemoteFileMetaRef = useRef<{
+    fileName: string;
+    pageNum: number;
+    version: number;
+    fileType?: BoardFileType;
+    activeSheet?: string;
+    onAfterLoad?: () => void;
+  } | null>(null);
   const pdfUrlRef = useRef<string | null>(null);
   const pdfFileNameRef = useRef<string | null>(null);
   const pdfPageImagesCountRef = useRef<number>(0);
@@ -1583,6 +1622,7 @@ function SmartBoardConsoleInner({
       const hasRenderedContent =
         activeFileTypeRef.current !== "pdf" || pdfPageImagesCountRef.current > 0;
       if (!hasRenderedContent) return false;
+      if (fullUrl && fullUrl === lastProcessedPdfUrlRef.current) return true;
       if (version > 0 && version === lastLoadedPdfVersionRef.current) return true;
       if (fullUrl && fullUrl === lastLoadedFileUrlRef.current) return true;
       if (
@@ -1841,9 +1881,19 @@ function SmartBoardConsoleInner({
   );
 
   const renderPdfFromArrayBuffer = useCallback(
-    async (arrayBuffer: ArrayBuffer, fileName: string, targetPage = 1) => {
+    async (arrayBuffer: ArrayBuffer, fileName: string, targetPage = 1, sourceUrl = "") => {
+      const canonicalKey = sourceUrl ? normalizeBoardFileUrl(sourceUrl) : "";
+      // Idempotent koruma: Gelen PDF URL halihazırda işlenmişse anında dön, overlay'i ASLA true yapma
+      if (
+        canonicalKey &&
+        canonicalKey === lastProcessedPdfUrlRef.current &&
+        pdfPageImagesCountRef.current > 0
+      ) {
+        return { pages: [] as string[], text: "" };
+      }
+
       setPdfFileName(fileName);
-      setPdfUrl("remote-synced");
+      setPdfUrl(canonicalKey || "remote-synced");
       setScale(1.0);
       setPan({ x: 0, y: 0 });
       setIsPdfLoading(true);
@@ -1883,6 +1933,9 @@ function SmartBoardConsoleInner({
         if (pages.length > 0) {
           const clamped = Math.max(1, Math.min(pages.length, targetPage));
           pdfPageImagesCountRef.current = pages.length;
+          if (canonicalKey) {
+            lastProcessedPdfUrlRef.current = canonicalKey;
+          }
           setPdfPageImages(pages);
           setCurrentPdfPage(clamped);
           setTimeout(() => {
@@ -1898,10 +1951,11 @@ function SmartBoardConsoleInner({
         setIsPdfLoading(false);
       }
     },
-    []
+    [loadPdfJs, normalizeBoardFileUrl]
   );
 
   const resetUniversalFileViewerState = useCallback(() => {
+    pdfPageImagesCountRef.current = 0;
     setPdfPageImages([]);
     setWordHtml("");
     setExcelSheets([]);
@@ -1918,9 +1972,19 @@ function SmartBoardConsoleInner({
       fileName: string,
       targetPage = 1,
       explicitFileType?: BoardFileType,
-      targetSheet?: string
+      targetSheet?: string,
+      sourceUrl = ""
     ) => {
       const resolvedType = explicitFileType || detectBoardFileType(fileName);
+      const canonicalKey = sourceUrl ? normalizeBoardFileUrl(sourceUrl) : "";
+      if (
+        canonicalKey &&
+        canonicalKey === lastProcessedPdfUrlRef.current &&
+        (resolvedType !== "pdf" || pdfPageImagesCountRef.current > 0)
+      ) {
+        return { pages: [] as string[], text: "" };
+      }
+
       if (resolvedType === "pdf") {
         setActiveFileType("pdf");
         setWordHtml("");
@@ -1929,13 +1993,14 @@ function SmartBoardConsoleInner({
         setActiveExcelSheet("");
         setPptSlides([]);
         setImageFileUrl(null);
-        return await renderPdfFromArrayBuffer(arrayBuffer, fileName, targetPage);
+        return await renderPdfFromArrayBuffer(arrayBuffer, fileName, targetPage, canonicalKey);
       }
 
       // Önce activeFileType'ı güncelle ki yükleme sırasında asla PDF iframe dalına düşüp PPTX indirmesin
       setActiveFileType(resolvedType);
       setPdfFileName(fileName);
-      setPdfUrl("remote-synced");
+      setPdfUrl(canonicalKey || "remote-synced");
+      pdfPageImagesCountRef.current = 0;
       setPdfPageImages([]);
       setScale(1.0);
       setPan({ x: 0, y: 0 });
@@ -1954,6 +2019,9 @@ function SmartBoardConsoleInner({
         setImageFileUrl(parsed.imageDataUrl || null);
         const totalSlides = parsed.pptSlides?.length || 1;
         setCurrentPdfPage(Math.max(1, Math.min(totalSlides, targetPage || 1)));
+        if (canonicalKey) {
+          lastProcessedPdfUrlRef.current = canonicalKey;
+        }
         setTimeout(() => syncCanvasSize(), 80);
         return { pages: [] as string[], text: parsed.textContext };
       } catch (err) {
@@ -1963,7 +2031,7 @@ function SmartBoardConsoleInner({
         setIsPdfLoading(false);
       }
     },
-    [renderPdfFromArrayBuffer, syncCanvasSize]
+    [normalizeBoardFileUrl, renderPdfFromArrayBuffer, syncCanvasSize]
   );
 
   const fetchAndRenderServerPdf = useCallback(
@@ -1980,7 +2048,10 @@ function SmartBoardConsoleInner({
       const fileSig = getBoardFileBaseSignature(fullUrl, fileName);
 
       // Aynı PDF/dosya zaten yüklü ve işlenmişse ASLA yeniden indirme veya isPdfLoading(true) yapma
-      if (isBoardFileAlreadyLoaded(fullUrl, version, fileName)) {
+      if (
+        fullUrl === lastProcessedPdfUrlRef.current ||
+        isBoardFileAlreadyLoaded(fullUrl, version, fileName)
+      ) {
         if (pageNum >= 1 && pageNum !== latestPageRef.current) {
           setCurrentPdfPage(pageNum);
           const el = pdfPageRefs.current[Math.max(0, pageNum - 1)];
@@ -1989,6 +2060,16 @@ function SmartBoardConsoleInner({
         if (activeSheet && activeSheet !== activeExcelSheetRef.current) {
           setActiveExcelSheet(activeSheet);
         }
+        return;
+      }
+
+      // Aynı hatalı URL'de 3 sn'de bir overlay yanıp sönmesini önlemek için kısa bekleme koruması
+      const failInfo = failedPdfFetchRef.current;
+      if (
+        failInfo.url === fullUrl &&
+        failInfo.count >= 2 &&
+        Date.now() - failInfo.lastAttempt < 15000
+      ) {
         return;
       }
 
@@ -2003,21 +2084,43 @@ function SmartBoardConsoleInner({
       inFlightFileSignatureRef.current = fileSig;
       try {
         const res = await fetch(fullUrl);
-        if (!res.ok) return;
+        if (!res.ok) {
+          failedPdfFetchRef.current = {
+            url: fullUrl,
+            count: failInfo.url === fullUrl ? failInfo.count + 1 : 1,
+            lastAttempt: Date.now(),
+          };
+          return;
+        }
         const buf = await res.arrayBuffer();
         const detectedType = fileType || detectBoardFileType(fileName, res.headers.get("content-type"));
         if (version) lastLoadedPdfVersionRef.current = version;
         lastLoadedFileUrlRef.current = fullUrl;
         lastLoadedFileSignatureRef.current = fileSig;
-        await renderUniversalFileFromArrayBuffer(
+        const result = await renderUniversalFileFromArrayBuffer(
           buf,
           fileName || "Ders Dosyası",
           pageNum,
           detectedType,
-          activeSheet
+          activeSheet,
+          fullUrl
         );
+        if (detectedType === "pdf" && (!result || result.pages.length === 0)) {
+          failedPdfFetchRef.current = {
+            url: fullUrl,
+            count: failInfo.url === fullUrl ? failInfo.count + 1 : 1,
+            lastAttempt: Date.now(),
+          };
+        } else {
+          failedPdfFetchRef.current = { url: "", count: 0, lastAttempt: 0 };
+        }
       } catch (err) {
         console.warn("Sunucu dosya indirme hatası:", err);
+        failedPdfFetchRef.current = {
+          url: fullUrl,
+          count: failInfo.url === fullUrl ? failInfo.count + 1 : 1,
+          lastAttempt: Date.now(),
+        };
       } finally {
         if (inFlightFileUrlRef.current === fullUrl) {
           inFlightFileUrlRef.current = "";
@@ -2034,6 +2137,78 @@ function SmartBoardConsoleInner({
       renderUniversalFileFromArrayBuffer,
     ]
   );
+
+  const fetchAndRenderServerPdfRef = useRef(fetchAndRenderServerPdf);
+  fetchAndRenderServerPdfRef.current = fetchAndRenderServerPdf;
+
+  // PDF/Dosya yükleme isteklerini tek noktadan kanonik URL ile planla: aynı URL ise state ve overlay asla tetiklenmez
+  const scheduleRemoteBoardFileLoad = useCallback(
+    (
+      rawUrl: string,
+      fileName: string,
+      pageNum = 1,
+      version = 0,
+      fileType?: BoardFileType,
+      activeSheet?: string,
+      onAfterLoad?: () => void
+    ) => {
+      const normalizedUrl = normalizeBoardFileUrl(rawUrl);
+      if (!normalizedUrl) return;
+
+      if (
+        normalizedUrl === lastProcessedPdfUrlRef.current ||
+        isBoardFileAlreadyLoaded(normalizedUrl, version, fileName)
+      ) {
+        if (pageNum >= 1 && pageNum !== latestPageRef.current) {
+          setCurrentPdfPage(pageNum);
+          const el = pdfPageRefs.current[Math.max(0, pageNum - 1)];
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        if (activeSheet && activeSheet !== activeExcelSheetRef.current) {
+          setActiveExcelSheet(activeSheet);
+        }
+        onAfterLoad?.();
+        return;
+      }
+
+      pendingRemoteFileMetaRef.current = {
+        fileName: fileName || "Ders Dosyası",
+        pageNum,
+        version,
+        fileType,
+        activeSheet,
+        onAfterLoad,
+      };
+      setActiveRemoteFileUrl(normalizedUrl);
+    },
+    [normalizeBoardFileUrl, isBoardFileAlreadyLoaded]
+  );
+
+  // Yalnızca aktif belge URL'si (activeRemoteFileUrl) gerçekten değiştiğinde PDF'i indirip işler
+  useEffect(() => {
+    if (!activeRemoteFileUrl) return;
+    if (
+      activeRemoteFileUrl === lastProcessedPdfUrlRef.current &&
+      (activeFileTypeRef.current !== "pdf" || pdfPageImagesCountRef.current > 0)
+    ) {
+      return;
+    }
+    const meta = pendingRemoteFileMetaRef.current;
+    void fetchAndRenderServerPdfRef
+      .current(
+        activeRemoteFileUrl,
+        meta?.fileName || "Ders Dosyası",
+        meta?.pageNum || 1,
+        meta?.version || 0,
+        meta?.fileType,
+        meta?.activeSheet
+      )
+      .then(() => {
+        if (meta?.onAfterLoad) {
+          setTimeout(meta.onAfterLoad, 140);
+        }
+      });
+  }, [activeRemoteFileUrl]);
 
   // Öğrenci hem ilk girişte hem de her 3 saniyede bir GET /board-state ile HTTP yedek senkronu yapar:
   // file_url/pdf_url veya has_active_session === true döndüğünde Waiting ekranını kaldırıp tahtayı açar
@@ -2075,9 +2250,11 @@ function SmartBoardConsoleInner({
           ) {
             lastLoadedPdfVersionRef.current = 0;
             lastLoadedFileUrlRef.current = "";
+            lastProcessedPdfUrlRef.current = "";
             lastLoadedFileSignatureRef.current = "";
             inFlightFileUrlRef.current = "";
             inFlightFileSignatureRef.current = "";
+            setActiveRemoteFileUrl("");
             setPdfFile(null);
             setPdfUrl(null);
             setPdfFileName(null);
@@ -2096,20 +2273,7 @@ function SmartBoardConsoleInner({
           const incomingPage = Number(data.page_num || 1);
           const incomingSheet = data.active_sheet || undefined;
 
-          // Aynı PDF zaten yüklüyse yalnızca sayfa/sekme değiştiyse sessizce güncelle
-          if (isBoardFileAlreadyLoaded(remoteUrl, incomingVersion, incomingName)) {
-            if (incomingPage >= 1 && incomingPage !== latestPageRef.current) {
-              setCurrentPdfPage(incomingPage);
-              const el = pdfPageRefs.current[Math.max(0, incomingPage - 1)];
-              if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-            }
-            if (incomingSheet && incomingSheet !== activeExcelSheetRef.current) {
-              setActiveExcelSheet(incomingSheet);
-            }
-            return;
-          }
-
-          await fetchAndRenderServerPdf(
+          scheduleRemoteBoardFileLoad(
             remoteUrl,
             incomingName,
             incomingPage,
@@ -2139,8 +2303,7 @@ function SmartBoardConsoleInner({
     classId,
     liveSessionId,
     sessionId,
-    isBoardFileAlreadyLoaded,
-    fetchAndRenderServerPdf,
+    scheduleRemoteBoardFileLoad,
     resetUniversalFileViewerState,
   ]);
 
@@ -2196,6 +2359,7 @@ function SmartBoardConsoleInner({
         if (servedUrl) {
           const normalizedServed = normalizeBoardFileUrl(servedUrl);
           lastLoadedFileUrlRef.current = normalizedServed;
+          lastProcessedPdfUrlRef.current = normalizedServed;
           lastLoadedFileSignatureRef.current = getBoardFileBaseSignature(
             normalizedServed,
             data.active_pdf_filename || file.name
@@ -2251,10 +2415,12 @@ function SmartBoardConsoleInner({
     serverPdfMetaRef.current = null;
     lastLoadedPdfVersionRef.current = 0;
     lastLoadedFileUrlRef.current = "";
+    lastProcessedPdfUrlRef.current = "";
     lastLoadedFileSignatureRef.current = "";
     inFlightFileUrlRef.current = "";
     inFlightFileSignatureRef.current = "";
     pdfPageImagesCountRef.current = 0;
+    setActiveRemoteFileUrl("");
     handleClearCanvas();
     broadcastPdfClear();
     const roomKeyLower = String(classId || "").trim().toLowerCase();
@@ -2878,8 +3044,11 @@ function SmartBoardConsoleInner({
       img.src = dataUrl;
     },
     onRemotePdfState: (payload: BoardPdfStateEvent) => {
-      // Sunucudan tam kaliteli PDF zaten yüklüyse Realtime tek-sayfa önizleme paketiyle mevcut sayfaları ezme
-      if (lastLoadedFileUrlRef.current !== "" && pdfPageImagesCountRef.current > 0) {
+      // Sunucudan tam kaliteli PDF zaten yüklüyse veya indiriliyorsa Realtime önizleme paketiyle mevcut sayfaları ezme
+      if (
+        (lastLoadedFileUrlRef.current !== "" || lastProcessedPdfUrlRef.current !== "") &&
+        pdfPageImagesCountRef.current > 0
+      ) {
         const targetPage = payload.currentPage || 1;
         if (targetPage >= 1 && targetPage !== latestPageRef.current) {
           setCurrentPdfPage(targetPage);
@@ -2888,19 +3057,17 @@ function SmartBoardConsoleInner({
         }
         return;
       }
-      setPdfFileName(payload.pdfFileName || "Ders Dokümanı.pdf");
       const targetPage = payload.currentPage || 1;
       let nextPages = Array.isArray(payload.pdfPageImages) ? [...payload.pdfPageImages] : [];
       if (nextPages.length === 0 && payload.activePageImage) {
-        const total = Math.max(targetPage, payload.totalPages || 1);
-        nextPages = Array.from({ length: total }, (_, idx) =>
-          idx === targetPage - 1 ? payload.activePageImage! : ""
-        ).filter(Boolean);
-        // Tek sayfa görüntüsünü aktif göster
         nextPages = [payload.activePageImage];
       }
+      // Boş getSyncState önizleme paketleri aktif/yüklenen PDF durumunu asla sıfırlamasın
+      if (nextPages.length === 0) return;
+      setPdfFileName(payload.pdfFileName || "Ders Dokümanı.pdf");
+      pdfPageImagesCountRef.current = nextPages.length;
       setPdfPageImages(nextPages);
-      setPdfUrl(nextPages.length > 0 ? "remote-synced" : null);
+      setPdfUrl("remote-synced");
       setCurrentPdfPage(nextPages.length === 1 ? 1 : targetPage);
       if (isTeacher && typeof payload.zoom === "number" && payload.zoom >= 0.5 && payload.zoom <= 3) {
         setScale(payload.zoom);
@@ -2920,13 +3087,16 @@ function SmartBoardConsoleInner({
       setPdfFile(null);
       setPdfUrl(null);
       setPdfFileName(null);
+      pdfPageImagesCountRef.current = 0;
       setPdfPageImages([]);
       setCurrentPdfPage(1);
       lastLoadedPdfVersionRef.current = 0;
       lastLoadedFileUrlRef.current = "";
+      lastProcessedPdfUrlRef.current = "";
       lastLoadedFileSignatureRef.current = "";
       inFlightFileUrlRef.current = "";
       inFlightFileSignatureRef.current = "";
+      setActiveRemoteFileUrl("");
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext("2d");
@@ -3323,26 +3493,15 @@ function SmartBoardConsoleInner({
         const hbSheet = msg.activeSheet || undefined;
 
         if (msg.hasPdf && hbUrl) {
-          if (isBoardFileAlreadyLoaded(hbUrl, hbVersion, hbFileName)) {
-            // PDF zaten yüklü: ASLA yeniden indirme/işleme yapma, yalnızca sayfa/sekme değiştiyse sessizce güncelle
-            if (hbPage >= 1 && hbPage !== latestPageRef.current) {
-              setCurrentPdfPage(hbPage);
-              const el = pdfPageRefs.current[Math.max(0, hbPage - 1)];
-              if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-            }
-            if (hbSheet && hbSheet !== activeExcelSheetRef.current) {
-              setActiveExcelSheet(hbSheet);
-            }
-          } else {
-            fetchAndRenderServerPdf(
-              hbUrl,
-              hbFileName,
-              hbPage,
-              hbVersion,
-              msg.fileType || undefined,
-              hbSheet
-            ).then(() => setTimeout(redrawAllStrokes, 120));
-          }
+          scheduleRemoteBoardFileLoad(
+            hbUrl,
+            hbFileName,
+            hbPage,
+            hbVersion,
+            msg.fileType || undefined,
+            hbSheet,
+            () => redrawAllStrokes()
+          );
         }
         return;
       }
@@ -3402,23 +3561,15 @@ function SmartBoardConsoleInner({
         const syncVer = Number(msg.version || 0);
         const syncFileName = msg.fileName || "Ders Dosyası";
         if (syncUrl) {
-          if (isBoardFileAlreadyLoaded(syncUrl, syncVer, syncFileName)) {
-            if (msg.activeSheet && msg.activeSheet !== activeExcelSheetRef.current) {
-              setActiveExcelSheet(msg.activeSheet);
-            }
-            // PDF zaten yüklü: yeniden indirmeden yalnızca üst çizim tuvalini ve kaydırmayı güncelle
-            redrawAllStrokes();
-            applyStudentViewportScroll(msg.scrollRatioX, msg.scrollRatioY);
-          } else {
-            fetchAndRenderServerPdf(
-              syncUrl,
-              syncFileName,
-              msg.pageNum || 1,
-              syncVer,
-              msg.fileType || undefined,
-              msg.activeSheet || undefined
-            ).then(() => setTimeout(finishSync, 140));
-          }
+          scheduleRemoteBoardFileLoad(
+            syncUrl,
+            syncFileName,
+            msg.pageNum || 1,
+            syncVer,
+            msg.fileType || undefined,
+            msg.activeSheet || undefined,
+            finishSync
+          );
         } else {
           setTimeout(finishSync, 60);
         }
@@ -3438,26 +3589,15 @@ function SmartBoardConsoleInner({
         const updUrl = msg.fileUrl || msg.pdfUrl;
         const updVer = Number(msg.version || 0);
         const updName = msg.fileName || "Ders Dosyası";
-        if (isBoardFileAlreadyLoaded(updUrl, updVer, updName)) {
-          const updPage = Number(msg.pageNum || 1);
-          if (updPage >= 1 && updPage !== latestPageRef.current) {
-            setCurrentPdfPage(updPage);
-            const el = pdfPageRefs.current[Math.max(0, updPage - 1)];
-            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-          }
-          if (msg.activeSheet && msg.activeSheet !== activeExcelSheetRef.current) {
-            setActiveExcelSheet(msg.activeSheet);
-          }
-        } else {
-          fetchAndRenderServerPdf(
-            updUrl,
-            updName,
-            msg.pageNum || 1,
-            updVer,
-            msg.fileType || undefined,
-            msg.activeSheet || undefined
-          ).then(() => setTimeout(redrawAllStrokes, 150));
-        }
+        scheduleRemoteBoardFileLoad(
+          updUrl,
+          updName,
+          msg.pageNum || 1,
+          updVer,
+          msg.fileType || undefined,
+          msg.activeSheet || undefined,
+          () => redrawAllStrokes()
+        );
       } else if ((msg.type === "FILE_PAGE" || msg.type === "PDF_PAGE") && typeof msg.pageNum === "number") {
         setCurrentPdfPage(msg.pageNum);
         const el = pdfPageRefs.current[Math.max(0, msg.pageNum - 1)];
@@ -3475,9 +3615,11 @@ function SmartBoardConsoleInner({
         serverPdfMetaRef.current = null;
         lastLoadedPdfVersionRef.current = 0;
         lastLoadedFileUrlRef.current = "";
+        lastProcessedPdfUrlRef.current = "";
         lastLoadedFileSignatureRef.current = "";
         inFlightFileUrlRef.current = "";
         inFlightFileSignatureRef.current = "";
+        setActiveRemoteFileUrl("");
         redrawAllStrokes();
       } else if (msg.type === "MATERIAL_SHARED") {
         setIncomingMaterial({
@@ -3617,8 +3759,7 @@ function SmartBoardConsoleInner({
     publishBoardData,
     subscribeBoardData,
     teacherPublish,
-    isBoardFileAlreadyLoaded,
-    fetchAndRenderServerPdf,
+    scheduleRemoteBoardFileLoad,
     syncCanvasSize,
     redrawAllStrokes,
     renderNormalizedAction,
@@ -5302,7 +5443,13 @@ function SmartBoardConsoleInner({
                   : "overflow-auto"
               }`}
             >
-              {isPdfLoading && (
+              {isPdfLoading &&
+                !(
+                  activeFileType === "pdf" &&
+                  pdfPageImages.length > 0 &&
+                  pdfUrl &&
+                  pdfUrl === lastProcessedPdfUrlRef.current
+                ) && (
                 <div className="absolute inset-0 bg-slate-950/70 z-30 flex flex-col items-center justify-center gap-3 backdrop-blur-sm pointer-events-none">
                   <div className="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
                   <span className="text-xs text-indigo-300 font-mono">{t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}</span>
@@ -5488,10 +5635,10 @@ function SmartBoardConsoleInner({
                           onContentLoaded={syncCanvasSize}
                         />
                       ) : pdfPageImages.length > 0 ? (
-                        <div className="flex flex-col w-full">
+                        <div key={pdfUrl || "pdf-viewer"} className="flex flex-col w-full">
                           {pdfPageImages.map((pageSrc, idx) => (
                             <div
-                              key={`${lastLoadedFileUrlRef.current || pdfFileName || "pdf"}-p-${idx + 1}`}
+                              key={`${pdfUrl || "pdf"}-p-${idx + 1}`}
                               ref={(el) => {
                                 pdfPageRefs.current[idx] = el;
                               }}

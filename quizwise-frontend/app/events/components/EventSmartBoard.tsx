@@ -174,8 +174,10 @@ export default function EventSmartBoard({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const lastLoadedBoardPdfUrlRef = useRef<string>("");
+  const lastProcessedPdfUrlRef = useRef<string>("");
   const lastLoadedBoardPdfVersionRef = useRef<string>("");
   const inFlightBoardPdfUrlRef = useRef<string>("");
+  const [activeRemotePdfUrl, setActiveRemotePdfUrl] = useState<string>("");
   const pdfPagesCountRef = useRef<number>(0);
   const onNotifyRef = useRef(onNotify);
   const tRef = useRef(t);
@@ -341,8 +343,11 @@ export default function EventSmartBoard({
     return () => clearInterval(timer);
   }, [laserTrail.length, laserPings.length]);
 
-  // ArrayBuffer'dan PDF sayfalarını DataURL olarak render et
-  const renderPdfBuffer = useCallback(async (buffer: ArrayBuffer) => {
+  // ArrayBuffer'dan PDF sayfalarını DataURL olarak render et (idempotent koruma)
+  const renderPdfBuffer = useCallback(async (buffer: ArrayBuffer, sourceUrl = "") => {
+    if (sourceUrl && sourceUrl === lastProcessedPdfUrlRef.current && pdfPagesCountRef.current > 0) {
+      return;
+    }
     setLoadingPdf(true);
     try {
       const pdfjs = await loadPdfJsLib();
@@ -369,6 +374,9 @@ export default function EventSmartBoard({
         }
       }
       pdfPagesCountRef.current = rendered.length;
+      if (sourceUrl && rendered.length > 0) {
+        lastProcessedPdfUrlRef.current = sourceUrl;
+      }
       setPdfAspectRatio(firstRatio);
       setPdfPages(rendered);
     } catch (err) {
@@ -381,25 +389,20 @@ export default function EventSmartBoard({
 
   // Backend'den kayıtlı PDF'i çek (aynı URL/versiyon zaten yüklüyse ASLA tekrar fetch/render etme)
   const fetchRemoteBoardPdf = useCallback(
-    async (versionTag?: number | string) => {
-      const cleanBase = API_BASE.replace(/\/+$/, "");
-      const cleanVersion =
-        versionTag !== undefined && versionTag !== null && String(versionTag).trim() !== ""
-          ? String(versionTag).trim()
-          : "";
-      const url = `${cleanBase}/api/v1/events/${encodeURIComponent(eventId)}/board-pdf${
-        cleanVersion ? `?v=${encodeURIComponent(cleanVersion)}` : ""
-      }`;
+    async (targetUrl: string, versionTag?: string) => {
+      const cleanVersion = String(versionTag || "").trim();
+      const url = targetUrl.trim();
+      if (!url) return;
 
-      // Aynı versiyon veya zaten yüklü bir PDF üzerine versiyonsuz tekrar çağrı gelirse yeniden yükleme
+      // Aynı URL veya versiyon zaten işlendiyse kesinlikle tekrar yükleme / loadingPdf açma
       if (
+        (url === lastProcessedPdfUrlRef.current && pdfPagesCountRef.current > 0) ||
         (cleanVersion &&
           cleanVersion === lastLoadedBoardPdfVersionRef.current &&
           pdfPagesCountRef.current > 0) ||
         (!cleanVersion &&
-          lastLoadedBoardPdfUrlRef.current !== "" &&
+          lastProcessedPdfUrlRef.current !== "" &&
           pdfPagesCountRef.current > 0) ||
-        (url === lastLoadedBoardPdfUrlRef.current && pdfPagesCountRef.current > 0) ||
         url === inFlightBoardPdfUrlRef.current
       ) {
         return;
@@ -415,7 +418,7 @@ export default function EventSmartBoard({
           if (cleanVersion) {
             lastLoadedBoardPdfVersionRef.current = cleanVersion;
           }
-          await renderPdfBuffer(buf);
+          await renderPdfBuffer(buf, url);
         }
       } catch {
       } finally {
@@ -424,13 +427,32 @@ export default function EventSmartBoard({
         }
       }
     },
-    [eventId, renderPdfBuffer]
+    [renderPdfBuffer]
   );
 
-  // İlk açılışta (veya yalnızca eventId değiştiğinde) mevcut PDF varsa yükle
+  const fetchRemoteBoardPdfRef = useRef(fetchRemoteBoardPdf);
+  fetchRemoteBoardPdfRef.current = fetchRemoteBoardPdf;
+
+  // İlk açılışta mevcut PDF URL'sini tek sefer belirle
   useEffect(() => {
-    void fetchRemoteBoardPdf();
-  }, [eventId, fetchRemoteBoardPdf]);
+    const cleanBase = API_BASE.replace(/\/+$/, "");
+    const initialUrl = `${cleanBase}/api/v1/events/${encodeURIComponent(eventId)}/board-pdf`;
+    setActiveRemotePdfUrl((prev) => prev || initialUrl);
+  }, [eventId]);
+
+  // Yalnızca activeRemotePdfUrl değiştiğinde PDF'i indirip işle
+  useEffect(() => {
+    if (!activeRemotePdfUrl) return;
+    if (
+      activeRemotePdfUrl === lastProcessedPdfUrlRef.current &&
+      pdfPagesCountRef.current > 0
+    ) {
+      return;
+    }
+    const qMatch = activeRemotePdfUrl.match(/[?&]v=([^&]+)/);
+    const vTag = qMatch ? decodeURIComponent(qMatch[1]) : "";
+    void fetchRemoteBoardPdfRef.current(activeRemotePdfUrl, vTag);
+  }, [activeRemotePdfUrl]);
 
   // LiveKit DataChannel dinleyicisi (PDF, sayfa, çizim, lazer, temizleme, ortak çizim izni)
   useEffect(() => {
@@ -446,11 +468,15 @@ export default function EventSmartBoard({
           const incomingVersion =
             msg.version !== undefined && msg.version !== null ? String(msg.version).trim() : "";
           const incomingPage = Math.max(1, Number(msg.pageNum || 1));
+          const cleanBase = API_BASE.replace(/\/+$/, "");
+          const nextUrl = `${cleanBase}/api/v1/events/${encodeURIComponent(eventId)}/board-pdf${
+            incomingVersion ? `?v=${encodeURIComponent(incomingVersion)}` : ""
+          }`;
 
-          // Aynı PDF versiyonu zaten yüklüyse yeniden indirme/titreme yapma; yalnızca sayfayı sessizce güncelle
+          // Aynı PDF URL/versiyonu zaten yüklüyse yeniden indirme/titreme yapma; yalnızca sayfayı sessizce güncelle
           if (
-            incomingVersion &&
-            incomingVersion === lastLoadedBoardPdfVersionRef.current &&
+            (nextUrl === lastProcessedPdfUrlRef.current ||
+              (incomingVersion && incomingVersion === lastLoadedBoardPdfVersionRef.current)) &&
             pdfPagesCountRef.current > 0
           ) {
             if (incomingPage !== currentPageRef.current) {
@@ -462,7 +488,7 @@ export default function EventSmartBoard({
           setPdfFilename(String(msg.filename || tRef.current("ev_board_shared_pdf", "Paylaşılan PDF")));
           setCurrentPage(incomingPage);
           strokesByPageRef.current = {};
-          void fetchRemoteBoardPdf(incomingVersion || undefined);
+          setActiveRemotePdfUrl(nextUrl);
           onNotifyRef.current?.(
             tRef.current("ev_board_host_uploaded_pdf", "📄 Organizatör tahtaya yeni bir PDF yükledi.")
           );
@@ -492,9 +518,11 @@ export default function EventSmartBoard({
         } else if (msg.type === "EVENT_BOARD_SHARED_TEXT") {
           setSharedBoardText(String(msg.text || ""));
           if (msg.text) {
+            pdfPagesCountRef.current = 0;
             setPdfPages([]);
             setPdfAspectRatio(null);
             lastLoadedBoardPdfUrlRef.current = "";
+            lastProcessedPdfUrlRef.current = "";
             lastLoadedBoardPdfVersionRef.current = "";
           }
         } else if (msg.type === "EVENT_BOARD_LASER") {
@@ -522,7 +550,7 @@ export default function EventSmartBoard({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, localParticipant?.identity, fetchRemoteBoardPdf, redrawCanvas, pushBoardLaserPoint]);
+  }, [room, eventId, localParticipant?.identity, redrawCanvas, pushBoardLaserPoint]);
 
   // Organizatör PDF yükleme
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -557,14 +585,16 @@ export default function EventSmartBoard({
 
       const data = await res.json();
       const uploadedVersion = String(data.version || Date.now());
-      lastLoadedBoardPdfVersionRef.current = uploadedVersion;
-      lastLoadedBoardPdfUrlRef.current = `${cleanBase}/api/v1/events/${encodeURIComponent(
+      const uploadedUrl = `${cleanBase}/api/v1/events/${encodeURIComponent(
         eventId
       )}/board-pdf?v=${encodeURIComponent(uploadedVersion)}`;
+      lastLoadedBoardPdfVersionRef.current = uploadedVersion;
+      lastLoadedBoardPdfUrlRef.current = uploadedUrl;
       setPdfFilename(file.name);
       setCurrentPage(1);
       strokesByPageRef.current = {};
-      await renderPdfBuffer(localBuffer);
+      await renderPdfBuffer(localBuffer, uploadedUrl);
+      setActiveRemotePdfUrl(uploadedUrl);
       redrawCanvas(1);
 
       await publishBoardData({
@@ -1110,7 +1140,8 @@ export default function EventSmartBoard({
               />
             </div>
           </div>
-        ) : loadingPdf ? (
+        ) : loadingPdf &&
+          !(pdfPages.length > 0 && activeRemotePdfUrl === lastProcessedPdfUrlRef.current) ? (
           <div className="py-16 w-full flex flex-col items-center justify-center gap-3">
             <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
             <p className="text-xs text-slate-400 font-semibold">
@@ -1139,7 +1170,7 @@ export default function EventSmartBoard({
                 {/* Zemin: Yüklü PDF Sayfası, Ortak Metin veya Temiz Beyaz Akıllı Tahta */}
                 {pdfPages.length > 0 && pdfPages[currentPage - 1] ? (
                   <img
-                    key={`${lastLoadedBoardPdfUrlRef.current || pdfFilename || "ev-pdf"}-p-${currentPage}`}
+                    key={activeRemotePdfUrl || pdfFilename || "ev-pdf"}
                     src={pdfPages[currentPage - 1]}
                     alt={`PDF Sayfa ${currentPage}`}
                     draggable={false}
