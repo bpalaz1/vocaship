@@ -23,6 +23,8 @@ import {
   downloadSessionIcs,
 } from "../../utils/calendarUtils";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
+import { getEffectiveTimezone } from "../../utils/countries";
 import type { TimelineSessionItem } from "./ClassroomTimelineView";
 
 const LANG_TO_LOCALE: Record<string, string> = {
@@ -78,7 +80,19 @@ function toLocalDateKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function formatGmtOffset(): string {
+function formatGmtOffset(timeZone?: string): string {
+  try {
+    if (timeZone) {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        timeZoneName: "shortOffset",
+      }).formatToParts(new Date());
+      const tzName = parts.find((p) => p.type === "timeZoneName")?.value;
+      if (tzName) {
+        return tzName.replace(/^GMT([+-])/, "GMT $1");
+      }
+    }
+  } catch {}
   const offsetMinutes = -new Date().getTimezoneOffset();
   const sign = offsetMinutes >= 0 ? "+" : "-";
   const abs = Math.abs(offsetMinutes);
@@ -87,11 +101,37 @@ function formatGmtOffset(): string {
   return `GMT ${sign}${h}:${String(m).padStart(2, "0")}`;
 }
 
+function getDateKeyAndHourInTz(
+  d: Date,
+  timeZone: string
+): { dateKey: string; hour: number } {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(d);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value || "";
+    const y = get("year");
+    const m = get("month");
+    const day = get("day");
+    const hr = parseInt(get("hour"), 10);
+    if (y && m && day && Number.isFinite(hr)) {
+      return { dateKey: `${y}-${m}-${day}`, hour: hr === 24 ? 0 : hr };
+    }
+  } catch {}
+  return { dateKey: toLocalDateKey(d), hour: d.getHours() };
+}
+
 function formatHourRange(
   startIso?: string | null,
   endedIso?: string | null,
   durationMin: number = 60,
-  locale: string = "tr-TR"
+  locale: string = "tr-TR",
+  timeZone?: string
 ): string {
   if (!startIso) return "--:--";
   const sDate = new Date(startIso);
@@ -101,7 +141,12 @@ function formatHourRange(
       ? new Date(endedIso)
       : new Date(sDate.getTime() + durationMin * 60 * 1000);
   const fmt = (d: Date) =>
-    d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+    d.toLocaleTimeString(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      ...(timeZone ? { timeZone } : {}),
+    });
   return `${fmt(sDate)} – ${fmt(eDate)}`;
 }
 
@@ -118,6 +163,7 @@ export default function WeeklyScheduleGrid({
   startingSessionId = null,
 }: WeeklyScheduleGridProps) {
   const { t, language } = useLanguage();
+  const { userProfile } = useProfile();
   const activeLocale = LANG_TO_LOCALE[language] || "en-US";
   const [weekAnchorDate, setWeekAnchorDate] = useState<Date>(() => new Date());
   const [showCompleted, setShowCompleted] = useState<boolean>(true);
@@ -134,8 +180,11 @@ export default function WeeklyScheduleGrid({
     conflictingTime: string;
   } | null>(null);
 
-  const userTimezone = useMemo(() => getUserTimeZone(), []);
-  const gmtLabel = useMemo(() => formatGmtOffset(), []);
+  const userTimezone = useMemo(
+    () => getEffectiveTimezone(userProfile?.country_code) || getUserTimeZone(),
+    [userProfile?.country_code]
+  );
+  const gmtLabel = useMemo(() => formatGmtOffset(userTimezone), [userTimezone]);
 
   // Canlı pembe zaman çizgisini dakikada bir güncelle
   useEffect(() => {
@@ -209,15 +258,15 @@ export default function WeeklyScheduleGrid({
       if (!iso) continue;
       const d = new Date(iso);
       if (isNaN(d.getTime())) continue;
-      const dateKey = toLocalDateKey(d);
-      const hr = Math.min(GRID_END_HOUR, Math.max(GRID_START_HOUR, d.getHours()));
+      const { dateKey, hour: rawHr } = getDateKeyAndHourInTz(d, userTimezone);
+      const hr = Math.min(GRID_END_HOUR, Math.max(GRID_START_HOUR, rawHr));
       const cellKey = `${dateKey}_${hr}`;
       const existing = map.get(cellKey) || [];
       existing.push(sess);
       map.set(cellKey, existing);
     }
     return map;
-  }, [activeSessions, archiveSessions, showCompleted, roleFilter]);
+  }, [activeSessions, archiveSessions, showCompleted, roleFilter, userTimezone]);
 
   const handleCellClick = (day: Date, hour: number) => {
     const slotStart = new Date(
@@ -258,7 +307,8 @@ export default function WeeklyScheduleGrid({
           conflicting.session_date_utc,
           null,
           conflicting.duration_minutes || 60,
-          activeLocale
+          activeLocale,
+          userTimezone
         ),
       });
       return;
@@ -524,6 +574,7 @@ export default function WeeklyScheduleGrid({
                                       hour: "2-digit",
                                       minute: "2-digit",
                                       hour12: false,
+                                      timeZone: userTimezone,
                                     })
                                   : `${String(hour).padStart(2, "0")}:00`;
 
@@ -658,7 +709,8 @@ export default function WeeklyScheduleGrid({
                     selectedSession.session_date_utc,
                     selectedSession.ended_at,
                     selectedSession.duration_minutes || 60,
-                    activeLocale
+                    activeLocale,
+                    userTimezone
                   )}{" "}
                   •{" "}
                   <strong>

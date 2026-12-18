@@ -53,6 +53,7 @@ import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { API_BASE } from "../../config";
+import { getEffectiveTimezone } from "../../utils/countries";
 import EventCompletionModal from "../components/EventCompletionModal";
 import EventSmartBoard from "../components/EventSmartBoard";
 import { useVirtualBackground } from "../../components/board/useVirtualBackground";
@@ -2293,8 +2294,9 @@ export default function EventRoomPage() {
   const isSpeakerFull = speakerCount >= maxSpeakers;
   const isClosed = lobbyIsClosed;
   const isTrulyLive = isEventTrulyLive(event);
-  const localTimeStr = formatLocalEventDateTime(event.scheduled_at, language);
-  const localClockStr = formatLocalEventClock(event.scheduled_at, language);
+  const effectiveTimezone = getEffectiveTimezone(userProfile?.country_code);
+  const localTimeStr = formatLocalEventDateTime(event.scheduled_at, language, effectiveTimezone);
+  const localClockStr = formatLocalEventClock(event.scheduled_at, language, effectiveTimezone);
 
   return (
     <div

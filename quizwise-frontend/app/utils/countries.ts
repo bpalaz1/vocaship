@@ -1,54 +1,61 @@
 export type SettlementCurrency = "TRY" | "USD" | "EUR";
+export type SupportedUiLang = "tr" | "en" | "de" | "es" | "fr" | "it" | "ru";
 
 export interface CountryCurrencyInfo {
   code: string;
   flag: string;
   name: string;
+  timezone: string;
   displayCurrency: string;
   settlementCurrency: SettlementCurrency;
+  defaultLang: SupportedUiLang;
 }
 
+export const PROFILE_CHANGE_EVENT = "vocaship-profile-change";
+export const COUNTRY_CHANGE_EVENT = "vocaship-country-change";
+export const PROFILE_COUNTRY_STORAGE_KEY = "vocaship_profile_country";
+
 export const PAYOUT_COUNTRIES: CountryCurrencyInfo[] = [
-  { code: "TR", flag: "🇹🇷", name: "Türkiye", displayCurrency: "TRY", settlementCurrency: "TRY" },
-  { code: "US", flag: "🇺🇸", name: "United States", displayCurrency: "USD", settlementCurrency: "USD" },
-  { code: "GB", flag: "🇬🇧", name: "United Kingdom", displayCurrency: "GBP", settlementCurrency: "USD" },
-  { code: "DE", flag: "🇩🇪", name: "Germany (Deutschland)", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "FR", flag: "🇫🇷", name: "France", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "ES", flag: "🇪🇸", name: "Spain (España)", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "IT", flag: "🇮🇹", name: "Italy (Italia)", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "NL", flag: "🇳🇱", name: "Netherlands", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "BE", flag: "🇧🇪", name: "Belgium", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "AT", flag: "🇦🇹", name: "Austria", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "IE", flag: "🇮🇪", name: "Ireland", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "PT", flag: "🇵🇹", name: "Portugal", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "GR", flag: "🇬🇷", name: "Greece", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "FI", flag: "🇫🇮", name: "Finland", displayCurrency: "EUR", settlementCurrency: "EUR" },
-  { code: "CH", flag: "🇨🇭", name: "Switzerland", displayCurrency: "CHF", settlementCurrency: "EUR" },
-  { code: "SE", flag: "🇸🇪", name: "Sweden", displayCurrency: "SEK", settlementCurrency: "EUR" },
-  { code: "NO", flag: "🇳🇴", name: "Norway", displayCurrency: "NOK", settlementCurrency: "EUR" },
-  { code: "DK", flag: "🇩🇰", name: "Denmark", displayCurrency: "DKK", settlementCurrency: "EUR" },
-  { code: "PL", flag: "🇵🇱", name: "Poland", displayCurrency: "PLN", settlementCurrency: "EUR" },
-  { code: "EG", flag: "🇪🇬", name: "Egypt (مصر)", displayCurrency: "EGP", settlementCurrency: "USD" },
-  { code: "SA", flag: "🇸🇦", name: "Saudi Arabia", displayCurrency: "SAR", settlementCurrency: "USD" },
-  { code: "AE", flag: "🇦🇪", name: "United Arab Emirates", displayCurrency: "AED", settlementCurrency: "USD" },
-  { code: "QA", flag: "🇶🇦", name: "Qatar", displayCurrency: "QAR", settlementCurrency: "USD" },
-  { code: "MA", flag: "🇲🇦", name: "Morocco", displayCurrency: "MAD", settlementCurrency: "USD" },
-  { code: "IN", flag: "🇮🇳", name: "India", displayCurrency: "INR", settlementCurrency: "USD" },
-  { code: "PK", flag: "🇵🇰", name: "Pakistan", displayCurrency: "PKR", settlementCurrency: "USD" },
-  { code: "ID", flag: "🇮🇩", name: "Indonesia", displayCurrency: "IDR", settlementCurrency: "USD" },
-  { code: "NG", flag: "🇳🇬", name: "Nigeria", displayCurrency: "NGN", settlementCurrency: "USD" },
-  { code: "ZA", flag: "🇿🇦", name: "South Africa", displayCurrency: "ZAR", settlementCurrency: "USD" },
-  { code: "CA", flag: "🇨🇦", name: "Canada", displayCurrency: "CAD", settlementCurrency: "USD" },
-  { code: "AU", flag: "🇦🇺", name: "Australia", displayCurrency: "AUD", settlementCurrency: "USD" },
-  { code: "BR", flag: "🇧🇷", name: "Brazil", displayCurrency: "BRL", settlementCurrency: "USD" },
-  { code: "MX", flag: "🇲🇽", name: "Mexico", displayCurrency: "MXN", settlementCurrency: "USD" },
-  { code: "JP", flag: "🇯🇵", name: "Japan", displayCurrency: "JPY", settlementCurrency: "USD" },
-  { code: "KR", flag: "🇰🇷", name: "South Korea", displayCurrency: "KRW", settlementCurrency: "USD" },
-  { code: "SG", flag: "🇸🇬", name: "Singapore", displayCurrency: "SGD", settlementCurrency: "USD" },
-  { code: "AZ", flag: "🇦🇿", name: "Azerbaijan", displayCurrency: "AZN", settlementCurrency: "USD" },
-  { code: "KZ", flag: "🇰🇿", name: "Kazakhstan", displayCurrency: "KZT", settlementCurrency: "USD" },
-  { code: "UA", flag: "🇺🇦", name: "Ukraine", displayCurrency: "UAH", settlementCurrency: "USD" },
-  { code: "RU", flag: "🇷🇺", name: "Russia", displayCurrency: "RUB", settlementCurrency: "USD" },
+  { code: "TR", flag: "🇹🇷", name: "Türkiye", timezone: "Europe/Istanbul", displayCurrency: "TRY", settlementCurrency: "TRY", defaultLang: "tr" },
+  { code: "US", flag: "🇺🇸", name: "United States", timezone: "America/New_York", displayCurrency: "USD", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "GB", flag: "🇬🇧", name: "United Kingdom", timezone: "Europe/London", displayCurrency: "GBP", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "DE", flag: "🇩🇪", name: "Germany (Deutschland)", timezone: "Europe/Berlin", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "de" },
+  { code: "FR", flag: "🇫🇷", name: "France", timezone: "Europe/Paris", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "fr" },
+  { code: "ES", flag: "🇪🇸", name: "Spain (España)", timezone: "Europe/Madrid", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "es" },
+  { code: "IT", flag: "🇮🇹", name: "Italy (Italia)", timezone: "Europe/Rome", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "it" },
+  { code: "NL", flag: "🇳🇱", name: "Netherlands", timezone: "Europe/Amsterdam", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "BE", flag: "🇧🇪", name: "Belgium", timezone: "Europe/Brussels", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "fr" },
+  { code: "AT", flag: "🇦🇹", name: "Austria", timezone: "Europe/Vienna", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "de" },
+  { code: "IE", flag: "🇮🇪", name: "Ireland", timezone: "Europe/Dublin", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "PT", flag: "🇵🇹", name: "Portugal", timezone: "Europe/Lisbon", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "GR", flag: "🇬🇷", name: "Greece", timezone: "Europe/Athens", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "FI", flag: "🇫🇮", name: "Finland", timezone: "Europe/Helsinki", displayCurrency: "EUR", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "CH", flag: "🇨🇭", name: "Switzerland", timezone: "Europe/Zurich", displayCurrency: "CHF", settlementCurrency: "EUR", defaultLang: "de" },
+  { code: "SE", flag: "🇸🇪", name: "Sweden", timezone: "Europe/Stockholm", displayCurrency: "SEK", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "NO", flag: "🇳🇴", name: "Norway", timezone: "Europe/Oslo", displayCurrency: "NOK", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "DK", flag: "🇩🇰", name: "Denmark", timezone: "Europe/Copenhagen", displayCurrency: "DKK", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "PL", flag: "🇵🇱", name: "Poland", timezone: "Europe/Warsaw", displayCurrency: "PLN", settlementCurrency: "EUR", defaultLang: "en" },
+  { code: "EG", flag: "🇪🇬", name: "Egypt (مصر)", timezone: "Africa/Cairo", displayCurrency: "EGP", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "SA", flag: "🇸🇦", name: "Saudi Arabia", timezone: "Asia/Riyadh", displayCurrency: "SAR", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "AE", flag: "🇦🇪", name: "United Arab Emirates", timezone: "Asia/Dubai", displayCurrency: "AED", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "QA", flag: "🇶🇦", name: "Qatar", timezone: "Asia/Qatar", displayCurrency: "QAR", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "MA", flag: "🇲🇦", name: "Morocco", timezone: "Africa/Casablanca", displayCurrency: "MAD", settlementCurrency: "USD", defaultLang: "fr" },
+  { code: "IN", flag: "🇮🇳", name: "India", timezone: "Asia/Kolkata", displayCurrency: "INR", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "PK", flag: "🇵🇰", name: "Pakistan", timezone: "Asia/Karachi", displayCurrency: "PKR", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "ID", flag: "🇮🇩", name: "Indonesia", timezone: "Asia/Jakarta", displayCurrency: "IDR", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "NG", flag: "🇳🇬", name: "Nigeria", timezone: "Africa/Lagos", displayCurrency: "NGN", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "ZA", flag: "🇿🇦", name: "South Africa", timezone: "Africa/Johannesburg", displayCurrency: "ZAR", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "CA", flag: "🇨🇦", name: "Canada", timezone: "America/Toronto", displayCurrency: "CAD", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "AU", flag: "🇦🇺", name: "Australia", timezone: "Australia/Sydney", displayCurrency: "AUD", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "BR", flag: "🇧🇷", name: "Brazil", timezone: "America/Sao_Paulo", displayCurrency: "BRL", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "MX", flag: "🇲🇽", name: "Mexico", timezone: "America/Mexico_City", displayCurrency: "MXN", settlementCurrency: "USD", defaultLang: "es" },
+  { code: "JP", flag: "🇯🇵", name: "Japan", timezone: "Asia/Tokyo", displayCurrency: "JPY", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "KR", flag: "🇰🇷", name: "South Korea", timezone: "Asia/Seoul", displayCurrency: "KRW", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "SG", flag: "🇸🇬", name: "Singapore", timezone: "Asia/Singapore", displayCurrency: "SGD", settlementCurrency: "USD", defaultLang: "en" },
+  { code: "AZ", flag: "🇦🇿", name: "Azerbaijan", timezone: "Asia/Baku", displayCurrency: "AZN", settlementCurrency: "USD", defaultLang: "tr" },
+  { code: "KZ", flag: "🇰🇿", name: "Kazakhstan", timezone: "Asia/Almaty", displayCurrency: "KZT", settlementCurrency: "USD", defaultLang: "ru" },
+  { code: "UA", flag: "🇺🇦", name: "Ukraine", timezone: "Europe/Kyiv", displayCurrency: "UAH", settlementCurrency: "USD", defaultLang: "ru" },
+  { code: "RU", flag: "🇷🇺", name: "Russia", timezone: "Europe/Moscow", displayCurrency: "RUB", settlementCurrency: "USD", defaultLang: "ru" },
 ];
 
 const COUNTRY_BY_CODE = new Map<string, CountryCurrencyInfo>(
@@ -102,16 +109,61 @@ const TIMEZONE_TO_COUNTRY: Record<string, string> = {
   "Europe/Moscow": "RU",
 };
 
-export function detectSuggestedCountryCode(activeLang?: string): string {
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  TRY: "₺",
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+  EGP: "E£",
+  SAR: "SAR",
+  AED: "AED",
+  QAR: "QAR",
+  MAD: "MAD",
+  INR: "₹",
+  PKR: "Rs",
+  IDR: "Rp",
+  NGN: "₦",
+  ZAR: "R",
+  CAD: "CA$",
+  AUD: "A$",
+  BRL: "R$",
+  MXN: "MX$",
+  JPY: "¥",
+  KRW: "₩",
+  SGD: "S$",
+  CHF: "CHF",
+  SEK: "kr",
+  NOK: "kr",
+  DKK: "kr",
+  PLN: "zł",
+  AZN: "₼",
+  KZT: "₸",
+  UAH: "₴",
+  RUB: "₽",
+};
+
+export function getCountryCurrencySymbol(currency?: string | null): string {
+  const cur = String(currency || "TRY").trim().toUpperCase();
+  return CURRENCY_SYMBOLS[cur] || cur;
+}
+
+export function getBrowserTimezone(): string {
   try {
     if (typeof Intl !== "undefined") {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (TIMEZONE_TO_COUNTRY[tz]) {
-        return TIMEZONE_TO_COUNTRY[tz];
-      }
-      if (tz.startsWith("America/")) {
-        return "US";
-      }
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    }
+  } catch {}
+  return "UTC";
+}
+
+export function detectSuggestedCountryCode(activeLang?: string): string {
+  try {
+    const tz = getBrowserTimezone();
+    if (TIMEZONE_TO_COUNTRY[tz]) {
+      return TIMEZONE_TO_COUNTRY[tz];
+    }
+    if (tz.startsWith("America/")) {
+      return "US";
     }
     const navLang = (typeof navigator !== "undefined" ? navigator.language : "") || "";
     const parts = navLang.split("-");
@@ -152,4 +204,87 @@ export function getCountryCurrencyInfo(
 ): CountryCurrencyInfo {
   const code = normalizePayoutCountryCode(rawCode, fallbackLang);
   return COUNTRY_BY_CODE.get(code) || PAYOUT_COUNTRIES[1]; // Fallback US
+}
+
+export function getStoredProfileCountryCode(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const direct = window.localStorage.getItem(PROFILE_COUNTRY_STORAGE_KEY);
+    if (direct) {
+      const up = direct.trim().toUpperCase();
+      if (COUNTRY_BY_CODE.has(up)) return up;
+    }
+    const rawProfile = window.localStorage.getItem("vocaship_profile");
+    if (rawProfile) {
+      const parsed = JSON.parse(rawProfile);
+      const cc = String(parsed?.country_code || "").trim().toUpperCase();
+      if (COUNTRY_BY_CODE.has(cc)) return cc;
+    }
+  } catch {}
+  return undefined;
+}
+
+/**
+ * Profilde ülke seçiliyse o ülkenin saat dilimini döndürür;
+ * seçili değilse tarayıcının saat dilimine (Intl.DateTimeFormat) düşer.
+ */
+export function getEffectiveTimezone(profileCountry?: string | null): string {
+  const explicit = String(profileCountry || "").trim().toUpperCase();
+  if (explicit && COUNTRY_BY_CODE.has(explicit)) {
+    return COUNTRY_BY_CODE.get(explicit)!.timezone;
+  }
+  const stored = getStoredProfileCountryCode();
+  if (stored && COUNTRY_BY_CODE.has(stored)) {
+    return COUNTRY_BY_CODE.get(stored)!.timezone;
+  }
+  return getBrowserTimezone();
+}
+
+/**
+ * Profilde seçili ülkenin gösterim para birimini döndürür;
+ * seçili değilse tarayıcıdan algılanan ülkenin para birimini döndürür.
+ */
+export function getEffectiveDisplayCurrency(profileCountry?: string | null): string {
+  const explicit = String(profileCountry || "").trim().toUpperCase();
+  if (explicit && COUNTRY_BY_CODE.has(explicit)) {
+    return COUNTRY_BY_CODE.get(explicit)!.displayCurrency;
+  }
+  const stored = getStoredProfileCountryCode();
+  if (stored && COUNTRY_BY_CODE.has(stored)) {
+    return COUNTRY_BY_CODE.get(stored)!.displayCurrency;
+  }
+  return getCountryCurrencyInfo(detectSuggestedCountryCode()).displayCurrency;
+}
+
+export function getEffectiveSettlementCurrency(
+  profileCountry?: string | null
+): SettlementCurrency {
+  const explicit = String(profileCountry || "").trim().toUpperCase();
+  if (explicit && COUNTRY_BY_CODE.has(explicit)) {
+    return COUNTRY_BY_CODE.get(explicit)!.settlementCurrency;
+  }
+  const stored = getStoredProfileCountryCode();
+  if (stored && COUNTRY_BY_CODE.has(stored)) {
+    return COUNTRY_BY_CODE.get(stored)!.settlementCurrency;
+  }
+  return getCountryCurrencyInfo(detectSuggestedCountryCode()).settlementCurrency;
+}
+
+export function dispatchCountryChangeEvent(country: CountryCurrencyInfo) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PROFILE_COUNTRY_STORAGE_KEY, country.code);
+  } catch {}
+  window.dispatchEvent(
+    new CustomEvent(COUNTRY_CHANGE_EVENT, {
+      detail: {
+        country_code: country.code,
+        timezone: country.timezone,
+        displayCurrency: country.displayCurrency,
+        settlementCurrency: country.settlementCurrency,
+        defaultLang: country.defaultLang,
+      },
+    })
+  );
+  window.dispatchEvent(new Event(PROFILE_CHANGE_EVENT));
 }

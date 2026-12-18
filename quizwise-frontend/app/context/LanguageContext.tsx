@@ -4618,10 +4618,27 @@ export const LanguageProvider = ({ children }: { children: ReactNode }) => {
     syncLangFromStorage();
 
     const onLangEvent = () => syncLangFromStorage();
+    const onCountryChange = (e: Event) => {
+      const ce = e as CustomEvent<{ defaultLang?: Language }>;
+      const nextLang = ce.detail?.defaultLang;
+      if (nextLang && VALID_LANGS.includes(nextLang)) {
+        setLanguageState(nextLang);
+        try {
+          localStorage.setItem("quizwise_ui_lang", nextLang);
+          localStorage.setItem("vocaship_ui_lang", nextLang);
+          localStorage.setItem("vocaship_lang", nextLang);
+          if (typeof document !== "undefined") {
+            document.documentElement.lang = nextLang;
+          }
+        } catch {}
+      }
+    };
     window.addEventListener("vocaship-lang-change", onLangEvent);
+    window.addEventListener("vocaship-country-change", onCountryChange);
     window.addEventListener("storage", onLangEvent);
     return () => {
       window.removeEventListener("vocaship-lang-change", onLangEvent);
+      window.removeEventListener("vocaship-country-change", onCountryChange);
       window.removeEventListener("storage", onLangEvent);
     };
   }, []);

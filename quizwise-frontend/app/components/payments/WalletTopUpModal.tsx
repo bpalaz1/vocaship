@@ -58,11 +58,10 @@ export interface WalletTransactionItem {
   created_at: string;
 }
 
+import { getCountryCurrencySymbol } from "../../utils/countries";
+
 export function getCurrencySymbol(currency?: string | null): string {
-  const cur = String(currency || "TRY").trim().toUpperCase();
-  if (cur === "USD") return "$";
-  if (cur === "EUR") return "€";
-  return "₺";
+  return getCountryCurrencySymbol(currency);
 }
 
 export function formatWalletAmount(amount: number, currency: string = "TRY"): string {

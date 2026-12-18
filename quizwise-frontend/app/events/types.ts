@@ -131,6 +131,8 @@ export function normalizeEventItem(raw: any): EventItem {
   };
 }
 
+import { getEffectiveTimezone } from "../utils/countries";
+
 const UI_LANG_TO_LOCALE: Record<string, string> = {
   tr: "tr-TR",
   en: "en-US",
@@ -142,14 +144,18 @@ const UI_LANG_TO_LOCALE: Record<string, string> = {
 };
 
 /**
- * UTC ISO tarihini kullanıcının kendi tarayıcı saat dilimine ve seçili arayüz diline çevirir.
+ * UTC ISO tarihini kullanıcının profilindeki ülke saat dilimine (veya tarayıcı saat dilimine) ve seçili arayüz diline çevirir.
  */
-export function formatLocalEventDateTime(isoUtc?: string | null, lang: string = "tr"): string {
+export function formatLocalEventDateTime(
+  isoUtc?: string | null,
+  lang: string = "tr",
+  timeZone?: string
+): string {
   if (!isoUtc) return "";
   try {
     const dt = new Date(isoUtc);
     if (isNaN(dt.getTime())) return "";
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const tz = timeZone || getEffectiveTimezone();
     const locale = UI_LANG_TO_LOCALE[lang] || "en-US";
     const datePart = new Intl.DateTimeFormat(locale, {
       day: "numeric",
@@ -182,14 +188,18 @@ export function isEventTrulyLive(
 }
 
 /**
- * UTC ISO tarihinden kullanıcının yerel saatini HH:mm formatında döner (ör: "20:00").
+ * UTC ISO tarihinden kullanıcının profil/yerel saatini HH:mm formatında döner (ör: "20:00").
  */
-export function formatLocalEventClock(isoUtc?: string | null, lang: string = "tr"): string {
+export function formatLocalEventClock(
+  isoUtc?: string | null,
+  lang: string = "tr",
+  timeZone?: string
+): string {
   if (!isoUtc) return "";
   try {
     const dt = new Date(isoUtc);
     if (isNaN(dt.getTime())) return "";
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const tz = timeZone || getEffectiveTimezone();
     const locale = UI_LANG_TO_LOCALE[lang] || "en-US";
     return new Intl.DateTimeFormat(locale, {
       hour: "2-digit",

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
 import { formatLocalDateTime, getUserTimeZone } from "../../utils/calendarUtils";
 import {
   useSessionCountdown,
@@ -67,12 +68,12 @@ export interface ClassCardProps {
   isArchiving?: boolean;
 }
 
-function formatShortLocalTime(utcIso?: string | null): string {
+function formatShortLocalTime(utcIso?: string | null, profileCountry?: string | null): string {
   if (!utcIso) return "";
   try {
     const d = new Date(utcIso);
     if (isNaN(d.getTime())) return "";
-    const tz = getUserTimeZone();
+    const tz = getUserTimeZone(profileCountry);
     return new Intl.DateTimeFormat("tr-TR", {
       hour: "2-digit",
       minute: "2-digit",
@@ -123,6 +124,7 @@ export default function ClassCard({
 }: ClassCardProps) {
   const { isDark } = useAppTheme();
   const { t } = useLanguage();
+  const { userProfile } = useProfile();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -470,7 +472,10 @@ export default function ClassCard({
           }
 
           if (isOverdueNow) {
-            const localTimeStr = formatShortLocalTime(classroom.next_session_at);
+            const localTimeStr = formatShortLocalTime(
+              classroom.next_session_at,
+              userProfile?.country_code
+            );
             return (
               <div
                 className={`flex items-center justify-between gap-2 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border ${

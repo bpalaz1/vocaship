@@ -31,6 +31,10 @@ import { useAuth } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
 import { API_BASE } from "../config";
 import { detectDefaultCurrency } from "../utils/currency";
+import {
+  COUNTRY_CHANGE_EVENT,
+  getEffectiveDisplayCurrency,
+} from "../utils/countries";
 import { getInitials, isImageAvatarUrl } from "../utils/avatarHelper";
 import {
   formatWalletAmount,
@@ -72,8 +76,30 @@ export default function Navbar() {
   const [isProCheckoutOpen, setIsProCheckoutOpen] = useState(false);
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number>(0);
-  const [walletCurrency, setWalletCurrency] = useState<string>(() => detectDefaultCurrency());
+  const [walletCurrency, setWalletCurrency] = useState<string>(() =>
+    getEffectiveDisplayCurrency(userProfile?.country_code) || detectDefaultCurrency()
+  );
   const [isLiveClubRoomOpen, setIsLiveClubRoomOpen] = useState(false);
+
+  const displayWalletCurrency = userProfile?.country_code
+    ? getEffectiveDisplayCurrency(userProfile.country_code)
+    : walletCurrency;
+
+  useEffect(() => {
+    const syncCountryCurrency = (ev?: Event) => {
+      const detail = (ev as CustomEvent<{ displayCurrency?: string }> | undefined)?.detail;
+      if (detail?.displayCurrency) {
+        setWalletCurrency(detail.displayCurrency);
+      } else if (userProfile?.country_code) {
+        setWalletCurrency(getEffectiveDisplayCurrency(userProfile.country_code));
+      }
+    };
+    syncCountryCurrency();
+    window.addEventListener(COUNTRY_CHANGE_EVENT, syncCountryCurrency);
+    return () => {
+      window.removeEventListener(COUNTRY_CHANGE_EVENT, syncCountryCurrency);
+    };
+  }, [userProfile?.country_code]);
 
   const activeWalletUserId = String(user?.id || userProfile?.id || "").trim();
 
@@ -356,7 +382,7 @@ export default function Navbar() {
                     className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 text-[11px] sm:text-xs font-black font-mono tabular-nums transition active:scale-95 cursor-pointer whitespace-nowrap shadow-sm"
                   >
                     <span>💳</span>
-                    <span>{formatWalletAmount(walletBalance, walletCurrency)}</span>
+                    <span>{formatWalletAmount(walletBalance, displayWalletCurrency)}</span>
                   </button>
 
                   <div className="relative shrink-0 overflow-visible" ref={userDropdownRef}>

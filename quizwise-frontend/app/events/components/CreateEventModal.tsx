@@ -37,6 +37,7 @@ import {
   EVENT_AML_LIMITS,
   SupportedCurrency,
 } from "../../utils/currency";
+import { getEffectiveTimezone } from "../../utils/countries";
 import CheckoutModal from "../../components/payments/CheckoutModal";
 import {
   CefrBand,
@@ -180,13 +181,10 @@ export default function CreateEventModal({
   const [createdEvent, setCreatedEvent] = useState<EventItem | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const userTimeZone = useMemo(() => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    } catch {
-      return "UTC";
-    }
-  }, []);
+  const userTimeZone = useMemo(
+    () => getEffectiveTimezone(userProfile?.country_code),
+    [userProfile?.country_code]
+  );
 
   const dateOptions = useMemo(() => {
     const toIso = (dt: Date) => {

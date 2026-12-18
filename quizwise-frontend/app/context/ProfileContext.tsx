@@ -10,6 +10,14 @@ import React, {
 import { useAuth } from "./AuthContext";
 import { API_BASE } from "../config";
 import { sanitizeUsername } from "../utils/avatarHelper";
+import {
+  COUNTRY_CHANGE_EVENT,
+  PROFILE_CHANGE_EVENT,
+  PROFILE_COUNTRY_STORAGE_KEY,
+  dispatchCountryChangeEvent,
+  getCountryCurrencyInfo,
+  getStoredProfileCountryCode,
+} from "../utils/countries";
 
 export interface UserProfile {
   id?: string;
@@ -34,6 +42,9 @@ export interface UserProfile {
   tts_speed?: string;
   theme?: "dark" | "light";
   leaderboard_opt_in?: boolean;
+  country_code?: string;
+  timezone?: string;
+  currency?: string;
 }
 
 export interface ProfileContextType {
@@ -134,6 +145,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
               cleanProfile.target_level = storedTargetLevel;
               cleanProfile.study_level = storedTargetLevel;
             }
+            const storedCountry = cleanProfile.country_code || getStoredProfileCountryCode();
+            if (storedCountry) {
+              const cInfo = getCountryCurrencyInfo(storedCountry);
+              cleanProfile.country_code = cInfo.code;
+              cleanProfile.timezone = cleanProfile.timezone || cInfo.timezone;
+              cleanProfile.currency = cleanProfile.currency || cInfo.displayCurrency;
+            }
             if (_removed !== undefined) {
               localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanProfile));
               if (authUserId) localStorage.setItem(scopedKey, JSON.stringify(cleanProfile));
@@ -182,13 +200,34 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       setUserProfile(DEFAULT_PROFILE);
     };
 
+    const handleCountryEvent = (e: Event) => {
+      const ce = e as CustomEvent<{
+        country_code?: string;
+        timezone?: string;
+        displayCurrency?: string;
+      }>;
+      if (ce.detail?.country_code) {
+        const info = getCountryCurrencyInfo(ce.detail.country_code);
+        setUserProfile((prev) => ({
+          ...prev,
+          country_code: info.code,
+          timezone: ce.detail.timezone || info.timezone,
+          currency: ce.detail.displayCurrency || info.displayCurrency,
+        }));
+      }
+    };
+
     window.addEventListener("vocaship_profile_updated", handleProfileCustomEvent);
     window.addEventListener("vocaship-profile-updated", handleProfileCustomEvent);
+    window.addEventListener(PROFILE_CHANGE_EVENT, handleProfileCustomEvent);
+    window.addEventListener(COUNTRY_CHANGE_EVENT, handleCountryEvent);
     window.addEventListener("storage", handleStorageEvent);
     window.addEventListener("vocaship_logged_out", handleLoggedOut);
     return () => {
       window.removeEventListener("vocaship_profile_updated", handleProfileCustomEvent);
       window.removeEventListener("vocaship-profile-updated", handleProfileCustomEvent);
+      window.removeEventListener(PROFILE_CHANGE_EVENT, handleProfileCustomEvent);
+      window.removeEventListener(COUNTRY_CHANGE_EVENT, handleCountryEvent);
       window.removeEventListener("storage", handleStorageEvent);
       window.removeEventListener("vocaship_logged_out", handleLoggedOut);
     };
@@ -307,6 +346,20 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
                   : typeof localStored.leaderboard_opt_in === "boolean"
                   ? localStored.leaderboard_opt_in
                   : false,
+              ...(() => {
+                const cc =
+                  localStored.country_code ||
+                  data.country_code ||
+                  prev.country_code ||
+                  getStoredProfileCountryCode();
+                if (!cc) return {};
+                const info = getCountryCurrencyInfo(cc);
+                return {
+                  country_code: info.code,
+                  timezone: localStored.timezone || data.timezone || info.timezone,
+                  currency: localStored.currency || data.currency || info.displayCurrency,
+                };
+              })(),
             };
             try {
               localStorage.setItem(STORAGE_KEY, JSON.stringify(synced));
@@ -331,9 +384,21 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
   // 4. Genel Profil Güncelleme (Local + CustomEvent + Backend sync)
   const updateProfile = async (updates: Partial<UserProfile>) => {
+    const resolvedUpdates: Partial<UserProfile> = { ...updates };
+    let changedCountryInfo: ReturnType<typeof getCountryCurrencyInfo> | null = null;
+    if (updates.country_code) {
+      const info = getCountryCurrencyInfo(updates.country_code);
+      resolvedUpdates.country_code = info.code;
+      resolvedUpdates.timezone = updates.timezone || info.timezone;
+      resolvedUpdates.currency = updates.currency || info.displayCurrency;
+      if (info.code !== userProfile.country_code) {
+        changedCountryInfo = info;
+      }
+    }
+
     const updated: UserProfile = {
       ...userProfile,
-      ...updates,
+      ...resolvedUpdates,
     };
     setUserProfile(updated);
     try {
@@ -341,6 +406,9 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       if (activeUserId) {
         localStorage.setItem(getUserProfileStorageKey(activeUserId), JSON.stringify(updated));
+      }
+      if (resolvedUpdates.country_code) {
+        localStorage.setItem(PROFILE_COUNTRY_STORAGE_KEY, resolvedUpdates.country_code);
       }
       if (updates.avatar_url !== undefined) {
         if (updates.avatar_url) {
@@ -358,6 +426,12 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           new CustomEvent("vocaship_profile_updated", { detail: updated })
         );
         window.dispatchEvent(new Event("vocaship-profile-updated"));
+        window.dispatchEvent(
+          new CustomEvent(PROFILE_CHANGE_EVENT, { detail: updated })
+        );
+        if (changedCountryInfo) {
+          dispatchCountryChangeEvent(changedCountryInfo);
+        }
       }
     } catch (err) {
       console.warn("[ProfileContext] localStorage kayıt hatası:", err);
@@ -368,12 +442,15 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     if (activeToken) {
       try {
         const payload: Record<string, any> = {};
-        if (updates.full_name !== undefined) payload.full_name = updates.full_name;
-        if (updates.username !== undefined) payload.username = updates.username;
-        if (updates.email !== undefined) payload.email = updates.email;
-        if (updates.avatar_url !== undefined) payload.avatar_url = updates.avatar_url;
-        if (updates.leaderboard_opt_in !== undefined) {
-          payload.leaderboard_opt_in = Boolean(updates.leaderboard_opt_in);
+        if (resolvedUpdates.full_name !== undefined) payload.full_name = resolvedUpdates.full_name;
+        if (resolvedUpdates.username !== undefined) payload.username = resolvedUpdates.username;
+        if (resolvedUpdates.email !== undefined) payload.email = resolvedUpdates.email;
+        if (resolvedUpdates.avatar_url !== undefined) payload.avatar_url = resolvedUpdates.avatar_url;
+        if (resolvedUpdates.country_code !== undefined) payload.country_code = resolvedUpdates.country_code;
+        if (resolvedUpdates.timezone !== undefined) payload.timezone = resolvedUpdates.timezone;
+        if (resolvedUpdates.currency !== undefined) payload.currency = resolvedUpdates.currency;
+        if (resolvedUpdates.leaderboard_opt_in !== undefined) {
+          payload.leaderboard_opt_in = Boolean(resolvedUpdates.leaderboard_opt_in);
         }
 
         if (Object.keys(payload).length > 0) {

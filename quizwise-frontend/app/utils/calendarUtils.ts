@@ -3,13 +3,10 @@
  */
 
 import { pickUiText, getCurrentUiLang } from "./uiLocale";
+import { getEffectiveTimezone } from "./countries";
 
-export function getUserTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
+export function getUserTimeZone(profileCountry?: string | null): string {
+  return getEffectiveTimezone(profileCountry);
 }
 
 /**

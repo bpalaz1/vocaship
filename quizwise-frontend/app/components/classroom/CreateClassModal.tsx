@@ -29,6 +29,7 @@ import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { API_BASE, getApiBase } from "../../config";
 import { detectDefaultCurrency, SupportedCurrency } from "../../utils/currency";
+import { getEffectiveTimezone } from "../../utils/countries";
 import { maskIban } from "./PayoutSetupModal";
 
 export interface CreateClassModalProps {
@@ -182,11 +183,8 @@ export default function CreateClassModal({
     return clean.match(/.{1,4}/g)?.join(" ") || clean;
   };
 
-  // Yerel Saat Dilimi Etiketi
-  const userTimezone =
-    typeof Intl !== "undefined"
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone
-      : "UTC";
+  // Profil ülkesine bağlı etkin saat dilimi etiketi (seçili değilse tarayıcı)
+  const userTimezone = getEffectiveTimezone(userProfile?.country_code);
 
   const activeCurrencyLimits = AML_LIMITS[currency] || AML_LIMITS.TRY;
   const amlValidationError = (() => {

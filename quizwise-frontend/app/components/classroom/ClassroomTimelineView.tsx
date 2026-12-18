@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
 import WeeklyScheduleGrid, {
   GridRoleFilter,
   GridRoleTaggedSession,
@@ -131,6 +132,7 @@ export default function ClassroomTimelineView({
 }: ClassroomTimelineViewProps) {
   const router = useRouter();
   const { t } = useLanguage();
+  const { userProfile } = useProfile();
   const [subView, setSubView] = useState<"active" | "archive">("active");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [roleFilter, setRoleFilter] = useState<GridRoleFilter>("all");
@@ -146,7 +148,10 @@ export default function ClassroomTimelineView({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [startingSessionId, setStartingSessionId] = useState<string | null>(null);
 
-  const userTimezone = useMemo(() => getUserTimeZone(), []);
+  const userTimezone = useMemo(
+    () => getUserTimeZone(userProfile?.country_code),
+    [userProfile?.country_code]
+  );
 
   const loadTimeline = useCallback(async () => {
     if (!userId) {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import {
   Plus,
@@ -41,6 +41,7 @@ import {
   formatLocalEventClock,
   isEventTrulyLive,
 } from "./types";
+import { getEffectiveTimezone } from "../utils/countries";
 import {
   useSessionCountdown,
   SessionCountdownBadge,
@@ -50,6 +51,7 @@ interface ManagedClubCardProps {
   ev: EventItem;
   isDark: boolean;
   language: string;
+  timeZone: string;
   isCopied: boolean;
   isCancelling: boolean;
   onCopyInvite: (ev: EventItem) => void;
@@ -61,6 +63,7 @@ function ManagedClubCard({
   ev,
   isDark,
   language,
+  timeZone,
   isCopied,
   isCancelling,
   onCopyInvite,
@@ -69,12 +72,12 @@ function ManagedClubCard({
 }: ManagedClubCardProps) {
   const isDraft = ev.visibility_status === "draft_invite_only";
   const isLive = isEventTrulyLive(ev);
-  const localClock = formatLocalEventClock(ev.scheduled_at, language);
+  const localClock = formatLocalEventClock(ev.scheduled_at, language, timeZone);
   const totalReg = Number(
     ev.total_attendees ??
       (Number(ev.speaker_count || 0) + Number(ev.listener_count || 0))
   );
-  const localTime = formatLocalEventDateTime(ev.scheduled_at, language);
+  const localTime = formatLocalEventDateTime(ev.scheduled_at, language, timeZone);
   const roomHref = `/events/${encodeURIComponent(ev.invite_slug || ev.id)}`;
   const isPaid = Number(ev.price || 0) > 0;
 
@@ -366,14 +369,15 @@ export default function EventsDiscoverPage() {
     { value: "week", label: t("events_time_week", "Bu Hafta") },
   ];
 
-  // Kullanıcının yerel saat dilimi
+  // Kullanıcının profil ülkesine bağlı etkin saat dilimi (seçili değilse tarayıcı saat dilimi)
+  const effectiveTimezone = useMemo(
+    () => getEffectiveTimezone(userProfile?.country_code),
+    [userProfile?.country_code]
+  );
   const [userTimeZone, setUserTimeZone] = useState<string>("UTC");
   useEffect(() => {
-    try {
-      const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (detected) setUserTimeZone(detected);
-    } catch {}
-  }, []);
+    setUserTimeZone(effectiveTimezone);
+  }, [effectiveTimezone]);
 
   // Akıllı Filtre Durumları (CEFR varsayılan olarak her zaman ALL / Tüm Seviyeler başlar)
   const [clubType, setClubType] = useState<"all" | "speaking" | "reading" | "writing">("all");
@@ -623,8 +627,8 @@ export default function EventsDiscoverPage() {
               onClick={handleOpenCreateClub}
               className="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
-              <span>{t("events_btn_create", "+ Yeni Kulüp Aç")}</span>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>{t("events_btn_create", "Yeni Kulüp Aç").replace(/^\+\s*/, "")}</span>
             </button>
           </div>
         </div>
@@ -792,6 +796,7 @@ export default function EventsDiscoverPage() {
                   ev={ev}
                   isDark={isDark}
                   language={language}
+                  timeZone={userTimeZone}
                   isCopied={copiedManagedId === ev.id}
                   isCancelling={cancellingId === ev.id}
                   onCopyInvite={(item) => void handleCopyManagedInvite(item)}

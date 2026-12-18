@@ -33,6 +33,7 @@ import {
   formatLocalEventClock,
   isEventTrulyLive,
 } from "../types";
+import { getEffectiveTimezone } from "../../utils/countries";
 
 export interface EventCardProps {
   event: EventItem;
@@ -115,13 +116,14 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
     isHost: isEventHost,
     isLive,
   });
-  const localClock = formatLocalEventClock(event.scheduled_at, language);
+  const effectiveTimezone = getEffectiveTimezone(userProfile?.country_code);
+  const localClock = formatLocalEventClock(event.scheduled_at, language, effectiveTimezone);
   const maxSpeakers = Math.max(1, Number(event.max_participants || 12));
   const speakers = liveSpeakerCount;
   const fillPercent = Math.min(100, Math.round((speakers / maxSpeakers) * 100));
   const isSpeakerFull = speakers >= maxSpeakers;
   const ratingVal = Number(event.host_rating || 0);
-  const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language);
+  const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language, effectiveTimezone);
   const priceLabel = hasActiveTicketOrRegistration
     ? t("event_ticket_active_badge", "✓ Biletin Aktif")
     : isPaid

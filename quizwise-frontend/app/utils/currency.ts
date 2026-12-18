@@ -1,3 +1,5 @@
+import { getCountryCurrencyInfo, getStoredProfileCountryCode } from "./countries";
+
 export type SupportedCurrency = "TRY" | "USD" | "EUR";
 
 export interface EventAmlLimit {
@@ -80,9 +82,14 @@ export function detectCurrencyFromCountry(countryCode?: string | null): Supporte
 }
 
 /**
- * Kullanıcının tarayıcı saat dilimine göre varsayılan para birimini (TRY | EUR | USD) algılar.
+ * Profilde seçili ülkenin ödeme para birimini (TRY | EUR | USD) döndürür;
+ * ülke seçili değilse tarayıcı saat dilimine göre varsayılan para birimini algılar.
  */
-export function detectDefaultCurrency(): SupportedCurrency {
+export function detectDefaultCurrency(profileCountry?: string | null): SupportedCurrency {
+  const explicit = String(profileCountry || "").trim().toUpperCase() || getStoredProfileCountryCode();
+  if (explicit) {
+    return getCountryCurrencyInfo(explicit).settlementCurrency;
+  }
   try {
     if (typeof Intl !== "undefined") {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";

@@ -41,7 +41,9 @@ import { NEURAL_VOICES, setStoredNeuralVoice, getLocalizedNeuralVoice } from "..
 import {
   PAYOUT_COUNTRIES,
   detectSuggestedCountryCode,
+  dispatchCountryChangeEvent,
   getCountryCurrencyInfo,
+  getStoredProfileCountryCode,
   normalizePayoutCountryCode,
 } from "../../utils/countries";
 
@@ -102,10 +104,12 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
 
   // Sekme 4: Ödeme & Hakediş Profili ve Ödemeler (Ülke Bazlı Para Birimi & Form)
   const [payoutCountryCode, setPayoutCountryCode] = useState<string>(() =>
-    detectSuggestedCountryCode(language)
+    userProfile.country_code || getStoredProfileCountryCode() || detectSuggestedCountryCode(language)
   );
   const [payoutMethod, setPayoutMethod] = useState<"tr_iban" | "intl_bank" | "wise_payoneer">(() =>
-    detectSuggestedCountryCode(language) === "TR" ? "tr_iban" : "intl_bank"
+    (userProfile.country_code || getStoredProfileCountryCode() || detectSuggestedCountryCode(language)) === "TR"
+      ? "tr_iban"
+      : "intl_bank"
   );
   const [accountType, setAccountType] = useState<"individual" | "company">("individual");
   const [legalFullName, setLegalFullName] = useState("");
@@ -232,6 +236,17 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
       setEmail(resolvedEmail);
       setEmailError(null);
       setSelectedAvatar(userProfile.avatar_url || storedProfile.avatar_url || "");
+      const initialCountry =
+        storedProfile.country_code ||
+        userProfile.country_code ||
+        getStoredProfileCountryCode() ||
+        detectSuggestedCountryCode(language);
+      setPayoutCountryCode(normalizePayoutCountryCode(initialCountry, language));
+      if (normalizePayoutCountryCode(initialCountry, language) === "TR") {
+        setPayoutMethod("tr_iban");
+      } else {
+        setPayoutMethod((prev) => (prev === "tr_iban" ? "intl_bank" : prev));
+      }
       setLeaderboardOptInLocal(
         typeof userProfile.leaderboard_opt_in === "boolean"
           ? userProfile.leaderboard_opt_in
@@ -292,10 +307,11 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
     setSuccessToast(null);
 
     try {
-      // 1. Dil Tercihini Uygula
-      if (selectedLang !== language) {
-        setLanguage(selectedLang);
-      }
+      // 1. Ülke -> Saat Dilimi / Para Birimi / Varsayılan Dil hesapla
+      const selectedCountryInfo = getCountryCurrencyInfo(payoutCountryCode, language);
+      const prevCountryCode = userProfile.country_code || getStoredProfileCountryCode() || "";
+      const countryChanged = selectedCountryInfo.code !== prevCountryCode;
+      const userExplicitlyChangedLang = selectedLang !== language;
 
       // 2. Ses Tercihini PersonaContext ile eşitle
       if (voiceTone === "en-US-GuyNeural" && selectedCharacter !== "alex_adult") {
@@ -304,12 +320,15 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         setSelectedCharacter("sparky_kid");
       }
 
-      // 3. ProfileContext & Backend Profil Güncellemesi
+      // 3. ProfileContext & Backend Profil Güncellemesi (Tek Doğruluk Kaynağı)
       await updateProfile({
         full_name: fullName.trim() || username.trim(),
         username: username.trim().replace(/^@+/, ""),
         email: trimmedEmail || userProfile.email,
         avatar_url: selectedAvatar,
+        country_code: selectedCountryInfo.code,
+        timezone: selectedCountryInfo.timezone,
+        currency: selectedCountryInfo.displayCurrency,
         study_level: studyLevel,
         target_level: studyLevel,
         targetLevel: studyLevel,
@@ -320,6 +339,15 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         theme: themeMode,
         leaderboard_opt_in: leaderboardOptIn,
       });
+
+      // Dil senkronizasyonu: Kullanıcı Öğrenme sekmesinde dili manuel değiştirdiyse o geçerli olur;
+      // yalnızca ülkeyi değiştirdiyse ilgili ülkenin varsayılan diline geçilir.
+      if (userExplicitlyChangedLang) {
+        setLanguage(selectedLang);
+      } else if (countryChanged) {
+        setLanguage(selectedCountryInfo.defaultLang);
+        setSelectedLang(selectedCountryInfo.defaultLang);
+      }
 
       // Küresel Nöral Sesi ve Çalışma Seviyesini Kaydet ve Senkronize Et
       if (typeof window !== "undefined") {
@@ -475,6 +503,17 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
       const syncedKey = saveData?.sub_merchant_key || saveData?.profile?.sub_merchant_key || "";
       if (syncedKey) {
         setSubMerchantKey(syncedKey);
+      }
+      // Seçili ülkeyi tüm uygulamaya tek doğruluk kaynağı olarak yansıt
+      const savedCountryInfo = getCountryCurrencyInfo(payoutCountryCode, language);
+      const prevCountry = userProfile.country_code || getStoredProfileCountryCode() || "";
+      await updateProfile({
+        country_code: savedCountryInfo.code,
+        timezone: savedCountryInfo.timezone,
+        currency: savedCountryInfo.displayCurrency,
+      });
+      if (savedCountryInfo.code === prevCountry) {
+        dispatchCountryChangeEvent(savedCountryInfo);
       }
       setPayoutToast({
         type: "success",
@@ -707,6 +746,47 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                     </p>
                   )}
                 </div>
+
+                {/* Ülke / Bölge (Saat Dilimi, Takvim, Para Birimi & Varsayılan Dil Kaynağı) */}
+                {(() => {
+                  const activeCountry = getCountryCurrencyInfo(payoutCountryCode, language);
+                  return (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="profile-country-select"
+                          className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                        >
+                          <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                          <span>{t("payout_region_label", "Ülke / Bölge")}</span>
+                        </label>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {activeCountry.timezone} • {activeCountry.displayCurrency}
+                        </span>
+                      </div>
+                      <select
+                        id="profile-country-select"
+                        value={activeCountry.code}
+                        onChange={(e) => {
+                          const nextCode = e.target.value;
+                          setPayoutCountryCode(nextCode);
+                          if (nextCode === "TR") {
+                            setPayoutMethod("tr_iban");
+                          } else if (payoutMethod === "tr_iban") {
+                            setPayoutMethod("intl_bank");
+                          }
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-indigo-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+                      >
+                        {PAYOUT_COUNTRIES.map((country) => (
+                          <option key={country.code} value={country.code}>
+                            {country.flag} {country.name} ({country.displayCurrency} • {country.timezone})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })()}
 
                 {/* Liderlik Tablosu Gizlilik (Opt-In) Anahtarı */}
                 <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-2">
