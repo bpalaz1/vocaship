@@ -31,7 +31,7 @@ import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAppTheme } from "../../context/ThemeContext";
-import { API_BASE } from "../../config";
+import { API_BASE, resilientFetch } from "../../config";
 import {
   detectDefaultCurrency,
   EVENT_AML_LIMITS,
@@ -478,10 +478,17 @@ export default function CreateEventModal({
 
     const token = getAuthToken();
     const cleanBase = API_BASE.replace(/\/+$/, "");
+    const safeCurrency: SupportedCurrency =
+      currency === "TRY" || currency === "USD" || currency === "EUR" ? currency : "USD";
+    const safePrice = isPaidTicket ? Number(Number(parsedTicketPrice).toFixed(2)) : 0;
 
+    let res: Response;
     try {
-      const res = await fetch(`${cleanBase}/api/v1/events`, {
+      res = await resilientFetch(`${cleanBase}/api/v1/events`, {
         method: "POST",
+        timeoutMs: 45000,
+        retries: 2,
+        retryDelayMs: 2000,
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -500,12 +507,24 @@ export default function CreateEventModal({
           reading_text: readingText.trim() || null,
           target_vocabulary: mergedVocabNames.map((w) => ({ word: w })),
           is_paid: isPaidTicket,
-          price: isPaidTicket ? parsedTicketPrice : 0,
-          currency,
+          price: safePrice,
+          currency: safeCurrency,
           linked_class_id: linkedClassId || null,
         }),
       });
+    } catch (err) {
+      console.error("[CreateEventModal] POST /api/v1/events network error:", err);
+      setErrorMsg(
+        t(
+          "ev_create_err_network",
+          "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin."
+        )
+      );
+      setIsSubmitting(false);
+      return;
+    }
 
+    try {
       if (res.status === 201 || res.ok) {
         const rawData = await res.json();
         const normalized = normalizeEventItem(rawData);
@@ -514,7 +533,11 @@ export default function CreateEventModal({
         try {
           confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
         } catch {}
-        onEventCreated?.(normalized);
+        try {
+          onEventCreated?.(normalized);
+        } catch (cbErr) {
+          console.warn("[CreateEventModal] onEventCreated callback warning:", cbErr);
+        }
         return;
       }
 
@@ -549,8 +572,9 @@ export default function CreateEventModal({
           rawDetail || t("ev_create_err_generic", "Etkinlik oluşturulamadı. Lütfen tekrar deneyin.")
         );
       }
-    } catch {
-      setErrorMsg(t("ev_create_err_network", "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin."));
+    } catch (parseErr) {
+      console.error("[CreateEventModal] Response parse error:", parseErr);
+      setErrorMsg(t("ev_create_err_generic", "Etkinlik oluşturulamadı. Lütfen tekrar deneyin."));
     } finally {
       setIsSubmitting(false);
     }
