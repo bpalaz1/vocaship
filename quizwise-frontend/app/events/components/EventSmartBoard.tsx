@@ -411,10 +411,12 @@ export default function EventSmartBoard({
   // LiveKit DataChannel dinleyicisi (PDF, sayfa, çizim, lazer, temizleme, ortak çizim izni)
   useEffect(() => {
     if (!room) return;
-    const handleData = (payload: Uint8Array) => {
+    const handleData = (payload: Uint8Array, participant?: { identity?: string }) => {
       try {
         const msg = JSON.parse(new TextDecoder().decode(payload));
         if (!msg || typeof msg !== "object") return;
+        const myIdentity = String(localParticipant?.identity || "").trim();
+        const remoteSender = String(msg.senderId || participant?.identity || "").trim();
 
         if (msg.type === "EVENT_BOARD_PDF") {
           setPdfFilename(String(msg.filename || t("ev_board_shared_pdf", "Paylaşılan PDF")));
@@ -452,6 +454,8 @@ export default function EventSmartBoard({
             setPdfAspectRatio(null);
           }
         } else if (msg.type === "EVENT_BOARD_LASER") {
+          // Kendi lazer sinyali (echo) geldiyse ikinci nokta çizme
+          if (myIdentity && remoteSender && remoteSender === myIdentity) return;
           pushBoardLaserPoint(
             Number(msg.x || 0),
             Number(msg.y || 0),
@@ -474,7 +478,7 @@ export default function EventSmartBoard({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, fetchRemoteBoardPdf, redrawCanvas, onNotify, pushBoardLaserPoint]);
+  }, [room, localParticipant?.identity, fetchRemoteBoardPdf, redrawCanvas, onNotify, pushBoardLaserPoint]);
 
   // Organizatör PDF yükleme
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -599,9 +603,9 @@ export default function EventSmartBoard({
     }
   };
 
-  // Pointer olayları (normalize 0..1 koordinatlarla çizim ve lazer)
+  // Pointer olayları (her zaman aynı stageRef kapsayıcısına normalize 0..1 koordinatlarla çizim ve lazer)
   const getNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+    const rect = (stageRef.current || e.currentTarget).getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
     return { x, y };
@@ -616,7 +620,14 @@ export default function EventSmartBoard({
       pushBoardLaserPoint(pt.x, pt.y, laserHex, true);
       lastLaserSendRef.current = Date.now();
       void publishBoardData(
-        { type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: laserHex, ping: true },
+        {
+          type: "EVENT_BOARD_LASER",
+          senderId: localParticipant?.identity || undefined,
+          x: pt.x,
+          y: pt.y,
+          color: laserHex,
+          ping: true,
+        },
         true
       );
       return;
@@ -652,7 +663,14 @@ export default function EventSmartBoard({
       if (now - lastLaserSendRef.current > 32) {
         lastLaserSendRef.current = now;
         void publishBoardData(
-          { type: "EVENT_BOARD_LASER", x: pt.x, y: pt.y, color: laserHex, ping: false },
+          {
+            type: "EVENT_BOARD_LASER",
+            senderId: localParticipant?.identity || undefined,
+            x: pt.x,
+            y: pt.y,
+            color: laserHex,
+            ping: false,
+          },
           false
         );
       }
@@ -1118,6 +1136,8 @@ export default function EventSmartBoard({
                   : canDraw
                   ? activeTool === "text"
                     ? "cursor-text"
+                    : activeTool === "laser"
+                    ? "cursor-none"
                     : "cursor-crosshair"
                   : "pointer-events-none"
               }`}

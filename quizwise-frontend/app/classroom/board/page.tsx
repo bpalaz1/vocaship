@@ -2720,6 +2720,8 @@ function SmartBoardConsoleInner({
       ctx.restore();
     },
     onRemoteLaser: ({ nx, ny, color, ping }) => {
+      // Öğretmen kendi yerel lazerini zaten anlık çiziyor; Realtime yankı (echo) çift noktaya yol açmasın
+      if (isTeacher) return;
       if (typeof nx !== "number" || typeof ny !== "number") return;
       const clampedX = Math.max(0, Math.min(1, nx));
       const clampedY = Math.max(0, Math.min(1, ny));
@@ -3310,6 +3312,13 @@ function SmartBoardConsoleInner({
         setStrokeVersion((v) => v + 1);
         redrawAllStrokes();
       } else if (msg.type === "LASER_MOVE" && msg.visible !== false) {
+        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
+        if (
+          isTeacher ||
+          (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity))
+        ) {
+          return;
+        }
         if (typeof msg.x === "number" && typeof msg.y === "number") {
           const clampedX = Math.max(0, Math.min(1, msg.x));
           const clampedY = Math.max(0, Math.min(1, msg.y));
@@ -3560,6 +3569,7 @@ function SmartBoardConsoleInner({
       teacherPublish(
         {
           type: "LASER_MOVE",
+          senderId: localIdentity || undefined,
           x: nx,
           y: ny,
           color: activeLaserColor,
@@ -3953,6 +3963,8 @@ function SmartBoardConsoleInner({
           ? "pointer-events-none"
           : activeTool === "text"
           ? "pointer-events-auto touch-none cursor-text"
+          : activeTool === "laser"
+          ? "pointer-events-auto touch-none cursor-none"
           : "pointer-events-auto touch-none cursor-crosshair"
       }`}
     />
@@ -4962,8 +4974,11 @@ function SmartBoardConsoleInner({
               </div>
             )}
 
-            {/* 🔴 Boş Tahta Lazer İşaretçi Katmanı (PDF/Ekran yokken fallback) */}
-            {!isScreenSharing && !pdfUrl && renderLaserSvg()}
+            {/* 🔴 Yalnızca hiçbir aktif sahne (PDF/Ekran/Boş Şablon) yokken dış fallback lazer katmanı — çift lazeri önler */}
+            {!isScreenSharing &&
+              !pdfUrl &&
+              !(isTeacher ? hasActiveTemplateStage : instructorLive) &&
+              renderLaserSvg()}
 
             {/* 🔤 Tahta Metin Kutusu */}
             {textInputBox && (
