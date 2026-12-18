@@ -26,6 +26,7 @@ from app.schemas.events import (
 from app.services.payment_service import calculate_split
 from app.services.event_service import (
     enrich_and_rank_events,
+    fetch_bulk_event_attendee_stats,
     fetch_event_attendee_stats,
     fetch_host_summary,
     fetch_linked_class_summary,
@@ -193,6 +194,57 @@ def _safe_update_row(db: Any, table_name: str, row_id: str, updates: Dict[str, A
     if last_err:
         raise last_err
     return candidate
+
+
+_EVENT_LIST_SELECT_COLS = (
+    "id, host_id, title, club_type, target_lang, cefr_level, scheduled_at, "
+    "duration_minutes, is_recurring, max_participants, invite_slug, price, currency, "
+    "visibility_status, linked_class_id, discussion_prompts, created_at"
+)
+
+
+def _select_active_events_bulk(
+    db: Any,
+    statuses: tuple,
+    host_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Tek toplu sorguyla yalnızca aktif kulüpleri (kapalı/arşiv hariç) ve gerekli sütunları çeker."""
+    status_list = list(statuses)
+    for cols in (_EVENT_LIST_SELECT_COLS, "*"):
+        try:
+            q = db.table("events").select(cols).in_("visibility_status", status_list)
+            if host_id:
+                q = q.eq("host_id", host_id)
+            res = q.execute()
+            return [dict(r) for r in (res.data or [])]
+        except Exception as exc:
+            if cols == "*":
+                logger.warning(f"[Events] Bulk query warning (host={host_id}): {exc}")
+    return []
+
+
+def _fetch_user_locked_event_ids(db: Any, user_id: str) -> set:
+    """Kullanıcının aktif cüzdan blokesi (booking_lock) olan event_id kümesini tek sorguda döner."""
+    locked: set = set()
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        return locked
+    try:
+        res = (
+            db.table("wallet_transactions")
+            .select("reference_id")
+            .eq("user_id", clean_uid)
+            .eq("tx_type", "booking_lock")
+            .eq("reference_type", "event")
+            .execute()
+        )
+        for row in (res.data or []):
+            ref_id = str(row.get("reference_id") or "").strip()
+            if ref_id:
+                locked.add(ref_id)
+    except Exception:
+        pass
+    return locked
 
 
 def _get_user_by_id(db: Any, user_id: str) -> Optional[Dict[str, Any]]:
@@ -416,31 +468,17 @@ def discover_events(
     """
     run_stale_events_cleanup(db)
 
-    raw_events: List[Dict[str, Any]] = []
-    for st in _PUBLIC_SHOWCASE_STATUSES:
-        try:
-            res = db.table("events").select("*").eq("visibility_status", st).execute()
-            raw_events.extend(res.data or [])
-        except Exception as exc:
-            logger.warning(f"[Events Discover] Query warning for status {st}: {exc}")
+    raw_events: List[Dict[str, Any]] = _select_active_events_bulk(
+        db, _PUBLIC_SHOWCASE_STATUSES
+    )
 
     clean_uid_for_discover = str(user_id or "").strip()
     host_active_events: List[Dict[str, Any]] = []
     if clean_uid_for_discover and clean_uid_for_discover.lower() not in ("none", "null", "undefined"):
-        try:
-            host_res = (
-                db.table("events")
-                .select("*")
-                .eq("host_id", clean_uid_for_discover)
-                .execute()
-            )
-            for hrow in (host_res.data or []):
-                hst = str(hrow.get("visibility_status") or "").strip().lower()
-                if hst not in _CLOSED_EVENT_STATUSES:
-                    host_active_events.append(dict(hrow))
-                    raw_events.append(dict(hrow))
-        except Exception as exc:
-            logger.warning(f"[Events Discover] Host active events query warning for {clean_uid_for_discover}: {exc}")
+        host_active_events = _select_active_events_bulk(
+            db, _ACTIVE_EVENT_STATUSES, host_id=clean_uid_for_discover
+        )
+        raw_events.extend(host_active_events)
 
     # Çift kayıtları ayıkla
     deduped: Dict[str, Dict[str, Any]] = {}
@@ -506,7 +544,22 @@ def discover_events(
 
         pre_filtered.append(ev)
 
-    ranked = enrich_and_rank_events(db, pre_filtered)
+    # Tek seferde zenginleştir (hem vitrin hem host aktif kulüpleri için N+1 ve mükerrer sorgu yok)
+    combined_for_enrich_map: Dict[str, Dict[str, Any]] = {}
+    for ev in pre_filtered:
+        eid = str(ev.get("id") or "").strip()
+        if eid:
+            combined_for_enrich_map[eid] = ev
+    for hev in host_active_events:
+        eid = str(hev.get("id") or "").strip()
+        if eid and eid not in combined_for_enrich_map:
+            combined_for_enrich_map[eid] = hev
+
+    all_enriched = enrich_and_rank_events(db, list(combined_for_enrich_map.values()))
+    enriched_by_id = {str(item.get("id") or "").strip(): item for item in all_enriched}
+
+    pre_filtered_ids = {str(ev.get("id") or "").strip() for ev in pre_filtered}
+    ranked = [item for item in all_enriched if str(item.get("id") or "").strip() in pre_filtered_ids]
 
     if clean_search:
         searched: List[Dict[str, Any]] = []
@@ -541,6 +594,12 @@ def discover_events(
         except Exception:
             pass
 
+        # Ücretli etkinliklerde cüzdan bloke kontrolünü tek toplu sorguda yap (N+1 yok)
+        has_any_paid = any(float(item.get("price") or 0.0) > 0.0 for item in ranked)
+        user_locked_event_ids = (
+            _fetch_user_locked_event_ids(db, clean_uid_for_discover) if has_any_paid else set()
+        )
+
         for item in ranked:
             eid = str(item.get("id") or "").strip()
             ev_host = str(item.get("host_id") or "").strip()
@@ -552,7 +611,7 @@ def discover_events(
                 is_ev_host
                 or ev_price <= 0.0
                 or att_pay in ("paid", "free", "subscription_active")
-                or _has_active_event_wallet_lock(db, eid, clean_uid_for_discover)
+                or (eid in user_locked_event_ids)
             )
             is_reg = bool(
                 is_ev_host
@@ -571,7 +630,11 @@ def discover_events(
             elif is_ev_host:
                 item["user_role"] = "speaker"
 
-    enriched_my_events = enrich_and_rank_events(db, host_active_events) if host_active_events else []
+    enriched_my_events = [
+        enriched_by_id[str(hev.get("id") or "").strip()]
+        for hev in host_active_events
+        if str(hev.get("id") or "").strip() in enriched_by_id
+    ]
     enriched_my_events.sort(
         key=lambda r: str(r.get("created_at") or r.get("scheduled_at") or ""),
         reverse=True,
@@ -613,23 +676,9 @@ def get_my_managed_events(
             detail="Geçerli bir user_id parametresi zorunludur.",
         )
 
-    try:
-        res = (
-            db.table("events")
-            .select("*")
-            .eq("host_id", clean_uid)
-            .execute()
-        )
-        rows = res.data or []
-    except Exception as exc:
-        logger.warning(f"[Events My-Events] Query failed for {clean_uid}: {exc}")
-        rows = []
-
-    active_rows = [
-        dict(row)
-        for row in rows
-        if str(row.get("visibility_status") or "").strip().lower() not in _CLOSED_EVENT_STATUSES
-    ]
+    active_rows = _select_active_events_bulk(
+        db, _ACTIVE_EVENT_STATUSES, host_id=clean_uid
+    )
 
     # created_at azalan sırada sırala (en yeni en üstte)
     active_rows.sort(
@@ -638,10 +687,13 @@ def get_my_managed_events(
     )
 
     host_info = fetch_host_summary(db, clean_uid)
+    bulk_stats = fetch_bulk_event_attendee_stats(
+        db, [str(ev.get("id") or "").strip() for ev in active_rows]
+    )
     enriched: List[Dict[str, Any]] = []
     for ev in active_rows:
         ev_id = str(ev.get("id") or "").strip()
-        stats = fetch_event_attendee_stats(db, ev_id) if ev_id else {
+        stats = bulk_stats.get(ev_id) or {
             "speaker_count": 0,
             "listener_count": 0,
             "total_attendees": 0,

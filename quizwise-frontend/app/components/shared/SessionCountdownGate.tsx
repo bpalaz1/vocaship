@@ -1,12 +1,47 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useSyncExternalStore } from "react";
 import { Lock, Radio, Timer } from "lucide-react";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
 
 export const STUDENT_ENTRY_WINDOW_MS = 15 * 60 * 1000; // 15 dakika kala öğrenci/katılımcı girişi açılır
 export const HOST_PREP_WINDOW_MS = 60 * 60 * 1000; // 60 dakika kala eğitmen/organizatör hazırlık girişi açılır
+
+// Tüm kartlar ve sayfalar için tek ortak 1 saniyelik zamanlayıcı (her kartta ayrı setInterval açılmaz)
+let sharedNowMs = Date.now();
+let sharedTimerId: number | null = null;
+const sharedListeners = new Set<() => void>();
+
+function subscribeSharedSecondClock(listener: () => void): () => void {
+  sharedListeners.add(listener);
+  if (typeof window !== "undefined" && sharedTimerId === null) {
+    sharedNowMs = Date.now();
+    sharedTimerId = window.setInterval(() => {
+      sharedNowMs = Date.now();
+      sharedListeners.forEach((cb) => cb());
+    }, 1000);
+  }
+  return () => {
+    sharedListeners.delete(listener);
+    if (sharedListeners.size === 0 && sharedTimerId !== null && typeof window !== "undefined") {
+      window.clearInterval(sharedTimerId);
+      sharedTimerId = null;
+    }
+  };
+}
+
+function subscribeNoop(): () => void {
+  return () => {};
+}
+
+function getSharedNowSnapshot(): number {
+  return sharedNowMs;
+}
+
+function getSharedNowServerSnapshot(): number {
+  return sharedNowMs;
+}
 
 export type CountdownPhase = "none" | "far" | "soon" | "active" | "ended";
 
@@ -34,7 +69,6 @@ export function useSessionCountdown({
   isLive = false,
 }: UseSessionCountdownOptions): SessionCountdownResult {
   const { t } = useLanguage();
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const scheduledMs = useMemo(() => {
     if (!scheduledAt) return NaN;
@@ -43,15 +77,13 @@ export function useSessionCountdown({
   }, [scheduledAt]);
 
   const hasValidSchedule = !Number.isNaN(scheduledMs);
+  const shouldTick = hasValidSchedule || isLive;
 
-  useEffect(() => {
-    if (!hasValidSchedule && !isLive) return;
-    setNowMs(Date.now());
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [hasValidSchedule, isLive]);
+  const nowMs = useSyncExternalStore(
+    shouldTick ? subscribeSharedSecondClock : subscribeNoop,
+    getSharedNowSnapshot,
+    getSharedNowServerSnapshot
+  );
 
   const dUnit = t("cd_unit_d", "g");
   const hUnit = t("cd_unit_h", "s");

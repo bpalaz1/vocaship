@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Plus,
@@ -26,10 +27,31 @@ import { useLanguage } from "../context/LanguageContext";
 import { useAppTheme } from "../context/ThemeContext";
 import EventCard from "./components/EventCard";
 import CreateEventModal from "./components/CreateEventModal";
-import ClassroomTimelineView from "../components/classroom/ClassroomTimelineView";
 import CreateClassModal from "../components/classroom/CreateClassModal";
 import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
 import ProUpgradeModal from "../components/classroom/ProUpgradeModal";
+
+// Takvim & Arşiv (32+ geçmiş kayıt ve 7 günlük ızgara) yalnızca sekme tıklandığında lazy-load edilir
+const ClassroomTimelineView = dynamic(
+  () => import("../components/classroom/ClassroomTimelineView"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 py-4">
+        {[1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="h-44 rounded-3xl border border-slate-800/70 bg-slate-900/50 animate-pulse p-5 space-y-3"
+          >
+            <div className="h-4 w-28 rounded-full bg-slate-800" />
+            <div className="h-5 w-3/4 rounded-lg bg-slate-800" />
+            <div className="h-10 w-full rounded-xl bg-slate-800 mt-6" />
+          </div>
+        ))}
+      </div>
+    ),
+  }
+);
 import {
   CefrBand,
   EventItem,
@@ -431,46 +453,38 @@ export default function EventsDiscoverPage() {
   const [payoutRefreshKey, setPayoutRefreshKey] = useState<number>(0);
   const [showProClassModal, setShowProClassModal] = useState<boolean>(false);
 
-  const loadMyEvents = useCallback(async () => {
-    if (!currentUserId) {
-      setMyEvents([]);
-      return;
-    }
-    try {
-      const res = await fetchMyManagedEvents(currentUserId);
-      setMyEvents(res.events);
-      setMaxManagedQuota(res.max_active || 3);
-    } catch (err) {
-      console.warn("[EventsPage] Yönettiğim kulüpler alınamadı:", err);
-    }
-  }, [currentUserId]);
-
-  const loadDiscoverEvents = useCallback(async () => {
+  const loadClubsData = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const data = await fetchDiscoverEvents({
-        target_lang: targetLang,
-        cefr_level: cefrLevel,
-        club_type: clubType,
-        time_filter: timeFilter,
-        search: debouncedSearch,
-        user_id: currentUserId || undefined,
-      });
-      setRecommended(data.recommended.slice(0, 4));
-      setEvents(data.events);
-      if (currentUserId && Array.isArray(data.my_events) && data.my_events.length > 0) {
-        setMyEvents((prev) => {
-          const map = new Map<string, EventItem>();
-          for (const item of [...data.my_events!, ...prev]) {
-            const st = String(item.visibility_status || "").toLowerCase();
-            if (st === "completed" || st === "cancelled" || st === "expired" || st === "no_show") {
-              continue;
-            }
-            if (!map.has(item.id)) map.set(item.id, item);
-          }
-          return Array.from(map.values());
-        });
+      // Clubs, Recommended ve My Managed Clubs verilerini tek turda paralel (Promise.all) çek
+      const [discoverResult, managedResult] = await Promise.all([
+        fetchDiscoverEvents({
+          target_lang: targetLang,
+          cefr_level: cefrLevel,
+          club_type: clubType,
+          time_filter: timeFilter,
+          search: debouncedSearch,
+          user_id: currentUserId || undefined,
+        }),
+        currentUserId
+          ? fetchMyManagedEvents(currentUserId).catch((err) => {
+              console.warn("[EventsPage] Yönettiğim kulüpler alınamadı:", err);
+              return null;
+            })
+          : Promise.resolve(null),
+      ]);
+
+      setRecommended(discoverResult.recommended.slice(0, 4));
+      setEvents(discoverResult.events);
+
+      if (!currentUserId) {
+        setMyEvents([]);
+      } else if (managedResult) {
+        setMyEvents(managedResult.events);
+        setMaxManagedQuota(managedResult.max_active || 3);
+      } else if (Array.isArray(discoverResult.my_events)) {
+        setMyEvents(discoverResult.my_events);
       }
     } catch (err) {
       console.warn("[EventsPage] Keşif verisi alınamadı:", err);
@@ -483,12 +497,8 @@ export default function EventsDiscoverPage() {
   }, [targetLang, cefrLevel, clubType, timeFilter, debouncedSearch, currentUserId, t]);
 
   useEffect(() => {
-    void loadDiscoverEvents();
-  }, [loadDiscoverEvents]);
-
-  useEffect(() => {
-    void loadMyEvents();
-  }, [loadMyEvents]);
+    void loadClubsData();
+  }, [loadClubsData]);
 
   const handleCopyManagedInvite = async (ev: EventItem) => {
     if (typeof window === "undefined") return;
@@ -520,7 +530,7 @@ export default function EventsDiscoverPage() {
       const token = getAuthToken();
       const ok = await cancelManagedEvent(ev.id, currentUserId, token);
       if (ok) {
-        await Promise.all([loadMyEvents(), loadDiscoverEvents()]);
+        await loadClubsData();
         setTimelineRefreshKey((k) => k + 1);
       }
     } finally {
@@ -650,9 +660,11 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => {
-                void loadMyEvents();
-                void loadDiscoverEvents();
-                setTimelineRefreshKey((k) => k + 1);
+                if (activeTab === "calendar") {
+                  setTimelineRefreshKey((k) => k + 1);
+                } else {
+                  void loadClubsData();
+                }
               }}
               disabled={loading}
               title={t("events_refresh_list", "Listeyi Yenile")}
@@ -691,8 +703,7 @@ export default function EventsDiscoverPage() {
               type="button"
               onClick={() => {
                 setActiveTab("clubs");
-                void loadMyEvents();
-                void loadDiscoverEvents();
+                void loadClubsData();
               }}
               className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
                 activeTab === "clubs"
@@ -794,6 +805,41 @@ export default function EventsDiscoverPage() {
         {/* =================================================================== */}
         {/* 1B. 👑 YÖNETTİĞİM KULÜPLER (X / 3) ŞERİDİ                           */}
         {/* =================================================================== */}
+        {loading && managedHostEvents.length === 0 && currentUserId && (
+          <section
+            className={`p-4 sm:p-5 rounded-3xl border space-y-3.5 animate-pulse ${
+              isDark
+                ? "bg-slate-900/70 border-slate-800"
+                : "bg-[#f8fafc] border-slate-300"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className={`h-5 w-48 rounded-lg ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+              <div className={`h-5 w-12 rounded-full ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {[1, 2].map((sk) => (
+                <div
+                  key={sk}
+                  className={`h-40 rounded-2xl border p-4 flex flex-col justify-between ${
+                    isDark ? "bg-slate-950/70 border-slate-800" : "bg-white border-slate-200"
+                  }`}
+                >
+                  <div className="space-y-2.5">
+                    <div className={`h-4 w-28 rounded-full ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+                    <div className={`h-5 w-3/4 rounded-lg ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+                    <div className={`h-3.5 w-1/2 rounded ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+                  </div>
+                  <div className="flex gap-2">
+                    <div className={`h-8 flex-1 rounded-xl ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+                    <div className={`h-8 w-20 rounded-xl ${isDark ? "bg-slate-800" : "bg-slate-200"}`} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {managedHostEvents.length > 0 && (
           <section
             className={`p-4 sm:p-5 rounded-3xl border space-y-3.5 transition-colors ${
@@ -997,7 +1043,7 @@ export default function EventsDiscoverPage() {
             <span>{errorMsg}</span>
             <button
               type="button"
-              onClick={() => void loadDiscoverEvents()}
+              onClick={() => void loadClubsData()}
               className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer shrink-0 ${
                 isDark
                   ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-100"
@@ -1196,9 +1242,10 @@ export default function EventsDiscoverPage() {
           if (created && created.id) {
             setMyEvents((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
           }
-          void loadMyEvents();
-          void loadDiscoverEvents();
-          setTimelineRefreshKey((k) => k + 1);
+          void loadClubsData();
+          if (activeTab === "calendar") {
+            setTimelineRefreshKey((k) => k + 1);
+          }
         }}
       />
 

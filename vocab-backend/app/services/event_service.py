@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 import secrets
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -9,6 +10,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.services.ai_service import async_call_gemini_with_fallback
 
 logger = logging.getLogger("vocaship.events")
+
+_LAST_CLEANUP_MONO: float = 0.0
+_CLEANUP_MIN_INTERVAL_SEC: float = 30.0
 
 # Davet kodu karakter seti (karışabilecek 0/O ve 1/I hariç)
 _SLUG_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -250,7 +254,7 @@ def spawn_next_recurring_event(db: Any, event_row: Dict[str, Any]) -> Optional[D
         return None
 
 
-def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
+def run_stale_events_cleanup(db: Any, force: bool = False) -> Dict[str, Any]:
     """
     Süresi dolan kulüp etkinliklerini otomatik olarak pasif arşive geçirir:
     1. Hiç başlatılmayanlar ('draft_invite_only', 'public_listed', 'scheduled'):
@@ -258,7 +262,21 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
     2. Başlatılıp kapatılmayanlar ('live'):
        scheduled_at + duration_minutes + 30 dakika < şu_an_utc ise visibility_status = 'completed' yapılır.
     3. Her iki durumda da is_recurring=True ise +7 gün sonrasına yeni oturum otomatik oluşturulur.
+    Paralel isteklerde (discover + my-events) gereksiz tekrar sorgularını önlemek için 30 sn throttle uygular.
     """
+    global _LAST_CLEANUP_MONO
+    now_mono = time.monotonic()
+    if not force and _LAST_CLEANUP_MONO > 0 and (now_mono - _LAST_CLEANUP_MONO) < _CLEANUP_MIN_INTERVAL_SEC:
+        return {
+            "expired_count": 0,
+            "expired_event_ids": [],
+            "completed_count": 0,
+            "completed_event_ids": [],
+            "penalized_host_ids": [],
+            "skipped_throttled": True,
+        }
+    _LAST_CLEANUP_MONO = now_mono
+
     now_utc = datetime.now(timezone.utc)
     now_iso = now_utc.isoformat()
     unstarted_cutoff_utc = now_utc - timedelta(minutes=30)
@@ -267,26 +285,47 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
     completed_event_ids: List[str] = []
 
     try:
-        # 1. Hiç başlatılmayan etkinlikler -> 30 dk tampon süre sonrası 'expired'
-        unstarted_candidates: List[Dict[str, Any]] = []
-        for status_val in ("draft_invite_only", "public_listed", "scheduled"):
+        # Tek bir toplu sorgu ile yalnızca aktif statüdeki ve gerekli sütunları çek (4 seri SELECT * yerine)
+        active_rows: List[Dict[str, Any]] = []
+        try:
+            res = (
+                db.table("events")
+                .select("id, host_id, visibility_status, scheduled_at, duration_minutes, is_recurring")
+                .in_("visibility_status", ["draft_invite_only", "public_listed", "scheduled", "live"])
+                .execute()
+            )
+            active_rows = res.data or []
+        except Exception:
             try:
                 res = (
                     db.table("events")
-                    .select("*")
-                    .eq("visibility_status", status_val)
+                    .select("id, host_id, visibility_status, scheduled_at, duration_minutes")
+                    .in_("visibility_status", ["draft_invite_only", "public_listed", "scheduled", "live"])
                     .execute()
                 )
-                unstarted_candidates.extend(res.data or [])
+                active_rows = res.data or []
             except Exception as inner_exc:
-                logger.debug(f"[Events Cleanup] Query failed for {status_val}: {inner_exc}")
+                logger.debug(f"[Events Cleanup] Bulk query failed: {inner_exc}")
 
-        for ev in unstarted_candidates:
+        def _fetch_full_event_for_recurring(event_id_val: str, fallback_row: Dict[str, Any]) -> Dict[str, Any]:
+            try:
+                full_res = db.table("events").select("*").eq("id", event_id_val).limit(1).execute()
+                if full_res.data:
+                    return dict(full_res.data[0])
+            except Exception:
+                pass
+            return fallback_row
+
+        for ev in active_rows:
             ev_id = str(ev.get("id") or "").strip()
+            ev_status = str(ev.get("visibility_status") or "").strip().lower()
             sched_dt = parse_iso_utc(ev.get("scheduled_at"))
-            if not ev_id or sched_dt is None:
+            if not ev_id:
                 continue
-            if sched_dt < unstarted_cutoff_utc:
+
+            if ev_status in ("draft_invite_only", "public_listed", "scheduled"):
+                if sched_dt is None or sched_dt >= unstarted_cutoff_utc:
+                    continue
                 try:
                     db.table("events").update({"visibility_status": "expired"}).eq("id", ev_id).execute()
                     expired_event_ids.append(ev_id)
@@ -296,66 +335,51 @@ def run_stale_events_cleanup(db: Any) -> Dict[str, Any]:
                     except Exception as w_exc:
                         logger.warning(f"[Events Cleanup] Wallet refund notice for {ev_id}: {w_exc}")
                     if bool(ev.get("is_recurring")):
-                        spawn_next_recurring_event(db, ev)
+                        spawn_next_recurring_event(db, _fetch_full_event_for_recurring(ev_id, ev))
                 except Exception as upd_exc:
                     logger.warning(f"[Events Cleanup] Could not expire event {ev_id}: {upd_exc}")
 
-        # 2. Başlatılıp kapatılmayan ('live') etkinlikler -> scheduled_at + duration_minutes + 30 dk sonrası 'completed'
-        live_candidates: List[Dict[str, Any]] = []
-        try:
-            live_res = (
-                db.table("events")
-                .select("*")
-                .eq("visibility_status", "live")
-                .execute()
-            )
-            live_candidates = live_res.data or []
-        except Exception as live_exc:
-            logger.debug(f"[Events Cleanup] Query failed for live events: {live_exc}")
-
-        for ev in live_candidates:
-            ev_id = str(ev.get("id") or "").strip()
-            sched_dt = parse_iso_utc(ev.get("scheduled_at"))
-            base_dt = sched_dt or parse_iso_utc(ev.get("started_at"))
-            if not ev_id or base_dt is None:
-                continue
-            # Erken test girişlerinden kalan sahte 'live' kayıtlarını temizle (>15 dk kala)
-            if sched_dt is not None and now_utc < (sched_dt - timedelta(minutes=15)):
-                try:
-                    db.table("events").update({"visibility_status": "public_listed"}).eq("id", ev_id).execute()
-                except Exception as reset_exc:
-                    logger.debug(f"[Events Cleanup] Could not revert premature live event {ev_id}: {reset_exc}")
-                continue
-            duration_min = max(1, int(ev.get("duration_minutes") or 45))
-            hard_end_utc = base_dt + timedelta(minutes=duration_min + 30)
-            if now_utc > hard_end_utc:
-                completed_ok = False
-                try:
-                    db.table("events").update(
-                        {"visibility_status": "completed", "completed_at": now_iso}
-                    ).eq("id", ev_id).execute()
-                    completed_event_ids.append(ev_id)
-                    completed_ok = True
-                except Exception:
+            elif ev_status == "live":
+                base_dt = sched_dt or parse_iso_utc(ev.get("started_at"))
+                if base_dt is None:
+                    continue
+                # Erken test girişlerinden kalan sahte 'live' kayıtlarını temizle (>15 dk kala)
+                if sched_dt is not None and now_utc < (sched_dt - timedelta(minutes=15)):
                     try:
-                        db.table("events").update({"visibility_status": "completed"}).eq("id", ev_id).execute()
+                        db.table("events").update({"visibility_status": "public_listed"}).eq("id", ev_id).execute()
+                    except Exception as reset_exc:
+                        logger.debug(f"[Events Cleanup] Could not revert premature live event {ev_id}: {reset_exc}")
+                    continue
+                duration_min = max(1, int(ev.get("duration_minutes") or 45))
+                hard_end_utc = base_dt + timedelta(minutes=duration_min + 30)
+                if now_utc > hard_end_utc:
+                    completed_ok = False
+                    try:
+                        db.table("events").update(
+                            {"visibility_status": "completed", "completed_at": now_iso}
+                        ).eq("id", ev_id).execute()
                         completed_event_ids.append(ev_id)
                         completed_ok = True
-                    except Exception as upd_exc:
-                        logger.warning(f"[Events Cleanup] Could not complete stale live event {ev_id}: {upd_exc}")
-                if completed_ok:
-                    try:
-                        from app.api.v1.endpoints.wallet import settle_target_escrow
-                        settle_target_escrow(
-                            target_type="event",
-                            target_id=ev_id,
-                            host_id=str(ev.get("host_id") or "").strip() or None,
-                            db=db,
-                        )
-                    except Exception as w_exc:
-                        logger.warning(f"[Events Cleanup] Wallet settlement notice for {ev_id}: {w_exc}")
-                    if bool(ev.get("is_recurring")):
-                        spawn_next_recurring_event(db, ev)
+                    except Exception:
+                        try:
+                            db.table("events").update({"visibility_status": "completed"}).eq("id", ev_id).execute()
+                            completed_event_ids.append(ev_id)
+                            completed_ok = True
+                        except Exception as upd_exc:
+                            logger.warning(f"[Events Cleanup] Could not complete stale live event {ev_id}: {upd_exc}")
+                    if completed_ok:
+                        try:
+                            from app.api.v1.endpoints.wallet import settle_target_escrow
+                            settle_target_escrow(
+                                target_type="event",
+                                target_id=ev_id,
+                                host_id=str(ev.get("host_id") or "").strip() or None,
+                                db=db,
+                            )
+                        except Exception as w_exc:
+                            logger.warning(f"[Events Cleanup] Wallet settlement notice for {ev_id}: {w_exc}")
+                        if bool(ev.get("is_recurring")):
+                            spawn_next_recurring_event(db, _fetch_full_event_for_recurring(ev_id, ev))
     except Exception as exc:
         logger.warning(f"[Events Cleanup] General cleanup error: {exc}")
 
@@ -458,37 +482,169 @@ def fetch_linked_class_summary(db: Any, linked_class_id: Optional[str]) -> Optio
     return None
 
 
+def fetch_bulk_event_attendee_stats(
+    db: Any,
+    event_ids: List[str],
+) -> Dict[str, Dict[str, Any]]:
+    """Birden fazla etkinliğin katılımcı istatistiklerini tek toplu sorguyla (N+1 olmadan) hesaplar."""
+    clean_ids = list({str(eid or "").strip() for eid in event_ids if str(eid or "").strip()})
+    stats_map: Dict[str, Dict[str, Any]] = {
+        eid: {
+            "speaker_count": 0,
+            "listener_count": 0,
+            "total_attendees": 0,
+            "attendee_roles": {},
+            "banned_users": set(),
+        }
+        for eid in clean_ids
+    }
+    if not clean_ids:
+        return stats_map
+
+    rows: List[Dict[str, Any]] = []
+    try:
+        res = (
+            db.table("event_attendees")
+            .select("event_id, user_id, role, is_banned")
+            .in_("event_id", clean_ids)
+            .execute()
+        )
+        rows = res.data or []
+    except Exception:
+        try:
+            res = (
+                db.table("event_attendees")
+                .select("event_id, user_id, role")
+                .in_("event_id", clean_ids)
+                .execute()
+            )
+            rows = res.data or []
+        except Exception as exc:
+            logger.debug(f"[Events] Bulk attendee query warning: {exc}")
+            return stats_map
+
+    for row in rows:
+        eid = str(row.get("event_id") or "").strip()
+        uid = str(row.get("user_id") or "").strip()
+        if not eid or not uid or eid not in stats_map:
+            continue
+        bucket = stats_map[eid]
+        raw_role = str(row.get("role") or "speaker").strip().lower()
+        if bool(row.get("is_banned")) or raw_role == "banned":
+            bucket["banned_users"].add(uid)
+            bucket["attendee_roles"].pop(uid, None)
+            continue
+        role = raw_role if raw_role in ("speaker", "listener") else "speaker"
+        bucket["attendee_roles"][uid] = role
+
+    for bucket in stats_map.values():
+        roles = bucket["attendee_roles"]
+        bucket["speaker_count"] = sum(1 for r in roles.values() if r == "speaker")
+        bucket["listener_count"] = sum(1 for r in roles.values() if r == "listener")
+        bucket["total_attendees"] = len(roles)
+
+    return stats_map
+
+
+def fetch_bulk_host_summaries(
+    db: Any,
+    host_ids: List[str],
+) -> Dict[str, Dict[str, Any]]:
+    """Birden fazla organizatör özetini tek toplu sorguyla (N+1 olmadan) döndürür."""
+    clean_ids = list({str(hid or "").strip() for hid in host_ids if str(hid or "").strip()})
+    result: Dict[str, Dict[str, Any]] = {
+        hid: {
+            "id": hid,
+            "full_name": "VocaShip Organizatörü",
+            "username": "",
+            "avg_host_rating": 0.0,
+            "avatar_url": None,
+            "completed_events_count": 0,
+        }
+        for hid in clean_ids
+    }
+    if not clean_ids:
+        return result
+
+    rows: List[Dict[str, Any]] = []
+    try:
+        res = (
+            db.table("users")
+            .select("id, full_name, username, avg_host_rating, avatar_url")
+            .in_("id", clean_ids)
+            .execute()
+        )
+        rows = res.data or []
+    except Exception:
+        try:
+            res = (
+                db.table("users")
+                .select("id, full_name, username, avatar_url")
+                .in_("id", clean_ids)
+                .execute()
+            )
+            rows = res.data or []
+        except Exception as exc:
+            logger.debug(f"[Events] Bulk host lookup warning: {exc}")
+            return result
+
+    for u in rows:
+        hid = str(u.get("id") or "").strip()
+        if not hid or hid not in result:
+            continue
+        result[hid] = {
+            "id": hid,
+            "full_name": str(u.get("full_name") or u.get("username") or "VocaShip Organizatörü"),
+            "username": str(u.get("username") or ""),
+            "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
+            "avatar_url": u.get("avatar_url"),
+            "completed_events_count": int(u.get("completed_events_count") or 0),
+        }
+    return result
+
+
 def enrich_and_rank_events(
     db: Any,
     event_rows: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
     """
     Etkinlik listesini katılımcı sayıları (speaker_count, listener_count) ve host bilgileriyle
-    (full_name, username, avg_host_rating) zenginleştirip kalite skoru (avg_host_rating * 2 + speaker_count)
-    ve yaklaşan başlangıç saatine göre sıralar.
+    (full_name, username, avg_host_rating) tekil toplu sorgularla (N+1 olmadan) zenginleştirip
+    kalite skoru (avg_host_rating * 2 + speaker_count) ve yaklaşan başlangıç saatine göre sıralar.
     """
     if not event_rows:
         return []
 
-    # 1. Host önbelleği oluştur
-    host_cache: Dict[str, Dict[str, Any]] = {}
-    unique_host_ids = {
+    unique_host_ids = [
         str(ev.get("host_id") or "").strip()
         for ev in event_rows
         if str(ev.get("host_id") or "").strip()
-    }
-    for hid in unique_host_ids:
-        host_cache[hid] = fetch_host_summary(db, hid)
+    ]
+    unique_event_ids = [
+        str(ev.get("id") or "").strip()
+        for ev in event_rows
+        if str(ev.get("id") or "").strip()
+    ]
 
-    # 2. Her etkinlik için katılımcı istatistikleri + kalite skoru hesapla
+    # 1. Tek toplu sorgu ile tüm organizatörleri ve tüm etkinlik katılımcılarını çek (N+1 eliminasyonu)
+    host_cache = fetch_bulk_host_summaries(db, unique_host_ids)
+    attendee_stats_map = fetch_bulk_event_attendee_stats(db, unique_event_ids)
+
+    # 2. Kalite skoru + yaklaşan saat sıralaması
     enriched_with_keys: List[Tuple[Tuple[float, float], Dict[str, Any]]] = []
     far_future_ts = datetime(2099, 1, 1, tzinfo=timezone.utc).timestamp()
 
     for ev in event_rows:
         ev_id = str(ev.get("id") or "").strip()
         hid = str(ev.get("host_id") or "").strip()
-        host_info = host_cache.get(hid) or fetch_host_summary(db, hid)
-        stats = fetch_event_attendee_stats(db, ev_id) if ev_id else {
+        host_info = host_cache.get(hid) or {
+            "id": hid,
+            "full_name": "VocaShip Organizatörü",
+            "username": "",
+            "avg_host_rating": 0.0,
+            "avatar_url": None,
+        }
+        stats = attendee_stats_map.get(ev_id) or {
             "speaker_count": 0,
             "listener_count": 0,
             "total_attendees": 0,
