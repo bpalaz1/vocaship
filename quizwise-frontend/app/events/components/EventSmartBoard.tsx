@@ -994,13 +994,13 @@ export default function EventSmartBoard({
     >
       {/* TEK SATIRLIK KOMPAKT TAHTA ARAÇ ÇUBUĞU */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b shrink-0 ${
+        className={`flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 px-2 py-1.5 border-b shrink-0 overflow-x-auto no-scrollbar ${
           isDark || isBoardFullscreen
             ? "bg-slate-950/95 border-slate-800"
             : "bg-slate-100 border-slate-300"
         }`}
       >
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 shrink-0">
           {/* Organizatör için Evrensel Dosya (PDF, PPT, Word, Excel) Yükleme */}
           {isHost && (
             <>
@@ -1016,7 +1016,7 @@ export default function EventSmartBoard({
                 disabled={uploadingPdf}
                 onClick={() => fileInputRef.current?.click()}
                 title={t("ev_board_upload_file", "Dosya Yükle")}
-                className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition cursor-pointer disabled:opacity-60"
+                className="px-2 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 {uploadingPdf ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1161,10 +1161,10 @@ export default function EventSmartBoard({
         </div>
 
         {/* SAĞ: ZOOM, ORTAK ÇİZİM, EKRAN PAYLAŞIMI & TAM EKRAN */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 shrink-0">
           {/* Zoom Kontrolleri */}
           <div
-            className={`flex items-center gap-0.5 px-1 py-0.5 rounded-xl border text-[11px] font-mono ${
+            className={`flex items-center gap-0.5 px-1 py-0.5 rounded-xl border text-[11px] font-mono shrink-0 ${
               isDark || isBoardFullscreen
                 ? "bg-slate-900 border-slate-800 text-slate-300"
                 : "bg-white border-slate-300 text-slate-700"
@@ -1173,7 +1173,7 @@ export default function EventSmartBoard({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(75, z - 25))}
-              className="p-1 hover:text-indigo-500 cursor-pointer"
+              className="p-0.5 hover:text-indigo-500 cursor-pointer"
               title="-25%"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -1181,7 +1181,7 @@ export default function EventSmartBoard({
             <button
               type="button"
               onClick={() => setZoom(100)}
-              className="px-1.5 hover:text-indigo-400 cursor-pointer"
+              className="px-1 hover:text-indigo-400 cursor-pointer"
               title="100%"
             >
               {zoom}%
@@ -1189,7 +1189,7 @@ export default function EventSmartBoard({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(250, z + 25))}
-              className="p-1 hover:text-indigo-500 cursor-pointer"
+              className="p-0.5 hover:text-indigo-500 cursor-pointer"
               title="+25%"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -1201,7 +1201,7 @@ export default function EventSmartBoard({
             type="button"
             onClick={() => setIsMagnifierActive((prev) => !prev)}
             title="🔍 2x"
-            className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer ${
+            className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer shrink-0 ${
               isMagnifierActive
                 ? "bg-indigo-600 border-indigo-400 text-white shadow-md shadow-indigo-600/30"
                 : isDark || isBoardFullscreen
@@ -1223,7 +1223,7 @@ export default function EventSmartBoard({
                     ? t("ev_board_collab_on", "Ortak Çizim")
                     : t("ev_board_collab_off", "Çizim İzni")
                 }
-                className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer ${
+                className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   allowParticipantDraw
                     ? isDark || isBoardFullscreen
                       ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
@@ -1236,12 +1236,12 @@ export default function EventSmartBoard({
                 {allowParticipantDraw ? (
                   <>
                     <Unlock className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">{t("ev_board_collab_on", "Ortak Çizim")}</span>
+                    <span className="hidden 2xl:inline">{t("ev_board_collab_on", "Ortak Çizim")}</span>
                   </>
                 ) : (
                   <>
                     <Lock className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">{t("ev_board_collab_off", "Çizim İzni")}</span>
+                    <span className="hidden 2xl:inline">{t("ev_board_collab_off", "Çizim İzni")}</span>
                   </>
                 )}
               </button>
@@ -1254,7 +1254,7 @@ export default function EventSmartBoard({
                     ? t("ev_board_screen_stop", "Durdur")
                     : t("ev_board_screen_share", "Ekran")
                 }
-                className={`px-2 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer ${
+                className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
                   isScreenShareEnabled
                     ? "bg-rose-600 border-rose-500 text-white"
                     : isDark || isBoardFullscreen
@@ -1265,12 +1265,12 @@ export default function EventSmartBoard({
                 {isScreenShareEnabled ? (
                   <>
                     <MonitorOff className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">{t("ev_board_screen_stop", "Durdur")}</span>
+                    <span className="hidden 2xl:inline">{t("ev_board_screen_stop", "Durdur")}</span>
                   </>
                 ) : (
                   <>
                     <MonitorUp className="w-3.5 h-3.5 text-cyan-500" />
-                    <span className="hidden lg:inline">{t("ev_board_screen_share", "Ekran")}</span>
+                    <span className="hidden 2xl:inline">{t("ev_board_screen_share", "Ekran")}</span>
                   </>
                 )}
               </button>
@@ -1286,7 +1286,7 @@ export default function EventSmartBoard({
                 ? t("ev_board_exit_fullscreen", "Küçült")
                 : t("ev_board_fullscreen", "Tam Ekran")
             }
-            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black border flex items-center gap-1 transition cursor-pointer ${
+            className={`px-2 py-1 rounded-xl text-[11px] font-black border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
               isBoardFullscreen
                 ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-400 text-white shadow-md"
                 : isDark
@@ -1297,12 +1297,12 @@ export default function EventSmartBoard({
             {isBoardFullscreen ? (
               <>
                 <Minimize2 className="w-3.5 h-3.5" />
-                <span>{t("ev_board_exit_fullscreen", "Küçült")}</span>
+                <span className="hidden sm:inline">{t("ev_board_exit_fullscreen", "Küçült")}</span>
               </>
             ) : (
               <>
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span>{t("ev_board_fullscreen", "Tam Ekran")}</span>
+                <span className="hidden sm:inline">{t("ev_board_fullscreen", "Tam Ekran")}</span>
               </>
             )}
           </button>
@@ -1312,9 +1312,9 @@ export default function EventSmartBoard({
       {/* ANA TAHTA SAHNESİ: EKRAN PAYLAŞIMI VEYA PDF + ŞEFFAF ÇİZİM TUVALİ */}
       <div
         ref={viewportRef}
-        className={`relative flex-1 w-full h-full bg-slate-950/90 overflow-auto p-3 sm:p-4 flex ${
+        className={`relative flex-1 w-full h-full bg-slate-950/90 overflow-auto p-2 flex ${
           zoom > 100 ? "items-start justify-start" : "items-center justify-center"
-        } ${isBoardFullscreen ? "min-h-0" : "min-h-[420px] max-h-[68vh]"}`}
+        } ${isBoardFullscreen ? "min-h-0" : "min-h-[460px] max-h-[calc(100vh-11rem)]"}`}
       >
         {activeScreenTrack && isTrackReference(activeScreenTrack) ? (
           <div className="w-full space-y-2">

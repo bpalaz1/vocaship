@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { PanelBottom, PanelLeft, PanelRight, PanelTop } from "lucide-react";
+import {
+  PanelBottom,
+  PanelLeft,
+  PanelLeftClose,
+  PanelRight,
+  PanelRightClose,
+  PanelTop,
+  Video,
+} from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
 
 export type VideoDockPosition = "right" | "left" | "top" | "bottom";
@@ -9,6 +17,7 @@ export type VideoDockPosition = "right" | "left" | "top" | "bottom";
 const VIDEO_DOCK_STORAGE_KEY = "vocaship_video_dock_pos";
 const VIDEO_WIDTH_STORAGE_KEY = "vocaship_video_panel_width";
 const VIDEO_HEIGHT_STORAGE_KEY = "vocaship_video_panel_height";
+const VIDEO_COLLAPSED_STORAGE_KEY = "vocaship_video_panel_collapsed";
 
 export const DEFAULT_VIDEO_PANEL_WIDTH = 280;
 export const MIN_VIDEO_PANEL_WIDTH = 200;
@@ -34,6 +43,7 @@ export function useVideoDockPosition(defaultPos: VideoDockPosition = "right") {
   const [dockPosition, setDockPositionState] = useState<VideoDockPosition>(defaultPos);
   const [videoPanelWidth, setVideoPanelWidthState] = useState<number>(DEFAULT_VIDEO_PANEL_WIDTH);
   const [videoPanelHeight, setVideoPanelHeightState] = useState<number>(DEFAULT_VIDEO_PANEL_HEIGHT);
+  const [isVideoPanelCollapsed, setIsVideoPanelCollapsedState] = useState<boolean>(false);
   const [isCompactViewport, setIsCompactViewport] = useState<boolean>(false);
 
   useEffect(() => {
@@ -50,6 +60,10 @@ export function useVideoDockPosition(defaultPos: VideoDockPosition = "right") {
       const savedH = Number(window.localStorage.getItem(VIDEO_HEIGHT_STORAGE_KEY));
       if (Number.isFinite(savedH) && savedH >= MIN_VIDEO_PANEL_HEIGHT && savedH <= MAX_VIDEO_PANEL_HEIGHT) {
         setVideoPanelHeightState(clampPanelHeight(savedH));
+      }
+      const savedCollapsed = window.localStorage.getItem(VIDEO_COLLAPSED_STORAGE_KEY);
+      if (savedCollapsed === "1" || savedCollapsed === "true") {
+        setIsVideoPanelCollapsedState(true);
       }
     } catch {}
 
@@ -90,6 +104,27 @@ export function useVideoDockPosition(defaultPos: VideoDockPosition = "right") {
     }
   }, []);
 
+  const setIsVideoPanelCollapsed = useCallback((nextCollapsed: boolean) => {
+    setIsVideoPanelCollapsedState(nextCollapsed);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(VIDEO_COLLAPSED_STORAGE_KEY, nextCollapsed ? "1" : "0");
+      } catch {}
+    }
+  }, []);
+
+  const toggleVideoPanelCollapsed = useCallback(() => {
+    setIsVideoPanelCollapsedState((prev) => {
+      const next = !prev;
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(VIDEO_COLLAPSED_STORAGE_KEY, next ? "1" : "0");
+        } catch {}
+      }
+      return next;
+    });
+  }, []);
+
   // Küçük/dikey ekranlarda (< 1024px) Sol/Sağ PDF alanını daraltacağından otomatik Üst/Alt yatay şeride düşür
   const effectiveDockPosition: VideoDockPosition =
     isCompactViewport && (dockPosition === "left" || dockPosition === "right")
@@ -117,6 +152,9 @@ export function useVideoDockPosition(defaultPos: VideoDockPosition = "right") {
     setVideoPanelWidth,
     setVideoPanelHeight,
     resetVideoPanelSize,
+    isVideoPanelCollapsed,
+    setIsVideoPanelCollapsed,
+    toggleVideoPanelCollapsed,
   };
 }
 
@@ -137,6 +175,7 @@ export function getDockContainerFlexClass(pos: VideoDockPosition): string {
 export interface VideoDockSwitcherProps {
   position: VideoDockPosition;
   onChange: (pos: VideoDockPosition) => void;
+  onToggleCollapse?: () => void;
   isDark?: boolean;
   compact?: boolean;
 }
@@ -144,6 +183,7 @@ export interface VideoDockSwitcherProps {
 export function VideoDockSwitcher({
   position,
   onChange,
+  onToggleCollapse,
   isDark = true,
   compact = false,
 }: VideoDockSwitcherProps) {
@@ -195,7 +235,70 @@ export function VideoDockSwitcher({
           </button>
         );
       })}
+      {onToggleCollapse && (
+        <>
+          <span
+            className={`w-px h-3.5 mx-0.5 ${isDark ? "bg-slate-800" : "bg-slate-300"}`}
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title={t("dock_collapse_panel", "Kamera Panelini Gizle")}
+            aria-label={t("dock_collapse_panel", "Kamera Panelini Gizle")}
+            className={`inline-flex items-center justify-center rounded-md transition cursor-pointer ${
+              compact ? "p-1" : "p-1.5"
+            } ${
+              isDark
+                ? "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
+                : "text-slate-600 hover:text-indigo-700 hover:bg-white"
+            }`}
+          >
+            {position === "left" ? (
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            ) : (
+              <PanelRightClose className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </>
+      )}
     </div>
+  );
+}
+
+export interface CollapsedVideoPanelPillProps {
+  participantCount: number;
+  onExpand: () => void;
+  isDark?: boolean;
+  className?: string;
+}
+
+export function CollapsedVideoPanelPill({
+  participantCount,
+  onExpand,
+  isDark = true,
+  className = "",
+}: CollapsedVideoPanelPillProps) {
+  const { t } = useLanguage();
+  const expandLabel = t("dock_expand_panel", "Kamera Panelini Aç");
+
+  return (
+    <button
+      type="button"
+      onClick={onExpand}
+      title={expandLabel}
+      aria-label={expandLabel}
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-extrabold shadow-xl backdrop-blur-md transition active:scale-95 cursor-pointer ${
+        isDark
+          ? "bg-slate-900/95 hover:bg-indigo-600 border-indigo-500/50 text-white shadow-indigo-950/50"
+          : "bg-white/95 hover:bg-indigo-600 border-indigo-400 text-slate-900 hover:text-white shadow-md"
+      } ${className}`}
+    >
+      <Video className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+      <span>
+        {t("dock_cameras_pill", "Kameralar")} ({Math.max(1, participantCount)})
+      </span>
+    </button>
   );
 }
 

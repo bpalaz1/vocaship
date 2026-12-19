@@ -116,6 +116,7 @@ import {
   useVideoDockPosition,
   getDockContainerFlexClass,
   VideoDockSplitter,
+  CollapsedVideoPanelPill,
 } from "../../components/board/useVideoDockPosition";
 import { API_BASE } from "../../config";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
@@ -605,6 +606,8 @@ function SmartBoardConsoleInner({
     setVideoPanelWidth,
     setVideoPanelHeight,
     resetVideoPanelSize,
+    isVideoPanelCollapsed,
+    toggleVideoPanelCollapsed,
   } = useVideoDockPosition("right");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -1394,7 +1397,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl, docVirtualHeight, videoDockPosition, videoPanelWidth, videoPanelHeight]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl, docVirtualHeight, videoDockPosition, videoPanelWidth, videoPanelHeight, isVideoPanelCollapsed]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -4548,8 +4551,16 @@ function SmartBoardConsoleInner({
         {/* DERS ÇALIŞMA SAHNESİ */}
         <section
           ref={workspaceRef}
-          className="flex-1 min-w-0 min-h-0 bg-slate-950 flex flex-col relative overflow-hidden p-2 select-none"
+          className="flex-1 min-w-0 min-h-0 bg-slate-950 flex flex-col relative overflow-hidden p-1.5 select-none"
         >
+          {/* Kamera Paneli Daraltıldığında Tek Tıkla Geri Açma Kapsülü */}
+          {isVideoPanelCollapsed && (
+            <CollapsedVideoPanelPill
+              participantCount={liveParticipantsCount}
+              onExpand={toggleVideoPanelCollapsed}
+              className="hidden lg:inline-flex absolute top-3 right-3 z-30"
+            />
+          )}
           <div className="w-full h-full flex flex-col relative min-w-0">
             {/* A) SOL DİKEY PEDAGOJİK ÇİZİM ÇUBUĞU (Yalnızca Eğitmen) */}
             {isTeacher && (
@@ -5864,24 +5875,30 @@ function SmartBoardConsoleInner({
         </section>
 
         {/* SÜRÜKLENEBİLİR AYRAÇ (TAHTA ↔ KATILIMCI KAMERA PANELİ) */}
-        <VideoDockSplitter
-          dockPosition={videoDockPosition}
-          videoPanelWidth={videoPanelWidth}
-          videoPanelHeight={videoPanelHeight}
-          onResizeWidth={setVideoPanelWidth}
-          onResizeHeight={setVideoPanelHeight}
-          onResetSize={resetVideoPanelSize}
-          hideBelowLg
-        />
+        {!isVideoPanelCollapsed && (
+          <VideoDockSplitter
+            dockPosition={videoDockPosition}
+            videoPanelWidth={videoPanelWidth}
+            videoPanelHeight={videoPanelHeight}
+            onResizeWidth={setVideoPanelWidth}
+            onResizeHeight={setVideoPanelHeight}
+            onResetSize={resetVideoPanelSize}
+            hideBelowLg
+          />
+        )}
 
         {/* 4 YÖNLÜ KONUMLANDIRILABİLİR TEAMS KATILIMCI GALERİSİ & DERS EYLEMLERİ */}
         <aside
           style={
-            isVideoDockHorizontal
+            isVideoPanelCollapsed
+              ? undefined
+              : isVideoDockHorizontal
               ? { height: `${videoPanelHeight}px` }
               : { width: `${videoPanelWidth}px` }
           }
-          className={`hidden lg:flex shrink-0 bg-slate-900 border-slate-800 overflow-hidden select-none z-20 ${
+          className={`${
+            isVideoPanelCollapsed ? "hidden" : "hidden lg:flex"
+          } shrink-0 bg-slate-900 border-slate-800 overflow-hidden select-none z-20 ${
             isVideoDockHorizontal
               ? `w-full flex-row items-center gap-2.5 px-3 py-1.5 ${
                   videoDockPosition === "top" ? "border-b" : "border-t"
@@ -5976,6 +5993,7 @@ function SmartBoardConsoleInner({
             onToggleStudentDraw={isTeacher ? handleToggleSingleStudentDraw : undefined}
             dockPosition={videoDockPosition}
             onChangeDockPosition={setVideoDockPosition}
+            onToggleCollapsePanel={toggleVideoPanelCollapsed}
           />
 
           {/* 3. ALT DURUM BİLGİSİ (Yalnızca Dikey Modda) */}

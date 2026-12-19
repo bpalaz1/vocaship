@@ -581,6 +581,7 @@ export interface TeamsParticipantGalleryProps {
   onToggleStudentDraw?: (identity: string) => void;
   dockPosition?: VideoDockPosition;
   onChangeDockPosition?: (pos: VideoDockPosition) => void;
+  onToggleCollapsePanel?: () => void;
 }
 
 export function TeamsParticipantGallery({
@@ -595,6 +596,7 @@ export function TeamsParticipantGallery({
   onToggleStudentDraw,
   dockPosition = "right",
   onChangeDockPosition,
+  onToggleCollapsePanel,
 }: TeamsParticipantGalleryProps) {
   const { t } = useLanguage();
   const isHorizontal = dockPosition === "top" || dockPosition === "bottom";
@@ -929,6 +931,7 @@ export function TeamsParticipantGallery({
             <VideoDockSwitcher
               position={dockPosition}
               onChange={onChangeDockPosition}
+              onToggleCollapse={onToggleCollapsePanel}
               compact
             />
           </div>

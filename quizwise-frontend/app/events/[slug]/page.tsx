@@ -63,6 +63,7 @@ import {
   getDockContainerFlexClass,
   VideoDockSwitcher,
   VideoDockSplitter,
+  CollapsedVideoPanelPill,
 } from "../../components/board/useVideoDockPosition";
 import { requestSessionNotificationPermission } from "../../utils/calendarUtils";
 import WalletTopUpModal, {
@@ -222,6 +223,8 @@ function ClubLiveStage({
     setVideoPanelWidth,
     setVideoPanelHeight,
     resetVideoPanelSize,
+    isVideoPanelCollapsed,
+    toggleVideoPanelCollapsed,
   } = useVideoDockPosition("right");
 
   const virtualBg = useVirtualBackground({
@@ -732,17 +735,17 @@ function ClubLiveStage({
             : "border-slate-300 bg-[#f8fafc]/95 shadow-xs"
         }`}
       >
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
                 isDark ? clubBadge.badgeDark : clubBadge.badgeLight
               }`}
             >
               {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
             </span>
             <h1
-              className={`text-sm sm:text-base font-black truncate ${
+              className={`text-sm sm:text-base font-black truncate max-w-[180px] sm:max-w-[260px] ${
                 isDark ? "text-white" : "text-slate-900"
               }`}
             >
@@ -761,7 +764,44 @@ function ClubLiveStage({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          {/* ORTA ALAN: SAHNE MODU ANAHTARI [ 💬 Amaç & Sorular | 🎨 Akıllı Tahta ] */}
+          <div
+            className={`inline-flex items-center p-0.5 rounded-xl border text-xs font-bold shrink-0 ${
+              isDark
+                ? "bg-slate-900/95 border-slate-800 shadow-inner"
+                : "bg-white border-slate-300 shadow-xs"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => handleSwitchStageMode("prompts")}
+              className={`px-3 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                !isBoardActive
+                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                  : isDark
+                  ? "text-slate-400 hover:text-white"
+                  : "text-slate-600 hover:text-slate-950"
+              }`}
+            >
+              <span>💬 {t("ev_stage_tab_prompts", "Amaç & Sorular")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSwitchStageMode("whiteboard")}
+              className={`px-3 py-1 rounded-lg transition cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                isBoardActive
+                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                  : isDark
+                  ? "text-slate-400 hover:text-white"
+                  : "text-slate-600 hover:text-slate-950"
+              }`}
+            >
+              <span>🎨 {t("ev_stage_tab_board", "Akıllı Tahta")}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
             <span
               className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
                 isDark
@@ -916,50 +956,21 @@ function ClubLiveStage({
 
       {/* ANA 4 YÖNLÜ ESNEK CANLI SAHNE (TAHTA & KAMERA GALERİSİ) */}
       <main
-        className={`flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-4 ${getDockContainerFlexClass(
+        className={`flex-1 max-w-[1600px] mx-auto w-full px-2.5 sm:px-4 py-2 ${getDockContainerFlexClass(
           videoDockPosition
         )} gap-2 min-h-0`}
       >
         {/* MERKEZ SAHNE (AMAÇ & SORULAR / AKILLI TAHTA) */}
-        <section className="flex-1 min-w-0 min-h-0 flex flex-col gap-4">
-          {/* SAHNE MODU ANAHTARI: [ 💬 Amaç & Sorular | 🎨 Akıllı Tahta ] */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className={`inline-flex items-center p-1 rounded-2xl border text-xs font-bold ${
-                isDark
-                  ? "bg-slate-900/95 border-slate-800 shadow-lg"
-                  : "bg-[#f8fafc] border-slate-300 shadow-sm"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => handleSwitchStageMode("prompts")}
-                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
-                  !isBoardActive
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : isDark
-                    ? "text-slate-400 hover:text-white"
-                    : "text-slate-600 hover:text-slate-950"
-                }`}
-              >
-                <span>💬 {t("ev_stage_tab_prompts", "Amaç & Sorular")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSwitchStageMode("whiteboard")}
-                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
-                  isBoardActive
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : isDark
-                    ? "text-slate-400 hover:text-white"
-                    : "text-slate-600 hover:text-slate-950"
-                }`}
-              >
-                <span>🎨 {t("ev_stage_tab_board", "Akıllı Tahta")}</span>
-              </button>
-            </div>
-          </div>
+        <section className="relative flex-1 min-w-0 min-h-0 flex flex-col gap-2">
+          {/* Kamera Paneli Daraltıldığında Tek Tıkla Geri Açma Kapsülü */}
+          {isVideoPanelCollapsed && (
+            <CollapsedVideoPanelPill
+              participantCount={participants.length}
+              onExpand={toggleVideoPanelCollapsed}
+              isDark={isDark}
+              className="fixed bottom-20 right-4 z-30"
+            />
+          )}
 
           {isBoardActive ? (
             <EventSmartBoard
@@ -1266,31 +1277,39 @@ function ClubLiveStage({
         </section>
 
         {/* SÜRÜKLENEBİLİR AYRAÇ (TAHTA ↔ KATILIMCI KAMERA PANELİ) */}
-        <VideoDockSplitter
-          dockPosition={videoDockPosition}
-          videoPanelWidth={videoPanelWidth}
-          videoPanelHeight={videoPanelHeight}
-          onResizeWidth={setVideoPanelWidth}
-          onResizeHeight={setVideoPanelHeight}
-          onResetSize={resetVideoPanelSize}
-        />
+        {!isVideoPanelCollapsed && (
+          <VideoDockSplitter
+            dockPosition={videoDockPosition}
+            videoPanelWidth={videoPanelWidth}
+            videoPanelHeight={videoPanelHeight}
+            onResizeWidth={setVideoPanelWidth}
+            onResizeHeight={setVideoPanelHeight}
+            onResetSize={resetVideoPanelSize}
+          />
+        )}
 
         {/* 4 YÖNLÜ KONUMLANDIRILABİLİR KAMERA GALERİSİ & MODERASYON PANELİ */}
         <aside
           style={
-            isVideoDockHorizontal
+            isVideoPanelCollapsed
+              ? undefined
+              : isVideoDockHorizontal
               ? { height: `${videoPanelHeight}px` }
               : { width: `${videoPanelWidth}px` }
           }
-          className={`shrink-0 flex flex-col gap-3 min-w-0 min-h-0 ${
-            isVideoDockHorizontal ? "w-full overflow-hidden" : ""
+          className={`${
+            isVideoPanelCollapsed ? "hidden" : "flex"
+          } shrink-0 flex-col gap-2.5 min-w-0 min-h-0 ${
+            isVideoDockHorizontal
+              ? "w-full overflow-hidden"
+              : "max-h-[calc(100vh-8rem)] overflow-hidden"
           }`}
         >
           <div
-            className={`rounded-3xl border ${
+            className={`rounded-3xl border shrink-0 ${
               isVideoDockHorizontal
                 ? "p-2.5 h-full flex flex-col gap-2 overflow-hidden"
-                : "p-4 space-y-3"
+                : "p-3 space-y-2.5"
             } ${
               isDark ? "bg-slate-900/90 border-slate-800 shadow-xl" : "bg-[#f8fafc] border-slate-300 shadow-sm"
             }`}
@@ -1312,6 +1331,7 @@ function ClubLiveStage({
               <VideoDockSwitcher
                 position={videoDockPosition}
                 onChange={setVideoDockPosition}
+                onToggleCollapse={toggleVideoPanelCollapsed}
                 isDark={isDark}
                 compact
               />
@@ -1321,7 +1341,7 @@ function ClubLiveStage({
               className={
                 isVideoDockHorizontal
                   ? "flex-1 min-h-0 flex flex-row items-center gap-2.5 overflow-x-auto overflow-y-hidden pb-0.5"
-                  : `grid gap-2.5 max-h-[60vh] overflow-y-auto pr-0.5 ${
+                  : `grid gap-2 max-h-[38vh] overflow-y-auto pr-0.5 ${
                       participants.length <= 3 ? "grid-cols-1" : "grid-cols-2"
                     }`
               }
@@ -1555,6 +1575,118 @@ function ClubLiveStage({
               </div>
             )}
           </div>
+
+          {/* DİKEY MODDA KAMERA ALTI KOMPAKT AKTİF AMAÇ & TARTIŞMA SORUSU ÖZETİ */}
+          {!isVideoDockHorizontal && (
+            <div
+              className={`flex-1 min-h-0 overflow-y-auto rounded-3xl border p-3.5 space-y-3 ${
+                isDark
+                  ? "bg-slate-900/90 border-slate-800 text-slate-100 shadow-xl"
+                  : "bg-[#f8fafc] border-slate-300 text-slate-900 shadow-sm"
+              }`}
+            >
+              {/* Kompakt Etkinlik Amacı */}
+              <div
+                className={`p-2.5 rounded-2xl border space-y-1 ${
+                  isDark
+                    ? "bg-indigo-950/40 border-indigo-500/30"
+                    : "bg-indigo-50/80 border-indigo-200"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className={`text-[10px] font-black uppercase tracking-wider ${
+                      isDark ? "text-indigo-300" : "text-indigo-800"
+                    }`}
+                  >
+                    🎯 {t("ev_stage_goal_title", "Etkinliğin Amacı")}
+                  </span>
+                  <span
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${
+                      isDark
+                        ? "bg-slate-900 border-slate-700 text-slate-300"
+                        : "bg-white border-indigo-200 text-indigo-800"
+                    }`}
+                  >
+                    {event.target_lang} • {event.cefr_level}
+                  </span>
+                </div>
+                <p
+                  className={`text-[11px] leading-relaxed ${
+                    isDark ? "text-slate-300" : "text-slate-700"
+                  }`}
+                >
+                  {(event.description || event.topic || "").trim() ||
+                    t(
+                      "ev_stage_goal_fallback",
+                      "{title} — {lang} ({level}) seviyesinde etkileşimli dil pratiği ve canlı tartışma oturumu.",
+                      {
+                        title: event.title,
+                        lang: event.target_lang,
+                        level: event.cefr_level,
+                      }
+                    )}
+                </p>
+              </div>
+
+              {/* Kompakt Aktif Tartışma Sorusu + Önceki/Sonraki Okları */}
+              {prompts.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1 ${
+                        isDark ? "text-amber-300" : "text-amber-800"
+                      }`}
+                    >
+                      <span>❓</span>
+                      <span>
+                        {t("ev_room_question_label", "Soru")} {promptIndex + 1} / {prompts.length}
+                      </span>
+                    </span>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={promptIndex <= 0}
+                        onClick={() => handleChangePrompt(promptIndex - 1)}
+                        title={t("ev_room_prev_question", "Önceki Soru")}
+                        aria-label={t("ev_room_prev_question", "Önceki Soru")}
+                        className={`p-1 rounded-lg border disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed ${
+                          isDark
+                            ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                            : "bg-white hover:bg-slate-100 border-slate-300 text-slate-800"
+                        }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={promptIndex >= prompts.length - 1}
+                        onClick={() => handleChangePrompt(promptIndex + 1)}
+                        title={t("ev_room_next_question", "Sonraki Soru")}
+                        aria-label={t("ev_room_next_question", "Sonraki Soru")}
+                        className={`p-1 rounded-lg border disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed ${
+                          isDark
+                            ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-500 text-white"
+                            : "bg-indigo-600 hover:bg-indigo-500 border-indigo-600 text-white"
+                        }`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <p
+                    className={`text-xs font-bold leading-snug ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
+                    &ldquo;{prompts[promptIndex]}&rdquo;
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* ÖĞRENCİ BULMA HUNİSİ KARTI (linked_class_slug varsa) */}
           {event.linked_class_slug && (
