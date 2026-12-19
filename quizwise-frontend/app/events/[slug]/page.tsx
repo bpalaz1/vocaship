@@ -2549,7 +2549,9 @@ export default function EventRoomPage() {
                     <Calendar className="w-3.5 h-3.5" />
                   )}
                   <span>
-                    {inCalendar || isHost
+                    {isHost
+                      ? t("cal_in_my_calendar_badge", "✓ Takviminde")
+                      : inCalendar
                       ? t("cal_in_calendar_btn", "✓ Takvimde")
                       : `📅 ${t("cal_add_to_calendar", "Takvime Ekle")}`}
                   </span>

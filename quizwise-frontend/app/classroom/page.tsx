@@ -654,6 +654,16 @@ function ClassroomContent() {
         return;
       }
 
+      if (typeof window !== "undefined") {
+        try {
+          if (currentUserId) {
+            window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${currentUserId}`);
+            localStorage.removeItem(`vocaship_cache_${currentUserId}_classes`);
+            localStorage.removeItem(`vocaship_cache_${currentUserId}_timeline`);
+          }
+        } catch {}
+        window.dispatchEvent(new Event("vocaship-schedule-updated"));
+      }
       setShowJoinPinModal(false);
       setStudentPin("");
       router.push(
@@ -1243,7 +1253,9 @@ function ClassroomContent() {
             try {
               localStorage.removeItem(`vocaship_cache_${currentUserId}_classes`);
               localStorage.removeItem(`vocaship_cache_${currentUserId}_timeline`);
+              window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${currentUserId}`);
             } catch {}
+            window.dispatchEvent(new Event("vocaship-schedule-updated"));
           }
           void fetchClasses(true);
           void fetchTimeline();

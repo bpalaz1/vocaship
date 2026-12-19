@@ -525,42 +525,53 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
 
         {!isClosed && (
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={addingCalendar || isEventHost}
-              onClick={(e) => void handleToggleCalendar(e)}
-              title={
-                isEventHost
-                  ? t("cal_in_calendar_btn", "✓ Takvimde")
-                  : addedToCalendar
-                  ? t("cal_remove_from_calendar", "Takvimden Çıkar")
-                  : t("cal_add_to_calendar", "Takvime Ekle")
-              }
-              className={`flex-1 py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition min-w-0 ${
-                isEventHost ? "cursor-default opacity-85" : "cursor-pointer disabled:opacity-60"
-              } ${
-                addedToCalendar || isEventHost
-                  ? isDark
-                    ? "bg-emerald-500/15 hover:bg-rose-500/15 border-emerald-500/50 hover:border-rose-500/45 text-emerald-200 hover:text-rose-200"
-                    : "bg-emerald-50 hover:bg-rose-50 border-emerald-400 hover:border-rose-400 text-emerald-900 hover:text-rose-800"
-                  : isDark
-                  ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
-                  : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
-              }`}
-            >
-              {addingCalendar ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : addedToCalendar || isEventHost ? (
+            {isEventHost ? (
+              <div
+                className={`flex-1 py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 min-w-0 ${
+                  isDark
+                    ? "bg-emerald-500/15 border-emerald-500/45 text-emerald-300"
+                    : "bg-emerald-50 border-emerald-300 text-emerald-800"
+                }`}
+              >
                 <Check className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
-              ) : (
-                <CalendarPlus className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-violet-400" : "text-violet-600"}`} />
-              )}
-              <span className="truncate">
-                {addedToCalendar || isEventHost
-                  ? t("cal_in_calendar_btn", "✓ Takvimde")
-                  : `📅 ${t("cal_add_to_calendar", "Takvime Ekle")}`}
-              </span>
-            </button>
+                <span className="truncate">
+                  {t("cal_in_my_calendar_badge", "✓ Takviminde")}
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={addingCalendar}
+                onClick={(e) => void handleToggleCalendar(e)}
+                title={
+                  addedToCalendar
+                    ? t("cal_remove_from_calendar", "Takvimden Çıkar")
+                    : t("cal_add_to_calendar", "Takvime Ekle")
+                }
+                className={`flex-1 py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 min-w-0 ${
+                  addedToCalendar
+                    ? isDark
+                      ? "bg-emerald-500/15 hover:bg-rose-500/15 border-emerald-500/50 hover:border-rose-500/45 text-emerald-200 hover:text-rose-200"
+                      : "bg-emerald-50 hover:bg-rose-50 border-emerald-400 hover:border-rose-400 text-emerald-900 hover:text-rose-800"
+                    : isDark
+                    ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                    : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                }`}
+              >
+                {addingCalendar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : addedToCalendar ? (
+                  <Check className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                ) : (
+                  <CalendarPlus className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-violet-400" : "text-violet-600"}`} />
+                )}
+                <span className="truncate">
+                  {addedToCalendar
+                    ? t("cal_in_calendar_btn", "✓ Takvimde")
+                    : `📅 ${t("cal_add_to_calendar", "Takvime Ekle")}`}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>

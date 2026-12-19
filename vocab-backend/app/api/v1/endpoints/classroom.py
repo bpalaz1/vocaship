@@ -706,12 +706,13 @@ def enroll_class_via_invite(
     if not payload.user_id or not payload.user_id.strip():
         raise HTTPException(status_code=400, detail="user_id zorunludur.")
 
+    write_db = get_write_db() or db
     result = classroom_service.enroll_class_by_slug(
         slug=slug,
         user_id=payload.user_id.strip(),
         payment_choice=payload.payment_choice,
         session_id=payload.session_id,
-        db=db,
+        db=write_db,
     )
     if result.get("error") == "NOT_FOUND":
         raise HTTPException(status_code=404, detail="Sınıf bulunamadı.")
@@ -727,6 +728,7 @@ class JoinByPinPayload(BaseModel):
     user_id: Optional[str] = None
 
 
+@router.post("/join", status_code=status.HTTP_200_OK)
 @router.post("/join-by-pin", status_code=status.HTTP_200_OK)
 def join_class_by_pin_endpoint(
     payload: JoinByPinPayload,
@@ -734,16 +736,19 @@ def join_class_by_pin_endpoint(
 ):
     """
     PIN / davet kodu üzerinden sınıf katılım doğrulaması:
+    Ücretsiz veya yetkili öğrenci için sınıfın aktif class_sessions kayıtlarına session_attendees
+    kaydını anında oluşturur (yerleşik takvime otomatik düşer).
     Ücretli sınıfta ödeme/abonelik kaydı yoksa kullanıcıyı eklemez ve requires_payment=True döner.
     """
     raw_pin = (payload.pin or payload.code or payload.slug or "").strip()
     if not raw_pin:
         raise HTTPException(status_code=400, detail="PIN kodu zorunludur.")
 
+    write_db = get_write_db() or db
     result = classroom_service.join_by_pin(
         pin=raw_pin,
         user_id=payload.user_id,
-        db=db,
+        db=write_db,
     )
     if result.get("error") == "NOT_FOUND":
         raise HTTPException(status_code=404, detail=result.get("message", "Sınıf bulunamadı."))
@@ -758,16 +763,17 @@ def join_class_via_invite(
 ):
     """
     Davet linki üzerinden sınıfa katılım:
-    - Sınıf price == 0 ise session_attendees tablosuna payment_status='free' olarak kaydeder ve
+    - Sınıf price == 0 ise tüm aktif class_sessions için session_attendees tablosuna payment_status='free' olarak kaydeder ve
       {"access_granted": True, "requires_payment": False} döner.
     - Sınıf price > 0 ise session_attendees tablosunda payment_status IN ('paid', 'subscription_active')
       kontrolü yapar; varsa erişim verir, yoksa {"access_granted": False, "requires_payment": True, "price": ..., "currency": ...} döner.
     """
+    write_db = get_write_db() or db
     result = classroom_service.join_class_by_slug(
         slug=slug,
         user_id=payload.user_id,
         selected_session_id=payload.selected_session_id,
-        db=db
+        db=write_db
     )
     if "error" in result and result["error"] == "NOT_FOUND":
         raise HTTPException(status_code=404, detail="Sınıf bulunamadı.")

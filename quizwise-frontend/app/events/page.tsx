@@ -232,6 +232,16 @@ function ManagedClubCard({
               <span>🟢 {t("events_badge_free", "Ücretsiz")}</span>
             </span>
           )}
+
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+              isDark
+                ? "bg-emerald-500/15 border-emerald-500/45 text-emerald-300"
+                : "bg-emerald-50 border-emerald-300 text-emerald-800"
+            }`}
+          >
+            <span>{t("cal_in_my_calendar_badge", "✓ Takviminde")}</span>
+          </span>
         </div>
 
         <h3
@@ -1300,6 +1310,12 @@ export default function EventsDiscoverPage() {
           if (created && created.id) {
             setMyEvents((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
           }
+          if (currentUserId && typeof window !== "undefined") {
+            try {
+              window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${currentUserId}`);
+            } catch {}
+            window.dispatchEvent(new Event("vocaship-schedule-updated"));
+          }
           void loadClubsData();
           if (activeTab === "calendar") {
             setTimelineRefreshKey((k) => k + 1);
@@ -1339,7 +1355,9 @@ export default function EventsDiscoverPage() {
             try {
               localStorage.removeItem(`vocaship_cache_${currentUserId}_classes`);
               localStorage.removeItem(`vocaship_cache_${currentUserId}_timeline`);
+              window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${currentUserId}`);
             } catch {}
+            window.dispatchEvent(new Event("vocaship-schedule-updated"));
           }
           setTimelineRefreshKey((k) => k + 1);
         }}

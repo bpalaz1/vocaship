@@ -359,6 +359,16 @@ function InviteJoinPageContent() {
         setJoinResult(data);
 
         if (data.enrolled || data.access_granted) {
+          if (typeof window !== "undefined") {
+            try {
+              if (user?.id) {
+                window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${user.id}`);
+                localStorage.removeItem(`vocaship_cache_${user.id}_classes`);
+                localStorage.removeItem(`vocaship_cache_${user.id}_timeline`);
+              }
+            } catch {}
+            window.dispatchEvent(new Event("vocaship-schedule-updated"));
+          }
           confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
           setPaymentSuccess(true);
           setTimeout(() => {
@@ -407,6 +417,16 @@ function InviteJoinPageContent() {
     setShowPaymentCard(false);
     setAlreadyHasAccess(true);
     setPaymentSuccess(true);
+    if (typeof window !== "undefined") {
+      try {
+        if (user?.id) {
+          window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${user.id}`);
+          localStorage.removeItem(`vocaship_cache_${user.id}_classes`);
+          localStorage.removeItem(`vocaship_cache_${user.id}_timeline`);
+        }
+      } catch {}
+      window.dispatchEvent(new Event("vocaship-schedule-updated"));
+    }
     confetti({ particleCount: 90, spread: 90, origin: { y: 0.6 } });
     setTimeout(() => {
       if (classData?.id) {

@@ -2651,12 +2651,91 @@ def _has_free_class_enrollment(class_id: str, user_id: Optional[str], db=None) -
     return None
 
 
+def _ensure_student_attendee_rows_for_active_sessions(
+    class_id: str,
+    user_id: str,
+    active_sessions: List[Dict[str, Any]],
+    payment_type: str = "free",
+    payment_status: str = "free",
+    amount_paid: float = 0.0,
+    selected_session_id: Optional[str] = None,
+    db=None,
+) -> tuple[bool, List[str]]:
+    """
+    Öğrenci PIN/kod veya davet linki ile bir sınıfa katıldığında ilgili sınıfın tüm aktif
+    class_sessions kayıtları için session_attendees satırlarını anında ve idempotent oluşturur.
+    Dönüş: (was_already_in_class, ensured_session_ids)
+    """
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid or not class_id:
+        return False, []
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    existing_rows: List[Dict[str, Any]] = []
+    if db:
+        existing_rows = [
+            r
+            for r in _query_by_student_or_user(db, "session_attendees", clean_uid)
+            if str(r.get("class_id") or "") == str(class_id)
+        ]
+    for a in IN_MEMORY_SESSION_ATTENDEES:
+        if (
+            str(a.get("class_id") or "") == str(class_id)
+            and str(a.get("user_id") or a.get("student_id") or "").strip() == clean_uid
+        ):
+            existing_rows.append(a)
+
+    was_already_in_class = len(existing_rows) > 0
+    existing_sids = {
+        str(r.get("session_id") or "").strip() or None for r in existing_rows
+    }
+
+    if selected_session_id:
+        target_sids: List[Optional[str]] = [str(selected_session_id).strip()]
+    elif active_sessions:
+        target_sids = [
+            str(s["id"]).strip()
+            for s in active_sessions
+            if s and s.get("id")
+        ] or [None]
+    else:
+        target_sids = [None]
+
+    ensured_sids: List[str] = []
+    for sid in target_sids:
+        if sid in existing_sids:
+            if sid:
+                ensured_sids.append(sid)
+            continue
+        new_attendee = {
+            "id": str(uuid.uuid4()),
+            "class_id": class_id,
+            "session_id": sid,
+            "user_id": clean_uid,
+            "student_id": clean_uid,
+            "payment_type": payment_type,
+            "payment_status": payment_status,
+            "amount_paid": float(amount_paid or 0.0),
+            "joined_at": now_iso,
+            "created_at": now_iso,
+        }
+        _safe_insert_attendee(new_attendee, db=db)
+        IN_MEMORY_SESSION_ATTENDEES.append(new_attendee)
+        existing_sids.add(sid)
+        if sid:
+            ensured_sids.append(sid)
+
+    return was_already_in_class, ensured_sids
+
+
 def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[str] = None, db=None) -> Dict[str, Any]:
     """
     Sınıfa katılma işlemi:
     - Eğitmen (teacher_id == user_id): doğrudan erişim.
-    - Ücretsiz sınıf: session_attendees tablosuna payment_status='free' olarak kaydet, erişim ver.
-    - Ücretli sınıf: session_attendees ('paid'/'subscription_active') veya class_subscriptions ('active') kontrolü yap.
+    - Ücretsiz sınıf: sınıfın tüm aktif class_sessions kayıtları için session_attendees tablosuna
+      payment_status='free' olarak anında kaydeder ki öğrencinin yerleşik takvimine otomatik düşsün.
+    - Ücretli sınıf: session_attendees ('paid'/'subscription_active') veya class_subscriptions ('active') kontrolü yapar;
+      yetkiliyse eksik aktif oturum satırlarını da tamamlayıp erişim verir.
     """
     class_info = get_class_by_invite_slug(slug, db=db)
     if not class_info:
@@ -2665,10 +2744,10 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
     class_record = class_info["class"]
     class_id = class_record["id"]
     invite_slug = class_info.get("invite_slug") or class_record.get("invite_slug") or ""
+    active_sessions = class_info.get("active_sessions") or class_info.get("upcoming_sessions") or []
     clean_uid = str(user_id or "").strip()
     price = float(class_record.get("price") or 0.0)
     monthly_price = float(class_record.get("monthly_price") or 0.0)
-    now_iso = datetime.now(timezone.utc).isoformat()
 
     if clean_uid and str(class_record.get("teacher_id") or "").strip().lower() == clean_uid.lower():
         return {
@@ -2682,40 +2761,20 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
         }
 
     if not _is_class_paid(class_record):
-        # Ücretsiz sınıf: Katılımcı kaydını oluştur
-        existing_attendee = None
-        if db and clean_uid:
-            try:
-                a_res = db.table("session_attendees").select("*").eq("class_id", class_id).eq("user_id", clean_uid).execute()
-                if a_res.data and len(a_res.data) > 0:
-                    existing_attendee = a_res.data[0]
-            except Exception as e:
-                print(f"[DB Check Attendee Error]: {e}")
+        # Ücretsiz sınıf: tüm aktif oturumlar için session_attendees kaydını anında oluştur
+        was_already_in_class, ensured_sids = _ensure_student_attendee_rows_for_active_sessions(
+            class_id=class_id,
+            user_id=clean_uid,
+            active_sessions=active_sessions,
+            payment_type="free",
+            payment_status="free",
+            amount_paid=0.0,
+            selected_session_id=selected_session_id,
+            db=db,
+        )
 
-        if not existing_attendee and clean_uid:
-            existing_attendee = next(
-                (a for a in IN_MEMORY_SESSION_ATTENDEES if a.get("class_id") == class_id and a.get("user_id") == clean_uid),
-                None
-            )
-
-        if not existing_attendee and clean_uid:
-            attendee_id = str(uuid.uuid4())
-            new_attendee = {
-                "id": attendee_id,
-                "class_id": class_id,
-                "session_id": selected_session_id,
-                "user_id": clean_uid,
-                "payment_type": "free",
-                "payment_status": "free",
-                "amount_paid": 0.0,
-                "joined_at": now_iso,
-                "created_at": now_iso
-            }
-            _safe_insert_attendee(new_attendee, db=db)
-            IN_MEMORY_SESSION_ATTENDEES.append(new_attendee)
-
-            # Katılımcı sayısını güncelle
-            class_record["student_count"] = class_record.get("student_count", 0) + 1
+        if not was_already_in_class and clean_uid:
+            class_record["student_count"] = int(class_record.get("student_count") or 0) + 1
             if db:
                 try:
                     db.table("classes").update({"student_count": class_record["student_count"]}).eq("id", class_id).execute()
@@ -2728,20 +2787,33 @@ def join_class_by_slug(slug: str, user_id: str, selected_session_id: Optional[st
             "role": "student",
             "class_id": class_id,
             "invite_slug": invite_slug,
-            "session_id": selected_session_id,
-            "payment_status": "free"
+            "session_id": selected_session_id or (ensured_sids[0] if ensured_sids else None),
+            "enrolled_session_ids": ensured_sids,
+            "payment_status": "free",
         }
 
     # Ücretli sınıf: Ödeme veya aktif abonelik zorunlu (kayıtsız/ödemesiz kullanıcıyı asla ekleme)
     paid_status = _has_paid_class_access(class_id, clean_uid, db=db)
     if paid_status:
+        # Yetkili öğrenci için aktif oturum kayıtlarının takvime düşmesini garanti et
+        _, ensured_sids = _ensure_student_attendee_rows_for_active_sessions(
+            class_id=class_id,
+            user_id=clean_uid,
+            active_sessions=active_sessions,
+            payment_type="monthly" if paid_status == "subscription_active" else "per_session",
+            payment_status=paid_status,
+            amount_paid=0.0,
+            selected_session_id=selected_session_id,
+            db=db,
+        )
         return {
             "access_granted": True,
             "requires_payment": False,
             "role": "student",
             "class_id": class_id,
             "invite_slug": invite_slug,
-            "session_id": selected_session_id,
+            "session_id": selected_session_id or (ensured_sids[0] if ensured_sids else None),
+            "enrolled_session_ids": ensured_sids,
             "payment_status": paid_status,
         }
 
@@ -2785,12 +2857,24 @@ def join_by_pin(pin: str, user_id: Optional[str] = None, db=None) -> Dict[str, A
     if _is_class_paid(class_record):
         paid_status = _has_paid_class_access(class_id, clean_uid, db=db)
         if paid_status:
+            active_sessions = class_info.get("active_sessions") or class_info.get("upcoming_sessions") or []
+            _, ensured_sids = _ensure_student_attendee_rows_for_active_sessions(
+                class_id=class_id,
+                user_id=clean_uid,
+                active_sessions=active_sessions,
+                payment_type="monthly" if paid_status == "subscription_active" else "per_session",
+                payment_status=paid_status,
+                amount_paid=0.0,
+                selected_session_id=None,
+                db=db,
+            )
             return {
                 "access_granted": True,
                 "requires_payment": False,
                 "role": "student",
                 "class_id": class_id,
                 "invite_slug": invite_slug,
+                "enrolled_session_ids": ensured_sids,
                 "payment_status": paid_status,
             }
         return {
@@ -3266,19 +3350,18 @@ def get_user_timeline(user_id: str, db=None, archive_limit: int = 50) -> Dict[st
             if uid:
                 all_user_ids_needed.add(uid)
 
-    # 2. Öğrenci olarak katılım kayıtlarını çek (session_attendees + class_subscriptions)
+    # 2. Öğrenci olarak katılım kayıtlarını çek (session_attendees + class_subscriptions + class_members)
     attended_map: Dict[str, Dict[str, Any]] = {}
     for row in _query_by_student_or_user(db, "session_attendees", clean_uid):
         if row.get("id"):
             attended_map[str(row["id"])] = row
 
-    covered_att_cids = {str(a.get("class_id")) for a in attended_map.values() if a.get("class_id")}
     for sub in _query_by_student_or_user(db, "class_subscriptions", clean_uid):
         if str(sub.get("status") or "active").lower() in ("cancelled", "canceled"):
             continue
-        scid = str(sub.get("class_id") or "")
-        if scid and scid not in covered_att_cids:
-            covered_att_cids.add(scid)
+        scid = str(sub.get("class_id") or "").strip()
+        if scid:
+            # Aktif abonelik, sınıfın tüm aktif oturumlarını otomatik takvime dahil eder
             attended_map[f"sub_{scid}"] = {
                 "id": f"sub_{scid}",
                 "class_id": scid,
@@ -3286,6 +3369,18 @@ def get_user_timeline(user_id: str, db=None, archive_limit: int = 50) -> Dict[st
                 "session_id": None,
                 "payment_type": "monthly",
                 "payment_status": "subscription_active",
+            }
+
+    for member_row in _query_by_student_or_user(db, "class_members", clean_uid, "id, class_id"):
+        mcid = str(member_row.get("class_id") or "").strip()
+        if mcid and f"sub_{mcid}" not in attended_map and f"mem_{mcid}" not in attended_map:
+            attended_map[f"mem_{mcid}"] = {
+                "id": f"mem_{mcid}",
+                "class_id": mcid,
+                "student_id": clean_uid,
+                "session_id": None,
+                "payment_type": "free",
+                "payment_status": "free",
             }
 
     # Öğrenci olunan sınıfları ve oturumları toplu çek (N+1 yok!)
@@ -3411,7 +3506,7 @@ def get_user_timeline(user_id: str, db=None, archive_limit: int = 50) -> Dict[st
 
     for a in attended_map.values():
         cid = str(a.get("class_id") or "").strip()
-        if not cid:
+        if not cid or cid in teaching_classes_map:
             continue
         c_record = attending_classes_map.get(cid)
         if not c_record:
