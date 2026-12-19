@@ -2462,39 +2462,42 @@ export default function EventRoomPage() {
 
   return (
     <div
-      className={`min-h-screen transition-colors pt-6 pb-12 ${
+      className={`min-h-[calc(100vh-72px)] lg:h-[calc(100vh-72px)] lg:overflow-hidden flex flex-col transition-colors ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
-        <Link
-          href="/events"
-          className={`inline-flex items-center gap-1.5 text-xs font-semibold transition ${
-            isDark ? "text-slate-400 hover:text-white" : "text-slate-700 hover:text-slate-950"
-          }`}
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>{t("ev_lobby_back_global", "Küresel Dil Kulüplerine Dön")}</span>
-        </Link>
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex-1 min-h-0 flex flex-col gap-3">
+        {/* ÜST GERİ DÖN BAĞLANTISI */}
+        <div className="flex items-center justify-between gap-2 shrink-0 mb-0.5">
+          <Link
+            href="/events"
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold transition ${
+              isDark ? "text-slate-400 hover:text-white" : "text-slate-700 hover:text-slate-950"
+            }`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>{t("ev_lobby_back_global", "Küresel Dil Kulüplerine Dön")}</span>
+          </Link>
+        </div>
 
         {/* ORGANİZATÖR İÇİN 2 KATILIMCI VİTRİN EŞİĞİ BANNER'I */}
         {isHost && event.visibility_status === "draft_invite_only" && (
           <div
-            className={`p-4 sm:p-5 rounded-3xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
+            className={`px-4 py-2.5 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shrink-0 ${
               isDark
                 ? "bg-amber-500/10 border-amber-500/40"
                 : "bg-amber-50 border-amber-300"
             }`}
           >
-            <div className="space-y-1">
-              <div className={`inline-flex items-center gap-1.5 text-xs font-black ${isDark ? "text-amber-300" : "text-amber-800"}`}>
-                <Lock className="w-4 h-4" />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+              <div className={`inline-flex items-center gap-1.5 text-xs font-black shrink-0 ${isDark ? "text-amber-300" : "text-amber-800"}`}>
+                <Lock className="w-3.5 h-3.5" />
                 <span>
                   {t("ev_lobby_invite_only_status", "Şu An Davete Özel • Kayıtlı Katılımcı:")}{" "}
                   {Math.min(totalAttendees, 2)} / 2
                 </span>
               </div>
-              <p className={`text-xs leading-relaxed ${isDark ? "text-amber-100/80" : "text-amber-900/80"}`}>
+              <p className={`text-xs leading-snug ${isDark ? "text-amber-100/80" : "text-amber-900/80"}`}>
                 {t(
                   "ev_lobby_invite_only_desc",
                   "Davet linkini paylaşarak en az 2 katılımcı topladığında kulübün otomatik olarak genel vitrinde yayınlanır."
@@ -2504,9 +2507,9 @@ export default function EventRoomPage() {
             <button
               type="button"
               onClick={() => void handleCopyInviteLink()}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
+              className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
             >
-              {copiedInvite ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>
                 {copiedInvite
                   ? t("ev_lobby_copied_short", "Kopyalandı!")
@@ -2516,468 +2519,542 @@ export default function EventRoomPage() {
           </div>
         )}
 
-        {/* ANA LOBİ KARTI */}
-        <div
-          className={`rounded-3xl border p-6 sm:p-8 space-y-6 ${
-            isDark
-              ? "bg-slate-900/95 border-slate-800 shadow-2xl"
-              : "bg-[#f8fafc] border-slate-300 shadow-md"
-          }`}
-        >
-          {/* Üst Rozetler */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                  isDark ? clubBadge.badgeDark : clubBadge.badgeLight
-                }`}
-              >
-                {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
-              </span>
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold border ${
-                  isDark
-                    ? "bg-slate-800 border-slate-700 text-slate-200"
-                    : "bg-slate-200 border-slate-300 text-slate-800"
-                }`}
-              >
-                {event.cefr_level}
-              </span>
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold border ${
-                  isDark
-                    ? "bg-slate-950 border-slate-800 text-slate-300"
-                    : "bg-white border-slate-300 text-slate-700"
-                }`}
-              >
-                {event.target_lang}
-              </span>
-              {isTrulyLive ? (
-                <span
-                  className={`px-2.5 py-1 rounded-full text-xs font-black border animate-pulse ${
-                    isDark
-                      ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
-                      : "bg-rose-100 border-rose-300 text-rose-700"
-                  }`}
-                >
-                  🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}
-                </span>
-              ) : !isClosed ? (
-                <span
-                  className={`px-2.5 py-1 rounded-full text-xs font-bold border ${
-                    isDark
-                      ? "bg-slate-800 border-slate-700 text-slate-200"
-                      : "bg-slate-100 border-slate-300 text-slate-800"
-                  }`}
-                >
-                  📅 {t("events_badge_scheduled", "Planlandı")}
-                  {localClockStr ? ` • ${localClockStr}` : ""}
-                </span>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!isClosed && event.scheduled_at && (
-                <button
-                  type="button"
-                  disabled={calendarToggling || isHost}
-                  onClick={() => void handleToggleLobbyCalendar()}
-                  title={
-                    isHost
-                      ? t("cal_in_my_calendar_badge", "✓ Takviminde")
-                      : inCalendar
-                      ? t("event_fav_remove", "Favori & Takvimden Çıkar")
-                      : t("event_fav_add", "Favoriye & Takvime Ekle")
-                  }
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-                    isHost ? "cursor-default opacity-85" : "cursor-pointer disabled:opacity-60"
-                  } ${
-                    inCalendar || isHost
-                      ? isDark
-                        ? "bg-emerald-500/15 hover:bg-rose-500/15 border-emerald-500/50 hover:border-rose-500/45 text-emerald-200 hover:text-rose-200"
-                        : "bg-emerald-50 hover:bg-rose-50 border-emerald-400 hover:border-rose-400 text-emerald-900 hover:text-rose-800"
-                      : isDark
-                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-indigo-300"
-                      : "bg-slate-100 hover:bg-indigo-50 border-slate-300 text-indigo-700"
-                  }`}
-                >
-                  {calendarToggling ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : inCalendar || isHost ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <Calendar className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {isHost
-                      ? t("cal_in_my_calendar_badge", "✓ Takviminde")
-                      : inCalendar
-                      ? `⭐ ✓ ${t("event_fav_added", "Favoride • Takvimde")}`
-                      : `⭐ ${t("event_fav_add", "Favoriye & Takvime Ekle")}`}
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void handleCopyInviteLink()}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                  isDark
-                    ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
-                    : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
-                }`}
-              >
-                {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedInvite ? t("ev_lobby_link_copied", "Link Kopyalandı") : event.invite_slug}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Başlık & Zaman */}
-          <div className="space-y-3">
-            <h1 className={`text-2xl sm:text-3xl font-black tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
-              {event.title}
-            </h1>
-
-            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
-              <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? "text-white" : "text-slate-900"}`}>
-                <Calendar className={`w-4 h-4 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
-                <span>{localTimeStr || t("events_soon", "Yakında")}</span>
-              </span>
-              <span className={`inline-flex items-center gap-1.5 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                <Clock className="w-4 h-4 text-slate-500" />
-                <span>
-                  {event.duration_minutes} {t("ev_lobby_minutes_full", "dakika")}
-                </span>
-              </span>
-              {event.is_recurring && (
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-extrabold ${
-                    isDark
-                      ? "bg-violet-500/20 border-violet-400/45 text-violet-200"
-                      : "bg-violet-100 border-violet-300 text-violet-900"
-                  }`}
-                >
-                  🔁 {t("events_badge_weekly", "Haftalık")}
-                </span>
-              )}
-              <span className={`inline-flex items-center gap-1.5 font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>
-                <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
-                <span>
-                  {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")} • ★{" "}
-                  {Number(event.host_rating || 0).toFixed(1)}
-                </span>
-              </span>
-            </div>
-
-            {!isClosed && lobbyCountdown.countdownText && (
-              <div className="pt-1 max-w-md">
-                <SessionCountdownBadge countdown={lobbyCountdown} />
-              </div>
-            )}
-          </div>
-
-          {/* Katılımcı Doluluğu */}
-          <div
-            className={`p-4 rounded-2xl border space-y-2 ${
-              isDark ? "bg-slate-950/80 border-slate-800" : "bg-white border-slate-300"
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs">
-              <span className={`font-bold flex items-center gap-1.5 ${isDark ? "text-slate-200" : "text-slate-800"}`}>
-                <Users className={`w-4 h-4 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
-                <span>
-                  {speakerCount} / {maxSpeakers} {t("events_speakers_label", "Konuşmacı")}
-                  {Number(event.listener_count || 0) > 0
-                    ? ` • ${event.listener_count} ${t("ev_lobby_listeners_unit", "Dinleyici")}`
-                    : ""}
-                </span>
-              </span>
-              {isSpeakerFull ? (
-                <span
-                  className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
-                    isDark
-                      ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-300"
-                      : "bg-cyan-100 border-cyan-300 text-cyan-800"
-                  }`}
-                >
-                  🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
-                </span>
-              ) : (
-                <span className={`font-bold text-[11px] ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>
-                  {maxSpeakers - speakerCount} {t("ev_lobby_spots_open", "konuşmacı yeri açık")}
-                </span>
-              )}
-            </div>
-            <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? "bg-slate-800" : "bg-slate-200"}`}>
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
-                style={{ width: `${Math.max(5, fillPercent)}%` }}
-              />
-            </div>
-
-            {/* Akıllı Davet Paylaşım Alanı */}
+        {/* 2 SÜTUNLU DENGELİ MASAÜSTÜ YERLEŞİMİ (NO-SCROLL) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
+          {/* SOL SÜTUN (7/12): BAŞLIK + KONTENJAN & DAVET + ANA AKSİYONLAR */}
+          <div className="lg:col-span-7 flex flex-col gap-3 min-h-0">
+            {/* 1. ÜST BAŞLIK KARTI (KOMPAKT p-4) */}
             <div
-              className={`pt-3 mt-2 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                isDark ? "border-slate-800/80" : "border-slate-200"
+              className={`rounded-3xl border p-4 space-y-3 shrink-0 ${
+                isDark
+                  ? "bg-slate-900/95 border-slate-800 shadow-xl"
+                  : "bg-[#f8fafc] border-slate-300 shadow-sm"
               }`}
             >
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`text-[11px] font-black ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
-                    🔗 {t("ev_room_invite_share_title", "Akıllı Davet Paylaşımı")}
+              {/* Üst Rozetler & Sağda Kod / Favori Butonları */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                      isDark ? clubBadge.badgeDark : clubBadge.badgeLight
+                    }`}
+                  >
+                    {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold border ${
                       isDark
-                        ? "bg-cyan-500/10 border-cyan-500/35 text-cyan-300"
-                        : "bg-cyan-50 border-cyan-300 text-cyan-800"
+                        ? "bg-slate-800 border-slate-700 text-slate-200"
+                        : "bg-slate-200 border-slate-300 text-slate-800"
                     }`}
                   >
-                    🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
+                    {event.cefr_level}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold border ${
+                      isDark
+                        ? "bg-slate-950 border-slate-800 text-slate-300"
+                        : "bg-white border-slate-300 text-slate-700"
+                    }`}
+                  >
+                    {event.target_lang}
+                  </span>
+                  {isTrulyLive ? (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-black border animate-pulse ${
+                        isDark
+                          ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
+                          : "bg-rose-100 border-rose-300 text-rose-700"
+                      }`}
+                    >
+                      🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}
+                    </span>
+                  ) : !isClosed ? (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                        isDark
+                          ? "bg-slate-800 border-slate-700 text-slate-200"
+                          : "bg-slate-100 border-slate-300 text-slate-800"
+                      }`}
+                    >
+                      📅 {t("events_badge_scheduled", "Planlandı")}
+                      {localClockStr ? ` • ${localClockStr}` : ""}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!isClosed && event.scheduled_at && (
+                    <button
+                      type="button"
+                      disabled={calendarToggling || isHost}
+                      onClick={() => void handleToggleLobbyCalendar()}
+                      title={
+                        isHost
+                          ? t("cal_in_my_calendar_badge", "✓ Takviminde")
+                          : inCalendar
+                          ? t("event_fav_remove", "Favori & Takvimden Çıkar")
+                          : t("event_fav_add", "Favoriye & Takvime Ekle")
+                      }
+                      className={`px-2.5 py-1 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
+                        isHost ? "cursor-default opacity-85" : "cursor-pointer disabled:opacity-60"
+                      } ${
+                        inCalendar || isHost
+                          ? isDark
+                            ? "bg-emerald-500/15 hover:bg-rose-500/15 border-emerald-500/50 hover:border-rose-500/45 text-emerald-200 hover:text-rose-200"
+                            : "bg-emerald-50 hover:bg-rose-50 border-emerald-400 hover:border-rose-400 text-emerald-900 hover:text-rose-800"
+                          : isDark
+                          ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-indigo-300"
+                          : "bg-slate-100 hover:bg-indigo-50 border-slate-300 text-indigo-700"
+                      }`}
+                    >
+                      {calendarToggling ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : inCalendar || isHost ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Calendar className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isHost
+                          ? t("cal_in_my_calendar_badge", "✓ Takviminde")
+                          : inCalendar
+                          ? `⭐ ✓ ${t("event_fav_added", "Favoride • Takvimde")}`
+                          : `⭐ ${t("event_fav_add", "Favoriye & Takvime Ekle")}`}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyInviteLink()}
+                    className={`px-2.5 py-1 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                      isDark
+                        ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                        : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                    }`}
+                  >
+                    {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedInvite ? t("ev_lobby_link_copied", "Link Kopyalandı") : event.invite_slug}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Başlık & Tarih / Süre / Puan */}
+              <div className="space-y-2">
+                <h1 className={`text-xl sm:text-2xl font-black tracking-tight leading-snug ${isDark ? "text-white" : "text-slate-900"}`}>
+                  {event.title}
+                </h1>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm">
+                  <span className={`inline-flex items-center gap-1.5 font-semibold ${isDark ? "text-white" : "text-slate-900"}`}>
+                    <Calendar className={`w-3.5 h-3.5 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
+                    <span>{localTimeStr || t("events_soon", "Yakında")}</span>
+                  </span>
+                  <span className={`inline-flex items-center gap-1.5 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                    <span>
+                      {event.duration_minutes} {t("ev_lobby_minutes_full", "dakika")}
+                    </span>
+                  </span>
+                  {event.is_recurring && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-extrabold ${
+                        isDark
+                          ? "bg-violet-500/20 border-violet-400/45 text-violet-200"
+                          : "bg-violet-100 border-violet-300 text-violet-900"
+                      }`}
+                    >
+                      🔁 {t("events_badge_weekly", "Haftalık")}
+                    </span>
+                  )}
+                  <span className={`inline-flex items-center gap-1 font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>
+                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                    <span>
+                      {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")} • ★{" "}
+                      {Number(event.host_rating || 0).toFixed(1)}
+                    </span>
                   </span>
                 </div>
-                <p className={`text-[11px] leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                  {t(
-                    "ev_room_invite_capacity_note",
-                    "İlk {max} kişi kameralı konuşmacı olarak katılır; sonraki davetlileriniz otomatik olarak Dinleyici modunda yayını ve tahtayı izleyebilir.",
-                    { max: maxSpeakers }
-                  )}
-                </p>
+
+                {!isClosed && lobbyCountdown.countdownText && (
+                  <div className="pt-0.5 max-w-md">
+                    <SessionCountdownBadge countdown={lobbyCountdown} compact />
+                  </div>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => void handleCopyInviteLink()}
-                className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer ${
-                  copiedInvite
-                    ? isDark
-                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                      : "bg-emerald-100 border-emerald-400 text-emerald-800"
-                    : isDark
-                    ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100"
-                    : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
-                }`}
-              >
-                {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>
-                  {copiedInvite
-                    ? t("ev_lobby_copied_short", "Kopyalandı!")
-                    : `📋 ${t("ev_create_copy_link", "Davet Linkini Kopyala")}`}
-                </span>
-              </button>
+            </div>
+
+            {/* 2. KONTENJAN, AKILLI DAVET PAYLAŞIMI & ANA AKSİYON KARTI (KOMPAKT p-4) */}
+            <div
+              className={`rounded-3xl border p-4 flex flex-col justify-between gap-3.5 flex-1 min-h-0 ${
+                isDark
+                  ? "bg-slate-900/95 border-slate-800 shadow-xl"
+                  : "bg-[#f8fafc] border-slate-300 shadow-sm"
+              }`}
+            >
+              <div className="space-y-3">
+                {/* Katılımcı Doluluğu & İlerleme Çubuğu */}
+                <div
+                  className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                    isDark ? "bg-slate-950/80 border-slate-800" : "bg-white border-slate-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className={`font-bold flex items-center gap-1.5 ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+                      <Users className={`w-4 h-4 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
+                      <span>
+                        {speakerCount} / {maxSpeakers} {t("events_speakers_label", "Konuşmacı")}
+                        {Number(event.listener_count || 0) > 0
+                          ? ` • ${event.listener_count} ${t("ev_lobby_listeners_unit", "Dinleyici")}`
+                          : ""}
+                      </span>
+                    </span>
+                    {isSpeakerFull ? (
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[11px] font-bold ${
+                          isDark
+                            ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-300"
+                            : "bg-cyan-100 border-cyan-300 text-cyan-800"
+                        }`}
+                      >
+                        🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
+                      </span>
+                    ) : (
+                      <span className={`font-bold text-[11px] ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>
+                        {maxSpeakers - speakerCount} {t("ev_lobby_spots_open", "konuşmacı yeri açık")}
+                      </span>
+                    )}
+                  </div>
+                  <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? "bg-slate-800" : "bg-slate-200"}`}>
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all"
+                      style={{ width: `${Math.max(5, fillPercent)}%` }}
+                    />
+                  </div>
+
+                  {/* Akıllı Davet Paylaşım Alanı */}
+                  <div
+                    className={`pt-2.5 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                      isDark ? "border-slate-800/80" : "border-slate-200"
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`text-[11px] font-black ${isDark ? "text-indigo-300" : "text-indigo-700"}`}>
+                          🔗 {t("ev_room_invite_share_title", "Akıllı Davet Paylaşımı")}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            isDark
+                              ? "bg-cyan-500/10 border-cyan-500/35 text-cyan-300"
+                              : "bg-cyan-50 border-cyan-300 text-cyan-800"
+                          }`}
+                        >
+                          🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}
+                        </span>
+                      </div>
+                      <p className={`text-[11px] leading-snug ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                        {t(
+                          "ev_room_invite_capacity_note",
+                          "İlk {max} kişi kameralı konuşmacı olarak katılır; sonraki davetlileriniz otomatik olarak Dinleyici modunda yayını ve tahtayı izleyebilir.",
+                          { max: maxSpeakers }
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInviteLink()}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer ${
+                        copiedInvite
+                          ? isDark
+                            ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                            : "bg-emerald-100 border-emerald-400 text-emerald-800"
+                          : isDark
+                          ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100"
+                          : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                      }`}
+                    >
+                      {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>
+                        {copiedInvite
+                          ? t("ev_lobby_copied_short", "Kopyalandı!")
+                          : `📋 ${t("ev_create_copy_link", "Davet Linkini Kopyala")}`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Hata Mesajı */}
+                {joinError && (
+                  <div
+                    className={`p-3 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
+                      isDark
+                        ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
+                        : "bg-rose-50 border-rose-300 text-rose-800"
+                    }`}
+                  >
+                    <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+                    <span>{joinError}</span>
+                  </div>
+                )}
+
+                {/* ÖĞRENCİ BULMA HUNİSİ KARTI (VARSA KOMPAKT ŞERİT) */}
+                {event.linked_class_slug && (
+                  <Link
+                    href={`/join/${encodeURIComponent(event.linked_class_slug)}`}
+                    className={`group px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 transition ${
+                      isDark
+                        ? "bg-gradient-to-r from-indigo-950/75 via-slate-900 to-violet-950/60 border-indigo-500/40 hover:border-indigo-400"
+                        : "bg-indigo-50 border-indigo-300 hover:border-indigo-500"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className={`text-xs font-black flex items-center gap-1.5 truncate ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
+                        <School className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          🏫 {t("ev_room_teacher_private_class", "Eğitmenin Özel Sınıfı")}:{" "}
+                          {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")}
+                        </span>
+                      </span>
+                      <p className={`text-[11px] truncate ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                        {t("ev_lobby_funnel_desc", "Düzenli derslere katılmak için eğitmeninin özel sınıfını tek tıkla incele.")}
+                      </p>
+                    </div>
+                    <ArrowUpRight className={`w-4 h-4 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${isDark ? "text-indigo-300" : "text-indigo-700"}`} />
+                  </Link>
+                )}
+              </div>
+
+              {/* KATILIM BUTONU (Ücretli Kulüplerde Cüzdan 1-Tık Ödeme Kapısı Dahil) */}
+              <div className="space-y-2 shrink-0">
+                {!isClosed && requiresWalletTicket && (
+                  <div
+                    className={`px-3.5 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                      isDark
+                        ? "bg-slate-950/85 border-emerald-500/35 text-slate-200"
+                        : "bg-emerald-50 border-emerald-300 text-slate-900"
+                    }`}
+                  >
+                    <span className="font-bold">
+                      💳 {t("wallet_balance_short", "Cüzdan Bakiyen:")}{" "}
+                      <span className="font-mono font-black text-emerald-500">
+                        {walletLoaded ? formatWalletAmount(walletBalance, walletCurrency) : "..."}
+                      </span>
+                    </span>
+                    {walletLoaded && !hasEnoughWalletForEvent && (
+                      <span className="font-bold text-amber-500 font-mono">
+                        {t("wallet_missing_lbl", "Eksik tutar:")}{" "}
+                        {formatWalletAmount(missingWalletForEvent, eventCurrency)}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  {isClosed ? (
+                    <div
+                      className={`flex-1 py-3 px-5 rounded-2xl border text-sm font-bold text-center ${
+                        isDark
+                          ? "bg-slate-800 border-slate-700 text-slate-300"
+                          : "bg-slate-200 border-slate-300 text-slate-700"
+                      }`}
+                    >
+                      {event.visibility_status === "completed"
+                        ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
+                        : event.visibility_status === "cancelled" || event.visibility_status === "no_show"
+                        ? t("ev_lobby_cancelled_msg", "Bu kulüp etkinliği iptal edildi veya gerçekleştirilemedi.")
+                        : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
+                    </div>
+                  ) : requiresWalletTicket ? (
+                    hasEnoughWalletForEvent ? (
+                      <button
+                        type="button"
+                        disabled={walletBooking}
+                        onClick={() => void handleBookEventWithWallet()}
+                        className="flex-1 py-3 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/25 transition active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                      >
+                        {walletBooking ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>{t("wallet_btn_loading", "Yükleniyor...")}</span>
+                          </>
+                        ) : (
+                          <span>
+                            💳 {t("wallet_one_click_join", "Cüzdan Bakiyemle Tek Tıkla Katıl")} (
+                            {formatWalletAmount(eventPrice, eventCurrency)})
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!user && isGuest) {
+                            openRegistrationGate(
+                              t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
+                            );
+                            return;
+                          }
+                          setIsWalletModalOpen(true);
+                        }}
+                        className="flex-1 py-3 px-5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/30 transition active:scale-[0.99] cursor-pointer"
+                      >
+                        <span>+ {t("wallet_topup_and_join", "Cüzdana Bakiye Yükle ve Katıl")}</span>
+                      </button>
+                    )
+                  ) : lobbyCountdown.isLocked ? (
+                    <button
+                      type="button"
+                      disabled
+                      className={`flex-1 py-3 px-5 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed opacity-90 ${
+                        isAlreadyRegisteredParticipant
+                          ? isDark
+                            ? "bg-emerald-500/15 border-emerald-500/45 text-emerald-200"
+                            : "bg-emerald-100 border-emerald-400 text-emerald-900"
+                          : isDark
+                          ? "bg-slate-800/80 border-slate-700 text-slate-400"
+                          : "bg-slate-200 border-slate-300 text-slate-500"
+                      }`}
+                    >
+                      {isAlreadyRegisteredParticipant ? (
+                        <Check className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <Lock className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>
+                        {isAlreadyRegisteredParticipant
+                          ? `${t("event_registered_wait_btn", "Kayıtlısın • Başlamasını Bekle")} • ${lobbyCountdown.lockLabel}`
+                          : lobbyCountdown.lockLabel}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={joining}
+                      onClick={() => void handleJoinClub()}
+                      className={`flex-1 py-3 px-5 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl transition active:scale-[0.99] disabled:opacity-60 cursor-pointer ${
+                        isAlreadyRegisteredParticipant
+                          ? "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-600/30"
+                          : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-indigo-600/30"
+                      }`}
+                    >
+                      {joining ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>{t("ev_lobby_connecting", "Canlı Odaya Bağlanılıyor...")}</span>
+                        </>
+                      ) : isHost ? (
+                        <span>
+                          🚀{" "}
+                          {isTrulyLive
+                            ? t("event_return_room_btn", "Odaya Dön")
+                            : t("event_start_btn", "Etkinliği Başlat")}
+                        </span>
+                      ) : isAlreadyRegisteredParticipant ? (
+                        <span>
+                          🚀 {t("event_rejoin_room_btn", "Kulübe Dön")}
+                        </span>
+                      ) : isSpeakerFull ? (
+                        <>
+                          <Headphones className="w-4 h-4" />
+                          <span>🎧 {t("ev_lobby_join_listener", "Dinleyici Olarak Katıl")}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-4 h-4" />
+                          <span>🎙️ {t("event_join_btn", "Kulübe Katıl")}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Tartışma Soruları Önizleme */}
-          {Array.isArray(event.discussion_prompts) && event.discussion_prompts.length > 0 && (
-            <div className="space-y-2">
-              <h2 className={`text-xs font-bold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                {t("ev_lobby_prompts_preview", "Oturum Tartışma Soruları")} ({event.discussion_prompts.length})
-              </h2>
-              <ul className="space-y-2">
-                {event.discussion_prompts.map((q, i) => (
-                  <li
-                    key={i}
-                    className={`p-3 rounded-xl border text-xs sm:text-sm flex items-start gap-2.5 ${
-                      isDark
-                        ? "bg-slate-950/70 border-slate-800/90 text-slate-200"
-                        : "bg-white border-slate-300 text-slate-800"
-                    }`}
-                  >
-                    <span className={`font-mono font-black shrink-0 ${isDark ? "text-indigo-400" : "text-indigo-600"}`}>
-                      0{i + 1}.
-                    </span>
-                    <span>{q}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Hata Mesajı */}
-          {joinError && (
+          {/* SAĞ SÜTUN (5/12): OTURUM TARTIŞMA SORULARI KARTI */}
+          <div className="lg:col-span-5 flex flex-col min-h-0">
             <div
-              className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
+              className={`h-full rounded-3xl border p-4 flex flex-col gap-3 min-h-0 ${
                 isDark
-                  ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
-                  : "bg-rose-50 border-rose-300 text-rose-800"
+                  ? "bg-slate-900/95 border-slate-800 shadow-xl"
+                  : "bg-[#f8fafc] border-slate-300 shadow-sm"
               }`}
             >
-              <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
-              <span>{joinError}</span>
-            </div>
-          )}
-
-          {/* KATILIM BUTONU (Ücretli Kulüplerde Cüzdan 1-Tık Ödeme Kapısı Dahil) */}
-          <div className="pt-2 space-y-2.5">
-            {!isClosed && requiresWalletTicket && (
-              <div
-                className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
-                  isDark
-                    ? "bg-slate-950/85 border-emerald-500/35 text-slate-200"
-                    : "bg-emerald-50 border-emerald-300 text-slate-900"
-                }`}
-              >
-                <span className="font-bold">
-                  💳 {t("wallet_balance_short", "Cüzdan Bakiyen:")}{" "}
-                  <span className="font-mono font-black text-emerald-500">
-                    {walletLoaded ? formatWalletAmount(walletBalance, walletCurrency) : "..."}
-                  </span>
-                </span>
-                {walletLoaded && !hasEnoughWalletForEvent && (
-                  <span className="font-bold text-amber-500 font-mono">
-                    {t("wallet_missing_lbl", "Eksik tutar:")}{" "}
-                    {formatWalletAmount(missingWalletForEvent, eventCurrency)}
-                  </span>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              {isClosed ? (
-                <div
-                  className={`flex-1 py-3.5 px-5 rounded-2xl border text-sm font-bold text-center ${
+              <div className="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-800/50">
+                <h2 className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t("ev_lobby_prompts_preview", "Oturum Tartışma Soruları")}</span>
+                </h2>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold border shrink-0 ${
                     isDark
                       ? "bg-slate-800 border-slate-700 text-slate-300"
-                      : "bg-slate-200 border-slate-300 text-slate-700"
+                      : "bg-white border-slate-300 text-slate-700"
                   }`}
                 >
-                  {event.visibility_status === "completed"
-                    ? t("ev_lobby_completed_msg", "Bu kulüp oturumu tamamlandı.")
-                    : event.visibility_status === "cancelled" || event.visibility_status === "no_show"
-                    ? t("ev_lobby_cancelled_msg", "Bu kulüp etkinliği iptal edildi veya gerçekleştirilemedi.")
-                    : t("ev_lobby_expired_msg", "Bu kulüp etkinliğinin süresi doldu.")}
-                </div>
-              ) : requiresWalletTicket ? (
-                hasEnoughWalletForEvent ? (
-                  <button
-                    type="button"
-                    disabled={walletBooking}
-                    onClick={() => void handleBookEventWithWallet()}
-                    className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/25 transition active:scale-[0.99] disabled:opacity-60 cursor-pointer"
-                  >
-                    {walletBooking ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>{t("wallet_btn_loading", "Yükleniyor...")}</span>
-                      </>
-                    ) : (
-                      <span>
-                        💳 {t("wallet_one_click_join", "Cüzdan Bakiyemle Tek Tıkla Katıl")} (
-                        {formatWalletAmount(eventPrice, eventCurrency)})
-                      </span>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!user && isGuest) {
-                        openRegistrationGate(
-                          t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
-                        );
-                        return;
-                      }
-                      setIsWalletModalOpen(true);
-                    }}
-                    className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/30 transition active:scale-[0.99] cursor-pointer"
-                  >
-                    <span>+ {t("wallet_topup_and_join", "Cüzdana Bakiye Yükle ve Katıl")}</span>
-                  </button>
-                )
-              ) : lobbyCountdown.isLocked ? (
-                <button
-                  type="button"
-                  disabled
-                  className={`flex-1 py-3.5 px-6 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 cursor-not-allowed opacity-90 ${
-                    isAlreadyRegisteredParticipant
-                      ? isDark
-                        ? "bg-emerald-500/15 border-emerald-500/45 text-emerald-200"
-                        : "bg-emerald-100 border-emerald-400 text-emerald-900"
-                      : isDark
-                      ? "bg-slate-800/80 border-slate-700 text-slate-400"
-                      : "bg-slate-200 border-slate-300 text-slate-500"
+                  {Array.isArray(event.discussion_prompts) ? event.discussion_prompts.length : 0}
+                </span>
+              </div>
+
+              {(event.description || event.topic) && (
+                <div
+                  className={`p-3 rounded-2xl border text-xs leading-relaxed shrink-0 ${
+                    isDark
+                      ? "bg-indigo-950/40 border-indigo-500/30 text-slate-200"
+                      : "bg-indigo-50/80 border-indigo-200 text-slate-800"
                   }`}
                 >
-                  {isAlreadyRegisteredParticipant ? (
-                    <Check className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <Lock className="w-4 h-4 shrink-0" />
-                  )}
-                  <span>
-                    {isAlreadyRegisteredParticipant
-                      ? `${t("event_registered_wait_btn", "Kayıtlısın • Başlamasını Bekle")} • ${lobbyCountdown.lockLabel}`
-                      : lobbyCountdown.lockLabel}
+                  <span className={`font-black uppercase tracking-wider text-[10px] block mb-1 ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
+                    🎯 {t("ev_stage_goal_title", "Etkinliğin Amacı")}
                   </span>
-                </button>
+                  <p>{(event.description || event.topic || "").trim()}</p>
+                </div>
+              )}
+
+              {Array.isArray(event.discussion_prompts) && event.discussion_prompts.length > 0 ? (
+                <ul className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+                  {event.discussion_prompts.map((q, i) => (
+                    <li
+                      key={i}
+                      className={`py-2 px-3 rounded-xl border text-sm flex items-start gap-2 ${
+                        isDark
+                          ? "bg-slate-950/75 border-slate-800/90 text-slate-200"
+                          : "bg-white border-slate-300 text-slate-800"
+                      }`}
+                    >
+                      <span className={`font-mono font-black text-xs pt-0.5 shrink-0 ${isDark ? "text-indigo-400" : "text-indigo-600"}`}>
+                        {String(i + 1).padStart(2, "0")}.
+                      </span>
+                      <span className="leading-snug">{q}</span>
+                    </li>
+                  ))}
+                </ul>
               ) : (
-                <button
-                  type="button"
-                  disabled={joining}
-                  onClick={() => void handleJoinClub()}
-                  className={`flex-1 py-3.5 px-6 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl transition active:scale-[0.99] disabled:opacity-60 cursor-pointer ${
-                    isAlreadyRegisteredParticipant
-                      ? "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-600/30"
-                      : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-indigo-600/30"
+                <div
+                  className={`flex-1 min-h-0 rounded-2xl border border-dashed p-5 flex flex-col items-center justify-center text-center gap-2 ${
+                    isDark
+                      ? "border-slate-800 bg-slate-950/40 text-slate-400"
+                      : "border-slate-300 bg-white/70 text-slate-600"
                   }`}
                 >
-                  {joining ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{t("ev_lobby_connecting", "Canlı Odaya Bağlanılıyor...")}</span>
-                    </>
-                  ) : isHost ? (
-                    <span>
-                      🚀{" "}
-                      {isTrulyLive
-                        ? t("event_return_room_btn", "Odaya Dön")
-                        : t("event_start_btn", "Etkinliği Başlat")}
-                    </span>
-                  ) : isAlreadyRegisteredParticipant ? (
-                    <span>
-                      🚀 {t("event_rejoin_room_btn", "Kulübe Dön")}
-                    </span>
-                  ) : isSpeakerFull ? (
-                    <>
-                      <Headphones className="w-4 h-4" />
-                      <span>🎧 {t("ev_lobby_join_listener", "Dinleyici Olarak Katıl")}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Mic className="w-4 h-4" />
-                      <span>🎙️ {t("event_join_btn", "Kulübe Katıl")}</span>
-                    </>
-                  )}
-                </button>
+                  <Sparkles className={`w-6 h-6 ${isDark ? "text-indigo-400/70" : "text-indigo-500"}`} />
+                  <p className="text-xs leading-relaxed max-w-xs">
+                    {t(
+                      "ev_stage_goal_fallback",
+                      "{title} — {lang} ({level}) seviyesinde etkileşimli dil pratiği ve canlı tartışma oturumu.",
+                      {
+                        title: event.title,
+                        lang: event.target_lang,
+                        level: event.cefr_level,
+                      }
+                    )}
+                  </p>
+                </div>
               )}
             </div>
           </div>
         </div>
-
-        {/* ÖĞRENCİ BULMA HUNİSİ KARTI */}
-        {event.linked_class_slug && (
-          <Link
-            href={`/join/${encodeURIComponent(event.linked_class_slug)}`}
-            className={`group p-5 rounded-3xl border flex items-center justify-between gap-4 transition ${
-              isDark
-                ? "bg-gradient-to-r from-indigo-950/75 via-slate-900 to-violet-950/60 border-indigo-500/40 hover:border-indigo-400 shadow-xl"
-                : "bg-indigo-50 border-indigo-300 hover:border-indigo-500 shadow-sm"
-            }`}
-          >
-            <div className="space-y-1">
-              <span className={`text-xs font-black flex items-center gap-1.5 ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
-                <School className="w-4 h-4" />
-                <span>
-                  🏫 {t("ev_room_teacher_private_class", "Eğitmenin Özel Sınıfı")}:{" "}
-                  {event.linked_class_title || t("ev_room_private_class", "Özel Sınıf")}
-                </span>
-              </span>
-              <p className={`text-xs ${isDark ? "text-slate-300" : "text-slate-700"}`}>
-                {t("ev_lobby_funnel_desc", "Düzenli derslere katılmak için eğitmeninin özel sınıfını tek tıkla incele.")}
-              </p>
-            </div>
-            <ArrowUpRight className={`w-5 h-5 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${isDark ? "text-indigo-300" : "text-indigo-700"}`} />
-          </Link>
-        )}
       </div>
 
       {/* Oturum Sonu Karnesi, 5 Yıldızlı Puanlama & SM-2 Kelime Aktarım Modalı */}
