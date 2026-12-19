@@ -934,6 +934,110 @@ def get_my_managed_events(
 
 
 # =========================================================================
+# 2C. GEÇMİŞ / ARŞİV KULÜPLER (GET /api/v1/events/archive & /timeline)
+# =========================================================================
+@router.get("/archive", status_code=status.HTTP_200_OK)
+@router.get("/timeline", status_code=status.HTTP_200_OK, include_in_schema=False)
+def get_archived_events_for_user(
+    user_id: str = Query(..., min_length=1, description="Kullanıcı kimliği"),
+    limit: int = Query(default=50, ge=1, le=200, description="Maksimum arşiv kaydı"),
+    db: Any = Depends(get_db),
+):
+    """
+    Kullanıcının hem organizatör olarak yönettiği ('host') hem de katılımcı olarak yer aldığı
+    ('participant') tamamlanmış / süresi geçmiş / arşivlenmiş kulüpleri birleştirip döndürür.
+    """
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid or clean_uid.lower() in ("none", "null", "undefined"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Geçerli bir user_id parametresi zorunludur.",
+        )
+
+    read_db = get_write_db() or db
+    run_stale_events_cleanup(read_db)
+
+    merged_map: Dict[str, Dict[str, Any]] = {}
+    closed_list = list(_CLOSED_EVENT_STATUSES)
+
+    # 1. Kullanıcının organizatör olarak açtığı kapalı/tamamlanmış kulüpler
+    try:
+        hosted_res = (
+            read_db.table("events")
+            .select("*")
+            .eq("host_id", clean_uid)
+            .in_("visibility_status", closed_list)
+            .limit(150)
+            .execute()
+        )
+        for ev in (hosted_res.data or []):
+            eid = str(ev.get("id") or "").strip()
+            if eid:
+                merged_map[eid] = {**ev, "_is_host": True}
+    except Exception as exc:
+        logger.debug(f"[Events Archive] Hosted lookup warning for {clean_uid}: {exc}")
+
+    # 2. Kullanıcının katılımcı (event_attendees) olarak girdiği kapalı/tamamlanmış kulüpler
+    try:
+        att_res = (
+            read_db.table("event_attendees")
+            .select("*")
+            .eq("user_id", clean_uid)
+            .limit(200)
+            .execute()
+        )
+        att_event_ids = [
+            str(r.get("event_id") or "").strip()
+            for r in (att_res.data or [])
+            if str(r.get("event_id") or "").strip() and not bool(r.get("is_banned"))
+        ]
+        missing_ids = [eid for eid in dict.fromkeys(att_event_ids) if eid not in merged_map]
+        for i in range(0, len(missing_ids), 100):
+            chunk = missing_ids[i : i + 100]
+            ev_res = (
+                read_db.table("events")
+                .select("*")
+                .in_("id", chunk)
+                .in_("visibility_status", closed_list)
+                .execute()
+            )
+            for ev in (ev_res.data or []):
+                eid = str(ev.get("id") or "").strip()
+                if eid and eid not in merged_map:
+                    is_host_flag = str(ev.get("host_id") or "").strip().lower() == clean_uid.lower()
+                    merged_map[eid] = {**ev, "_is_host": is_host_flag}
+    except Exception as exc:
+        logger.debug(f"[Events Archive] Participant lookup warning for {clean_uid}: {exc}")
+
+    items: List[Dict[str, Any]] = []
+    for eid, ev in merged_map.items():
+        is_host_val = bool(ev.get("_is_host"))
+        age_v, topic_v, tags_v = _normalize_event_age_and_tags(ev)
+        clean_ev = {k: v for k, v in ev.items() if not k.startswith("_")}
+        items.append({
+            **clean_ev,
+            "age_group": age_v,
+            "topic_tag": topic_v,
+            "topic_tags": tags_v,
+            "is_host": is_host_val,
+            "user_role": "host" if is_host_val else "participant",
+        })
+
+    items.sort(
+        key=lambda r: str(r.get("ended_at") or r.get("scheduled_at") or ""),
+        reverse=True,
+    )
+    items = items[:limit]
+
+    return {
+        "events": items,
+        "count": len(items),
+        "hosted_count": sum(1 for it in items if it.get("user_role") == "host"),
+        "participant_count": sum(1 for it in items if it.get("user_role") == "participant"),
+    }
+
+
+# =========================================================================
 # 3. DAVET LİNKİYLE ETKİNLİK DETAYI (GET /api/v1/events/invite/{slug})
 # =========================================================================
 @router.get("/invite/{slug}", status_code=status.HTTP_200_OK)

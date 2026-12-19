@@ -45,6 +45,7 @@ export type GridRoleTaggedSession = TimelineSessionItem & {
   club_type?: string | null;
   visibility_status?: string | null;
   is_host?: boolean;
+  user_role?: "host" | "participant";
 };
 
 export interface WeeklyScheduleGridProps {

@@ -800,31 +800,40 @@ def get_classroom_timeline(
         archive_limit=archive_limit,
     )
 
-    # Küresel Kulüp & Etkinlikleri (host_id == user_id veya favori/takvim event_attendees) toplu sorguyla çek
-    event_cols = "id, title, club_type, scheduled_at, duration_minutes, invite_slug, visibility_status, price, currency, host_id"
+    # Küresel Kulüp & Etkinlikleri (host_id == user_id veya katılımcı/takvim event_attendees) toplu sorguyla çek
+    try:
+        from app.services.event_service import run_stale_events_cleanup
+        run_stale_events_cleanup(read_db)
+    except Exception:
+        pass
+
+    event_cols = "id, title, club_type, scheduled_at, duration_minutes, invite_slug, visibility_status, price, currency, host_id, ended_at"
     my_events_map: Dict[str, Dict[str, Any]] = {}
     try:
-        try:
-            hosted_res = (
-                read_db.table("events")
-                .select(event_cols)
-                .eq("host_id", clean_uid)
-                .order("scheduled_at", desc=True)
-                .limit(100)
-                .execute()
-            )
-        except Exception:
-            hosted_res = (
-                read_db.table("events")
-                .select(event_cols)
-                .eq("host_id", clean_uid)
-                .limit(100)
-                .execute()
-            )
+        for cols in (event_cols, "*"):
+            try:
+                hosted_res = (
+                    read_db.table("events")
+                    .select(cols)
+                    .eq("host_id", clean_uid)
+                    .order("scheduled_at", desc=True)
+                    .limit(100)
+                    .execute()
+                )
+                break
+            except Exception:
+                if cols == "*":
+                    hosted_res = (
+                        read_db.table("events")
+                        .select("*")
+                        .eq("host_id", clean_uid)
+                        .limit(100)
+                        .execute()
+                    )
         for ev in (hosted_res.data or []):
             eid = str(ev.get("id") or "").strip()
             if eid:
-                my_events_map[eid] = {**ev, "_is_host": True}
+                my_events_map[eid] = {**ev, "_is_host": True, "_active_in_calendar": True}
     except Exception:
         pass
 
@@ -842,20 +851,24 @@ def get_classroom_timeline(
             read_db.table("event_attendees")
             .select("*")
             .eq("user_id", clean_uid)
-            .limit(120)
+            .limit(150)
             .execute()
         )
-        candidate_ids: List[str] = [
-            str(r.get("event_id") or "").strip()
-            for r in (att_res.data or [])
-            if str(r.get("event_id") or "").strip()
-            and not bool(r.get("is_banned"))
-            and r.get("saved_to_calendar") is not False
-            and str(r.get("event_id") or "").strip() not in removed_for_user
-        ]
+        # Katılımcının hem takvime eklediği aktif kulüpleri hem de geçmişte katıldığı tüm kulüpleri çek
+        calendar_active_ids: set = set()
+        candidate_ids: List[str] = []
+        for r in (att_res.data or []):
+            eid = str(r.get("event_id") or "").strip()
+            if not eid or bool(r.get("is_banned")):
+                continue
+            candidate_ids.append(eid)
+            if r.get("saved_to_calendar") is not False and eid not in removed_for_user:
+                calendar_active_ids.add(eid)
         for added_eid in added_for_user:
-            if added_eid and added_eid not in removed_for_user:
-                candidate_ids.append(str(added_eid).strip())
+            clean_added = str(added_eid or "").strip()
+            if clean_added and clean_added not in removed_for_user:
+                candidate_ids.append(clean_added)
+                calendar_active_ids.add(clean_added)
 
         missing_attended_ids = [
             eid
@@ -865,25 +878,27 @@ def get_classroom_timeline(
         if missing_attended_ids:
             for i in range(0, len(missing_attended_ids), 100):
                 chunk = missing_attended_ids[i : i + 100]
-                try:
-                    ev_res = (
-                        read_db.table("events")
-                        .select(event_cols)
-                        .in_("id", chunk)
-                        .execute()
-                    )
-                except Exception:
-                    ev_res = (
-                        read_db.table("events")
-                        .select("*")
-                        .in_("id", chunk)
-                        .execute()
-                    )
-                for ev_row in (ev_res.data or []):
+                ev_res = None
+                for cols in (event_cols, "*"):
+                    try:
+                        ev_res = (
+                            read_db.table("events")
+                            .select(cols)
+                            .in_("id", chunk)
+                            .execute()
+                        )
+                        break
+                    except Exception:
+                        continue
+                for ev_row in ((ev_res.data if ev_res else None) or []):
                     eid = str(ev_row.get("id") or "").strip()
                     if eid and eid not in my_events_map:
-                        is_host_flag = str(ev_row.get("host_id") or "").strip() == clean_uid
-                        my_events_map[eid] = {**ev_row, "_is_host": is_host_flag}
+                        is_host_flag = str(ev_row.get("host_id") or "").strip().lower() == clean_uid.lower()
+                        my_events_map[eid] = {
+                            **ev_row,
+                            "_is_host": is_host_flag,
+                            "_active_in_calendar": is_host_flag or (eid in calendar_active_ids),
+                        }
     except Exception:
         pass
 
@@ -893,27 +908,30 @@ def get_classroom_timeline(
     for eid, ev in my_events_map.items():
         vis = str(ev.get("visibility_status") or "draft_invite_only").strip().lower()
         is_host_val = bool(ev.get("_is_host"))
+        active_in_cal = bool(ev.get("_active_in_calendar", is_host_val))
         item = {
             "id": eid,
             "title": str(ev.get("title") or "Dil Kulübü"),
             "club_type": str(ev.get("club_type") or "speaking"),
             "scheduled_at": ev.get("scheduled_at"),
+            "ended_at": ev.get("ended_at"),
             "duration_minutes": int(ev.get("duration_minutes") or 45),
             "invite_slug": str(ev.get("invite_slug") or ""),
             "visibility_status": vis,
             "price": float(ev.get("price") or 0.0),
             "currency": str(ev.get("currency") or "TRY"),
             "is_host": is_host_val,
-            "in_calendar": True,
-            "is_favorite": True,
+            "user_role": "host" if is_host_val else "participant",
+            "in_calendar": active_in_cal,
+            "is_favorite": active_in_cal,
         }
         if vis in closed_vis:
             archived_events.append(item)
-        else:
+        elif active_in_cal:
             active_events.append(item)
 
     active_events.sort(key=lambda e: str(e.get("scheduled_at") or ""))
-    archived_events.sort(key=lambda e: str(e.get("scheduled_at") or ""), reverse=True)
+    archived_events.sort(key=lambda e: str(e.get("ended_at") or e.get("scheduled_at") or ""), reverse=True)
     my_events = active_events + archived_events[:archive_limit]
 
     if isinstance(timeline, dict):

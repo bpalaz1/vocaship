@@ -194,11 +194,13 @@ function parseTimelinePayload(data: any): ParsedTimelineSnapshot {
     .filter((ev: any) => ev && ev.id)
     .map((ev: any) => {
       const vis = String(ev.visibility_status || "draft_invite_only").toLowerCase();
+      const isHostEvent = ev.user_role === "host" || Boolean(ev.is_host);
       return {
         session_id: `event-${ev.id}`,
         class_id: String(ev.id),
         class_name: String(ev.title || "Dil Kulübü"),
         session_date_utc: ev.scheduled_at || null,
+        ended_at: ev.ended_at || null,
         duration_minutes: Number(ev.duration_minutes || 45),
         status:
           vis === "live"
@@ -214,7 +216,8 @@ function parseTimelinePayload(data: any): ParsedTimelineSnapshot {
         role: "event" as const,
         club_type: ev.club_type || "speaking",
         visibility_status: vis,
-        is_host: Boolean(ev.is_host),
+        is_host: isHostEvent,
+        user_role: isHostEvent ? ("host" as const) : ("participant" as const),
       };
     });
 
@@ -241,6 +244,7 @@ export default function ClassroomTimelineView({
   const [subView, setSubView] = useState<"active" | "archive">("active");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [roleFilter, setRoleFilter] = useState<GridRoleFilter>("all");
+  const [archiveRoleFilter, setArchiveRoleFilter] = useState<"all" | "host" | "participant">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   const [teachingActive, setTeachingActive] = useState<TimelineSessionItem[]>([]);
@@ -523,10 +527,10 @@ export default function ClassroomTimelineView({
     });
   }, [teachingActive, attendingActive, eventActive, roleFilter, searchQuery]);
 
-  const archiveItems = useMemo<RoleTaggedSession[]>(() => {
+  const allArchiveSearched = useMemo<RoleTaggedSession[]>(() => {
     const merged: RoleTaggedSession[] = [
-      ...teachingArchive.map((s) => ({ ...s, role: "teacher" as const })),
-      ...attendingArchive.map((s) => ({ ...s, role: "student" as const })),
+      ...teachingArchive.map((s) => ({ ...s, role: "teacher" as const, user_role: "host" as const })),
+      ...attendingArchive.map((s) => ({ ...s, role: "student" as const, user_role: "participant" as const })),
       ...eventArchive,
     ];
 
@@ -546,6 +550,35 @@ export default function ClassroomTimelineView({
       )
     );
   }, [teachingArchive, attendingArchive, eventArchive, searchQuery]);
+
+  const archiveRoleCounts = useMemo(() => {
+    let hostCount = 0;
+    let participantCount = 0;
+    for (const item of allArchiveSearched) {
+      const isHostItem =
+        item.role === "event"
+          ? item.user_role === "host" || Boolean(item.is_host)
+          : item.role === "teacher";
+      if (isHostItem) hostCount += 1;
+      else participantCount += 1;
+    }
+    return {
+      all: allArchiveSearched.length,
+      host: hostCount,
+      participant: participantCount,
+    };
+  }, [allArchiveSearched]);
+
+  const archiveItems = useMemo<RoleTaggedSession[]>(() => {
+    if (archiveRoleFilter === "all") return allArchiveSearched;
+    return allArchiveSearched.filter((item) => {
+      const isHostItem =
+        item.role === "event"
+          ? item.user_role === "host" || Boolean(item.is_host)
+          : item.role === "teacher";
+      return archiveRoleFilter === "host" ? isHostItem : !isHostItem;
+    });
+  }, [allArchiveSearched, archiveRoleFilter]);
 
   const handleTeacherStartOrEnter = async (session: RoleTaggedSession) => {
     const boardUrl = `/classroom/board?classId=${encodeURIComponent(
@@ -709,6 +742,45 @@ export default function ClassroomTimelineView({
               📋 {t("cal_view_list", "Liste")}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* PASİF ARŞİV 3'LÜ ROL FİLTRE HAPI (Tümü | 👑 Yönettiğim | 🎙️ Katıldığım) */}
+      {subView === "archive" && (
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              {
+                id: "all" as const,
+                label: `${t("archive_role_all", "Tümü")} (${archiveRoleCounts.all})`,
+              },
+              {
+                id: "host" as const,
+                label: `👑 ${t("archive_role_host", "Yönettiğim")} (${archiveRoleCounts.host})`,
+              },
+              {
+                id: "participant" as const,
+                label: `🎙️ ${t("archive_role_participant", "Katıldığım")} (${archiveRoleCounts.participant})`,
+              },
+            ]
+          ).map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setArchiveRoleFilter(pill.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                archiveRoleFilter === pill.id
+                  ? pill.id === "host"
+                    ? "bg-amber-500 text-slate-950 border-amber-400 shadow-sm"
+                    : pill.id === "participant"
+                    ? "bg-violet-600 text-white border-violet-500 shadow-sm"
+                    : "bg-indigo-600 text-white border-indigo-500 shadow-sm"
+                  : "bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
         </div>
       )}
 
@@ -998,22 +1070,15 @@ export default function ClassroomTimelineView({
           {archiveItems.map((session) => {
             const isTeacher = session.role === "teacher";
             const isEvent = session.role === "event";
+            const isEventHost = isEvent && (session.user_role === "host" || Boolean(session.is_host));
             const isExpired = String(session.status || "").trim().toLowerCase() === "expired";
             const materialLink = session.material_url || session.attachment_url;
+            const eventDetailHref = `/events/${encodeURIComponent(
+              session.invite_slug || session.class_id
+            )}`;
 
-            return (
-              <div
-                key={`arch-${session.role}-${session.session_id}`}
-                className={`p-4 rounded-2xl border bg-slate-50 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800 space-y-2 ${
-                  isExpired
-                    ? "opacity-75 grayscale border-l-4 border-l-slate-500/70"
-                    : isEvent
-                    ? "border-l-4 border-l-violet-500/70"
-                    : isTeacher
-                    ? "border-l-4 border-l-sky-500/70"
-                    : "border-l-4 border-l-emerald-500/70"
-                }`}
-              >
+            const cardBody = (
+              <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
@@ -1031,22 +1096,32 @@ export default function ClassroomTimelineView({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        isEvent
-                          ? "bg-violet-500/15 border-violet-500/30 text-violet-800 dark:text-violet-300"
-                          : isTeacher
-                          ? "bg-sky-500/15 border-sky-500/30 text-sky-800 dark:text-sky-300"
-                          : "bg-emerald-500/15 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
-                      }`}
-                    >
-                      {isEvent
-                        ? `🟣 ${t("cal_club_short", "Kulüp")}`
-                        : isTeacher
-                        ? `🔵 ${t("cal_badge_teaching", "Verdiğim Ders")}`
-                        : `🟢 ${t("cal_badge_attending", "Aldığım Ders")}`}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isEvent ? (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isEventHost
+                            ? "bg-amber-500/15 border-amber-500/35 text-amber-800 dark:text-amber-300"
+                            : "bg-violet-500/15 border-violet-500/35 text-violet-800 dark:text-violet-300"
+                        }`}
+                      >
+                        {isEventHost
+                          ? `👑 ${t("archive_role_host", "Yönettiğim")}`
+                          : `🎙️ ${t("archive_role_participant", "Katıldığım")}`}
+                      </span>
+                    ) : (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isTeacher
+                            ? "bg-sky-500/15 border-sky-500/30 text-sky-800 dark:text-sky-300"
+                            : "bg-emerald-500/15 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                        }`}
+                      >
+                        {isTeacher
+                          ? `🔵 ${t("cal_badge_teaching", "Verdiğim Ders")}`
+                          : `🟢 ${t("cal_badge_attending", "Aldığım Ders")}`}
+                      </span>
+                    )}
                     {isExpired ? (
                       <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold inline-flex items-center gap-1">
                         <span>⌛ {t("cal_expired_status", "Süresi Geçti (Yapılmadı)")}</span>
@@ -1060,37 +1135,46 @@ export default function ClassroomTimelineView({
                   </div>
                 </div>
 
-                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
                   {session.class_name}
                 </h4>
 
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {isEvent ? (
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {session.is_host
-                        ? t("cal_global_club_role_host", "Küresel Dil Kulübü • Organizatör")
-                        : t("cal_global_club_role_attendee", "Küresel Dil Kulübü • Katılımcı")}
-                    </span>
-                  ) : isTeacher ? (
-                    <span>
-                      {t("cal_participants_label", "Katılımcılar")}:{" "}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                  <p>
+                    {isEvent ? (
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {session.attendee_names && session.attendee_names.length > 0
-                          ? session.attendee_names.join(", ")
-                          : `${session.attendees_count || 0} ${t("cal_students_unit", "Öğrenci")}`}
+                        {isEventHost
+                          ? t("cal_global_club_role_host", "Küresel Dil Kulübü • Organizatör")
+                          : t("cal_global_club_role_attendee", "Küresel Dil Kulübü • Katılımcı")}
                       </span>
-                    </span>
-                  ) : (
-                    <span>
-                      {t("cal_teacher_label", "Eğitmen")}:{" "}
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {session.teacher_name || t("cal_teacher_label", "Eğitmen")}
+                    ) : isTeacher ? (
+                      <span>
+                        {t("cal_participants_label", "Katılımcılar")}:{" "}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {session.attendee_names && session.attendee_names.length > 0
+                            ? session.attendee_names.join(", ")
+                            : `${session.attendees_count || 0} ${t("cal_students_unit", "Öğrenci")}`}
+                        </span>
                       </span>
+                    ) : (
+                      <span>
+                        {t("cal_teacher_label", "Eğitmen")}:{" "}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          {session.teacher_name || t("cal_teacher_label", "Eğitmen")}
+                        </span>
+                      </span>
+                    )}
+                  </p>
+
+                  {isEvent && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+                      <span>{t("archive_view_club_detail", "Kulüp Özeti")}</span>
+                      <ExternalLink className="w-3 h-3" />
                     </span>
                   )}
-                </p>
+                </div>
 
-                {materialLink && (
+                {!isEvent && materialLink && (
                   <a
                     href={materialLink}
                     target="_blank"
@@ -1101,6 +1185,37 @@ export default function ClassroomTimelineView({
                     <span>Eğitmen Materyal Bağlantısı</span>
                   </a>
                 )}
+              </>
+            );
+
+            const cardClassName = `group block p-4 rounded-2xl border bg-slate-50/90 dark:bg-slate-950/75 border-slate-200 dark:border-slate-800 space-y-2 transition ${
+              isExpired
+                ? "opacity-75 grayscale border-l-4 border-l-slate-500/70"
+                : isEvent
+                ? "opacity-90 border-l-4 border-l-slate-400 dark:border-l-slate-600 hover:opacity-100 hover:border-indigo-400/70 dark:hover:border-indigo-500/60"
+                : isTeacher
+                ? "border-l-4 border-l-sky-500/70"
+                : "border-l-4 border-l-emerald-500/70"
+            }`;
+
+            if (isEvent) {
+              return (
+                <Link
+                  key={`arch-${session.role}-${session.session_id}`}
+                  href={eventDetailHref}
+                  className={cardClassName}
+                >
+                  {cardBody}
+                </Link>
+              );
+            }
+
+            return (
+              <div
+                key={`arch-${session.role}-${session.session_id}`}
+                className={cardClassName}
+              >
+                {cardBody}
               </div>
             );
           })}
