@@ -1340,10 +1340,10 @@ function ClubLiveStage({
             <div
               className={
                 isVideoDockHorizontal
-                  ? "flex-1 min-h-0 flex flex-row items-center gap-2.5 overflow-x-auto overflow-y-hidden pb-0.5"
-                  : `grid gap-2 max-h-[38vh] overflow-y-auto pr-0.5 ${
-                      participants.length <= 3 ? "grid-cols-1" : "grid-cols-2"
-                    }`
+                  ? "flex-1 min-h-0 flex flex-row items-center gap-2.5 overflow-x-auto overflow-y-hidden no-scrollbar"
+                  : `grid gap-2.5 ${
+                      participants.length > 2 ? "max-h-[65vh] overflow-y-auto no-scrollbar" : "overflow-visible"
+                    } ${participants.length <= 3 ? "grid-cols-1" : "grid-cols-2"}`
               }
             >
               {participants.map((p) => {
@@ -1575,118 +1575,6 @@ function ClubLiveStage({
               </div>
             )}
           </div>
-
-          {/* DİKEY MODDA KAMERA ALTI KOMPAKT AKTİF AMAÇ & TARTIŞMA SORUSU ÖZETİ */}
-          {!isVideoDockHorizontal && (
-            <div
-              className={`flex-1 min-h-0 overflow-y-auto rounded-3xl border p-3.5 space-y-3 ${
-                isDark
-                  ? "bg-slate-900/90 border-slate-800 text-slate-100 shadow-xl"
-                  : "bg-[#f8fafc] border-slate-300 text-slate-900 shadow-sm"
-              }`}
-            >
-              {/* Kompakt Etkinlik Amacı */}
-              <div
-                className={`p-2.5 rounded-2xl border space-y-1 ${
-                  isDark
-                    ? "bg-indigo-950/40 border-indigo-500/30"
-                    : "bg-indigo-50/80 border-indigo-200"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span
-                    className={`text-[10px] font-black uppercase tracking-wider ${
-                      isDark ? "text-indigo-300" : "text-indigo-800"
-                    }`}
-                  >
-                    🎯 {t("ev_stage_goal_title", "Etkinliğin Amacı")}
-                  </span>
-                  <span
-                    className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${
-                      isDark
-                        ? "bg-slate-900 border-slate-700 text-slate-300"
-                        : "bg-white border-indigo-200 text-indigo-800"
-                    }`}
-                  >
-                    {event.target_lang} • {event.cefr_level}
-                  </span>
-                </div>
-                <p
-                  className={`text-[11px] leading-relaxed ${
-                    isDark ? "text-slate-300" : "text-slate-700"
-                  }`}
-                >
-                  {(event.description || event.topic || "").trim() ||
-                    t(
-                      "ev_stage_goal_fallback",
-                      "{title} — {lang} ({level}) seviyesinde etkileşimli dil pratiği ve canlı tartışma oturumu.",
-                      {
-                        title: event.title,
-                        lang: event.target_lang,
-                        level: event.cefr_level,
-                      }
-                    )}
-                </p>
-              </div>
-
-              {/* Kompakt Aktif Tartışma Sorusu + Önceki/Sonraki Okları */}
-              {prompts.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1 ${
-                        isDark ? "text-amber-300" : "text-amber-800"
-                      }`}
-                    >
-                      <span>❓</span>
-                      <span>
-                        {t("ev_room_question_label", "Soru")} {promptIndex + 1} / {prompts.length}
-                      </span>
-                    </span>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={promptIndex <= 0}
-                        onClick={() => handleChangePrompt(promptIndex - 1)}
-                        title={t("ev_room_prev_question", "Önceki Soru")}
-                        aria-label={t("ev_room_prev_question", "Önceki Soru")}
-                        className={`p-1 rounded-lg border disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed ${
-                          isDark
-                            ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
-                            : "bg-white hover:bg-slate-100 border-slate-300 text-slate-800"
-                        }`}
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={promptIndex >= prompts.length - 1}
-                        onClick={() => handleChangePrompt(promptIndex + 1)}
-                        title={t("ev_room_next_question", "Sonraki Soru")}
-                        aria-label={t("ev_room_next_question", "Sonraki Soru")}
-                        className={`p-1 rounded-lg border disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed ${
-                          isDark
-                            ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-500 text-white"
-                            : "bg-indigo-600 hover:bg-indigo-500 border-indigo-600 text-white"
-                        }`}
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <p
-                    className={`text-xs font-bold leading-snug ${
-                      isDark ? "text-white" : "text-slate-900"
-                    }`}
-                  >
-                    &ldquo;{prompts[promptIndex]}&rdquo;
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* ÖĞRENCİ BULMA HUNİSİ KARTI (linked_class_slug varsa) */}
           {event.linked_class_slug && (
