@@ -1283,40 +1283,57 @@ def start_event(
     }
 
 
+@router.post("/{event_id}/end", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/end/", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.post("/{event_id}/complete", status_code=status.HTTP_200_OK)
 def complete_event(
     event_id: str,
     payload: Optional[EventActionRequest] = Body(default=None),
     db: Any = Depends(get_db),
 ):
-    """Organizatör etkinliği tamamladığında durumu 'completed' yapar ve completed_events_count sayacını 1 artırır."""
-    event_row = _get_event_by_id(db, event_id)
+    """
+    Organizatör etkinliği sonlandırdığında durumu 'completed' ve ended_at=NOW() yapar:
+    - Aktif vitrinden ve organizatörün 3 aktif kulüp kotasından düşer.
+    - Pasif Ders Arşivi / timeline geçmişine otomatik yansır.
+    - completed_events_count sayacını artırır, haftalık tekrarlıysa sonraki haftayı açar ve emanet bakiyeyi çözer.
+    """
+    write_db = get_write_db() or db
+    event_row = _get_event_by_id(write_db, event_id)
     if not event_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
 
-    if payload and payload.host_id:
-        if str(event_row.get("host_id") or "").strip() != payload.host_id.strip():
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HOST_ONLY")
+    host_id = str(event_row.get("host_id") or "").strip()
+    requester_id = str(
+        (payload.host_id if payload and payload.host_id else None)
+        or (payload.user_id if payload and payload.user_id else None)
+        or ""
+    ).strip()
+    if requester_id and host_id and requester_id.lower() != host_id.lower():
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HOST_ONLY")
 
     was_already_completed = str(event_row.get("visibility_status") or "").strip().lower() == "completed"
     now_iso = datetime.now(timezone.utc).isoformat()
 
     _safe_update_row(
-        db,
+        write_db,
         "events",
         event_id,
-        {"visibility_status": "completed", "completed_at": now_iso},
+        {
+            "visibility_status": "completed",
+            "status": "completed",
+            "ended_at": now_iso,
+            "completed_at": now_iso,
+        },
     )
 
-    host_id = str(event_row.get("host_id") or "").strip()
     new_completed_count: Optional[int] = None
     if host_id and not was_already_completed:
-        host_row = _get_user_by_id(db, host_id)
+        host_row = _get_user_by_id(write_db, host_id)
         if host_row:
             new_completed_count = int(host_row.get("completed_events_count") or 0) + 1
             try:
                 _safe_update_row(
-                    db,
+                    write_db,
                     "users",
                     host_id,
                     {"completed_events_count": new_completed_count},
@@ -1326,7 +1343,7 @@ def complete_event(
 
     next_recurring_event = None
     if not was_already_completed and bool(event_row.get("is_recurring")):
-        next_recurring_event = spawn_next_recurring_event(db, event_row)
+        next_recurring_event = spawn_next_recurring_event(write_db, event_row)
 
     escrow_settlement = None
     try:
@@ -1335,19 +1352,21 @@ def complete_event(
             target_type="event",
             target_id=event_id,
             host_id=host_id,
-            db=db,
+            db=write_db,
         )
     except Exception as exc:
         logger.warning(f"[Events Complete] Wallet settlement notice for {event_id}: {exc}")
 
     return {
         "event_id": event_id,
+        "status": "completed",
         "visibility_status": "completed",
+        "ended_at": now_iso,
         "completed_at": now_iso,
         "completed_events_count": new_completed_count,
         "next_recurring_event": next_recurring_event,
         "escrow_settlement": escrow_settlement,
-        "message": "Etkinlik başarıyla tamamlandı.",
+        "message": "Etkinlik sonlandırıldı ve arşive taşındı.",
     }
 
 

@@ -160,6 +160,7 @@ interface ClubLiveStageProps {
   onEventUpdated: (patch: Partial<EventItem>) => void;
   onRoleChanged: (newRole: "speaker" | "listener", newToken: string, newServerUrl?: string) => void;
   onAutoArchiveStart?: () => void;
+  onEventEndedByHost?: () => void;
   onWordPronounced?: (word: string) => void;
   onLeaveRoom: (openCompletion?: boolean, wasBanned?: boolean) => void;
 }
@@ -173,6 +174,7 @@ function ClubLiveStage({
   onEventUpdated,
   onRoleChanged,
   onAutoArchiveStart,
+  onEventEndedByHost,
   onWordPronounced,
   onLeaveRoom,
 }: ClubLiveStageProps) {
@@ -214,6 +216,8 @@ function ClubLiveStage({
   const [kickingUserId, setKickingUserId] = useState<string | null>(null);
   const [copiedRoomInvite, setCopiedRoomInvite] = useState(false);
   const [isVirtualBgOpen, setIsVirtualBgOpen] = useState(false);
+  const [showEndSessionModal, setShowEndSessionModal] = useState(false);
+  const eventEndedHandledRef = useRef(false);
   const {
     effectiveDockPosition: videoDockPosition,
     setDockPosition: setVideoDockPosition,
@@ -361,6 +365,15 @@ function ClubLiveStage({
             delete next[senderId];
             return next;
           });
+        } else if (msg.type === "EVENT_ENDED") {
+          if (eventEndedHandledRef.current) return;
+          eventEndedHandledRef.current = true;
+          onAutoArchiveStart?.();
+          onEventUpdated({ visibility_status: "completed" });
+          try {
+            void room.disconnect();
+          } catch {}
+          onEventEndedByHost?.();
         } else if (msg.type === "ROLE_CHANGED" && msg.targetUserId) {
           const targetId = String(msg.targetUserId);
           const nextRole: "speaker" | "listener" =
@@ -392,7 +405,20 @@ function ClubLiveStage({
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
     };
-  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, onRoleChanged, showToast, isHost, isBoardActive, publishRoomCommand, t]);
+  }, [room, prompts.length, userId, localParticipant, onLeaveRoom, onRoleChanged, showToast, isHost, isBoardActive, publishRoomCommand, onAutoArchiveStart, onEventUpdated, onEventEndedByHost, t]);
+
+  // Etkinlik durumu harici olarak 'completed' olduğunda katılımcı bağlantısını temizce kapat
+  useEffect(() => {
+    if (isHost || eventEndedHandledRef.current) return;
+    if (event.visibility_status === "completed") {
+      eventEndedHandledRef.current = true;
+      onAutoArchiveStart?.();
+      try {
+        void room.disconnect();
+      } catch {}
+      onEventEndedByHost?.();
+    }
+  }, [event.visibility_status, isHost, onAutoArchiveStart, onEventEndedByHost, room]);
 
   // Odadan ayrılan katılımcıların el kaldırma işaretini temizle
   useEffect(() => {
@@ -646,25 +672,69 @@ function ClubLiveStage({
     }
   };
 
+  const handleTemporaryLeave = async () => {
+    if (statusLoading) return;
+    setShowEndSessionModal(false);
+    onAutoArchiveStart?.();
+    try {
+      await room.disconnect();
+    } catch {}
+    router.push("/events");
+  };
+
   const handleCompleteEvent = async () => {
     if (!isHost || statusLoading) return;
     setStatusLoading("complete");
     try {
       const cleanBase = API_BASE.replace(/\/+$/, "");
       const token = getAuthToken();
-      const res = await fetch(`${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/complete`, {
+      const res = await fetch(`${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/end`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ host_id: userId }),
+        body: JSON.stringify({ host_id: userId, user_id: userId }),
       });
-      if (res.ok) {
-        onEventUpdated({ visibility_status: "completed" });
-        await room.disconnect();
-        onLeaveRoom(true);
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        showToast(
+          String(
+            errBody?.detail ||
+              t("ev_end_error_toast", "Etkinlik sonlandırılamadı. Lütfen tekrar deneyin.")
+          )
+        );
+        return;
       }
+
+      eventEndedHandledRef.current = true;
+      setShowEndSessionModal(false);
+
+      // Tüm bağlı katılımcılara LiveKit DataChannel üzerinden EVENT_ENDED sinyali yayınla
+      await publishRoomCommand({
+        type: "EVENT_ENDED",
+        eventId: event.id,
+        endedBy: userId,
+      });
+
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${userId}`);
+        } catch {}
+        window.dispatchEvent(new Event("vocaship-schedule-updated"));
+      }
+
+      onEventUpdated({ visibility_status: "completed" });
+      showToast(`✅ ${t("ev_end_success_toast", "Etkinlik sonlandırıldı ve arşive taşındı.")}`);
+
+      // Sinyalin katılımcılara ulaşması için kısa bekleme, ardından temiz disconnect
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      try {
+        await room.disconnect();
+      } catch {}
+      onLeaveRoom(true);
+    } catch {
+      showToast(t("ev_end_error_toast", "Etkinlik sonlandırılamadı. Lütfen tekrar deneyin."));
     } finally {
       setStatusLoading(null);
     }
@@ -858,7 +928,7 @@ function ClubLiveStage({
               <button
                 type="button"
                 disabled={statusLoading !== null}
-                onClick={() => void handleCompleteEvent()}
+                onClick={() => setShowEndSessionModal(true)}
                 className="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
               >
                 {statusLoading === "complete" ? (
@@ -921,7 +991,7 @@ function ClubLiveStage({
               <button
                 type="button"
                 disabled={statusLoading !== null}
-                onClick={() => void handleCompleteEvent()}
+                onClick={() => setShowEndSessionModal(true)}
                 className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition cursor-pointer disabled:opacity-50 shrink-0"
               >
                 {statusLoading === "complete" ? (
@@ -1791,6 +1861,10 @@ function ClubLiveStage({
             <button
               type="button"
               onClick={async () => {
+                if (isHost) {
+                  setShowEndSessionModal(true);
+                  return;
+                }
                 try {
                   await room.disconnect();
                 } catch {}
@@ -1814,6 +1888,100 @@ function ClubLiveStage({
           onEnableCamera={!isCameraEnabled ? handleToggleCamera : undefined}
           positionClassName="fixed bottom-20 left-3 sm:left-6 z-50 bg-slate-900/95 border border-slate-700/80 backdrop-blur-md rounded-2xl shadow-2xl w-[360px] max-w-[92vw] text-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         />
+      )}
+
+      {/* ORGANİZATÖR 2 SEÇENEKLİ OTURUMU BİTİR ONAY MODALI */}
+      {isHost && showEndSessionModal && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && statusLoading !== "complete") {
+              setShowEndSessionModal(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+        >
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700/80 p-6 shadow-2xl text-slate-100 space-y-5 animate-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h3 className="text-base font-black text-white leading-snug">
+                  {t("ev_end_modal_title", "Oturumu Nasıl Sonlandırmak İstiyorsunuz?")}
+                </h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {t(
+                    "ev_end_modal_desc",
+                    "Geçici olarak ayrılabilir veya etkinliği tüm katılımcılar için kalıcı olarak bitirip arşive taşıyabilirsiniz."
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={statusLoading === "complete"}
+                onClick={() => setShowEndSessionModal(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer disabled:opacity-40"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {/* SEÇENEK 1: GEÇİCİ AYRIL (ETKİNLİK AÇIK KALIR) */}
+              <button
+                type="button"
+                disabled={statusLoading === "complete"}
+                onClick={() => void handleTemporaryLeave()}
+                className="w-full text-left p-3.5 rounded-2xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 hover:border-indigo-400/60 transition cursor-pointer disabled:opacity-50 space-y-1"
+              >
+                <div className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                  <span>🚪 {t("ev_end_temp_leave_btn", "Geçici Ayrıl (Etkinlik Açık Kalır)")}</span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-snug">
+                  {t(
+                    "ev_end_temp_leave_sub",
+                    "Yalnızca siz odadan çıkarsınız; internet kopması veya geri dönmek için kulüp aktif kalır."
+                  )}
+                </p>
+              </button>
+
+              {/* SEÇENEK 2: HERKES İÇİN BİTİR & ARŞİVLE */}
+              <button
+                type="button"
+                disabled={statusLoading === "complete"}
+                onClick={() => void handleCompleteEvent()}
+                className="w-full text-left p-3.5 rounded-2xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/50 hover:border-rose-400 transition cursor-pointer disabled:opacity-60 space-y-1"
+              >
+                <div className="text-xs sm:text-sm font-black text-rose-200 flex items-center gap-2">
+                  {statusLoading === "complete" ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-rose-300 shrink-0" />
+                  ) : (
+                    <span>🛑</span>
+                  )}
+                  <span>{t("ev_end_all_archive_btn", "Herkes İçin Bitir & Arşivle")}</span>
+                </div>
+                <p className="text-[11px] text-rose-200/75 leading-snug">
+                  {t(
+                    "ev_end_all_archive_sub",
+                    "Tüm katılımcıların bağlantısı kapanır, aktif kulüp kotanız boşalır ve etkinlik Pasif Arşive düşer."
+                  )}
+                </p>
+              </button>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                disabled={statusLoading === "complete"}
+                onClick={() => setShowEndSessionModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+              >
+                {t("ev_room_report_cancel", "Vazgeç")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -1841,6 +2009,7 @@ export default function EventRoomPage() {
   const [loading, setLoading] = useState(true);
   const [notFoundError, setNotFoundError] = useState<string | null>(null);
   const [bannedMessage, setBannedMessage] = useState<string | null>(null);
+  const [endedByHost, setEndedByHost] = useState<boolean>(false);
 
   // Lobi -> Canlı Oda geçiş state'leri
   const [inRoom, setInRoom] = useState(false);
@@ -2331,6 +2500,12 @@ export default function EventRoomPage() {
           onAutoArchiveStart={() => {
             isSwitchingRoleRef.current = true;
           }}
+          onEventEndedByHost={() => {
+            setInRoom(false);
+            setEndedByHost(true);
+            setEvent((prev) => (prev ? { ...prev, visibility_status: "completed" } : prev));
+            void loadEventDetails();
+          }}
           onWordPronounced={(w) =>
             setSessionClickedWords((prev) =>
               prev.includes(w) ? prev : [...prev, w]
@@ -2369,6 +2544,71 @@ export default function EventRoomPage() {
         <p className={`text-xs font-semibold ${isDark ? "text-slate-400" : "text-slate-600"}`}>
           {t("ev_lobby_loading", "Kulüp lobisi yükleniyor...")}
         </p>
+      </div>
+    );
+  }
+
+  if (endedByHost && event) {
+    return (
+      <div
+        className={`min-h-screen flex items-center justify-center p-6 ${
+          isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+        }`}
+      >
+        <div
+          className={`max-w-md w-full rounded-3xl border p-8 text-center space-y-5 shadow-2xl ${
+            isDark ? "bg-slate-900 border-indigo-500/35" : "bg-white border-slate-300"
+          }`}
+        >
+          <div
+            className={`w-14 h-14 mx-auto rounded-2xl border flex items-center justify-center text-2xl ${
+              isDark
+                ? "bg-indigo-500/15 border-indigo-500/40"
+                : "bg-indigo-100 border-indigo-300"
+            }`}
+          >
+            🏁
+          </div>
+          <div className="space-y-1.5">
+            <h1 className={`text-lg font-black ${isDark ? "text-white" : "text-slate-900"}`}>
+              {t("ev_ended_by_host_title", "Etkinlik Sonlandırıldı")}
+            </h1>
+            <p className={`text-xs sm:text-sm leading-relaxed ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+              {t("ev_ended_by_host_desc", "Bu etkinlik organizatör tarafından sonlandırıldı.")}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowCompletionModal(true)}
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer"
+            >
+              <span>⭐ {t("ev_ended_rate_btn", "Oturumu Değerlendir & Kelimeleri Aktar")}</span>
+            </button>
+
+            <Link
+              href="/events"
+              className={`w-full py-2.5 px-4 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition ${
+                isDark
+                  ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                  : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+              }`}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{t("ev_lobby_back_clubs", "Küresel Kulüplere Dön")}</span>
+            </Link>
+          </div>
+        </div>
+
+        <EventCompletionModal
+          isOpen={showCompletionModal}
+          onClose={() => setShowCompletionModal(false)}
+          event={event}
+          userId={currentUserId}
+          isHost={lkIsHost || isHost}
+          extraWords={sessionClickedWords}
+        />
       </div>
     );
   }

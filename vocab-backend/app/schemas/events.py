@@ -106,6 +106,9 @@ class EventActionRequest(BaseModel):
     host_id: Optional[str] = Field(
         default=None, description="Opsiyonel organizatör kimlik doğrulaması"
     )
+    user_id: Optional[str] = Field(
+        default=None, description="Opsiyonel kullanıcı/organizatör kimlik doğrulaması"
+    )
 
 
 class EventLiveKitTokenRequest(BaseModel):
