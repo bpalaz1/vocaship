@@ -829,39 +829,38 @@ def get_classroom_timeline(
         pass
 
     try:
-        from app.api.v1.endpoints.events import _CALENDAR_REMOVED_EVENTS
+        from app.api.v1.endpoints.events import _CALENDAR_REMOVED_EVENTS, _CALENDAR_ADDED_EVENTS
         removed_for_user = _CALENDAR_REMOVED_EVENTS.get(clean_uid.lower(), set())
+        added_for_user = _CALENDAR_ADDED_EVENTS.get(clean_uid.lower(), set())
     except Exception:
         removed_for_user = set()
+        added_for_user = set()
 
     try:
-        try:
-            att_res = (
-                read_db.table("event_attendees")
-                .select("event_id, is_banned, saved_to_calendar")
-                .eq("user_id", clean_uid)
-                .limit(120)
-                .execute()
-            )
-        except Exception:
-            att_res = (
-                read_db.table("event_attendees")
-                .select("event_id, is_banned")
-                .eq("user_id", clean_uid)
-                .limit(120)
-                .execute()
-            )
+        # Eksik opsiyonel sütunlardan (is_banned, saved_to_calendar) etkilenmemek için select("*") kullan
+        att_res = (
+            read_db.table("event_attendees")
+            .select("*")
+            .eq("user_id", clean_uid)
+            .limit(120)
+            .execute()
+        )
+        candidate_ids: List[str] = [
+            str(r.get("event_id") or "").strip()
+            for r in (att_res.data or [])
+            if str(r.get("event_id") or "").strip()
+            and not bool(r.get("is_banned"))
+            and r.get("saved_to_calendar") is not False
+            and str(r.get("event_id") or "").strip() not in removed_for_user
+        ]
+        for added_eid in added_for_user:
+            if added_eid and added_eid not in removed_for_user:
+                candidate_ids.append(str(added_eid).strip())
+
         missing_attended_ids = [
             eid
-            for eid in dict.fromkeys(
-                str(r.get("event_id") or "").strip()
-                for r in (att_res.data or [])
-                if str(r.get("event_id") or "").strip()
-                and not bool(r.get("is_banned"))
-                and r.get("saved_to_calendar") is not False
-                and str(r.get("event_id") or "").strip() not in removed_for_user
-            )
-            if eid not in my_events_map
+            for eid in dict.fromkeys(candidate_ids)
+            if eid and eid not in my_events_map
         ]
         if missing_attended_ids:
             for i in range(0, len(missing_attended_ids), 100):

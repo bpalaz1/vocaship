@@ -443,6 +443,10 @@ export default function EventsDiscoverPage() {
   const [favoriteEvents, setFavoriteEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [calendarToast, setCalendarToast] = useState<{
+    type: "error" | "success";
+    message: string;
+  } | null>(null);
 
   // Ana Görünüm Sekmesi: 'clubs' (Kulüpler Vitrini) | 'favorites' (Favorilerim) | 'calendar' (Takvim & Arşiv)
   const [activeTab, setActiveTab] = useState<"clubs" | "favorites" | "calendar">("clubs");
@@ -602,6 +606,16 @@ export default function EventsDiscoverPage() {
     []
   );
 
+  const showCalendarError = useCallback((message: string) => {
+    setCalendarToast({ type: "error", message });
+  }, []);
+
+  useEffect(() => {
+    if (!calendarToast) return;
+    const timer = setTimeout(() => setCalendarToast(null), 4500);
+    return () => clearTimeout(timer);
+  }, [calendarToast]);
+
   // Kartlardan veya Takvim & Arşiv modalından Favori/Takvim değiştiğinde her iki görünümü anında senkronize et
   useEffect(() => {
     const onScheduleUpdated = () => {
@@ -615,11 +629,19 @@ export default function EventsDiscoverPage() {
         handleEventCalendarToggle(detail.eventId, detail.inCalendar, detail.event);
       }
     };
+    const onCalendarError = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ message?: string }>).detail;
+      if (detail?.message) {
+        setCalendarToast({ type: "error", message: detail.message });
+      }
+    };
     window.addEventListener("vocaship-schedule-updated", onScheduleUpdated);
     window.addEventListener("vocaship-event-calendar-toggled", onCalendarToggled);
+    window.addEventListener("vocaship-event-calendar-error", onCalendarError);
     return () => {
       window.removeEventListener("vocaship-schedule-updated", onScheduleUpdated);
       window.removeEventListener("vocaship-event-calendar-toggled", onCalendarToggled);
+      window.removeEventListener("vocaship-event-calendar-error", onCalendarError);
     };
   }, [handleEventCalendarToggle]);
 
@@ -1018,6 +1040,7 @@ export default function EventsDiscoverPage() {
                     key={`fav-tab-${ev.id}`}
                     event={ev}
                     onCalendarToggle={handleEventCalendarToggle}
+                    onCalendarError={showCalendarError}
                   />
                 ))}
               </div>
@@ -1340,6 +1363,7 @@ export default function EventsDiscoverPage() {
                   key={`fav-sec-${ev.id}`}
                   event={ev}
                   onCalendarToggle={handleEventCalendarToggle}
+                  onCalendarError={showCalendarError}
                 />
               ))}
             </div>
@@ -1429,6 +1453,7 @@ export default function EventsDiscoverPage() {
                       event={ev}
                       featured
                       onCalendarToggle={handleEventCalendarToggle}
+                      onCalendarError={showCalendarError}
                     />
                   ))}
                 </div>
@@ -1543,6 +1568,7 @@ export default function EventsDiscoverPage() {
                       key={ev.id}
                       event={ev}
                       onCalendarToggle={handleEventCalendarToggle}
+                      onCalendarError={showCalendarError}
                     />
                   ))}
                 </div>
@@ -1621,6 +1647,28 @@ export default function EventsDiscoverPage() {
           setShowPayoutModal(true);
         }}
       />
+
+      {/* Favori / Takvim Hata veya Bilgi Toast'u */}
+      {calendarToast && (
+        <div
+          role="alert"
+          className={`fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-50 max-w-sm px-4 py-3 rounded-2xl border shadow-2xl flex items-center gap-3 text-xs font-bold animate-in fade-in slide-in-from-bottom-2 duration-200 ${
+            calendarToast.type === "error"
+              ? "bg-rose-950/95 border-rose-500/60 text-rose-100"
+              : "bg-emerald-950/95 border-emerald-500/60 text-emerald-100"
+          }`}
+        >
+          <span className="flex-1 leading-snug">{calendarToast.message}</span>
+          <button
+            type="button"
+            onClick={() => setCalendarToast(null)}
+            className="p-1 rounded-lg hover:bg-white/10 text-current cursor-pointer shrink-0"
+            aria-label="Close"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Ücretli Sınıf Açılışı İçin Hakediş / IBAN Penceresi */}
       <PayoutSetupModal

@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 
-from app.core.database import get_db
+from app.core.database import get_db, get_write_db
 from app.schemas.events import (
     EventActionRequest,
     EventCheckoutRequest,
@@ -95,6 +95,7 @@ _EVENT_PDF_DIR = (
 )
 _EVENT_BOARD_META: Dict[str, Dict[str, Any]] = {}
 _CALENDAR_REMOVED_EVENTS: Dict[str, set] = {}
+_CALENDAR_ADDED_EVENTS: Dict[str, set] = {}
 _ALLOWED_EVENT_BOARD_FILE_MIME: Dict[str, tuple[str, str]] = {
     ".pdf": ("application/pdf", "pdf"),
     ".doc": ("application/msword", "word"),
@@ -570,40 +571,57 @@ def discover_events(
         pre_filtered.append(ev)
 
     # Kullanıcının favori / takvim kayıtlarını (event_attendees) tek sorguda çek
+    # ÖNEMLİ: Eksik opsiyonel sütunlardan (is_banned, saved_to_calendar) etkilenmemek için select("*") kullan
+    read_db = get_write_db() or db
     user_att_by_event: Dict[str, Dict[str, Any]] = {}
     removed_for_user: set = set()
+    added_for_user: set = set()
     favorite_candidate_ids: List[str] = []
     if clean_uid_for_discover:
         try:
-            try:
-                att_res = (
-                    db.table("event_attendees")
-                    .select("event_id, role, payment_status, is_banned, saved_to_calendar")
-                    .eq("user_id", clean_uid_for_discover)
-                    .execute()
-                )
-            except Exception:
-                att_res = (
-                    db.table("event_attendees")
-                    .select("event_id, role, payment_status, is_banned")
-                    .eq("user_id", clean_uid_for_discover)
-                    .execute()
-                )
+            att_res = (
+                read_db.table("event_attendees")
+                .select("*")
+                .eq("user_id", clean_uid_for_discover)
+                .execute()
+            )
             for row in (att_res.data or []):
                 eid = str(row.get("event_id") or "").strip()
                 if eid:
                     user_att_by_event[eid] = dict(row)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(f"[Events Discover] event_attendees lookup warning for {clean_uid_for_discover}: {exc}")
 
         removed_for_user = _CALENDAR_REMOVED_EVENTS.get(clean_uid_for_discover.lower(), set())
-        favorite_candidate_ids = [
-            eid
-            for eid, att in user_att_by_event.items()
-            if not bool(att.get("is_banned"))
-            and att.get("saved_to_calendar") is not False
-            and eid not in removed_for_user
-        ]
+        added_for_user = _CALENDAR_ADDED_EVENTS.get(clean_uid_for_discover.lower(), set())
+        fav_id_set: List[str] = []
+        seen_fav: set = set()
+        for eid, att in user_att_by_event.items():
+            if (
+                not bool(att.get("is_banned"))
+                and att.get("saved_to_calendar") is not False
+                and eid not in removed_for_user
+                and eid not in seen_fav
+            ):
+                seen_fav.add(eid)
+                fav_id_set.append(eid)
+        for eid in added_for_user:
+            if eid not in removed_for_user and eid not in seen_fav:
+                seen_fav.add(eid)
+                fav_id_set.append(eid)
+        favorite_candidate_ids = fav_id_set
+
+        # Vitrin dışında kalan (ör. draft_invite_only) favori etkinlikler varsa tek sorguda tamamla
+        missing_fav_ids = [eid for eid in favorite_candidate_ids if eid not in deduped]
+        if missing_fav_ids:
+            try:
+                m_res = read_db.table("events").select("*").in_("id", missing_fav_ids[:100]).execute()
+                for mev in (m_res.data or []):
+                    meid = str(mev.get("id") or "").strip()
+                    if meid and meid not in deduped:
+                        deduped[meid] = dict(mev)
+            except Exception as exc:
+                logger.debug(f"[Events Discover] Missing favorite fetch warning: {exc}")
 
     # Tek seferde zenginleştir (vitrin + host aktif kulüpleri + aktif favori kulüpleri — N+1 yok)
     combined_for_enrich_map: Dict[str, Dict[str, Any]] = {}
@@ -622,14 +640,14 @@ def discover_events(
             if fav_st not in _CLOSED_EVENT_STATUSES:
                 combined_for_enrich_map[fav_eid] = fav_ev
 
-    all_enriched = enrich_and_rank_events(db, list(combined_for_enrich_map.values()))
+    all_enriched = enrich_and_rank_events(read_db, list(combined_for_enrich_map.values()))
     enriched_by_id = {str(item.get("id") or "").strip(): item for item in all_enriched}
 
     if clean_uid_for_discover and all_enriched:
         # Ücretli etkinliklerde cüzdan bloke kontrolünü tek toplu sorguda yap (N+1 yok)
         has_any_paid = any(float(item.get("price") or 0.0) > 0.0 for item in all_enriched)
         user_locked_event_ids = (
-            _fetch_user_locked_event_ids(db, clean_uid_for_discover) if has_any_paid else set()
+            _fetch_user_locked_event_ids(read_db, clean_uid_for_discover) if has_any_paid else set()
         )
 
         for item in all_enriched:
@@ -653,10 +671,15 @@ def discover_events(
             in_cal = bool(
                 is_ev_host
                 or (
-                    att is not None
-                    and not bool(att.get("is_banned"))
-                    and att.get("saved_to_calendar") is not False
-                    and eid not in removed_for_user
+                    eid not in removed_for_user
+                    and (
+                        eid in added_for_user
+                        or (
+                            att is not None
+                            and not bool(att.get("is_banned"))
+                            and att.get("saved_to_calendar") is not False
+                        )
+                    )
                 )
             )
             item["is_registered"] = is_reg
@@ -892,13 +915,19 @@ def get_event_by_invite_slug(
         else (str(user_att.get("role")) if (user_att and user_att.get("role")) else None)
     )
     removed_set = _CALENDAR_REMOVED_EVENTS.get(clean_uid.lower(), set()) if clean_uid else set()
+    added_set = _CALENDAR_ADDED_EVENTS.get(clean_uid.lower(), set()) if clean_uid else set()
     in_calendar = bool(
         is_ev_host
         or (
-            user_att is not None
-            and not bool(user_att.get("is_banned"))
-            and user_att.get("saved_to_calendar") is not False
-            and ev_id not in removed_set
+            ev_id not in removed_set
+            and (
+                ev_id in added_set
+                or (
+                    user_att is not None
+                    and not bool(user_att.get("is_banned"))
+                    and user_att.get("saved_to_calendar") is not False
+                )
+            )
         )
     )
 
@@ -1056,7 +1085,8 @@ def add_event_to_user_calendar(
     Kullanıcının açıkça 'Takvime Ekle' tıklamasıyla kulübü yalnızca VocaShip'in yerleşik
     Takvim & Arşiv (WeeklyScheduleGrid) görünümüne ekler.
     """
-    event_row = _get_event_by_id(db, event_id)
+    write_db = get_write_db() or db
+    event_row = _get_event_by_id(write_db, event_id)
     if not event_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
 
@@ -1067,27 +1097,29 @@ def add_event_to_user_calendar(
     clean_uid = payload.user_id.strip()
     event_host_id = str(event_row.get("host_id") or "").strip()
     is_host = clean_uid.lower() == event_host_id.lower()
-    if not is_host and _is_user_banned_from_event(db, event_id, clean_uid):
+    if not is_host and _is_user_banned_from_event(write_db, event_id, clean_uid):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_BANNED_DETAIL_MESSAGE)
 
-    # Daha önce takvimden çıkarıldıysa işareti temizle
+    # Daha önce takvimden çıkarıldıysa işareti temizle ve bellek içi favori listesine ekle
     _CALENDAR_REMOVED_EVENTS.get(clean_uid.lower(), set()).discard(event_id)
+    _CALENDAR_ADDED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
 
-    stats_before = fetch_event_attendee_stats(db, event_id)
+    stats_before = fetch_event_attendee_stats(write_db, event_id)
     if is_host:
         return {
             "event_id": event_id,
             "user_id": clean_uid,
             "in_calendar": True,
+            "is_favorite": True,
             "is_host": True,
             "speaker_count": stats_before["speaker_count"],
             "total_attendees": stats_before["total_attendees"],
         }
 
-    existing_att = _get_user_event_attendee(db, event_id, clean_uid)
+    existing_att = _get_user_event_attendee(write_db, event_id, clean_uid)
     if existing_att:
         try:
-            _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": True})
+            _safe_update_row(write_db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": True})
         except Exception:
             pass
     else:
@@ -1097,27 +1129,41 @@ def add_event_to_user_calendar(
         initial_pay_status = (
             "free"
             if event_price <= 0.0
-            else ("paid" if _has_active_event_wallet_lock(db, event_id, clean_uid) else "pending")
+            else ("paid" if _has_active_event_wallet_lock(write_db, event_id, clean_uid) else "pending")
         )
-        attendee_record = {
+        base_record = {
             "id": str(uuid.uuid4()),
             "event_id": event_id,
             "user_id": clean_uid,
             "role": assigned_role,
-            "payment_status": initial_pay_status,
             "saved_to_calendar": True,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
-        try:
-            _safe_insert_row(db, "event_attendees", attendee_record)
-        except Exception as exc:
-            logger.error(f"[Events Calendar Add] Insert error: {exc}")
+        inserted = False
+        last_insert_err: Optional[Exception] = None
+        for pay_candidate in (initial_pay_status, "unpaid", "free", None):
+            rec = dict(base_record)
+            if pay_candidate is not None:
+                rec["payment_status"] = pay_candidate
+            try:
+                _safe_insert_row(write_db, "event_attendees", rec)
+                inserted = True
+                break
+            except Exception as exc:
+                last_insert_err = exc
+                err_low = str(exc).lower()
+                if "duplicate" in err_low or "unique" in err_low or "23505" in err_low:
+                    inserted = True
+                    break
+                continue
+        if not inserted and last_insert_err is not None:
+            logger.error(f"[Events Calendar Add] Insert error for {event_id}/{clean_uid}: {last_insert_err}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Etkinlik takvime eklenemedi.",
+                detail=f"Etkinlik favori ve takvime eklenemedi: {last_insert_err}",
             )
 
-    stats_after = fetch_event_attendee_stats(db, event_id)
+    stats_after = fetch_event_attendee_stats(write_db, event_id)
     return {
         "event_id": event_id,
         "user_id": clean_uid,
@@ -1140,7 +1186,8 @@ def remove_event_from_user_calendar(
     Kullanıcının eklediği kulübü VocaShip yerleşik takviminden çıkarır.
     Ücretli biletli katılımcıların ödeme kaydını silmez, yalnızca takvim görünümünden gizler.
     """
-    event_row = _get_event_by_id(db, event_id)
+    write_db = get_write_db() or db
+    event_row = _get_event_by_id(write_db, event_id)
     if not event_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
 
@@ -1156,30 +1203,29 @@ def remove_event_from_user_calendar(
             "detail": "Kendi yönettiğiniz kulübü takvimden çıkaramazsınız.",
         }
 
-    existing_att = _get_user_event_attendee(db, event_id, clean_uid)
+    _CALENDAR_ADDED_EVENTS.get(clean_uid.lower(), set()).discard(event_id)
+    _CALENDAR_REMOVED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
+
+    existing_att = _get_user_event_attendee(write_db, event_id, clean_uid)
     if existing_att:
         pay_st = str(existing_att.get("payment_status") or "").strip().lower()
         if pay_st == "paid":
-            # Ücretli bilet hakkını koru, sadece takvimden gizle
-            _CALENDAR_REMOVED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
+            # Ücretli bilet hakkını koru, sadece favori/takvim görünümünden gizle
             try:
-                _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": False})
+                _safe_update_row(write_db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": False})
             except Exception:
                 pass
         else:
-            _CALENDAR_REMOVED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
             try:
-                db.table("event_attendees").delete().eq("id", str(existing_att["id"])).execute()
+                write_db.table("event_attendees").delete().eq("id", str(existing_att["id"])).execute()
             except Exception as exc:
                 logger.warning(f"[Events Calendar Remove] Delete warning: {exc}")
                 try:
-                    _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": False})
+                    _safe_update_row(write_db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": False})
                 except Exception:
                     pass
-    else:
-        _CALENDAR_REMOVED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
 
-    stats_after = fetch_event_attendee_stats(db, event_id)
+    stats_after = fetch_event_attendee_stats(write_db, event_id)
     return {
         "event_id": event_id,
         "user_id": clean_uid,

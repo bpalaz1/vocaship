@@ -38,6 +38,7 @@ export interface EventCardProps {
   event: EventItem;
   featured?: boolean;
   onCalendarToggle?: (eventId: string, nextInCalendar: boolean, event: EventItem) => void;
+  onCalendarError?: (message: string) => void;
 }
 
 const CLUB_TYPE_META: Record<
@@ -77,7 +78,12 @@ const CLUB_TYPE_META: Record<
   },
 };
 
-export default function EventCard({ event, featured = false, onCalendarToggle }: EventCardProps) {
+export default function EventCard({
+  event,
+  featured = false,
+  onCalendarToggle,
+  onCalendarError,
+}: EventCardProps) {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
   const { t, language } = useLanguage();
@@ -175,14 +181,46 @@ export default function EventCard({ event, featured = false, onCalendarToggle }:
       );
       return;
     }
-    if (!currentUserId) return;
+    if (!currentUserId) {
+      const msg = t(
+        "ev_create_err_no_user",
+        "Oturum kimliği bulunamadı. Lütfen yeniden giriş yapın."
+      );
+      onCalendarError?.(msg);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("vocaship-event-calendar-error", { detail: { message: msg } })
+        );
+      }
+      return;
+    }
+
+    const prevAdded = addedToCalendar;
+    const nextAdded = !prevAdded;
+    const optimisticEvent: EventItem = {
+      ...event,
+      in_calendar: nextAdded,
+      is_favorite: nextAdded,
+    };
+
+    // 1. Optimistic update — hem kart, hem Önerilenler/Tüm Kulüpler, hem Favorilerim sayacı anında güncellensin
+    setAddedToCalendar(nextAdded);
+    onCalendarToggle?.(event.id, nextAdded, optimisticEvent);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("vocaship-event-calendar-toggled", {
+          detail: { eventId: event.id, inCalendar: nextAdded, event: optimisticEvent },
+        })
+      );
+    }
 
     setAddingCalendar(true);
     try {
       const cleanBase = API_BASE.replace(/\/+$/, "");
       const token = getAuthToken();
-      if (addedToCalendar) {
-        const res = await fetch(
+      let res: Response;
+      if (prevAdded) {
+        res = await fetch(
           `${cleanBase}/api/v1/events/${encodeURIComponent(
             event.id
           )}/calendar?user_id=${encodeURIComponent(currentUserId)}`,
@@ -191,25 +229,10 @@ export default function EventCard({ event, featured = false, onCalendarToggle }:
             headers: token ? { Authorization: `Bearer ${token}` } : undefined,
           }
         );
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data && typeof data.speaker_count === "number") {
-            setLiveSpeakerCount(data.speaker_count);
-          }
-          setAddedToCalendar(false);
-          onCalendarToggle?.(event.id, false, { ...event, in_calendar: false, is_favorite: false });
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("vocaship-event-calendar-toggled", {
-                detail: { eventId: event.id, inCalendar: false, event: { ...event, in_calendar: false, is_favorite: false } },
-              })
-            );
-          }
-        }
       } else {
         // İlk Favori & Takvime Ekle tıklamasında nazikçe tarayıcı hatırlatma izni iste
         void requestSessionNotificationPermission(false);
-        const res = await fetch(
+        res = await fetch(
           `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/calendar`,
           {
             method: "POST",
@@ -220,27 +243,55 @@ export default function EventCard({ event, featured = false, onCalendarToggle }:
             body: JSON.stringify({ user_id: currentUserId }),
           }
         );
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data && typeof data.speaker_count === "number") {
-            setLiveSpeakerCount(data.speaker_count);
-          }
-          setAddedToCalendar(true);
-          onCalendarToggle?.(event.id, true, { ...event, in_calendar: true, is_favorite: true });
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("vocaship-event-calendar-toggled", {
-                detail: { eventId: event.id, inCalendar: true, event: { ...event, in_calendar: true, is_favorite: true } },
-              })
-            );
-          }
-        }
+      }
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        const detail =
+          (typeof errBody?.detail === "string" && errBody.detail) ||
+          t(
+            "events_fav_sync_error",
+            "Favori ve takvim güncellenemedi. Lütfen tekrar deneyin."
+          );
+        throw new Error(detail);
+      }
+
+      const data = await res.json().catch(() => null);
+      if (data && typeof data.speaker_count === "number") {
+        setLiveSpeakerCount(data.speaker_count);
       }
       if (typeof window !== "undefined") {
         try {
           window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${currentUserId}`);
         } catch {}
         window.dispatchEvent(new Event("vocaship-schedule-updated"));
+      }
+    } catch (err) {
+      // Hata durumunda optimistic state'i geri al ve kullanıcıya net toast göster
+      const rolledBackEvent: EventItem = {
+        ...event,
+        in_calendar: prevAdded,
+        is_favorite: prevAdded,
+      };
+      setAddedToCalendar(prevAdded);
+      onCalendarToggle?.(event.id, prevAdded, rolledBackEvent);
+      const errMsg =
+        err instanceof Error && err.message
+          ? err.message
+          : t(
+              "events_fav_sync_error",
+              "Favori ve takvim güncellenemedi. Lütfen tekrar deneyin."
+            );
+      onCalendarError?.(errMsg);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("vocaship-event-calendar-toggled", {
+            detail: { eventId: event.id, inCalendar: prevAdded, event: rolledBackEvent },
+          })
+        );
+        window.dispatchEvent(
+          new CustomEvent("vocaship-event-calendar-error", { detail: { message: errMsg } })
+        );
       }
     } finally {
       setAddingCalendar(false);
@@ -312,31 +363,73 @@ export default function EventCard({ event, featured = false, onCalendarToggle }:
             </span>
           </div>
 
-          {isLive ? (
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-black tracking-wide animate-pulse ${
-                isDark
-                  ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
-                  : "bg-rose-100 border-rose-300 text-rose-700"
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-              <span>🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}</span>
-            </span>
-          ) : event.visibility_status !== "completed" && event.visibility_status !== "expired" ? (
-            <span
-              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
-                isDark
-                  ? "bg-slate-800/90 border-slate-700 text-slate-300"
-                  : "bg-slate-100 border-slate-300 text-slate-700"
-              }`}
-            >
-              <span>
-                📅 {t("events_badge_scheduled", "Planlandı")}
-                {localClock ? ` • ${localClock}` : ""}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isLive ? (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-black tracking-wide animate-pulse ${
+                  isDark
+                    ? "bg-rose-500/20 border-rose-500/50 text-rose-300"
+                    : "bg-rose-100 border-rose-300 text-rose-700"
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                <span>🔴 {t("events_time_live", "Şu An Canlı").toUpperCase()}</span>
               </span>
-            </span>
-          ) : null}
+            ) : event.visibility_status !== "completed" && event.visibility_status !== "expired" ? (
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
+                  isDark
+                    ? "bg-slate-800/90 border-slate-700 text-slate-300"
+                    : "bg-slate-100 border-slate-300 text-slate-700"
+                }`}
+              >
+                <span>
+                  📅 {t("events_badge_scheduled", "Planlandı")}
+                  {localClock ? ` • ${localClock}` : ""}
+                </span>
+              </span>
+            ) : null}
+
+            {/* SAĞ ÜST AYRI FAVORİ YILDIZ / TİK BUTONU (Başkalarının aktif kulüpleri için) */}
+            {!isClosed && !isEventHost && (
+              <button
+                type="button"
+                disabled={addingCalendar}
+                onClick={(e) => void handleToggleCalendar(e)}
+                aria-pressed={addedToCalendar}
+                aria-label={
+                  addedToCalendar
+                    ? t("event_fav_added", "Favoride • Takvimde")
+                    : t("event_fav_add", "Favoriye & Takvime Ekle")
+                }
+                title={
+                  addedToCalendar
+                    ? t("event_fav_added", "Favoride ve Takvimde")
+                    : t("event_fav_add", "Favoriye ve Takvime Ekle")
+                }
+                className={`inline-flex items-center justify-center gap-0.5 h-7 px-2 rounded-full border transition-all cursor-pointer active:scale-95 disabled:opacity-60 shrink-0 ${
+                  addedToCalendar
+                    ? isDark
+                      ? "bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
+                      : "bg-amber-100 border-amber-400 text-amber-800 shadow-xs"
+                    : isDark
+                    ? "bg-slate-950/75 hover:bg-amber-500/15 border-slate-700 hover:border-amber-400/60 text-slate-400 hover:text-amber-300"
+                    : "bg-white hover:bg-amber-50 border-slate-300 hover:border-amber-400 text-slate-500 hover:text-amber-700"
+                }`}
+              >
+                {addingCalendar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : addedToCalendar ? (
+                  <>
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </>
+                ) : (
+                  <Star className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Başlık */}
