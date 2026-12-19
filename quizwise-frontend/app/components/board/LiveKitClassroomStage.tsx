@@ -699,7 +699,7 @@ export function TeamsParticipantGallery({
         key={`${p.identity}-${trackRef.source}`}
         className={`group relative rounded-xl overflow-hidden bg-slate-950 border transition-all ${
           isHorizontal
-            ? "w-36 sm:w-44 shrink-0 h-full aspect-video"
+            ? "h-full aspect-video min-w-[136px] shrink-0"
             : isLarge
             ? "aspect-video w-full"
             : "aspect-video w-full"

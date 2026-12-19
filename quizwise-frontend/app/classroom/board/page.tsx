@@ -115,6 +115,7 @@ import {
 import {
   useVideoDockPosition,
   getDockContainerFlexClass,
+  VideoDockSplitter,
 } from "../../components/board/useVideoDockPosition";
 import { API_BASE } from "../../config";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
@@ -599,6 +600,11 @@ function SmartBoardConsoleInner({
     effectiveDockPosition: videoDockPosition,
     setDockPosition: setVideoDockPosition,
     isHorizontal: isVideoDockHorizontal,
+    videoPanelWidth,
+    videoPanelHeight,
+    setVideoPanelWidth,
+    setVideoPanelHeight,
+    resetVideoPanelSize,
   } = useVideoDockPosition("right");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -1388,7 +1394,7 @@ function SmartBoardConsoleInner({
       observer?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
     };
-  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl, docVirtualHeight, videoDockPosition]);
+  }, [syncCanvasSize, pdfUrl, pdfPageImages, isScreenSharing, scale, isTeacher, instructorLive, isWhiteboardOpen, boardBackground, boardTemplate, allowStudentDraw, activeFileType, wordHtml, activeExcelSheet, pptSlides, imageFileUrl, docVirtualHeight, videoDockPosition, videoPanelWidth, videoPanelHeight]);
 
   // Arka Planda Canlı Ses Dinleme (Web Speech API) - Kameraya ASLA dokunmaz!
   useEffect(() => {
@@ -5857,14 +5863,30 @@ function SmartBoardConsoleInner({
           </div>
         </section>
 
+        {/* SÜRÜKLENEBİLİR AYRAÇ (TAHTA ↔ KATILIMCI KAMERA PANELİ) */}
+        <VideoDockSplitter
+          dockPosition={videoDockPosition}
+          videoPanelWidth={videoPanelWidth}
+          videoPanelHeight={videoPanelHeight}
+          onResizeWidth={setVideoPanelWidth}
+          onResizeHeight={setVideoPanelHeight}
+          onResetSize={resetVideoPanelSize}
+          hideBelowLg
+        />
+
         {/* 4 YÖNLÜ KONUMLANDIRILABİLİR TEAMS KATILIMCI GALERİSİ & DERS EYLEMLERİ */}
         <aside
+          style={
+            isVideoDockHorizontal
+              ? { height: `${videoPanelHeight}px` }
+              : { width: `${videoPanelWidth}px` }
+          }
           className={`hidden lg:flex shrink-0 bg-slate-900 border-slate-800 overflow-hidden select-none z-20 ${
             isVideoDockHorizontal
-              ? `w-full h-28 sm:h-32 flex-row items-center gap-2.5 px-3 py-1.5 ${
+              ? `w-full flex-row items-center gap-2.5 px-3 py-1.5 ${
                   videoDockPosition === "top" ? "border-b" : "border-t"
                 }`
-              : `w-64 xl:w-72 flex-col gap-3 p-3 h-full ${
+              : `flex-col gap-3 p-3 h-full ${
                   videoDockPosition === "left" ? "border-r" : "border-l"
                 }`
           }`}

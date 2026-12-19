@@ -62,6 +62,7 @@ import {
   useVideoDockPosition,
   getDockContainerFlexClass,
   VideoDockSwitcher,
+  VideoDockSplitter,
 } from "../../components/board/useVideoDockPosition";
 import { requestSessionNotificationPermission } from "../../utils/calendarUtils";
 import WalletTopUpModal, {
@@ -216,6 +217,11 @@ function ClubLiveStage({
     effectiveDockPosition: videoDockPosition,
     setDockPosition: setVideoDockPosition,
     isHorizontal: isVideoDockHorizontal,
+    videoPanelWidth,
+    videoPanelHeight,
+    setVideoPanelWidth,
+    setVideoPanelHeight,
+    resetVideoPanelSize,
   } = useVideoDockPosition("right");
 
   const virtualBg = useVirtualBackground({
@@ -912,7 +918,7 @@ function ClubLiveStage({
       <main
         className={`flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-4 ${getDockContainerFlexClass(
           videoDockPosition
-        )} gap-4 min-h-0`}
+        )} gap-2 min-h-0`}
       >
         {/* MERKEZ SAHNE (AMAÇ & SORULAR / AKILLI TAHTA) */}
         <section className="flex-1 min-w-0 min-h-0 flex flex-col gap-4">
@@ -1259,20 +1265,37 @@ function ClubLiveStage({
           )}
         </section>
 
+        {/* SÜRÜKLENEBİLİR AYRAÇ (TAHTA ↔ KATILIMCI KAMERA PANELİ) */}
+        <VideoDockSplitter
+          dockPosition={videoDockPosition}
+          videoPanelWidth={videoPanelWidth}
+          videoPanelHeight={videoPanelHeight}
+          onResizeWidth={setVideoPanelWidth}
+          onResizeHeight={setVideoPanelHeight}
+          onResetSize={resetVideoPanelSize}
+        />
+
         {/* 4 YÖNLÜ KONUMLANDIRILABİLİR KAMERA GALERİSİ & MODERASYON PANELİ */}
         <aside
-          className={`shrink-0 flex flex-col gap-3 ${
-            isVideoDockHorizontal ? "w-full" : "w-64 lg:w-72 xl:w-80"
+          style={
+            isVideoDockHorizontal
+              ? { height: `${videoPanelHeight}px` }
+              : { width: `${videoPanelWidth}px` }
+          }
+          className={`shrink-0 flex flex-col gap-3 min-w-0 min-h-0 ${
+            isVideoDockHorizontal ? "w-full overflow-hidden" : ""
           }`}
         >
           <div
             className={`rounded-3xl border ${
-              isVideoDockHorizontal ? "p-3 space-y-2" : "p-4 space-y-3"
+              isVideoDockHorizontal
+                ? "p-2.5 h-full flex flex-col gap-2 overflow-hidden"
+                : "p-4 space-y-3"
             } ${
               isDark ? "bg-slate-900/90 border-slate-800 shadow-xl" : "bg-[#f8fafc] border-slate-300 shadow-sm"
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2
                   className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 truncate ${
@@ -1297,7 +1320,7 @@ function ClubLiveStage({
             <div
               className={
                 isVideoDockHorizontal
-                  ? "flex flex-row items-center gap-2.5 overflow-x-auto overflow-y-hidden h-28 sm:h-32 pb-1"
+                  ? "flex-1 min-h-0 flex flex-row items-center gap-2.5 overflow-x-auto overflow-y-hidden pb-0.5"
                   : `grid gap-2.5 max-h-[60vh] overflow-y-auto pr-0.5 ${
                       participants.length <= 3 ? "grid-cols-1" : "grid-cols-2"
                     }`
@@ -1318,7 +1341,7 @@ function ClubLiveStage({
                   <div
                     key={p.identity}
                     className={`relative aspect-video rounded-2xl bg-slate-950 overflow-hidden border-2 transition-all ${
-                      isVideoDockHorizontal ? "w-36 sm:w-44 shrink-0 h-full" : "w-full"
+                      isVideoDockHorizontal ? "h-full min-w-[120px] shrink-0" : "w-full"
                     } ${
                       hasRaisedHand
                         ? "border-amber-400 ring-2 ring-amber-400/50 shadow-lg shadow-amber-500/25"
