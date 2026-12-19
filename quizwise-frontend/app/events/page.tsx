@@ -1330,29 +1330,12 @@ export default function EventsDiscoverPage() {
             </div>
           </div>
 
-          {/* İNCE HIZLI KARAR FİLTRE ŞERİDİ (Çocuklar 7–12 • Ücretsiz • Yeri Olanlar • 20–30 dk) */}
+          {/* İNCE HIZLI KARAR FİLTRE ŞERİDİ (Ücretsiz • Yeri Olanlar • 20–30 dk) */}
           <div
             className={`mt-2 pt-2 border-t flex flex-wrap items-center gap-1.5 ${
               isDark ? "border-slate-800/75" : "border-slate-200"
             }`}
           >
-            <button
-              type="button"
-              onClick={() =>
-                setAgeGroupFilter((prev) => (prev === "kids" ? "all" : "kids"))
-              }
-              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
-                ageGroupFilter === "kids"
-                  ? "bg-sky-600 border-sky-400 text-white shadow-xs"
-                  : isDark
-                  ? "bg-slate-950/75 border-slate-800 text-slate-300 hover:border-sky-500/50 hover:text-white"
-                  : "bg-white border-slate-300 text-slate-700 hover:border-sky-400 hover:text-slate-950"
-              }`}
-            >
-              <span>🧒</span>
-              <span>{t("quick_filter_kids", "Çocuklar (7–12)")}</span>
-            </button>
-
             <button
               type="button"
               onClick={() => setOnlyFree((prev) => !prev)}
