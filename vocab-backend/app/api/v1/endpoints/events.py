@@ -94,6 +94,7 @@ _EVENT_PDF_DIR = (
     else os.path.join(tempfile.gettempdir(), "vocaship_event_pdfs")
 )
 _EVENT_BOARD_META: Dict[str, Dict[str, Any]] = {}
+_CALENDAR_REMOVED_EVENTS: Dict[str, set] = {}
 _ALLOWED_EVENT_BOARD_FILE_MIME: Dict[str, tuple[str, str]] = {
     ".pdf": ("application/pdf", "pdf"),
     ".doc": ("application/msword", "word"),
@@ -605,18 +606,28 @@ def discover_events(
     if clean_uid_for_discover and ranked:
         user_att_by_event: Dict[str, Dict[str, Any]] = {}
         try:
-            att_res = (
-                db.table("event_attendees")
-                .select("event_id, role, payment_status, is_banned")
-                .eq("user_id", clean_uid_for_discover)
-                .execute()
-            )
+            try:
+                att_res = (
+                    db.table("event_attendees")
+                    .select("event_id, role, payment_status, is_banned, saved_to_calendar")
+                    .eq("user_id", clean_uid_for_discover)
+                    .execute()
+                )
+            except Exception:
+                att_res = (
+                    db.table("event_attendees")
+                    .select("event_id, role, payment_status, is_banned")
+                    .eq("user_id", clean_uid_for_discover)
+                    .execute()
+                )
             for row in (att_res.data or []):
                 eid = str(row.get("event_id") or "").strip()
                 if eid:
                     user_att_by_event[eid] = dict(row)
         except Exception:
             pass
+
+        removed_for_user = _CALENDAR_REMOVED_EVENTS.get(clean_uid_for_discover.lower(), set())
 
         # Ücretli etkinliklerde cüzdan bloke kontrolünü tek toplu sorguda yap (N+1 yok)
         has_any_paid = any(float(item.get("price") or 0.0) > 0.0 for item in ranked)
@@ -642,7 +653,17 @@ def discover_events(
                 or (att is not None and not bool(att.get("is_banned")))
                 or (ev_price > 0.0 and has_paid_ticket)
             )
+            in_cal = bool(
+                is_ev_host
+                or (
+                    att is not None
+                    and not bool(att.get("is_banned"))
+                    and att.get("saved_to_calendar") is not False
+                    and eid not in removed_for_user
+                )
+            )
             item["is_registered"] = is_reg
+            item["in_calendar"] = in_cal
             item["user_has_paid"] = has_paid_ticket
             item["payment_status"] = (
                 "host"
@@ -733,6 +754,7 @@ def get_my_managed_events(
             "listener_count": stats["listener_count"],
             "total_attendees": stats["total_attendees"],
             "spots_remaining": max(0, max_participants - stats["speaker_count"]),
+            "in_calendar": True,
         })
 
     return {
@@ -835,6 +857,16 @@ def get_event_by_invite_slug(
         if is_ev_host
         else (str(user_att.get("role")) if (user_att and user_att.get("role")) else None)
     )
+    removed_set = _CALENDAR_REMOVED_EVENTS.get(clean_uid.lower(), set()) if clean_uid else set()
+    in_calendar = bool(
+        is_ev_host
+        or (
+            user_att is not None
+            and not bool(user_att.get("is_banned"))
+            and user_att.get("saved_to_calendar") is not False
+            and ev_id not in removed_set
+        )
+    )
 
     return {
         **event_row,
@@ -851,6 +883,7 @@ def get_event_by_invite_slug(
         "linked_class_slug": linked_class.get("invite_slug") if linked_class else None,
         "user_has_paid": user_has_paid,
         "is_registered": is_registered,
+        "in_calendar": in_calendar,
         "payment_status": resolved_payment_status,
         "user_role": resolved_user_role,
     }
@@ -965,11 +998,158 @@ def register_for_event(
         "event_id": event_id,
         "user_id": payload.user_id,
         "role": assigned_role,
+        "in_calendar": True,
         "speaker_count": stats_after["speaker_count"],
         "listener_count": stats_after["listener_count"],
         "total_attendees": total_attendees,
         "visibility_status": new_visibility_status,
         "promoted_to_public": promoted_to_public,
+    }
+
+
+# =========================================================================
+# 4B. UYGULAMA İÇİ TAKVİME EKLE / ÇIKAR (POST & DELETE /{event_id}/calendar)
+# =========================================================================
+@router.post("/{event_id}/calendar", status_code=status.HTTP_200_OK)
+@router.post("/{event_id}/calendar/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def add_event_to_user_calendar(
+    event_id: str,
+    payload: EventRegisterRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Kullanıcının açıkça 'Takvime Ekle' tıklamasıyla kulübü yalnızca VocaShip'in yerleşik
+    Takvim & Arşiv (WeeklyScheduleGrid) görünümüne ekler.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    current_status = str(event_row.get("visibility_status") or "public_listed").strip().lower()
+    if current_status in _CLOSED_EVENT_STATUSES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="EVENT_CLOSED")
+
+    clean_uid = payload.user_id.strip()
+    event_host_id = str(event_row.get("host_id") or "").strip()
+    is_host = clean_uid.lower() == event_host_id.lower()
+    if not is_host and _is_user_banned_from_event(db, event_id, clean_uid):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_BANNED_DETAIL_MESSAGE)
+
+    # Daha önce takvimden çıkarıldıysa işareti temizle
+    _CALENDAR_REMOVED_EVENTS.get(clean_uid.lower(), set()).discard(event_id)
+
+    stats_before = fetch_event_attendee_stats(db, event_id)
+    if is_host:
+        return {
+            "event_id": event_id,
+            "user_id": clean_uid,
+            "in_calendar": True,
+            "is_host": True,
+            "speaker_count": stats_before["speaker_count"],
+            "total_attendees": stats_before["total_attendees"],
+        }
+
+    existing_att = _get_user_event_attendee(db, event_id, clean_uid)
+    if existing_att:
+        try:
+            _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": True})
+        except Exception:
+            pass
+    else:
+        max_participants = int(event_row.get("max_participants") or 12)
+        event_price = float(event_row.get("price") or 0.0)
+        assigned_role = "speaker" if stats_before["speaker_count"] < max_participants else "listener"
+        initial_pay_status = (
+            "free"
+            if event_price <= 0.0
+            else ("paid" if _has_active_event_wallet_lock(db, event_id, clean_uid) else "pending")
+        )
+        attendee_record = {
+            "id": str(uuid.uuid4()),
+            "event_id": event_id,
+            "user_id": clean_uid,
+            "role": assigned_role,
+            "payment_status": initial_pay_status,
+            "saved_to_calendar": True,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            _safe_insert_row(db, "event_attendees", attendee_record)
+        except Exception as exc:
+            logger.error(f"[Events Calendar Add] Insert error: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Etkinlik takvime eklenemedi.",
+            )
+
+    stats_after = fetch_event_attendee_stats(db, event_id)
+    return {
+        "event_id": event_id,
+        "user_id": clean_uid,
+        "in_calendar": True,
+        "is_host": False,
+        "speaker_count": stats_after["speaker_count"],
+        "total_attendees": stats_after["total_attendees"],
+    }
+
+
+@router.delete("/{event_id}/calendar", status_code=status.HTTP_200_OK)
+@router.delete("/{event_id}/calendar/", status_code=status.HTTP_200_OK, include_in_schema=False)
+def remove_event_from_user_calendar(
+    event_id: str,
+    user_id: str = Query(..., min_length=1),
+    db: Any = Depends(get_db),
+):
+    """
+    Kullanıcının eklediği kulübü VocaShip yerleşik takviminden çıkarır.
+    Ücretli biletli katılımcıların ödeme kaydını silmez, yalnızca takvim görünümünden gizler.
+    """
+    event_row = _get_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
+
+    clean_uid = user_id.strip()
+    event_host_id = str(event_row.get("host_id") or "").strip()
+    if clean_uid.lower() == event_host_id.lower():
+        return {
+            "event_id": event_id,
+            "user_id": clean_uid,
+            "in_calendar": True,
+            "is_host": True,
+            "detail": "Kendi yönettiğiniz kulübü takvimden çıkaramazsınız.",
+        }
+
+    existing_att = _get_user_event_attendee(db, event_id, clean_uid)
+    if existing_att:
+        pay_st = str(existing_att.get("payment_status") or "").strip().lower()
+        if pay_st == "paid":
+            # Ücretli bilet hakkını koru, sadece takvimden gizle
+            _CALENDAR_REMOVED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
+            try:
+                _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": False})
+            except Exception:
+                pass
+        else:
+            _CALENDAR_REMOVED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
+            try:
+                db.table("event_attendees").delete().eq("id", str(existing_att["id"])).execute()
+            except Exception as exc:
+                logger.warning(f"[Events Calendar Remove] Delete warning: {exc}")
+                try:
+                    _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": False})
+                except Exception:
+                    pass
+    else:
+        _CALENDAR_REMOVED_EVENTS.setdefault(clean_uid.lower(), set()).add(event_id)
+
+    stats_after = fetch_event_attendee_stats(db, event_id)
+    return {
+        "event_id": event_id,
+        "user_id": clean_uid,
+        "in_calendar": False,
+        "is_host": False,
+        "speaker_count": stats_after["speaker_count"],
+        "total_attendees": stats_after["total_attendees"],
     }
 
 

@@ -62,6 +62,7 @@ function extractRemindersFromTimelinePayload(data: any): SessionReminderItem[] {
   const seen = new Set<string>();
 
   const pushClassroom = (s: any, role: "teacher" | "student") => {
+    if (s?.in_calendar === false) return;
     const sid = String(s?.session_id || "").trim();
     const cid = String(s?.class_id || "").trim();
     const dt = String(s?.session_date_utc || "").trim();
@@ -84,6 +85,7 @@ function extractRemindersFromTimelinePayload(data: any): SessionReminderItem[] {
 
   const myEvents = Array.isArray(data.my_events) ? data.my_events : [];
   for (const ev of myEvents) {
+    if (ev?.in_calendar === false) continue;
     const eid = String(ev?.id || "").trim();
     const dt = String(ev?.scheduled_at || "").trim();
     const vis = String(ev?.visibility_status || "").toLowerCase();

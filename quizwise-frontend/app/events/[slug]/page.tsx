@@ -63,7 +63,7 @@ import {
   getDockContainerFlexClass,
   VideoDockSwitcher,
 } from "../../components/board/useVideoDockPosition";
-import AddToCalendarButton from "../../components/shared/AddToCalendarButton";
+import { requestSessionNotificationPermission } from "../../utils/calendarUtils";
 import WalletTopUpModal, {
   dispatchWalletUpdated,
   formatWalletAmount,
@@ -1807,6 +1807,8 @@ export default function EventRoomPage() {
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [sessionClickedWords, setSessionClickedWords] = useState<string[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [inCalendar, setInCalendar] = useState(false);
+  const [calendarToggling, setCalendarToggling] = useState(false);
 
   // Ön Ödemeli Cüzdan Bilet Kapısı
   const [userHasPaidEvent, setUserHasPaidEvent] = useState<boolean>(false);
@@ -2029,6 +2031,67 @@ export default function EventRoomPage() {
       setJoinError(t("ev_create_err_network", "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edin."));
     } finally {
       setWalletBooking(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!event) return;
+    if (isHost) {
+      setInCalendar(true);
+    } else if (typeof event.in_calendar === "boolean") {
+      setInCalendar(event.in_calendar);
+    } else {
+      setInCalendar(Boolean(event.is_registered));
+    }
+  }, [event, isHost]);
+
+  const handleToggleLobbyCalendar = async () => {
+    if (!event || calendarToggling || isHost) return;
+    if (!user && isGuest) {
+      openRegistrationGate(
+        t("events_reg_gate_calendar", "Kulüp etkinliklerini haftalık takvimine eklemek için ücretsiz hesabını oluştur.")
+      );
+      return;
+    }
+    if (!currentUserId) return;
+    setCalendarToggling(true);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const token = getAuthToken();
+      if (inCalendar) {
+        const res = await fetch(
+          `${cleanBase}/api/v1/events/${encodeURIComponent(
+            event.id
+          )}/calendar?user_id=${encodeURIComponent(currentUserId)}`,
+          {
+            method: "DELETE",
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          }
+        );
+        if (res.ok) setInCalendar(false);
+      } else {
+        void requestSessionNotificationPermission(false);
+        const res = await fetch(
+          `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/calendar`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ user_id: currentUserId }),
+          }
+        );
+        if (res.ok) setInCalendar(true);
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${currentUserId}`);
+        } catch {}
+        window.dispatchEvent(new Event("vocaship-schedule-updated"));
+      }
+    } finally {
+      setCalendarToggling(false);
     }
   };
 
@@ -2455,21 +2518,42 @@ export default function EventRoomPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               {!isClosed && event.scheduled_at && (
-                <AddToCalendarButton
-                  title={event.title}
-                  scheduledAtUtc={event.scheduled_at}
-                  durationMinutes={event.duration_minutes || 45}
-                  joinUrl={
-                    typeof window !== "undefined"
-                      ? `${window.location.origin}/events/${encodeURIComponent(
-                          event.invite_slug || event.id
-                        )}`
-                      : ""
+                <button
+                  type="button"
+                  disabled={calendarToggling || isHost}
+                  onClick={() => void handleToggleLobbyCalendar()}
+                  title={
+                    isHost
+                      ? t("cal_in_calendar_btn", "✓ Takvimde")
+                      : inCalendar
+                      ? t("cal_remove_from_calendar", "Takvimden Çıkar")
+                      : t("cal_add_to_calendar", "Takvime Ekle")
                   }
-                  roleLabel={t("events_page_title", "Küresel Dil Kulübü")}
-                  compact
-                  align="right"
-                />
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
+                    isHost ? "cursor-default opacity-85" : "cursor-pointer disabled:opacity-60"
+                  } ${
+                    inCalendar || isHost
+                      ? isDark
+                        ? "bg-emerald-500/15 hover:bg-rose-500/15 border-emerald-500/50 hover:border-rose-500/45 text-emerald-200 hover:text-rose-200"
+                        : "bg-emerald-50 hover:bg-rose-50 border-emerald-400 hover:border-rose-400 text-emerald-900 hover:text-rose-800"
+                      : isDark
+                      ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-indigo-300"
+                      : "bg-slate-100 hover:bg-indigo-50 border-slate-300 text-indigo-700"
+                  }`}
+                >
+                  {calendarToggling ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : inCalendar || isHost ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Calendar className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {inCalendar || isHost
+                      ? t("cal_in_calendar_btn", "✓ Takvimde")
+                      : `📅 ${t("cal_add_to_calendar", "Takvime Ekle")}`}
+                  </span>
+                </button>
               )}
               <button
                 type="button"

@@ -17,8 +17,10 @@ import {
   Loader2,
   RefreshCw,
   AlertTriangle,
+  Trash2,
 } from "lucide-react";
 import { API_BASE } from "../../config";
+import { getAuthToken } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useProfile } from "../../context/ProfileContext";
 import WeeklyScheduleGrid, {
@@ -28,9 +30,7 @@ import WeeklyScheduleGrid, {
 import {
   getUserTimeZone,
   formatLocalDateTime,
-  downloadSessionIcs,
 } from "../../utils/calendarUtils";
-import AddToCalendarButton from "../shared/AddToCalendarButton";
 
 export interface TimelineSessionItem {
   session_id: string;
@@ -247,6 +247,7 @@ export default function ClassroomTimelineView({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [startingSessionId, setStartingSessionId] = useState<string | null>(null);
+  const [removingCalendarSessionId, setRemovingCalendarSessionId] = useState<string | null>(null);
 
   const onTimelineLoadedRef = useRef(onTimelineLoaded);
   onTimelineLoadedRef.current = onTimelineLoaded;
@@ -408,6 +409,67 @@ export default function ClassroomTimelineView({
       }
     };
   }, [loadTimeline, refreshTrigger]);
+
+  // Başka bir bileşenden kulüp takvime eklendiğinde/çıkarıldığında bu görünümü anında güncelle
+  useEffect(() => {
+    const onScheduleUpdated = () => {
+      void loadTimeline({ forceFresh: true });
+    };
+    window.addEventListener("vocaship-schedule-updated", onScheduleUpdated);
+    return () => window.removeEventListener("vocaship-schedule-updated", onScheduleUpdated);
+  }, [loadTimeline]);
+
+  const handleRemoveEventFromCalendar = useCallback(
+    async (session: GridRoleTaggedSession) => {
+      if (!userId || session.role !== "event" || session.is_host) return;
+      const eventId = String(session.class_id || "").trim();
+      if (!eventId) return;
+      setRemovingCalendarSessionId(session.session_id);
+      try {
+        const token = getAuthToken();
+        const res = await fetch(
+          `${API_BASE}/api/v1/events/${encodeURIComponent(
+            eventId
+          )}/calendar?user_id=${encodeURIComponent(userId)}`,
+          {
+            method: "DELETE",
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          }
+        );
+        if (res.ok) {
+          const nextEvActive = eventActive.filter((e) => e.class_id !== eventId);
+          const nextEvArch = eventArchive.filter((e) => e.class_id !== eventId);
+          const nextSnap: ParsedTimelineSnapshot = {
+            teachingActive,
+            attendingActive,
+            teachingArchive,
+            attendingArchive,
+            eventActive: nextEvActive,
+            eventArchive: nextEvArch,
+          };
+          writeTimelineCache(userId, nextSnap);
+          applySnapshot(nextSnap);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new Event("vocaship-schedule-updated"));
+          }
+        }
+      } catch (err) {
+        console.warn("[ClassroomTimelineView] Takvimden çıkarma hatası:", err);
+      } finally {
+        setRemovingCalendarSessionId(null);
+      }
+    },
+    [
+      userId,
+      teachingActive,
+      attendingActive,
+      teachingArchive,
+      attendingArchive,
+      eventActive,
+      eventArchive,
+      applySnapshot,
+    ]
+  );
 
   const allActiveForGrid = useMemo<GridRoleTaggedSession[]>(() => {
     const merged: GridRoleTaggedSession[] = [
@@ -704,9 +766,11 @@ export default function ClassroomTimelineView({
                 `/events/${encodeURIComponent(session.invite_slug || session.class_id)}`
               );
             }}
+            onRemoveEventFromCalendar={handleRemoveEventFromCalendar}
             onSelectEmptySlot={(iso) => onCreateFromSlot?.(iso)}
             onCreateEventFromSlot={(iso) => onCreateEventFromSlot?.(iso)}
             startingSessionId={startingSessionId}
+            removingCalendarSessionId={removingCalendarSessionId}
           />
         ) : activeItems.length === 0 ? (
           <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 text-center space-y-2">
@@ -787,23 +851,22 @@ export default function ClassroomTimelineView({
                       </h4>
                     </div>
 
-                    <AddToCalendarButton
-                      title={session.class_name}
-                      scheduledAtUtc={session.session_date_utc || new Date().toISOString()}
-                      durationMinutes={session.duration_minutes || (isEvent ? 45 : 60)}
-                      joinUrl={joinUrl}
-                      roleLabel={
-                        isEvent
-                          ? session.is_host
-                            ? t("cal_badge_my_club", "Kulübüm (Organizatör)")
-                            : t("cal_badge_global_club", "Küresel Kulüp / Etkinlik")
-                          : isTeacher
-                          ? t("cal_badge_teaching", "Verdiğim Ders")
-                          : t("cal_badge_attending", "Aldığım Ders")
-                      }
-                      compact
-                      align="right"
-                    />
+                    {isEvent && !session.is_host && (
+                      <button
+                        type="button"
+                        disabled={removingCalendarSessionId === session.session_id}
+                        onClick={() => void handleRemoveEventFromCalendar(session)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-[11px] font-bold transition cursor-pointer shrink-0 disabled:opacity-50"
+                        title={t("cal_remove_from_calendar", "Takvimden Çıkar")}
+                      >
+                        {removingCalendarSessionId === session.session_id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3 h-3" />
+                        )}
+                        <span>{t("cal_remove_from_calendar", "Takvimden Çıkar")}</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Yerel Saat & Katılımcı / Eğitmen Bilgisi */}

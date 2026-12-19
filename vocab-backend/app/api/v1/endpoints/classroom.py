@@ -824,19 +824,37 @@ def get_classroom_timeline(
         pass
 
     try:
-        att_res = (
-            read_db.table("event_attendees")
-            .select("event_id")
-            .eq("user_id", clean_uid)
-            .limit(120)
-            .execute()
-        )
+        from app.api.v1.endpoints.events import _CALENDAR_REMOVED_EVENTS
+        removed_for_user = _CALENDAR_REMOVED_EVENTS.get(clean_uid.lower(), set())
+    except Exception:
+        removed_for_user = set()
+
+    try:
+        try:
+            att_res = (
+                read_db.table("event_attendees")
+                .select("event_id, is_banned, saved_to_calendar")
+                .eq("user_id", clean_uid)
+                .limit(120)
+                .execute()
+            )
+        except Exception:
+            att_res = (
+                read_db.table("event_attendees")
+                .select("event_id, is_banned")
+                .eq("user_id", clean_uid)
+                .limit(120)
+                .execute()
+            )
         missing_attended_ids = [
             eid
             for eid in dict.fromkeys(
                 str(r.get("event_id") or "").strip()
                 for r in (att_res.data or [])
                 if str(r.get("event_id") or "").strip()
+                and not bool(r.get("is_banned"))
+                and r.get("saved_to_calendar") is not False
+                and str(r.get("event_id") or "").strip() not in removed_for_user
             )
             if eid not in my_events_map
         ]
@@ -883,6 +901,7 @@ def get_classroom_timeline(
             "price": float(ev.get("price") or 0.0),
             "currency": str(ev.get("currency") or "TRY"),
             "is_host": bool(ev.get("_is_host")),
+            "in_calendar": True,
         }
         if vis == "completed":
             archived_events.append(item)
@@ -894,6 +913,10 @@ def get_classroom_timeline(
     my_events = active_events + archived_events[:archive_limit]
 
     if isinstance(timeline, dict):
+        for bucket in ("teaching_active", "attending_active", "teaching_archive", "attending_archive"):
+            for sess in timeline.get(bucket) or []:
+                if isinstance(sess, dict):
+                    sess["in_calendar"] = True
         timeline["my_events"] = my_events
     return timeline
 

@@ -16,17 +16,16 @@ import {
   Loader2,
   Globe2,
   GraduationCap,
+  Trash2,
 } from "lucide-react";
 import {
   getUserTimeZone,
   formatLocalDateTime,
-  downloadSessionIcs,
 } from "../../utils/calendarUtils";
 import { useLanguage } from "../../context/LanguageContext";
 import { useProfile } from "../../context/ProfileContext";
 import { getEffectiveTimezone } from "../../utils/countries";
 import type { TimelineSessionItem } from "./ClassroomTimelineView";
-import AddToCalendarButton from "../shared/AddToCalendarButton";
 
 const LANG_TO_LOCALE: Record<string, string> = {
   tr: "tr-TR",
@@ -56,9 +55,11 @@ export interface WeeklyScheduleGridProps {
   onTeacherStartOrEnter: (session: GridRoleTaggedSession) => void;
   onStudentJoin: (session: GridRoleTaggedSession) => void;
   onOpenEvent?: (session: GridRoleTaggedSession) => void;
+  onRemoveEventFromCalendar?: (session: GridRoleTaggedSession) => void | Promise<void>;
   onSelectEmptySlot: (isoUtcString: string) => void;
   onCreateEventFromSlot?: (isoUtcString: string) => void;
   startingSessionId?: string | null;
+  removingCalendarSessionId?: string | null;
 }
 
 const GRID_START_HOUR = 8;
@@ -159,9 +160,11 @@ export default function WeeklyScheduleGrid({
   onTeacherStartOrEnter,
   onStudentJoin,
   onOpenEvent,
+  onRemoveEventFromCalendar,
   onSelectEmptySlot,
   onCreateEventFromSlot,
   startingSessionId = null,
+  removingCalendarSessionId = null,
 }: WeeklyScheduleGridProps) {
   const { t, language } = useLanguage();
   const { userProfile } = useProfile();
@@ -813,32 +816,27 @@ export default function WeeklyScheduleGrid({
                   </button>
                 )}
 
-                <AddToCalendarButton
-                  title={selectedSession.class_name}
-                  scheduledAtUtc={
-                    selectedSession.session_date_utc || new Date().toISOString()
-                  }
-                  durationMinutes={selectedSession.duration_minutes || 60}
-                  joinUrl={
-                    typeof window !== "undefined"
-                      ? selectedSession.role === "event" && selectedSession.invite_slug
-                        ? `${window.location.origin}/events/${encodeURIComponent(
-                            selectedSession.invite_slug
-                          )}`
-                        : `${window.location.origin}/classroom/board?classId=${encodeURIComponent(
-                            selectedSession.class_id
-                          )}&sessionId=${encodeURIComponent(selectedSession.session_id)}`
-                      : ""
-                  }
-                  roleLabel={
-                    selectedSession.role === "event"
-                      ? t("events_page_title", "Küresel Dil Kulübü")
-                      : selectedSession.role === "teacher"
-                      ? t("cal_badge_teaching", "Verdiğim Ders")
-                      : t("cal_badge_attending", "Aldığım Ders")
-                  }
-                  align="right"
-                />
+                {selectedSession.role === "event" &&
+                  !selectedSession.is_host &&
+                  onRemoveEventFromCalendar && (
+                    <button
+                      type="button"
+                      disabled={removingCalendarSessionId === selectedSession.session_id}
+                      onClick={async () => {
+                        const target = selectedSession;
+                        await onRemoveEventFromCalendar(target);
+                        setSelectedSession(null);
+                      }}
+                      className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-600 dark:text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                    >
+                      {removingCalendarSessionId === selectedSession.session_id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>{t("cal_remove_from_calendar", "Takvimden Çıkar")}</span>
+                    </button>
+                  )}
               </div>
             )}
           </div>

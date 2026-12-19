@@ -44,6 +44,7 @@ export interface EventItem {
   total_attendees?: number;
   user_has_paid?: boolean;
   is_registered?: boolean;
+  in_calendar?: boolean;
   payment_status?: string | null;
   user_role?: "speaker" | "listener" | string | null;
   created_at?: string | null;
@@ -130,6 +131,7 @@ export function normalizeEventItem(raw: any): EventItem {
     ),
     user_has_paid: typeof raw?.user_has_paid === "boolean" ? raw.user_has_paid : undefined,
     is_registered: typeof raw?.is_registered === "boolean" ? raw.is_registered : undefined,
+    in_calendar: typeof raw?.in_calendar === "boolean" ? raw.in_calendar : undefined,
     payment_status: typeof raw?.payment_status === "string" ? raw.payment_status : null,
     user_role: typeof raw?.user_role === "string" ? raw.user_role : null,
     created_at: typeof raw?.created_at === "string" ? raw.created_at : null,
