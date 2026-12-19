@@ -28,6 +28,8 @@ import {
 import {
   EventItem,
   ClubType,
+  EVENT_AGE_GROUPS,
+  EVENT_TOPIC_TAG_MAP,
   formatLocalEventDateTime,
   formatLocalEventClock,
   isEventTrulyLive,
@@ -361,6 +363,23 @@ export default function EventCard({
             >
               {event.target_lang}
             </span>
+
+            {event.age_group && event.age_group !== "all" && (() => {
+              const agMeta = EVENT_AGE_GROUPS.find((a) => a.value === event.age_group);
+              if (!agMeta) return null;
+              return (
+                <span
+                  title={t(agMeta.labelKey, agMeta.fallback)}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                    isDark
+                      ? "bg-sky-500/15 border-sky-400/45 text-sky-200"
+                      : "bg-sky-100 border-sky-300 text-sky-900"
+                  }`}
+                >
+                  {agMeta.emoji} {agMeta.shortBadge}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -442,6 +461,45 @@ export default function EventCard({
         >
           {event.title}
         </h3>
+
+        {/* Konu / Hobi Etiket Rozetleri (En fazla 2 rozet + taşarsa +N) */}
+        {Array.isArray(event.topic_tags) && event.topic_tags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {event.topic_tags.slice(0, 2).map((slug) => {
+              const tagMeta = EVENT_TOPIC_TAG_MAP[slug];
+              return (
+                <span
+                  key={slug}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                    isDark
+                      ? "bg-slate-800/80 border-slate-700/90 text-slate-200"
+                      : "bg-slate-100 border-slate-300 text-slate-800"
+                  }`}
+                >
+                  {tagMeta ? (
+                    <>
+                      <span>{tagMeta.emoji}</span>
+                      <span>{t(tagMeta.labelKey, tagMeta.fallback)}</span>
+                    </>
+                  ) : (
+                    <span>#{slug}</span>
+                  )}
+                </span>
+              );
+            })}
+            {event.topic_tags.length > 2 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full border text-[10px] font-mono font-bold ${
+                  isDark
+                    ? "bg-slate-950 border-slate-700 text-slate-400"
+                    : "bg-white border-slate-300 text-slate-600"
+                }`}
+              >
+                +{event.topic_tags.length - 2}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Yerel Tarih / Saat & Süre */}
         <div

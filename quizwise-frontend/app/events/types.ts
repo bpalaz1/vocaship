@@ -2,6 +2,56 @@ import { API_BASE, resilientFetch } from "../config";
 
 export type ClubType = "speaking" | "reading" | "writing";
 export type CefrBand = "A1-A2" | "B1-B2" | "C1-C2" | "ALL";
+export type EventAgeGroup = "all" | "kids" | "teens" | "adults";
+export type EventPricingFilter = "all" | "free" | "paid";
+export type EventTopicTag =
+  | "games"
+  | "art"
+  | "music"
+  | "sports"
+  | "movies"
+  | "travel"
+  | "cooking"
+  | "nature"
+  | "books"
+  | "exams";
+
+export const EVENT_AGE_GROUPS: Array<{
+  value: EventAgeGroup;
+  emoji: string;
+  shortBadge: string;
+  labelKey: string;
+  fallback: string;
+}> = [
+  { value: "all", emoji: "🌍", shortBadge: "", labelKey: "age_all", fallback: "Tüm Yaşlar" },
+  { value: "kids", emoji: "🧒", shortBadge: "7–12", labelKey: "age_kids", fallback: "Çocuklar 7-12" },
+  { value: "teens", emoji: "🎧", shortBadge: "13–17", labelKey: "age_teens", fallback: "Gençler 13-17" },
+  { value: "adults", emoji: "🧑", shortBadge: "18+", labelKey: "age_adults", fallback: "Yetişkinler 18+" },
+];
+
+export const EVENT_TOPIC_TAGS: Array<{
+  value: EventTopicTag;
+  emoji: string;
+  labelKey: string;
+  fallback: string;
+}> = [
+  { value: "games", emoji: "🎮", labelKey: "topic_games", fallback: "Oyun" },
+  { value: "art", emoji: "🎨", labelKey: "topic_art", fallback: "Çizim & Sanat" },
+  { value: "music", emoji: "🎵", labelKey: "topic_music", fallback: "Müzik" },
+  { value: "sports", emoji: "⚽", labelKey: "topic_sports", fallback: "Spor" },
+  { value: "movies", emoji: "🎬", labelKey: "topic_movies", fallback: "Film & Dizi" },
+  { value: "travel", emoji: "✈️", labelKey: "topic_travel", fallback: "Seyahat" },
+  { value: "cooking", emoji: "🍳", labelKey: "topic_cooking", fallback: "Mutfak" },
+  { value: "nature", emoji: "🐾", labelKey: "topic_nature", fallback: "Doğa & Hayvanlar" },
+  { value: "books", emoji: "📚", labelKey: "topic_books", fallback: "Hikaye & Kitap" },
+  { value: "exams", emoji: "📝", labelKey: "topic_exams", fallback: "Sınav Hazırlık" },
+];
+
+export const EVENT_TOPIC_TAG_MAP: Record<string, (typeof EVENT_TOPIC_TAGS)[number]> =
+  EVENT_TOPIC_TAGS.reduce((acc, item) => {
+    acc[item.value] = item;
+    return acc;
+  }, {} as Record<string, (typeof EVENT_TOPIC_TAGS)[number]>);
 export type EventVisibilityStatus =
   | "draft_invite_only"
   | "public_listed"
@@ -25,6 +75,8 @@ export interface EventItem {
   club_type: ClubType;
   target_lang: string;
   cefr_level: CefrBand;
+  age_group?: EventAgeGroup;
+  topic_tags?: string[];
   scheduled_at: string; // ISO UTC
   duration_minutes: number;
   is_recurring?: boolean;
@@ -56,6 +108,9 @@ export interface DiscoverEventsParams {
   cefr_level?: string;
   club_type?: string;
   time_filter?: EventTimeFilter;
+  age_group?: EventAgeGroup;
+  pricing?: EventPricingFilter;
+  topic?: string;
   search?: string;
   user_id?: string;
 }
@@ -111,6 +166,16 @@ export function normalizeEventItem(raw: any): EventItem {
     club_type,
     target_lang: String(raw?.target_lang || "EN").toUpperCase(),
     cefr_level,
+    age_group:
+      raw?.age_group === "kids" || raw?.age_group === "teens" || raw?.age_group === "adults"
+        ? raw.age_group
+        : "all",
+    topic_tags: Array.isArray(raw?.topic_tags)
+      ? raw.topic_tags
+          .map((item: unknown) => String(item || "").trim().toLowerCase())
+          .filter(Boolean)
+          .slice(0, 3)
+      : [],
     scheduled_at: String(raw?.scheduled_at || new Date().toISOString()),
     duration_minutes: Number(raw?.duration_minutes ?? 45),
     is_recurring: Boolean(raw?.is_recurring),
@@ -261,6 +326,15 @@ export async function fetchDiscoverEvents(
   }
   if (params.time_filter && params.time_filter !== "all") {
     query.set("time_filter", params.time_filter);
+  }
+  if (params.age_group && params.age_group !== "all") {
+    query.set("age_group", params.age_group);
+  }
+  if (params.pricing && params.pricing !== "all") {
+    query.set("pricing", params.pricing);
+  }
+  if (params.topic && params.topic !== "all") {
+    query.set("topic", params.topic);
   }
   if (params.search && params.search.trim()) {
     query.set("search", params.search.trim());

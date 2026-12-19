@@ -58,7 +58,11 @@ const ClassroomTimelineView = dynamic(
 );
 import {
   CefrBand,
+  EVENT_AGE_GROUPS,
+  EVENT_TOPIC_TAGS,
+  EventAgeGroup,
   EventItem,
+  EventPricingFilter,
   EventTimeFilter,
   cancelManagedEvent,
   fetchDiscoverEvents,
@@ -419,6 +423,9 @@ export default function EventsDiscoverPage() {
   const [clubType, setClubType] = useState<"all" | "speaking" | "reading" | "writing">("all");
   const [targetLang, setTargetLang] = useState<string>("ALL");
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("ALL");
+  const [ageGroupFilter, setAgeGroupFilter] = useState<EventAgeGroup>("all");
+  const [pricingFilter, setPricingFilter] = useState<EventPricingFilter>("all");
+  const [topicFilter, setTopicFilter] = useState<string>("all");
   const [timeFilter, setTimeFilter] = useState<EventTimeFilter>("all");
   const [searchInput, setSearchInput] = useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = useState<string>("");
@@ -484,6 +491,9 @@ export default function EventsDiscoverPage() {
           cefr_level: cefrLevel,
           club_type: clubType,
           time_filter: timeFilter,
+          age_group: ageGroupFilter,
+          pricing: pricingFilter,
+          topic: topicFilter,
           search: debouncedSearch,
           user_id: currentUserId || undefined,
         }),
@@ -525,7 +535,7 @@ export default function EventsDiscoverPage() {
     } finally {
       setLoading(false);
     }
-  }, [targetLang, cefrLevel, clubType, timeFilter, debouncedSearch, currentUserId, t]);
+  }, [targetLang, cefrLevel, clubType, timeFilter, ageGroupFilter, pricingFilter, topicFilter, debouncedSearch, currentUserId, t]);
 
   useEffect(() => {
     void loadClubsData();
@@ -663,6 +673,9 @@ export default function EventsDiscoverPage() {
     (clubType !== "all" ? 1 : 0) +
     (targetLang !== "ALL" ? 1 : 0) +
     (cefrLevel !== "ALL" ? 1 : 0) +
+    (ageGroupFilter !== "all" ? 1 : 0) +
+    (pricingFilter !== "all" ? 1 : 0) +
+    (topicFilter !== "all" ? 1 : 0) +
     (timeFilter !== "all" ? 1 : 0);
 
   const hasActiveFilters = activePillFilterCount > 0 || Boolean(debouncedSearch);
@@ -671,6 +684,9 @@ export default function EventsDiscoverPage() {
     setClubType("all");
     setTargetLang("ALL");
     setCefrLevel("ALL");
+    setAgeGroupFilter("all");
+    setPricingFilter("all");
+    setTopicFilter("all");
     setTimeFilter("all");
     setSearchInput("");
     setDebouncedSearch("");
@@ -1154,8 +1170,8 @@ export default function EventsDiscoverPage() {
                 ))}
               </div>
 
-              {/* Hedef Dil & CEFR Seçicileri */}
-              <div className="flex items-center gap-2 shrink-0">
+              {/* Hedef Dil, CEFR, Yaş Grubu & Konu/Hobi Seçicileri */}
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label={t("events_target_lang_label", "Hedef Dil")}
                   value={targetLang}
@@ -1189,6 +1205,91 @@ export default function EventsDiscoverPage() {
                     </option>
                   ))}
                 </select>
+
+                {/* Yaş Grubu Açılır Kutusu */}
+                <select
+                  aria-label={t("age_group_label", "Hedef Yaş Grubu")}
+                  value={ageGroupFilter}
+                  onChange={(e) => setAgeGroupFilter(e.target.value as EventAgeGroup)}
+                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                    ageGroupFilter !== "all"
+                      ? isDark
+                        ? "bg-indigo-950/70 border-indigo-500/60 text-indigo-200"
+                        : "bg-indigo-50 border-indigo-400 text-indigo-950"
+                      : isDark
+                      ? "bg-slate-950 border-slate-800 text-slate-200"
+                      : "bg-white border-slate-300 text-slate-900"
+                  }`}
+                >
+                  {EVENT_AGE_GROUPS.map((ag) => (
+                    <option key={ag.value} value={ag.value}>
+                      {ag.value === "all"
+                        ? t(ag.labelKey, ag.fallback)
+                        : `${ag.emoji} ${t(ag.labelKey, ag.fallback)}`}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Konu / Hobi Açılır Kutusu */}
+                <select
+                  aria-label={t("topic_tags_label", "Konu / Hobi Etiketleri")}
+                  value={topicFilter}
+                  onChange={(e) => setTopicFilter(e.target.value)}
+                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[190px] ${
+                    topicFilter !== "all"
+                      ? isDark
+                        ? "bg-emerald-950/60 border-emerald-500/60 text-emerald-200"
+                        : "bg-emerald-50 border-emerald-400 text-emerald-950"
+                      : isDark
+                      ? "bg-slate-950 border-slate-800 text-slate-200"
+                      : "bg-white border-slate-300 text-slate-900"
+                  }`}
+                >
+                  <option value="all">{t("topic_all", "Tüm Konular / Hobiler")}</option>
+                  {EVENT_TOPIC_TAGS.map((tag) => (
+                    <option key={tag.value} value={tag.value}>
+                      {tag.emoji} {t(tag.labelKey, tag.fallback)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Ücretsiz / Biletli Kompakt Filtre Hapı */}
+              <div
+                className={`flex items-center gap-1 p-1 rounded-xl border shrink-0 ${
+                  isDark
+                    ? "bg-slate-950/90 border-slate-800"
+                    : "bg-slate-200/70 border-slate-300"
+                }`}
+              >
+                {(
+                  [
+                    { value: "free" as const, label: `🟢 ${t("price_free", "Ücretsiz")}` },
+                    { value: "paid" as const, label: `🎟️ ${t("price_paid", "Biletli")}` },
+                  ]
+                ).map((opt) => {
+                  const active = pricingFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        setPricingFilter((prev) => (prev === opt.value ? "all" : opt.value))
+                      }
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                        active
+                          ? opt.value === "free"
+                            ? "bg-emerald-600 text-white shadow-sm"
+                            : "bg-amber-500 text-slate-950 shadow-sm"
+                          : isDark
+                          ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                          : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Zaman Filtre Hapları */}

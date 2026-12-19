@@ -3,6 +3,20 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
+ALLOWED_EVENT_TOPIC_TAGS = (
+    "games",
+    "art",
+    "music",
+    "sports",
+    "movies",
+    "travel",
+    "cooking",
+    "nature",
+    "books",
+    "exams",
+)
+
+
 class EventCreateRequest(BaseModel):
     host_id: str = Field(..., min_length=1, description="Etkinliği oluşturan PRO kullanıcının kimliği")
     title: str = Field(..., min_length=5, max_length=120, description="Kulüp / etkinlik başlığı (5-120 karakter)")
@@ -12,6 +26,12 @@ class EventCreateRequest(BaseModel):
     target_lang: str = Field(default="EN", min_length=2, max_length=16, description="Hedef dil kodu (örn: EN, DE, ES)")
     cefr_level: Literal["A1-A2", "B1-B2", "C1-C2", "ALL"] = Field(
         ..., description="CEFR seviye aralığı"
+    )
+    age_group: Literal["kids", "teens", "adults", "all"] = Field(
+        default="all", description="Hedef yaş grubu: kids | teens | adults | all"
+    )
+    topic_tags: List[str] = Field(
+        default_factory=list, description="Konu / hobi etiketleri (en fazla 3 etiket)"
     )
     scheduled_at: datetime = Field(..., description="ISO 8601 UTC planlanan başlangıç zamanı")
     duration_minutes: int = Field(default=45, ge=1, description="Etkinlik süresi (15-60 dakika)")
@@ -67,6 +87,36 @@ class EventCreateRequest(BaseModel):
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value.astimezone(timezone.utc)
+
+    @field_validator("age_group", mode="before")
+    @classmethod
+    def normalize_age_group(cls, value: Any) -> str:
+        clean = str(value or "all").strip().lower()
+        if clean not in ("kids", "teens", "adults", "all"):
+            return "all"
+        return clean
+
+    @field_validator("topic_tags", mode="before")
+    @classmethod
+    def validate_topic_tags(cls, value: Any) -> List[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            raw_list = [part.strip() for part in value.split(",") if part.strip()]
+        elif isinstance(value, (list, tuple, set)):
+            raw_list = [str(item or "").strip() for item in value]
+        else:
+            return []
+        cleaned: List[str] = []
+        seen = set()
+        for tag in raw_list:
+            slug = tag.lower()
+            if slug in ALLOWED_EVENT_TOPIC_TAGS and slug not in seen:
+                seen.add(slug)
+                cleaned.append(slug)
+        if len(cleaned) > 3:
+            raise ValueError("En fazla 3 konu/hobi etiketi seçebilirsiniz.")
+        return cleaned
 
     @field_validator("discussion_prompts")
     @classmethod

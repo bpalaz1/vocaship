@@ -96,6 +96,7 @@ _EVENT_PDF_DIR = (
 _EVENT_BOARD_META: Dict[str, Dict[str, Any]] = {}
 _CALENDAR_REMOVED_EVENTS: Dict[str, set] = {}
 _CALENDAR_ADDED_EVENTS: Dict[str, set] = {}
+_EVENT_TAGS_FALLBACK: Dict[str, Dict[str, Any]] = {}
 _ALLOWED_EVENT_BOARD_FILE_MIME: Dict[str, tuple[str, str]] = {
     ".pdf": ("application/pdf", "pdf"),
     ".doc": ("application/msword", "word"),
@@ -223,10 +224,35 @@ def _safe_update_row(db: Any, table_name: str, row_id: str, updates: Dict[str, A
 
 
 _EVENT_LIST_SELECT_COLS = (
-    "id, host_id, title, club_type, target_lang, cefr_level, scheduled_at, "
+    "id, host_id, title, club_type, target_lang, cefr_level, age_group, topic_tags, scheduled_at, "
     "duration_minutes, is_recurring, max_participants, invite_slug, price, currency, "
     "visibility_status, linked_class_id, discussion_prompts, created_at"
 )
+
+
+def _normalize_event_age_and_tags(ev: Dict[str, Any]) -> tuple[str, List[str]]:
+    """Etkinlik kaydından age_group ve topic_tags değerlerini güvenli biçimde normalize eder."""
+    eid = str(ev.get("id") or "").strip()
+    fb = _EVENT_TAGS_FALLBACK.get(eid) or {}
+
+    raw_age = ev.get("age_group")
+    if not raw_age:
+        raw_age = fb.get("age_group", "all")
+    age_val = str(raw_age or "all").strip().lower()
+    if age_val not in ("kids", "teens", "adults", "all"):
+        age_val = "all"
+
+    raw_tags = ev.get("topic_tags")
+    if raw_tags is None or (isinstance(raw_tags, list) and len(raw_tags) == 0 and fb.get("topic_tags")):
+        raw_tags = fb.get("topic_tags", [])
+    tags_list: List[str] = []
+    if isinstance(raw_tags, list):
+        tags_list = [str(t).strip().lower() for t in raw_tags if str(t or "").strip()]
+    elif isinstance(raw_tags, str) and raw_tags.strip():
+        cleaned_str = raw_tags.strip().strip("{}")
+        tags_list = [p.strip().strip('"').lower() for p in cleaned_str.split(",") if p.strip()]
+    tags_list = list(dict.fromkeys(tags_list))[:3]
+    return age_val, tags_list
 
 
 def _select_active_events_bulk(
@@ -435,6 +461,8 @@ async def create_event(
         "club_type": payload.club_type,
         "target_lang": payload.target_lang,
         "cefr_level": payload.cefr_level,
+        "age_group": payload.age_group,
+        "topic_tags": payload.topic_tags,
         "scheduled_at": payload.scheduled_at.isoformat(),
         "duration_minutes": payload.duration_minutes,
         "is_recurring": bool(payload.is_recurring),
@@ -451,8 +479,9 @@ async def create_event(
         "created_at": now_utc.isoformat(),
     }
 
+    write_db = get_write_db() or db
     try:
-        created = _safe_insert_row(db, "events", event_record)
+        created = _safe_insert_row(write_db, "events", event_record)
     except Exception as exc:
         logger.error(f"[Events] Insert error: {exc}")
         raise HTTPException(
@@ -460,13 +489,20 @@ async def create_event(
             detail=f"Etkinlik kaydedilemedi: {exc}",
         )
 
+    _EVENT_TAGS_FALLBACK[str(created.get("id") or event_id)] = {
+        "age_group": payload.age_group,
+        "topic_tags": list(payload.topic_tags),
+    }
+
     created.setdefault("invite_slug", invite_slug)
     created.setdefault("visibility_status", "public_listed")
     created.setdefault("is_recurring", bool(payload.is_recurring))
+    created.setdefault("age_group", payload.age_group)
+    created.setdefault("topic_tags", list(payload.topic_tags))
     created.setdefault("speaker_count", 0)
     created.setdefault("listener_count", 0)
     created.setdefault("total_attendees", 0)
-    created["host"] = fetch_host_summary(db, payload.host_id)
+    created["host"] = fetch_host_summary(write_db, payload.host_id)
     return created
 
 
@@ -481,6 +517,9 @@ def discover_events(
     cefr_level: Optional[str] = Query(None, description="CEFR seviyesi (A1-A2, B1-B2, C1-C2, ALL)"),
     club_type: Optional[str] = Query(None, description="Kulüp türü (speaking, reading, writing)"),
     time_filter: str = Query("all", description="Zaman filtresi: live | today | week | all"),
+    age_group: Optional[str] = Query(None, description="Yaş grubu filtresi: all | kids | teens | adults"),
+    pricing: Optional[str] = Query(None, description="Ücret filtresi: all | free | paid"),
+    topic: Optional[str] = Query(None, description="Konu / hobi etiketi filtresi"),
     search: Optional[str] = Query(None, description="Başlık, konu, metin veya organizatör araması"),
     user_id: Optional[str] = Query(None, description="Opsiyonel mevcut kullanıcı kimliği (kayıt/bilet durumu için)"),
     db: Any = Depends(get_db),
@@ -520,10 +559,17 @@ def discover_events(
     clean_level = (cefr_level or "").strip().upper()
     clean_type = (club_type or "").strip().lower()
     clean_time = (time_filter or "all").strip().lower()
+    clean_age = (age_group or "all").strip().lower()
+    clean_pricing = (pricing or "all").strip().lower()
+    clean_topic = (topic or "all").strip().lower()
     clean_search = (search or "").strip().lower()
 
     pre_filtered: List[Dict[str, Any]] = []
     for ev in events_list:
+        ev_age, ev_tags = _normalize_event_age_and_tags(ev)
+        ev["age_group"] = ev_age
+        ev["topic_tags"] = ev_tags
+
         ev_status = str(ev.get("visibility_status") or "").strip().lower()
         ev_host_id = str(ev.get("host_id") or "").strip()
         is_requesting_host = bool(
@@ -554,6 +600,22 @@ def discover_events(
 
         if clean_type and clean_type != "all":
             if str(ev.get("club_type") or "").strip().lower() != clean_type:
+                continue
+
+        if clean_age and clean_age != "all":
+            if ev_age != clean_age:
+                continue
+
+        ev_price_val = float(ev.get("price") or 0.0)
+        if clean_pricing == "free":
+            if ev_price_val > 0.0:
+                continue
+        elif clean_pricing == "paid":
+            if ev_price_val <= 0.0:
+                continue
+
+        if clean_topic and clean_topic != "all":
+            if clean_topic not in ev_tags:
                 continue
 
         if clean_time == "live":
@@ -641,6 +703,10 @@ def discover_events(
                 combined_for_enrich_map[fav_eid] = fav_ev
 
     all_enriched = enrich_and_rank_events(read_db, list(combined_for_enrich_map.values()))
+    for item in all_enriched:
+        age_v, tags_v = _normalize_event_age_and_tags(item)
+        item["age_group"] = age_v
+        item["topic_tags"] = tags_v
     enriched_by_id = {str(item.get("id") or "").strip(): item for item in all_enriched}
 
     if clean_uid_for_discover and all_enriched:
@@ -800,8 +866,11 @@ def get_my_managed_events(
             "total_attendees": 0,
         }
         max_participants = int(ev.get("max_participants") or 12)
+        age_v, tags_v = _normalize_event_age_and_tags(ev)
         enriched.append({
             **ev,
+            "age_group": age_v,
+            "topic_tags": tags_v,
             "host": host_info,
             "host_name": host_info.get("full_name"),
             "host_username": host_info.get("username"),
@@ -931,8 +1000,11 @@ def get_event_by_invite_slug(
         )
     )
 
+    age_v, tags_v = _normalize_event_age_and_tags(event_row)
     return {
         **event_row,
+        "age_group": age_v,
+        "topic_tags": tags_v,
         "host": host_info,
         "host_name": host_info.get("full_name"),
         "host_username": host_info.get("username"),

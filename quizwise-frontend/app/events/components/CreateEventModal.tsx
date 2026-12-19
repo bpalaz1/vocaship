@@ -42,6 +42,9 @@ import CheckoutModal from "../../components/payments/CheckoutModal";
 import {
   CefrBand,
   ClubType,
+  EVENT_AGE_GROUPS,
+  EVENT_TOPIC_TAGS,
+  EventAgeGroup,
   EventItem,
   mapProfileLevelToCefrBand,
   normalizeEventItem,
@@ -158,6 +161,8 @@ export default function CreateEventModal({
   const [durationMinutes, setDurationMinutes] = useState<number>(45);
   const [isRecurring, setIsRecurring] = useState<boolean>(false);
   const [maxParticipants, setMaxParticipants] = useState<number>(12);
+  const [ageGroup, setAgeGroup] = useState<EventAgeGroup>("all");
+  const [topicTags, setTopicTags] = useState<string[]>([]);
 
   // Adım 2 — Zorunlu Pedagojik Materyal
   const [prompts, setPrompts] = useState<string[]>(["", "", ""]);
@@ -285,6 +290,8 @@ export default function CreateEventModal({
     setDurationMinutes(45);
     setIsRecurring(false);
     setMaxParticipants(12);
+    setAgeGroup("all");
+    setTopicTags([]);
     setPrompts(["", "", ""]);
     setReadingText("");
     setVocabInput("");
@@ -499,6 +506,8 @@ export default function CreateEventModal({
           club_type: clubType,
           target_lang: targetLang,
           cefr_level: cefrLevel,
+          age_group: ageGroup,
+          topic_tags: topicTags,
           scheduled_at: scheduledUtcIso,
           duration_minutes: Math.max(15, Math.min(60, Math.round(Number(durationMinutes) || 45))),
           is_recurring: isRecurring,
@@ -976,6 +985,92 @@ export default function CreateEventModal({
                   <span>4 {t("ev_create_people_unit", "Kişi")}</span>
                   <span>{t("ev_create_recommended_cap", "12 (Önerilen)")}</span>
                   <span>15 {t("ev_create_people_unit", "Kişi")}</span>
+                </div>
+              </div>
+
+              {/* Hedef Yaş Grubu (4'lü Kompakt Hap Seçimi) */}
+              <div className="space-y-1.5">
+                <label className={`text-xs font-bold block ${labelCls}`}>
+                  {t("age_group_label", "Hedef Yaş Grubu")}
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {EVENT_AGE_GROUPS.map((ag) => {
+                    const selected = ageGroup === ag.value;
+                    return (
+                      <button
+                        key={ag.value}
+                        type="button"
+                        onClick={() => setAgeGroup(ag.value)}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                          selected
+                            ? isDark
+                              ? "bg-indigo-600/25 border-indigo-400 text-white shadow-sm"
+                              : "bg-indigo-100 border-indigo-500 text-indigo-950"
+                            : isDark
+                            ? "bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700"
+                            : "bg-white border-slate-300 text-slate-700 hover:border-indigo-300"
+                        }`}
+                      >
+                        <span>{ag.emoji}</span>
+                        <span className="truncate">{t(ag.labelKey, ag.fallback)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Konu / Hobi Etiketleri (En Fazla 3 Seçim) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className={`text-xs font-bold flex items-center gap-1.5 ${labelCls}`}>
+                    <Tag className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>{t("topic_tags_label", "Konu / Hobi Etiketleri")}</span>
+                  </label>
+                  <span
+                    className={`text-[10px] font-mono font-bold ${
+                      topicTags.length >= 3
+                        ? "text-amber-400"
+                        : isDark
+                        ? "text-slate-400"
+                        : "text-slate-600"
+                    }`}
+                  >
+                    {topicTags.length}/3 • {t("topic_tags_max_hint", "En fazla 3 seçim")}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {EVENT_TOPIC_TAGS.map((tag) => {
+                    const selected = topicTags.includes(tag.value);
+                    const disabledByLimit = !selected && topicTags.length >= 3;
+                    return (
+                      <button
+                        key={tag.value}
+                        type="button"
+                        disabled={disabledByLimit}
+                        onClick={() => {
+                          setTopicTags((prev) =>
+                            prev.includes(tag.value)
+                              ? prev.filter((item) => item !== tag.value)
+                              : prev.length < 3
+                              ? [...prev, tag.value]
+                              : prev
+                          );
+                        }}
+                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                          selected
+                            ? isDark
+                              ? "bg-emerald-500/20 border-emerald-400/70 text-emerald-200 shadow-xs"
+                              : "bg-emerald-100 border-emerald-500 text-emerald-950"
+                            : isDark
+                            ? "bg-slate-950 border-slate-800 text-slate-300 hover:border-indigo-500/50"
+                            : "bg-white border-slate-300 text-slate-700 hover:border-indigo-400"
+                        }`}
+                      >
+                        <span>{tag.emoji}</span>
+                        <span>{t(tag.labelKey, tag.fallback)}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
