@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
+  Star,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
@@ -439,11 +440,12 @@ export default function EventsDiscoverPage() {
 
   const [recommended, setRecommended] = useState<EventItem[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [favoriteEvents, setFavoriteEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Ana Görünüm Sekmesi: 'clubs' (Kulüpler Vitrini) | 'calendar' (Takvim & Arşiv)
-  const [activeTab, setActiveTab] = useState<"clubs" | "calendar">("clubs");
+  // Ana Görünüm Sekmesi: 'clubs' (Kulüpler Vitrini) | 'favorites' (Favorilerim) | 'calendar' (Takvim & Arşiv)
+  const [activeTab, setActiveTab] = useState<"clubs" | "favorites" | "calendar">("clubs");
   const [timelineRefreshKey, setTimelineRefreshKey] = useState<number>(0);
   const [timelineTotalCount, setTimelineTotalCount] = useState<number | null>(null);
 
@@ -491,6 +493,17 @@ export default function EventsDiscoverPage() {
 
       setRecommended(discoverResult.recommended.slice(0, 4));
       setEvents(discoverResult.events);
+      if (Array.isArray(discoverResult.favorite_events)) {
+        setFavoriteEvents(discoverResult.favorite_events);
+      } else {
+        setFavoriteEvents(
+          discoverResult.events.filter(
+            (ev) =>
+              Boolean(ev.in_calendar ?? ev.is_favorite) &&
+              (!currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase())
+          )
+        );
+      }
 
       if (!currentUserId) {
         setMyEvents([]);
@@ -559,14 +572,56 @@ export default function EventsDiscoverPage() {
     []
   );
 
-  // Kartlardan "Takvime Ekle / Çıkar" yapıldığında Takvim & Arşiv verisini ve sayacını otomatik yenile
+  const handleEventCalendarToggle = useCallback(
+    (eventId: string, nextInCalendar: boolean, toggledEvent?: EventItem) => {
+      const updateList = (list: EventItem[]) =>
+        list.map((item) =>
+          item.id === eventId
+            ? { ...item, in_calendar: nextInCalendar, is_favorite: nextInCalendar }
+            : item
+        );
+      setEvents((prev) => updateList(prev));
+      setRecommended((prev) => updateList(prev));
+      setFavoriteEvents((prev) => {
+        if (!nextInCalendar) {
+          return prev.filter((item) => item.id !== eventId);
+        }
+        const existing = prev.find((item) => item.id === eventId);
+        if (existing) {
+          return prev.map((item) =>
+            item.id === eventId ? { ...item, in_calendar: true, is_favorite: true } : item
+          );
+        }
+        if (toggledEvent) {
+          return [{ ...toggledEvent, in_calendar: true, is_favorite: true }, ...prev];
+        }
+        return prev;
+      });
+      setTimelineRefreshKey((k) => k + 1);
+    },
+    []
+  );
+
+  // Kartlardan veya Takvim & Arşiv modalından Favori/Takvim değiştiğinde her iki görünümü anında senkronize et
   useEffect(() => {
     const onScheduleUpdated = () => {
       setTimelineRefreshKey((k) => k + 1);
     };
+    const onCalendarToggled = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{ eventId?: string; inCalendar?: boolean; event?: EventItem }>
+      ).detail;
+      if (detail?.eventId && typeof detail.inCalendar === "boolean") {
+        handleEventCalendarToggle(detail.eventId, detail.inCalendar, detail.event);
+      }
+    };
     window.addEventListener("vocaship-schedule-updated", onScheduleUpdated);
-    return () => window.removeEventListener("vocaship-schedule-updated", onScheduleUpdated);
-  }, []);
+    window.addEventListener("vocaship-event-calendar-toggled", onCalendarToggled);
+    return () => {
+      window.removeEventListener("vocaship-schedule-updated", onScheduleUpdated);
+      window.removeEventListener("vocaship-event-calendar-toggled", onCalendarToggled);
+    };
+  }, [handleEventCalendarToggle]);
 
   const handleOpenCreateClub = () => {
     if (!user && isGuest) {
@@ -623,6 +678,32 @@ export default function EventsDiscoverPage() {
       )
     );
   }, [myEvents, events, currentUserId]);
+
+  // Aktif Favori kulüpler (host_id != user_id && in_calendar && kapalı olmayanlar)
+  const favoriteActiveEvents = useMemo(() => {
+    const uidLower = currentUserId.toLowerCase();
+    const map = new Map<string, EventItem>();
+    for (const ev of favoriteEvents) {
+      const st = String(ev.visibility_status || "").toLowerCase();
+      if (closedStatuses.has(st)) continue;
+      if (uidLower && ev.host_id?.toLowerCase() === uidLower) continue;
+      if (ev.in_calendar === false && ev.is_favorite === false) continue;
+      map.set(ev.id, { ...ev, in_calendar: true, is_favorite: true });
+    }
+    for (const ev of events) {
+      const st = String(ev.visibility_status || "").toLowerCase();
+      if (closedStatuses.has(st)) continue;
+      if (uidLower && ev.host_id?.toLowerCase() === uidLower) continue;
+      if (ev.in_calendar || ev.is_favorite) {
+        if (!map.has(ev.id)) {
+          map.set(ev.id, { ...ev, in_calendar: true, is_favorite: true });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.scheduled_at || "").localeCompare(String(b.scheduled_at || ""))
+    );
+  }, [favoriteEvents, events, currentUserId]);
 
   // Organizatörün kendi kulüpleri sadece "Yönettiğim Kulüpler" panelinde görünsün;
   // All Active Clubs sayacı ve vitrini yalnızca halka açık (draft olmayan) diğer kulüpleri göstersin
@@ -761,6 +842,33 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => {
+                setActiveTab("favorites");
+              }}
+              className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === "favorites"
+                  ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/30"
+                  : isDark
+                  ? "text-slate-400 hover:text-white"
+                  : "text-slate-600 hover:text-slate-950"
+              }`}
+            >
+              <span>⭐ {t("events_tab_favorites", "Favorilerim")}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                  activeTab === "favorites"
+                    ? "bg-slate-950/20 text-slate-950 font-black"
+                    : isDark
+                    ? "bg-slate-800 text-amber-300"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {favoriteActiveEvents.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setActiveTab("calendar");
                 setTimelineRefreshKey((k) => k + 1);
               }}
@@ -828,6 +936,93 @@ export default function EventsDiscoverPage() {
               }}
             />
           </div>
+        ) : activeTab === "favorites" ? (
+          <section className="space-y-4 animate-in fade-in duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
+                      isDark
+                        ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                        : "bg-amber-100 border-amber-300 text-amber-700"
+                    }`}
+                  >
+                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                  </div>
+                  <h2
+                    className={`text-base sm:text-lg font-black tracking-tight ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
+                    ⭐ {t("events_favorites_section_title", "Favorilerim & Takvimde")}
+                  </h2>
+                  <span
+                    className={`px-2 py-0.5 rounded-full border text-[11px] font-mono font-bold ${
+                      isDark
+                        ? "bg-amber-500/15 border-amber-500/35 text-amber-200"
+                        : "bg-amber-100 border-amber-300 text-amber-900"
+                    }`}
+                  >
+                    {favoriteActiveEvents.length}
+                  </span>
+                </div>
+                <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                  {t(
+                    "events_favorites_hint",
+                    "Takviminize eklediğiniz kulüpler burada listelenir"
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {favoriteActiveEvents.length === 0 ? (
+              <div
+                className={`py-14 px-6 rounded-3xl border text-center space-y-4 ${
+                  isDark
+                    ? "bg-slate-900/90 border-slate-800 shadow-xl"
+                    : "bg-[#f8fafc] border-slate-300 shadow-sm"
+                }`}
+              >
+                <div
+                  className={`w-16 h-16 mx-auto rounded-3xl border flex items-center justify-center ${
+                    isDark
+                      ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                      : "bg-amber-100 border-amber-300 text-amber-600"
+                  }`}
+                >
+                  <Star className="w-8 h-8" />
+                </div>
+                <p
+                  className={`max-w-md mx-auto text-xs sm:text-sm leading-relaxed ${
+                    isDark ? "text-slate-300" : "text-slate-700"
+                  }`}
+                >
+                  {t(
+                    "events_favorites_empty",
+                    "Henüz favori kulübün yok. Vitrindeki kulüplerde 'Favoriye & Takvime Ekle'ye tıklayarak buraya ve takvimine ekleyebilirsin."
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("clubs")}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold transition cursor-pointer shadow-md shadow-indigo-600/25"
+                >
+                  🌍 {t("events_favorites_browse_btn", "Kulüpleri Keşfet")}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {favoriteActiveEvents.map((ev) => (
+                  <EventCard
+                    key={`fav-tab-${ev.id}`}
+                    event={ev}
+                    onCalendarToggle={handleEventCalendarToggle}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
         ) : (
         <>
 
@@ -1099,6 +1294,58 @@ export default function EventsDiscoverPage() {
           </section>
         )}
 
+        {/* =================================================================== */}
+        {/* 1C. ⭐ FAVORİLERİM & TAKVİMDE ŞERİDİ                                */}
+        {/* =================================================================== */}
+        {favoriteActiveEvents.length > 0 && (
+          <section
+            className={`p-4 sm:p-5 rounded-3xl border space-y-3.5 transition-colors ${
+              isDark
+                ? "bg-gradient-to-br from-amber-950/35 via-slate-900/95 to-indigo-950/30 border-amber-500/35 shadow-xl"
+                : "bg-[#f8fafc] border-amber-300/90 shadow-sm"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
+                      isDark
+                        ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                        : "bg-amber-100 border-amber-300 text-amber-700"
+                    }`}
+                  >
+                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                  </div>
+                  <h2
+                    className={`text-sm sm:text-base font-black tracking-tight ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
+                    ⭐ {t("events_favorites_section_title", "Favorilerim & Takvimde")} ({favoriteActiveEvents.length})
+                  </h2>
+                </div>
+                <p className={`text-[11px] pl-10 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                  {t(
+                    "events_favorites_hint",
+                    "Takviminize eklediğiniz kulüpler burada listelenir"
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {favoriteActiveEvents.map((ev) => (
+                <EventCard
+                  key={`fav-sec-${ev.id}`}
+                  event={ev}
+                  onCalendarToggle={handleEventCalendarToggle}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Hata Bildirimi */}
         {errorMsg && (
           <div
@@ -1177,7 +1424,12 @@ export default function EventsDiscoverPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                   {filteredRecommended.map((ev) => (
-                    <EventCard key={`rec-${ev.id}`} event={ev} featured />
+                    <EventCard
+                      key={`rec-${ev.id}`}
+                      event={ev}
+                      featured
+                      onCalendarToggle={handleEventCalendarToggle}
+                    />
                   ))}
                 </div>
               </section>
@@ -1287,7 +1539,11 @@ export default function EventsDiscoverPage() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {filteredEvents.map((ev) => (
-                    <EventCard key={ev.id} event={ev} />
+                    <EventCard
+                      key={ev.id}
+                      event={ev}
+                      onCalendarToggle={handleEventCalendarToggle}
+                    />
                   ))}
                 </div>
               )}

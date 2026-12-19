@@ -189,36 +189,42 @@ function parseTimelinePayload(data: any): ParsedTimelineSnapshot {
       );
 
   const rawMyEvents: any[] = Array.isArray(data?.my_events) ? data.my_events : [];
+  const closedEventStatuses = new Set(["completed", "expired", "cancelled", "no_show"]);
   const mappedEvents: GridRoleTaggedSession[] = rawMyEvents
-    .filter((ev: any) => ev && ev.id && ev.visibility_status !== "expired")
-    .map((ev: any) => ({
-      session_id: `event-${ev.id}`,
-      class_id: String(ev.id),
-      class_name: String(ev.title || "Dil Kulübü"),
-      session_date_utc: ev.scheduled_at || null,
-      duration_minutes: Number(ev.duration_minutes || 45),
-      status:
-        ev.visibility_status === "live"
-          ? "live"
-          : ev.visibility_status === "completed"
-          ? "completed"
-          : "scheduled",
-      invite_slug: ev.invite_slug || null,
-      price: Number(ev.price || 0),
-      currency: ev.currency || "TRY",
-      role: "event" as const,
-      club_type: ev.club_type || "speaking",
-      visibility_status: ev.visibility_status || "draft_invite_only",
-      is_host: Boolean(ev.is_host),
-    }));
+    .filter((ev: any) => ev && ev.id)
+    .map((ev: any) => {
+      const vis = String(ev.visibility_status || "draft_invite_only").toLowerCase();
+      return {
+        session_id: `event-${ev.id}`,
+        class_id: String(ev.id),
+        class_name: String(ev.title || "Dil Kulübü"),
+        session_date_utc: ev.scheduled_at || null,
+        duration_minutes: Number(ev.duration_minutes || 45),
+        status:
+          vis === "live"
+            ? "live"
+            : vis === "completed"
+            ? "completed"
+            : closedEventStatuses.has(vis)
+            ? "expired"
+            : "scheduled",
+        invite_slug: ev.invite_slug || null,
+        price: Number(ev.price || 0),
+        currency: ev.currency || "TRY",
+        role: "event" as const,
+        club_type: ev.club_type || "speaking",
+        visibility_status: vis,
+        is_host: Boolean(ev.is_host),
+      };
+    });
 
   return {
     teachingActive: tActive,
     attendingActive: aActive,
     teachingArchive: tArch,
     attendingArchive: aArch,
-    eventActive: mappedEvents.filter((e) => e.status !== "completed"),
-    eventArchive: mappedEvents.filter((e) => e.status === "completed"),
+    eventActive: mappedEvents.filter((e) => e.status !== "completed" && e.status !== "expired"),
+    eventArchive: mappedEvents.filter((e) => e.status === "completed" || e.status === "expired"),
   };
 }
 
@@ -450,6 +456,11 @@ export default function ClassroomTimelineView({
           writeTimelineCache(userId, nextSnap);
           applySnapshot(nextSnap);
           if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("vocaship-event-calendar-toggled", {
+                detail: { eventId, inCalendar: false },
+              })
+            );
             window.dispatchEvent(new Event("vocaship-schedule-updated"));
           }
         }
@@ -857,14 +868,14 @@ export default function ClassroomTimelineView({
                         disabled={removingCalendarSessionId === session.session_id}
                         onClick={() => void handleRemoveEventFromCalendar(session)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-[11px] font-bold transition cursor-pointer shrink-0 disabled:opacity-50"
-                        title={t("cal_remove_from_calendar", "Takvimden Çıkar")}
+                        title={t("event_fav_remove", "Favori & Takvimden Çıkar")}
                       >
                         {removingCalendarSessionId === session.session_id ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
                         ) : (
                           <Trash2 className="w-3 h-3" />
                         )}
-                        <span>{t("cal_remove_from_calendar", "Takvimden Çıkar")}</span>
+                        <span>{t("event_fav_remove", "Favori & Takvimden Çıkar")}</span>
                       </button>
                     )}
                   </div>

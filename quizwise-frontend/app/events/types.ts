@@ -45,6 +45,7 @@ export interface EventItem {
   user_has_paid?: boolean;
   is_registered?: boolean;
   in_calendar?: boolean;
+  is_favorite?: boolean;
   payment_status?: string | null;
   user_role?: "speaker" | "listener" | string | null;
   created_at?: string | null;
@@ -63,6 +64,7 @@ export interface DiscoverEventsResponse {
   recommended: EventItem[];
   events: EventItem[];
   my_events?: EventItem[];
+  favorite_events?: EventItem[];
   total: number;
 }
 
@@ -131,7 +133,18 @@ export function normalizeEventItem(raw: any): EventItem {
     ),
     user_has_paid: typeof raw?.user_has_paid === "boolean" ? raw.user_has_paid : undefined,
     is_registered: typeof raw?.is_registered === "boolean" ? raw.is_registered : undefined,
-    in_calendar: typeof raw?.in_calendar === "boolean" ? raw.in_calendar : undefined,
+    in_calendar:
+      typeof raw?.in_calendar === "boolean"
+        ? raw.in_calendar
+        : typeof raw?.is_favorite === "boolean"
+        ? raw.is_favorite
+        : undefined,
+    is_favorite:
+      typeof raw?.is_favorite === "boolean"
+        ? raw.is_favorite
+        : typeof raw?.in_calendar === "boolean"
+        ? raw.in_calendar
+        : undefined,
     payment_status: typeof raw?.payment_status === "string" ? raw.payment_status : null,
     user_role: typeof raw?.user_role === "string" ? raw.user_role : null,
     created_at: typeof raw?.created_at === "string" ? raw.created_at : null,
@@ -283,11 +296,15 @@ export async function fetchDiscoverEvents(
   const my_events = Array.isArray(data?.my_events)
     ? data.my_events.map(normalizeEventItem)
     : [];
+  const favorite_events = Array.isArray(data?.favorite_events)
+    ? data.favorite_events.map(normalizeEventItem)
+    : [];
 
   return {
     recommended,
     events,
     my_events,
+    favorite_events,
     total: Number(data?.total ?? events.length),
   };
 }

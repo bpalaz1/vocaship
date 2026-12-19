@@ -67,7 +67,7 @@ function extractRemindersFromTimelinePayload(data: any): SessionReminderItem[] {
     const cid = String(s?.class_id || "").trim();
     const dt = String(s?.session_date_utc || "").trim();
     const st = String(s?.status || "scheduled").toLowerCase();
-    if (!sid || !cid || !dt || st === "completed" || st === "expired" || st === "cancelled") return;
+    if (!sid || !cid || !dt || st === "completed" || st === "expired" || st === "cancelled" || st === "no_show") return;
     const key = `cls-${sid}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -89,7 +89,7 @@ function extractRemindersFromTimelinePayload(data: any): SessionReminderItem[] {
     const eid = String(ev?.id || "").trim();
     const dt = String(ev?.scheduled_at || "").trim();
     const vis = String(ev?.visibility_status || "").toLowerCase();
-    if (!eid || !dt || vis === "completed" || vis === "expired" || vis === "cancelled") continue;
+    if (!eid || !dt || vis === "completed" || vis === "expired" || vis === "cancelled" || vis === "no_show") continue;
     const key = `ev-${eid}`;
     if (seen.has(key)) continue;
     seen.add(key);

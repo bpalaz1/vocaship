@@ -834,7 +834,7 @@ export default function WeeklyScheduleGrid({
                       ) : (
                         <Trash2 className="w-3.5 h-3.5" />
                       )}
-                      <span>{t("cal_remove_from_calendar", "Takvimden Çıkar")}</span>
+                      <span>{t("event_fav_remove", "Favori & Takvimden Çıkar")}</span>
                     </button>
                   )}
               </div>

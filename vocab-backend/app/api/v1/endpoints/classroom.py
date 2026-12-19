@@ -800,7 +800,7 @@ def get_classroom_timeline(
         archive_limit=archive_limit,
     )
 
-    # Küresel Kulüp & Etkinlikleri (host_id == user_id veya event_attendees) toplu sorguyla çek
+    # Küresel Kulüp & Etkinlikleri (host_id == user_id veya favori/takvim event_attendees) toplu sorguyla çek
     event_cols = "id, title, club_type, scheduled_at, duration_minutes, invite_slug, visibility_status, price, currency, host_id"
     my_events_map: Dict[str, Dict[str, Any]] = {}
     try:
@@ -809,7 +809,6 @@ def get_classroom_timeline(
                 read_db.table("events")
                 .select(event_cols)
                 .eq("host_id", clean_uid)
-                .neq("visibility_status", "expired")
                 .order("scheduled_at", desc=True)
                 .limit(100)
                 .execute()
@@ -872,13 +871,12 @@ def get_classroom_timeline(
                         read_db.table("events")
                         .select(event_cols)
                         .in_("id", chunk)
-                        .neq("visibility_status", "expired")
                         .execute()
                     )
                 except Exception:
                     ev_res = (
                         read_db.table("events")
-                        .select(event_cols)
+                        .select("*")
                         .in_("id", chunk)
                         .execute()
                     )
@@ -892,10 +890,10 @@ def get_classroom_timeline(
 
     active_events: List[Dict[str, Any]] = []
     archived_events: List[Dict[str, Any]] = []
+    closed_vis = ("completed", "expired", "cancelled", "no_show")
     for eid, ev in my_events_map.items():
         vis = str(ev.get("visibility_status") or "draft_invite_only").strip().lower()
-        if vis == "expired":
-            continue
+        is_host_val = bool(ev.get("_is_host"))
         item = {
             "id": eid,
             "title": str(ev.get("title") or "Dil Kulübü"),
@@ -906,10 +904,11 @@ def get_classroom_timeline(
             "visibility_status": vis,
             "price": float(ev.get("price") or 0.0),
             "currency": str(ev.get("currency") or "TRY"),
-            "is_host": bool(ev.get("_is_host")),
+            "is_host": is_host_val,
             "in_calendar": True,
+            "is_favorite": True,
         }
-        if vis == "completed":
+        if vis in closed_vis:
             archived_events.append(item)
         else:
             active_events.append(item)

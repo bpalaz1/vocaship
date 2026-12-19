@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Clock,
@@ -12,7 +12,6 @@ import {
   ArrowRight,
   Calendar,
   CalendarPlus,
-  Download,
   Loader2,
   Lock,
 } from "lucide-react";
@@ -38,6 +37,7 @@ import { getEffectiveTimezone } from "../../utils/countries";
 export interface EventCardProps {
   event: EventItem;
   featured?: boolean;
+  onCalendarToggle?: (eventId: string, nextInCalendar: boolean, event: EventItem) => void;
 }
 
 const CLUB_TYPE_META: Record<
@@ -77,7 +77,7 @@ const CLUB_TYPE_META: Record<
   },
 };
 
-export default function EventCard({ event, featured = false }: EventCardProps) {
+export default function EventCard({ event, featured = false, onCalendarToggle }: EventCardProps) {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
   const { t, language } = useLanguage();
@@ -86,11 +86,27 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
   const [copied, setCopied] = useState(false);
   const [addingCalendar, setAddingCalendar] = useState(false);
   const [addedToCalendar, setAddedToCalendar] = useState(
-    Boolean(event.in_calendar ?? event.is_registered)
+    Boolean(event.in_calendar ?? event.is_favorite ?? event.is_registered)
   );
   const [liveSpeakerCount, setLiveSpeakerCount] = useState<number>(
     Math.max(0, Number(event.speaker_count || 0))
   );
+
+  // Dışarıdan (prop veya başka kart / takvim modalı üzerinden) gelen Favori ↔ Takvim değişikliklerini anında yansıt
+  useEffect(() => {
+    setAddedToCalendar(Boolean(event.in_calendar ?? event.is_favorite ?? event.is_registered));
+  }, [event.in_calendar, event.is_favorite, event.is_registered]);
+
+  useEffect(() => {
+    const onToggled = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ eventId?: string; inCalendar?: boolean }>).detail;
+      if (detail?.eventId === event.id && typeof detail.inCalendar === "boolean") {
+        setAddedToCalendar(detail.inCalendar);
+      }
+    };
+    window.addEventListener("vocaship-event-calendar-toggled", onToggled);
+    return () => window.removeEventListener("vocaship-event-calendar-toggled", onToggled);
+  }, [event.id]);
 
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
   const isEventHost = Boolean(
@@ -181,9 +197,17 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             setLiveSpeakerCount(data.speaker_count);
           }
           setAddedToCalendar(false);
+          onCalendarToggle?.(event.id, false, { ...event, in_calendar: false, is_favorite: false });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("vocaship-event-calendar-toggled", {
+                detail: { eventId: event.id, inCalendar: false, event: { ...event, in_calendar: false, is_favorite: false } },
+              })
+            );
+          }
         }
       } else {
-        // İlk Takvime Ekle tıklamasında nazikçe tarayıcı hatırlatma izni iste
+        // İlk Favori & Takvime Ekle tıklamasında nazikçe tarayıcı hatırlatma izni iste
         void requestSessionNotificationPermission(false);
         const res = await fetch(
           `${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/calendar`,
@@ -202,6 +226,14 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             setLiveSpeakerCount(data.speaker_count);
           }
           setAddedToCalendar(true);
+          onCalendarToggle?.(event.id, true, { ...event, in_calendar: true, is_favorite: true });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("vocaship-event-calendar-toggled", {
+                detail: { eventId: event.id, inCalendar: true, event: { ...event, in_calendar: true, is_favorite: true } },
+              })
+            );
+          }
         }
       }
       if (typeof window !== "undefined") {
@@ -545,14 +577,14 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
                 onClick={(e) => void handleToggleCalendar(e)}
                 title={
                   addedToCalendar
-                    ? t("cal_remove_from_calendar", "Takvimden Çıkar")
-                    : t("cal_add_to_calendar", "Takvime Ekle")
+                    ? t("event_fav_remove", "Favori & Takvimden Çıkar")
+                    : t("event_fav_add", "Favoriye & Takvime Ekle")
                 }
                 className={`flex-1 py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 min-w-0 ${
                   addedToCalendar
                     ? isDark
-                      ? "bg-emerald-500/15 hover:bg-rose-500/15 border-emerald-500/50 hover:border-rose-500/45 text-emerald-200 hover:text-rose-200"
-                      : "bg-emerald-50 hover:bg-rose-50 border-emerald-400 hover:border-rose-400 text-emerald-900 hover:text-rose-800"
+                      ? "bg-amber-500/15 hover:bg-rose-500/15 border-amber-400/50 hover:border-rose-500/45 text-amber-200 hover:text-rose-200"
+                      : "bg-amber-50 hover:bg-rose-50 border-amber-400 hover:border-rose-400 text-amber-900 hover:text-rose-800"
                     : isDark
                     ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
                     : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
@@ -561,14 +593,17 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
                 {addingCalendar ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 ) : addedToCalendar ? (
-                  <Check className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                  <Star className="w-3.5 h-3.5 shrink-0 fill-amber-400 text-amber-400" />
                 ) : (
-                  <CalendarPlus className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-violet-400" : "text-violet-600"}`} />
+                  <span className="inline-flex items-center gap-0.5 shrink-0">
+                    <Star className={`w-3.5 h-3.5 ${isDark ? "text-amber-400" : "text-amber-500"}`} />
+                    <CalendarPlus className={`w-3.5 h-3.5 ${isDark ? "text-violet-400" : "text-violet-600"}`} />
+                  </span>
                 )}
                 <span className="truncate">
                   {addedToCalendar
-                    ? t("cal_in_calendar_btn", "✓ Takvimde")
-                    : `📅 ${t("cal_add_to_calendar", "Takvime Ekle")}`}
+                    ? `✓ ${t("event_fav_added", "Favoride • Takvimde")}`
+                    : t("event_fav_add", "Favoriye & Takvime Ekle")}
                 </span>
               </button>
             )}

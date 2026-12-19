@@ -569,42 +569,11 @@ def discover_events(
 
         pre_filtered.append(ev)
 
-    # Tek seferde zenginleştir (hem vitrin hem host aktif kulüpleri için N+1 ve mükerrer sorgu yok)
-    combined_for_enrich_map: Dict[str, Dict[str, Any]] = {}
-    for ev in pre_filtered:
-        eid = str(ev.get("id") or "").strip()
-        if eid:
-            combined_for_enrich_map[eid] = ev
-    for hev in host_active_events:
-        eid = str(hev.get("id") or "").strip()
-        if eid and eid not in combined_for_enrich_map:
-            combined_for_enrich_map[eid] = hev
-
-    all_enriched = enrich_and_rank_events(db, list(combined_for_enrich_map.values()))
-    enriched_by_id = {str(item.get("id") or "").strip(): item for item in all_enriched}
-
-    pre_filtered_ids = {str(ev.get("id") or "").strip() for ev in pre_filtered}
-    ranked = [item for item in all_enriched if str(item.get("id") or "").strip() in pre_filtered_ids]
-
-    if clean_search:
-        searched: List[Dict[str, Any]] = []
-        for item in ranked:
-            prompts_text = " ".join(str(p) for p in (item.get("discussion_prompts") or []))
-            host_obj = item.get("host") or {}
-            haystack = " ".join([
-                str(item.get("title") or ""),
-                prompts_text,
-                str(item.get("reading_text") or ""),
-                str(item.get("invite_slug") or ""),
-                str(host_obj.get("full_name") or ""),
-                str(host_obj.get("username") or ""),
-            ]).lower()
-            if clean_search in haystack:
-                searched.append(item)
-        ranked = searched
-
-    if clean_uid_for_discover and ranked:
-        user_att_by_event: Dict[str, Dict[str, Any]] = {}
+    # Kullanıcının favori / takvim kayıtlarını (event_attendees) tek sorguda çek
+    user_att_by_event: Dict[str, Dict[str, Any]] = {}
+    removed_for_user: set = set()
+    favorite_candidate_ids: List[str] = []
+    if clean_uid_for_discover:
         try:
             try:
                 att_res = (
@@ -628,14 +597,42 @@ def discover_events(
             pass
 
         removed_for_user = _CALENDAR_REMOVED_EVENTS.get(clean_uid_for_discover.lower(), set())
+        favorite_candidate_ids = [
+            eid
+            for eid, att in user_att_by_event.items()
+            if not bool(att.get("is_banned"))
+            and att.get("saved_to_calendar") is not False
+            and eid not in removed_for_user
+        ]
 
+    # Tek seferde zenginleştir (vitrin + host aktif kulüpleri + aktif favori kulüpleri — N+1 yok)
+    combined_for_enrich_map: Dict[str, Dict[str, Any]] = {}
+    for ev in pre_filtered:
+        eid = str(ev.get("id") or "").strip()
+        if eid:
+            combined_for_enrich_map[eid] = ev
+    for hev in host_active_events:
+        eid = str(hev.get("id") or "").strip()
+        if eid and eid not in combined_for_enrich_map:
+            combined_for_enrich_map[eid] = hev
+    for fav_eid in favorite_candidate_ids:
+        if fav_eid in deduped and fav_eid not in combined_for_enrich_map:
+            fav_ev = deduped[fav_eid]
+            fav_st = str(fav_ev.get("visibility_status") or "").strip().lower()
+            if fav_st not in _CLOSED_EVENT_STATUSES:
+                combined_for_enrich_map[fav_eid] = fav_ev
+
+    all_enriched = enrich_and_rank_events(db, list(combined_for_enrich_map.values()))
+    enriched_by_id = {str(item.get("id") or "").strip(): item for item in all_enriched}
+
+    if clean_uid_for_discover and all_enriched:
         # Ücretli etkinliklerde cüzdan bloke kontrolünü tek toplu sorguda yap (N+1 yok)
-        has_any_paid = any(float(item.get("price") or 0.0) > 0.0 for item in ranked)
+        has_any_paid = any(float(item.get("price") or 0.0) > 0.0 for item in all_enriched)
         user_locked_event_ids = (
             _fetch_user_locked_event_ids(db, clean_uid_for_discover) if has_any_paid else set()
         )
 
-        for item in ranked:
+        for item in all_enriched:
             eid = str(item.get("id") or "").strip()
             ev_host = str(item.get("host_id") or "").strip()
             ev_price = float(item.get("price") or 0.0)
@@ -664,6 +661,7 @@ def discover_events(
             )
             item["is_registered"] = is_reg
             item["in_calendar"] = in_cal
+            item["is_favorite"] = in_cal
             item["user_has_paid"] = has_paid_ticket
             item["payment_status"] = (
                 "host"
@@ -674,6 +672,30 @@ def discover_events(
                 item["user_role"] = str(att.get("role"))
             elif is_ev_host:
                 item["user_role"] = "speaker"
+    else:
+        for item in all_enriched:
+            item["in_calendar"] = False
+            item["is_favorite"] = False
+
+    pre_filtered_ids = {str(ev.get("id") or "").strip() for ev in pre_filtered}
+    ranked = [item for item in all_enriched if str(item.get("id") or "").strip() in pre_filtered_ids]
+
+    if clean_search:
+        searched: List[Dict[str, Any]] = []
+        for item in ranked:
+            prompts_text = " ".join(str(p) for p in (item.get("discussion_prompts") or []))
+            host_obj = item.get("host") or {}
+            haystack = " ".join([
+                str(item.get("title") or ""),
+                prompts_text,
+                str(item.get("reading_text") or ""),
+                str(item.get("invite_slug") or ""),
+                str(host_obj.get("full_name") or ""),
+                str(host_obj.get("username") or ""),
+            ]).lower()
+            if clean_search in haystack:
+                searched.append(item)
+        ranked = searched
 
     enriched_my_events = [
         enriched_by_id[str(hev.get("id") or "").strip()]
@@ -684,6 +706,16 @@ def discover_events(
         key=lambda r: str(r.get("created_at") or r.get("scheduled_at") or ""),
         reverse=True,
     )
+    favorite_events = [
+        enriched_by_id[fav_eid]
+        for fav_eid in favorite_candidate_ids
+        if fav_eid in enriched_by_id
+        and str(enriched_by_id[fav_eid].get("visibility_status") or "").strip().lower()
+        not in _CLOSED_EVENT_STATUSES
+        and str(enriched_by_id[fav_eid].get("host_id") or "").strip().lower()
+        != clean_uid_for_discover.lower()
+    ]
+    favorite_events.sort(key=lambda r: str(r.get("scheduled_at") or ""))
     public_recommended = [
         item
         for item in ranked
@@ -694,6 +726,7 @@ def discover_events(
         "recommended": public_recommended,
         "events": ranked,
         "my_events": enriched_my_events,
+        "favorite_events": favorite_events,
         "total": len(ranked),
     }
 
@@ -755,6 +788,7 @@ def get_my_managed_events(
             "total_attendees": stats["total_attendees"],
             "spots_remaining": max(0, max_participants - stats["speaker_count"]),
             "in_calendar": True,
+            "is_favorite": True,
         })
 
     return {
@@ -884,6 +918,7 @@ def get_event_by_invite_slug(
         "user_has_paid": user_has_paid,
         "is_registered": is_registered,
         "in_calendar": in_calendar,
+        "is_favorite": in_calendar,
         "payment_status": resolved_payment_status,
         "user_role": resolved_user_role,
     }
@@ -1087,6 +1122,7 @@ def add_event_to_user_calendar(
         "event_id": event_id,
         "user_id": clean_uid,
         "in_calendar": True,
+        "is_favorite": True,
         "is_host": False,
         "speaker_count": stats_after["speaker_count"],
         "total_attendees": stats_after["total_attendees"],
@@ -1115,6 +1151,7 @@ def remove_event_from_user_calendar(
             "event_id": event_id,
             "user_id": clean_uid,
             "in_calendar": True,
+            "is_favorite": True,
             "is_host": True,
             "detail": "Kendi yönettiğiniz kulübü takvimden çıkaramazsınız.",
         }
@@ -1147,6 +1184,7 @@ def remove_event_from_user_calendar(
         "event_id": event_id,
         "user_id": clean_uid,
         "in_calendar": False,
+        "is_favorite": False,
         "is_host": False,
         "speaker_count": stats_after["speaker_count"],
         "total_attendees": stats_after["total_attendees"],

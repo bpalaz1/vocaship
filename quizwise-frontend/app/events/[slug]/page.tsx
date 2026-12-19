@@ -2068,7 +2068,16 @@ export default function EventRoomPage() {
             headers: token ? { Authorization: `Bearer ${token}` } : undefined,
           }
         );
-        if (res.ok) setInCalendar(false);
+        if (res.ok) {
+          setInCalendar(false);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("vocaship-event-calendar-toggled", {
+                detail: { eventId: event.id, inCalendar: false },
+              })
+            );
+          }
+        }
       } else {
         void requestSessionNotificationPermission(false);
         const res = await fetch(
@@ -2082,7 +2091,16 @@ export default function EventRoomPage() {
             body: JSON.stringify({ user_id: currentUserId }),
           }
         );
-        if (res.ok) setInCalendar(true);
+        if (res.ok) {
+          setInCalendar(true);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("vocaship-event-calendar-toggled", {
+                detail: { eventId: event.id, inCalendar: true, event: { ...event, in_calendar: true, is_favorite: true } },
+              })
+            );
+          }
+        }
       }
       if (typeof window !== "undefined") {
         try {
@@ -2524,10 +2542,10 @@ export default function EventRoomPage() {
                   onClick={() => void handleToggleLobbyCalendar()}
                   title={
                     isHost
-                      ? t("cal_in_calendar_btn", "✓ Takvimde")
+                      ? t("cal_in_my_calendar_badge", "✓ Takviminde")
                       : inCalendar
-                      ? t("cal_remove_from_calendar", "Takvimden Çıkar")
-                      : t("cal_add_to_calendar", "Takvime Ekle")
+                      ? t("event_fav_remove", "Favori & Takvimden Çıkar")
+                      : t("event_fav_add", "Favoriye & Takvime Ekle")
                   }
                   className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
                     isHost ? "cursor-default opacity-85" : "cursor-pointer disabled:opacity-60"
@@ -2552,8 +2570,8 @@ export default function EventRoomPage() {
                     {isHost
                       ? t("cal_in_my_calendar_badge", "✓ Takviminde")
                       : inCalendar
-                      ? t("cal_in_calendar_btn", "✓ Takvimde")
-                      : `📅 ${t("cal_add_to_calendar", "Takvime Ekle")}`}
+                      ? `⭐ ✓ ${t("event_fav_added", "Favoride • Takvimde")}`
+                      : `⭐ ${t("event_fav_add", "Favoriye & Takvime Ekle")}`}
                   </span>
                 </button>
               )}
