@@ -1,3 +1,21 @@
+export type EventClubLanguageCode = "TR" | "EN" | "DE" | "ES" | "FR" | "IT" | "RU";
+
+export interface EventClubLanguageOption {
+  code: EventClubLanguageCode;
+  flag: string;
+  label: string;
+}
+
+export const EVENT_CLUB_LANGUAGES: EventClubLanguageOption[] = [
+  { code: "TR", flag: "🇹🇷", label: "Türkçe" },
+  { code: "EN", flag: "🇬🇧", label: "English" },
+  { code: "DE", flag: "🇩🇪", label: "Deutsch" },
+  { code: "ES", flag: "🇪🇸", label: "Español" },
+  { code: "FR", flag: "🇫🇷", label: "Français" },
+  { code: "IT", flag: "🇮🇹", label: "Italiano" },
+  { code: "RU", flag: "🇷🇺", label: "Русский" },
+];
+
 export type EventAgeGroup = "all" | "kids" | "teens" | "adults";
 
 export type EventTopicTag =

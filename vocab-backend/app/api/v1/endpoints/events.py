@@ -536,7 +536,7 @@ async def create_event(
 @router.get("/", status_code=status.HTTP_200_OK, include_in_schema=False)
 @router.get("/discover", status_code=status.HTTP_200_OK)
 def discover_events(
-    target_lang: Optional[str] = Query(None, description="Hedef dil filtresi (örn: EN, DE)"),
+    target_lang: Optional[str] = Query(None, description="Kulüp dili filtresi (TR, EN, DE, ES, FR, IT, RU)"),
     cefr_level: Optional[str] = Query(None, description="CEFR seviyesi (A1-A2, B1-B2, C1-C2, ALL)"),
     club_type: Optional[str] = Query(None, description="Kulüp türü (speaking, reading, writing)"),
     time_filter: str = Query("all", description="Zaman filtresi: live | today | week | all"),

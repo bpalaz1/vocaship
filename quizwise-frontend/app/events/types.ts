@@ -1,9 +1,11 @@
 import { API_BASE, resilientFetch } from "../config";
 import {
   EVENT_AGE_GROUPS,
+  EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
   EVENT_TOPIC_TAG_MAP,
   EventAgeGroup,
+  EventClubLanguageCode,
   EventTopicTag,
   normalizeAgeGroup,
   normalizeTopicTag,
@@ -11,12 +13,13 @@ import {
 
 export {
   EVENT_AGE_GROUPS,
+  EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
   EVENT_TOPIC_TAG_MAP,
   normalizeAgeGroup,
   normalizeTopicTag,
 };
-export type { EventAgeGroup, EventTopicTag };
+export type { EventAgeGroup, EventClubLanguageCode, EventTopicTag };
 
 export type ClubType = "speaking" | "reading" | "writing";
 export type CefrBand = "A1-A2" | "B1-B2" | "C1-C2" | "ALL";

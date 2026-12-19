@@ -43,6 +43,7 @@ import {
   CefrBand,
   ClubType,
   EVENT_AGE_GROUPS,
+  EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
   EventAgeGroup,
   EventItem,
@@ -106,14 +107,6 @@ const CLUB_CARDS_META: Array<{
     activeBorder: "border-amber-400",
     activeBg: "bg-amber-500/15",
   },
-];
-
-const TARGET_LANGUAGES_META = [
-  { code: "EN", flag: "🇬🇧", key: "ev_lang_en", fallback: "İngilizce (EN)" },
-  { code: "DE", flag: "🇩🇪", key: "ev_lang_de", fallback: "Almanca (DE)" },
-  { code: "ES", flag: "🇪🇸", key: "ev_lang_es", fallback: "İspanyolca (ES)" },
-  { code: "FR", flag: "🇫🇷", key: "ev_lang_fr", fallback: "Fransızca (FR)" },
-  { code: "TR", flag: "🇹🇷", key: "ev_lang_tr", fallback: "Türkçe (TR)" },
 ];
 
 const CEFR_BANDS: CefrBand[] = ["A1-A2", "B1-B2", "C1-C2", "ALL"];
@@ -796,16 +789,17 @@ export default function CreateEventModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <label className={`text-xs font-bold block ${labelCls}`}>
-                    {t("ev_create_target_lang_label", "Hedef Dil")}
+                    {t("events_club_lang_label", "Kulüp Dili")}
                   </label>
                   <select
+                    aria-label={t("events_club_lang_label", "Kulüp Dili")}
                     value={targetLang}
                     onChange={(e) => setTargetLang(e.target.value)}
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer ${inputCls}`}
                   >
-                    {TARGET_LANGUAGES_META.map((l) => (
+                    {EVENT_CLUB_LANGUAGES.map((l) => (
                       <option key={l.code} value={l.code}>
-                        {l.flag} {t(l.key, l.fallback)}
+                        {l.flag} {l.label} ({l.code})
                       </option>
                     ))}
                   </select>

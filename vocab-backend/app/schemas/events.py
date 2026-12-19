@@ -40,7 +40,12 @@ class EventCreateRequest(BaseModel):
     club_type: Literal["speaking", "reading", "writing"] = Field(
         ..., description="Kulüp türü: speaking, reading veya writing"
     )
-    target_lang: str = Field(default="EN", min_length=2, max_length=16, description="Hedef dil kodu (örn: EN, DE, ES)")
+    target_lang: str = Field(
+        default="EN",
+        min_length=2,
+        max_length=16,
+        description="Kulüp hedef dil kodu (TR, EN, DE, ES, FR, IT, RU)",
+    )
     cefr_level: Literal["A1-A2", "B1-B2", "C1-C2", "ALL"] = Field(
         ..., description="CEFR seviye aralığı"
     )

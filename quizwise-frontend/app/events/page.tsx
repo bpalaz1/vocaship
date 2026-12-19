@@ -59,6 +59,7 @@ const ClassroomTimelineView = dynamic(
 import {
   CefrBand,
   EVENT_AGE_GROUPS,
+  EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
   EVENT_TOPIC_TAG_MAP,
   EventAgeGroup,
@@ -420,12 +421,11 @@ export default function EventsDiscoverPage() {
   ];
 
   const targetLangOptions = [
-    { value: "ALL", label: t("events_all_languages", "Tüm Diller") },
-    { value: "EN", label: "🇬🇧 EN" },
-    { value: "DE", label: "🇩🇪 DE" },
-    { value: "ES", label: "🇪🇸 ES" },
-    { value: "FR", label: "🇫🇷 FR" },
-    { value: "TR", label: "🇹🇷 TR" },
+    { value: "ALL", label: `🌐 ${t("events_filter_all_club_langs", "Kulüp Dili: Tümü")}` },
+    ...EVENT_CLUB_LANGUAGES.map((l) => ({
+      value: l.code,
+      label: `${l.flag} ${l.label} (${l.code})`,
+    })),
   ];
 
   const cefrOptions: Array<{ value: CefrBand; label: string }> = [
@@ -1214,11 +1214,15 @@ export default function EventsDiscoverPage() {
               {/* Hedef Dil, CEFR, Yaş Grubu & Konu/Hobi Seçicileri */}
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  aria-label={t("events_target_lang_label", "Hedef Dil")}
+                  aria-label={t("events_club_lang_label", "Kulüp Dili")}
                   value={targetLang}
                   onChange={(e) => setTargetLang(e.target.value)}
                   className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
-                    isDark
+                    targetLang !== "ALL"
+                      ? isDark
+                        ? "bg-indigo-950/70 border-indigo-500/60 text-indigo-200"
+                        : "bg-indigo-50 border-indigo-400 text-indigo-950"
+                      : isDark
                       ? "bg-slate-950 border-slate-800 text-slate-200"
                       : "bg-white border-slate-300 text-slate-900"
                   }`}
