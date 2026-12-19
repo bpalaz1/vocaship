@@ -63,6 +63,7 @@ import {
   getDockContainerFlexClass,
   VideoDockSwitcher,
 } from "../../components/board/useVideoDockPosition";
+import AddToCalendarButton from "../../components/shared/AddToCalendarButton";
 import WalletTopUpModal, {
   dispatchWalletUpdated,
   formatWalletAmount,
@@ -2452,18 +2453,37 @@ export default function EventRoomPage() {
               ) : null}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleCopyInviteLink()}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                isDark
-                  ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
-                  : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
-              }`}
-            >
-              {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedInvite ? t("ev_lobby_link_copied", "Link Kopyalandı") : event.invite_slug}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {!isClosed && event.scheduled_at && (
+                <AddToCalendarButton
+                  title={event.title}
+                  scheduledAtUtc={event.scheduled_at}
+                  durationMinutes={event.duration_minutes || 45}
+                  joinUrl={
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/events/${encodeURIComponent(
+                          event.invite_slug || event.id
+                        )}`
+                      : ""
+                  }
+                  roleLabel={t("events_page_title", "Küresel Dil Kulübü")}
+                  compact
+                  align="right"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink()}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  isDark
+                    ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                    : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900"
+                }`}
+              >
+                {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedInvite ? t("ev_lobby_link_copied", "Link Kopyalandı") : event.invite_slug}</span>
+              </button>
+            </div>
           </div>
 
           {/* Başlık & Zaman */}

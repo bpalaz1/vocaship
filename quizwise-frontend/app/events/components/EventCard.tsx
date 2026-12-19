@@ -26,6 +26,7 @@ import {
   useSessionCountdown,
   SessionCountdownBadge,
 } from "../../components/shared/SessionCountdownGate";
+import AddToCalendarButton from "../../components/shared/AddToCalendarButton";
 import {
   EventItem,
   ClubType,
@@ -197,6 +198,9 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
         }
       }
       setAddedToCalendar(true);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("vocaship-schedule-updated"));
+      }
     } finally {
       setAddingCalendar(false);
     }
@@ -515,7 +519,7 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             type="button"
             disabled={addingCalendar}
             onClick={(e) => void handleAddToCalendar(e)}
-            className={`flex-1 py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 ${
+            className={`flex-1 py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 min-w-0 ${
               addedToCalendar
                 ? isDark
                   ? "bg-violet-500/20 border-violet-500/50 text-violet-200"
@@ -526,33 +530,31 @@ export default function EventCard({ event, featured = false }: EventCardProps) {
             }`}
           >
             {addingCalendar ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : addedToCalendar ? (
-              <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+              <Check className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
             ) : (
-              <CalendarPlus className={`w-3.5 h-3.5 ${isDark ? "text-violet-400" : "text-violet-600"}`} />
+              <CalendarPlus className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-violet-400" : "text-violet-600"}`} />
             )}
-            <span>
+            <span className="truncate">
               {addedToCalendar
                 ? `${t("events_added_to_calendar", "Takvimine Eklendi")} (🟣)`
-                : `📅 ${t("events_btn_add_calendar", "Takvimime Ekle")}`}
+                : t("events_btn_add_calendar", "Takvimime Ekle")}
             </span>
           </button>
 
-          {addedToCalendar && (
-            <button
-              type="button"
-              onClick={handleDownloadIcs}
-              title={t("events_download_ics_title", "Takvim (.ics) dosyasını indir")}
-              className={`px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0 ${
-                isDark
-                  ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-indigo-300"
-                  : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-indigo-700"
-              }`}
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>.ics</span>
-            </button>
+          {!isClosed && event.scheduled_at && (
+            <AddToCalendarButton
+              title={event.title}
+              scheduledAtUtc={event.scheduled_at}
+              durationMinutes={event.duration_minutes || 45}
+              joinUrl={
+                typeof window !== "undefined" ? `${window.location.origin}${detailHref}` : ""
+              }
+              roleLabel={t("events_page_title", "Küresel Dil Kulübü")}
+              compact
+              align="right"
+            />
           )}
         </div>
       </div>

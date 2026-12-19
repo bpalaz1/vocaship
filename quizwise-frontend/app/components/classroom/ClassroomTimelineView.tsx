@@ -30,6 +30,7 @@ import {
   formatLocalDateTime,
   downloadSessionIcs,
 } from "../../utils/calendarUtils";
+import AddToCalendarButton from "../shared/AddToCalendarButton";
 
 export interface TimelineSessionItem {
   session_id: string;
@@ -786,28 +787,23 @@ export default function ClassroomTimelineView({
                       </h4>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        downloadSessionIcs({
-                          title: session.class_name,
-                          scheduledAtUtc: session.session_date_utc || new Date().toISOString(),
-                          durationMinutes: session.duration_minutes || (isEvent ? 45 : 60),
-                          joinUrl,
-                          roleLabel: isEvent
-                            ? session.is_host
-                              ? t("cal_badge_my_club", "Kulübüm (Organizatör)")
-                              : t("cal_badge_global_club", "Küresel Kulüp / Etkinlik")
-                            : isTeacher
-                            ? t("cal_badge_teaching", "Verdiğim Ders")
-                            : t("cal_badge_attending", "Aldığım Ders"),
-                        })
+                    <AddToCalendarButton
+                      title={session.class_name}
+                      scheduledAtUtc={session.session_date_utc || new Date().toISOString()}
+                      durationMinutes={session.duration_minutes || (isEvent ? 45 : 60)}
+                      joinUrl={joinUrl}
+                      roleLabel={
+                        isEvent
+                          ? session.is_host
+                            ? t("cal_badge_my_club", "Kulübüm (Organizatör)")
+                            : t("cal_badge_global_club", "Küresel Kulüp / Etkinlik")
+                          : isTeacher
+                          ? t("cal_badge_teaching", "Verdiğim Ders")
+                          : t("cal_badge_attending", "Aldığım Ders")
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition cursor-pointer shrink-0"
-                      title={t("cal_add_ics_title", "Google / Apple / Outlook Takvimine Ekle")}
-                    >
-                      <span>📅 {t("cal_add_ics", ".ics Ekle")}</span>
-                    </button>
+                      compact
+                      align="right"
+                    />
                   </div>
 
                   {/* Yerel Saat & Katılımcı / Eğitmen Bilgisi */}

@@ -26,6 +26,7 @@ import {
   useSessionCountdown,
   SessionCountdownBadge,
 } from "../shared/SessionCountdownGate";
+import AddToCalendarButton from "../shared/AddToCalendarButton";
 
 export interface ClassroomItem {
   id: string;
@@ -543,8 +544,8 @@ export default function ClassCard({
         })()}
       </div>
 
-      {/* 4. Kartın Ana Butonu: [ Sınıfa Gir ] (15 dk / 60 dk Giriş Kilidi) */}
-      <div>
+      {/* 4. Kartın Ana Butonları: [ Sınıfa Gir ] & [ 📅 Takvime Ekle ] */}
+      <div className="space-y-2">
         <button
           type="button"
           disabled={countdown.isLocked}
@@ -577,6 +578,27 @@ export default function ClassCard({
             </>
           )}
         </button>
+
+        {!isOverdueNow && classroom.next_session_at && (
+          <AddToCalendarButton
+            title={classroom.name}
+            scheduledAtUtc={classroom.next_session_at}
+            durationMinutes={classroom.duration_minutes || 60}
+            joinUrl={
+              typeof window !== "undefined" && inviteSlug
+                ? `${window.location.origin}/join/${encodeURIComponent(inviteSlug)}`
+                : undefined
+            }
+            roleLabel={
+              isTeacher
+                ? t("cal_badge_teaching", "Verdiğim Ders")
+                : t("cal_badge_attending", "Aldığım Ders")
+            }
+            compact
+            fullWidth
+            align="right"
+          />
+        )}
       </div>
     </div>
   );

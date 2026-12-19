@@ -78,10 +78,79 @@ export interface DownloadSessionIcsOptions {
   durationMinutes?: number;
   joinUrl?: string;
   roleLabel?: string;
+  description?: string;
+}
+
+function formatUtcCompactCalendarDate(date: Date): string {
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
 /**
- * Tek tıkla Google / Apple / Outlook takvimlerine eklenebilen evrensel RFC-5545 .ics dosyası indirir.
+ * Google Takvim (Google Calendar) Hızlı Ekleme bağlantısı üretir.
+ */
+export function buildGoogleCalendarUrl(opts: DownloadSessionIcsOptions): string {
+  const startDate = new Date(opts.scheduledAtUtc);
+  if (isNaN(startDate.getTime())) return "https://calendar.google.com/calendar/render?action=TEMPLATE";
+
+  const duration = Math.max(15, Number(opts.durationMinutes) || 60);
+  const endDate = new Date(startDate.getTime() + duration * 60 * 1000);
+  const dtStart = formatUtcCompactCalendarDate(startDate);
+  const dtEnd = formatUtcCompactCalendarDate(endDate);
+
+  const cleanTitle = (opts.title || "VocaShip").replace(/[\r\n]+/g, " ").trim();
+  const summaryTitle = opts.roleLabel ? `${cleanTitle} (${opts.roleLabel})` : cleanTitle;
+  const resolvedUrl =
+    opts.joinUrl || (typeof window !== "undefined" ? window.location.origin : "https://vocaship.vercel.app");
+
+  const detailsParts = [
+    opts.description || "VocaShip",
+    opts.roleLabel ? `${opts.roleLabel}` : "",
+    resolvedUrl,
+  ].filter(Boolean);
+
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: summaryTitle,
+    dates: `${dtStart}/${dtEnd}`,
+    details: detailsParts.join("\n"),
+    location: resolvedUrl,
+  });
+
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+const NOTIF_ASKED_STORAGE_KEY = "vocaship_notif_perm_asked_v1";
+
+/**
+ * Yalnızca kullanıcı etkileşimi (Takvime Ekle / Bildirim Zili) sırasında nazikçe tarayıcı bildirim izni ister.
+ */
+export async function requestSessionNotificationPermission(
+  forcePrompt: boolean = false
+): Promise<NotificationPermission | "unsupported"> {
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    return "unsupported";
+  }
+  if (Notification.permission === "granted" || Notification.permission === "denied") {
+    return Notification.permission;
+  }
+  if (!forcePrompt) {
+    try {
+      if (window.localStorage.getItem(NOTIF_ASKED_STORAGE_KEY) === "1") {
+        return Notification.permission;
+      }
+      window.localStorage.setItem(NOTIF_ASKED_STORAGE_KEY, "1");
+    } catch {}
+  }
+  try {
+    return await Notification.requestPermission();
+  } catch {
+    return Notification.permission;
+  }
+}
+
+/**
+ * Tek tıkla Google / Apple / Outlook takvimlerine eklenebilen,
+ * 15 dakika öncesi (-PT15M) ve tam başlangıç saati (PT0M) çift VALARM içeren RFC-5545 .ics dosyası indirir.
  */
 export function downloadSessionIcs(options: DownloadSessionIcsOptions): void;
 export function downloadSessionIcs(
@@ -127,22 +196,38 @@ export function downloadSessionIcs(
   const duration = Math.max(15, Number(opts.durationMinutes) || 60);
   const endDate = new Date(startDate.getTime() + duration * 60 * 1000);
 
-  const formatIcsDate = (date: Date): string =>
-    date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-
-  const dtStart = formatIcsDate(startDate);
-  const dtEnd = formatIcsDate(endDate);
-  const dtStamp = formatIcsDate(new Date());
+  const dtStart = formatUtcCompactCalendarDate(startDate);
+  const dtEnd = formatUtcCompactCalendarDate(endDate);
+  const dtStamp = formatUtcCompactCalendarDate(new Date());
   const uid = `vocaship-session-${Date.now()}-${Math.random().toString(36).substring(2, 8)}@vocaship.com`;
   const cleanTitle = (opts.title || "VocaShip Canlı Ders").replace(/[\r\n]+/g, " ").trim();
   const summaryTitle = opts.roleLabel ? `${cleanTitle} (${opts.roleLabel})` : cleanTitle;
   const resolvedUrl = opts.joinUrl || window.location.origin;
   const descParts = [
-    "VocaShip Canlı Ders",
+    opts.description || "VocaShip Canlı Ders",
     opts.roleLabel ? `Rol: ${opts.roleLabel}` : "",
     `Katılım Bağlantısı: ${resolvedUrl}`,
   ].filter(Boolean);
   const description = descParts.join("\\n");
+
+  const alarm15Desc = pickUiText({
+    tr: "15 dakika içinde başlıyor!",
+    en: "Starting in 15 minutes!",
+    de: "Beginnt in 15 Minuten!",
+    es: "¡Comienza en 15 minutos!",
+    fr: "Commence dans 15 minutes !",
+    it: "Inizia tra 15 minuti!",
+    ru: "Начинается через 15 минут!",
+  });
+  const alarm0Desc = pickUiText({
+    tr: "Ders / Kulüp şimdi başlıyor!",
+    en: "Lesson / Club is starting now!",
+    de: "Unterricht / Club beginnt jetzt!",
+    es: "¡La clase / club comienza ahora!",
+    fr: "Le cours / club commence maintenant !",
+    it: "La lezione / club inizia ora!",
+    ru: "Урок / клуб начинается прямо сейчас!",
+  });
 
   const icsLines = [
     "BEGIN:VCALENDAR",
@@ -159,6 +244,16 @@ export function downloadSessionIcs(
     `DESCRIPTION:${description}`,
     resolvedUrl ? `URL:${resolvedUrl}` : "",
     "STATUS:CONFIRMED",
+    "BEGIN:VALARM",
+    "TRIGGER:-PT15M",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${alarm15Desc}`,
+    "END:VALARM",
+    "BEGIN:VALARM",
+    "TRIGGER:PT0M",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${alarm0Desc}`,
+    "END:VALARM",
     "END:VEVENT",
     "END:VCALENDAR",
   ].filter(Boolean);

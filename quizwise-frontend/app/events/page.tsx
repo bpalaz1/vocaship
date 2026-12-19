@@ -33,6 +33,7 @@ import CreateEventModal from "./components/CreateEventModal";
 import CreateClassModal from "../components/classroom/CreateClassModal";
 import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
 import ProUpgradeModal from "../components/classroom/ProUpgradeModal";
+import AddToCalendarButton from "../components/shared/AddToCalendarButton";
 
 // Takvim & Arşiv (32+ geçmiş kayıt ve 7 günlük ızgara) yalnızca sekme tıklandığında lazy-load edilir
 const ClassroomTimelineView = dynamic(
@@ -307,6 +308,20 @@ function ManagedClubCard({
                 : t("event_start_btn", "Etkinliği Başlat")}
             </span>
           </Link>
+        )}
+
+        {ev.scheduled_at && (
+          <AddToCalendarButton
+            title={ev.title}
+            scheduledAtUtc={ev.scheduled_at}
+            durationMinutes={ev.duration_minutes || 45}
+            joinUrl={
+              typeof window !== "undefined" ? `${window.location.origin}${roomHref}` : ""
+            }
+            roleLabel={t("events_page_title", "Küresel Dil Kulübü")}
+            compact
+            align="right"
+          />
         )}
 
         <button

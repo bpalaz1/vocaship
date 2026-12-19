@@ -8,6 +8,7 @@ import MainContentWrapper from "./components/MainContentWrapper";
 import PaddleCheckoutListener from "./components/payments/PaddleCheckoutListener";
 import TelemetryGeoPing from "./components/TelemetryGeoPing";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
+import SessionRemindersProvider from "./components/shared/SessionRemindersProvider";
 import { LanguageProvider } from "./context/LanguageContext";
 import { ExperienceProvider } from "./context/ExperienceContext";
 import { PersonaProvider } from "./context/PersonaContext";
@@ -106,6 +107,9 @@ export default function RootLayout({
 
                       {/* Global Floating XP Bildirimi */}
                       <FloatingXP />
+
+                      {/* Global Oturum Hatırlatıcıları (15 dk öncesi & başlangıç anı) */}
+                      <SessionRemindersProvider />
 
                       {/* Global Ortak Navbar */}
                       <Navbar />
