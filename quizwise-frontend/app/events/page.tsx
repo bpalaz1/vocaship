@@ -20,6 +20,9 @@ import {
   Rocket,
   Calendar,
   Loader2,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
@@ -408,6 +411,7 @@ export default function EventsDiscoverPage() {
   const [timeFilter, setTimeFilter] = useState<EventTimeFilter>("all");
   const [searchInput, setSearchInput] = useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = useState<string>("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
 
   // Arama girdisi debounce (250ms)
   useEffect(() => {
@@ -552,12 +556,13 @@ export default function EventsDiscoverPage() {
     setIsCreateModalOpen(true);
   };
 
-  const hasActiveFilters =
-    clubType !== "all" ||
-    targetLang !== "ALL" ||
-    cefrLevel !== "ALL" ||
-    timeFilter !== "all" ||
-    Boolean(debouncedSearch);
+  const activePillFilterCount =
+    (clubType !== "all" ? 1 : 0) +
+    (targetLang !== "ALL" ? 1 : 0) +
+    (cefrLevel !== "ALL" ? 1 : 0) +
+    (timeFilter !== "all" ? 1 : 0);
+
+  const hasActiveFilters = activePillFilterCount > 0 || Boolean(debouncedSearch);
 
   const resetFilters = () => {
     setClubType("all");
@@ -803,6 +808,179 @@ export default function EventsDiscoverPage() {
         <>
 
         {/* =================================================================== */}
+        {/* 2. STICKY AKILLI FİLTRE & ARAMA ÇUBUĞU (KULÜP LİSTESİNİN HEMEN ÜSTÜ) */}
+        {/* =================================================================== */}
+        <div
+          className={`sticky top-16 z-20 border rounded-2xl p-2.5 sm:p-3 mb-4 transition-colors backdrop-blur-md ${
+            isDark
+              ? "bg-[#0B0F19]/90 border-slate-800/80 text-slate-200 shadow-xl"
+              : "bg-[#f8fafc]/95 border-slate-300 text-slate-800 shadow-sm"
+          }`}
+        >
+          <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2">
+            {/* MOBİL TEK SATIR: ARAMA KUTUSU + KOMPAKT FİLTRELE AÇ/KAPA BUTONU (< md) */}
+            <div className="flex items-center gap-2 w-full md:flex-1 md:min-w-[200px] md:order-last">
+              <div className="relative flex-1 min-w-0">
+                <Search
+                  className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                    isDark ? "text-slate-400" : "text-slate-500"
+                  }`}
+                />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder={t("events_search_placeholder", "Konu, başlık veya organizatör ara...")}
+                  className={`w-full pl-8 pr-8 py-2 rounded-xl border focus:border-indigo-500 text-xs focus:outline-none transition ${
+                    isDark
+                      ? "bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500"
+                      : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                  }`}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput("")}
+                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                      isDark ? "text-slate-500 hover:text-white" : "text-slate-400 hover:text-slate-900"
+                    }`}
+                    aria-label={t("events_clear_search", "Aramayı temizle")}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                aria-expanded={mobileFiltersOpen}
+                className={`md:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shrink-0 transition cursor-pointer ${
+                  mobileFiltersOpen || activePillFilterCount > 0
+                    ? "bg-indigo-600 border-indigo-500 text-white shadow-sm"
+                    : isDark
+                    ? "bg-slate-950 border-slate-800 text-slate-200 hover:bg-slate-900"
+                    : "bg-white border-slate-300 text-slate-800 hover:bg-slate-50"
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("events_filter_toggle", "Filtrele")}</span>
+                {activePillFilterCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono font-black">
+                    {activePillFilterCount}
+                  </span>
+                )}
+                {mobileFiltersOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                )}
+              </button>
+            </div>
+
+            {/* KATEGORİ, DİL, SEVİYE & ZAMAN FİLTRE HAPLARI (Mobilde açılır/kapanır, md+ her zaman görünür) */}
+            <div
+              className={`${
+                mobileFiltersOpen
+                  ? "flex pt-2 border-t border-slate-800/40 md:pt-0 md:border-t-0 animate-in fade-in slide-in-from-top-1 duration-150"
+                  : "hidden md:flex"
+              } flex-wrap items-center gap-2`}
+            >
+              {/* Kulüp Türü Hapları */}
+              <div
+                className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
+                  isDark
+                    ? "bg-slate-950/90 border-slate-800"
+                    : "bg-slate-200/70 border-slate-300"
+                }`}
+              >
+                {clubTypeOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setClubType(opt.value)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                      clubType === opt.value
+                        ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                        : isDark
+                        ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                        : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Hedef Dil & CEFR Seçicileri */}
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  aria-label={t("events_target_lang_label", "Hedef Dil")}
+                  value={targetLang}
+                  onChange={(e) => setTargetLang(e.target.value)}
+                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                    isDark
+                      ? "bg-slate-950 border-slate-800 text-slate-200"
+                      : "bg-white border-slate-300 text-slate-900"
+                  }`}
+                >
+                  {targetLangOptions.map((lang) => (
+                    <option key={lang.value} value={lang.value}>
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label={t("events_cefr_label", "CEFR Seviyesi")}
+                  value={cefrLevel}
+                  onChange={(e) => setCefrLevel(e.target.value as CefrBand)}
+                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                    isDark
+                      ? "bg-slate-950 border-slate-800 text-slate-200"
+                      : "bg-white border-slate-300 text-slate-900"
+                  }`}
+                >
+                  {cefrOptions.map((lvl) => (
+                    <option key={lvl.value} value={lvl.value}>
+                      {lvl.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Zaman Filtre Hapları */}
+              <div
+                className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
+                  isDark
+                    ? "bg-slate-950/90 border-slate-800"
+                    : "bg-slate-200/70 border-slate-300"
+                }`}
+              >
+                {timeFilterOptions.map((tf) => (
+                  <button
+                    key={tf.value}
+                    type="button"
+                    onClick={() => setTimeFilter(tf.value)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                      timeFilter === tf.value
+                        ? tf.value === "live"
+                          ? "bg-rose-600 text-white shadow-sm"
+                          : "bg-indigo-600 text-white shadow-sm"
+                        : isDark
+                        ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                        : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
+                    }`}
+                  >
+                    {tf.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* =================================================================== */}
         {/* 1B. 👑 YÖNETTİĞİM KULÜPLER (X / 3) ŞERİDİ                           */}
         {/* =================================================================== */}
         {loading && managedHostEvents.length === 0 && currentUserId && (
@@ -896,140 +1074,6 @@ export default function EventsDiscoverPage() {
             </div>
           </section>
         )}
-
-        {/* =================================================================== */}
-        {/* 2. AKILLI FİLTRE ÇUBUĞU (DUAL-TONE & TAŞMASIZ FLEX-WRAP)            */}
-        {/* =================================================================== */}
-        <div
-          className={`border rounded-2xl p-3 flex flex-wrap items-center gap-2.5 transition-colors ${
-            isDark
-              ? "bg-slate-900/90 border-slate-800 text-slate-200 shadow-xl backdrop-blur-md"
-              : "bg-[#f8fafc] border-slate-300 text-slate-800 shadow-sm"
-          }`}
-        >
-          {/* Kulüp Türü Hapları */}
-          <div
-            className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
-              isDark
-                ? "bg-slate-950/90 border-slate-800"
-                : "bg-slate-200/70 border-slate-300"
-            }`}
-          >
-            {clubTypeOptions.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setClubType(opt.value)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                  clubType === opt.value
-                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                    : isDark
-                    ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                    : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Hedef Dil & CEFR Seçicileri */}
-          <div className="flex items-center gap-2 shrink-0">
-            <select
-              aria-label={t("events_target_lang_label", "Hedef Dil")}
-              value={targetLang}
-              onChange={(e) => setTargetLang(e.target.value)}
-              className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
-                isDark
-                  ? "bg-slate-950 border-slate-800 text-slate-200"
-                  : "bg-white border-slate-300 text-slate-900"
-              }`}
-            >
-              {targetLangOptions.map((lang) => (
-                <option key={lang.value} value={lang.value}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label={t("events_cefr_label", "CEFR Seviyesi")}
-              value={cefrLevel}
-              onChange={(e) => setCefrLevel(e.target.value as CefrBand)}
-              className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
-                isDark
-                  ? "bg-slate-950 border-slate-800 text-slate-200"
-                  : "bg-white border-slate-300 text-slate-900"
-              }`}
-            >
-              {cefrOptions.map((lvl) => (
-                <option key={lvl.value} value={lvl.value}>
-                  {lvl.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Zaman Filtre Hapları */}
-          <div
-            className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
-              isDark
-                ? "bg-slate-950/90 border-slate-800"
-                : "bg-slate-200/70 border-slate-300"
-            }`}
-          >
-            {timeFilterOptions.map((tf) => (
-              <button
-                key={tf.value}
-                type="button"
-                onClick={() => setTimeFilter(tf.value)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                  timeFilter === tf.value
-                    ? tf.value === "live"
-                      ? "bg-rose-600 text-white shadow-sm"
-                      : "bg-indigo-600 text-white shadow-sm"
-                    : isDark
-                    ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                    : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
-                }`}
-              >
-                {tf.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Konu / Başlık Arama Inputu */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search
-              className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-                isDark ? "text-slate-400" : "text-slate-500"
-              }`}
-            />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={t("events_search_placeholder", "Konu, başlık veya organizatör ara...")}
-              className={`w-full pl-8 pr-8 py-2 rounded-xl border focus:border-indigo-500 text-xs focus:outline-none transition ${
-                isDark
-                  ? "bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500"
-                  : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
-              }`}
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
-                  isDark ? "text-slate-500 hover:text-white" : "text-slate-400 hover:text-slate-900"
-                }`}
-                aria-label={t("events_clear_search", "Aramayı temizle")}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
 
         {/* Hata Bildirimi */}
         {errorMsg && (

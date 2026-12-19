@@ -253,8 +253,9 @@ export async function fetchFoldersList(): Promise<FolderItem[]> {
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort("Request timed out"), 30000);
   const hierarchy = getFolderHierarchyMap();
+  const scopedFoldersCacheKey = `${FOLDERS_CACHE_STORAGE_KEY}_${authCtx.userId}`;
 
   try {
     const res = await fetch(`${API_BASE}/api/v1/folders`, {
@@ -265,7 +266,7 @@ export async function fetchFoldersList(): Promise<FolderItem[]> {
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      console.error("[fetchFoldersList] Backend hatası:", res.status, errData?.detail || errData);
+      console.warn("[fetchFoldersList] Backend hatası:", res.status, errData?.detail || errData);
       return [];
     }
     const data = await res.json();
@@ -294,10 +295,35 @@ export async function fetchFoldersList(): Promise<FolderItem[]> {
               typeof f.deck_count === "number" ? f.deck_count : undefined,
           };
         });
-      return sortFoldersBySavedOrder(mapped);
+      const sorted = sortFoldersBySavedOrder(mapped);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(scopedFoldersCacheKey, JSON.stringify(sorted));
+        } catch {}
+      }
+      return sorted;
     }
-  } catch (err) {
-    console.error("[fetchFoldersList] Ağ/istek hatası:", err);
+  } catch (err: any) {
+    const isAbort =
+      controller.signal.aborted ||
+      err?.name === "AbortError" ||
+      err === "Request timed out";
+    if (isAbort) {
+      console.warn("[fetchFoldersList] İstek zaman aşımına uğradı veya iptal edildi (yerel önbellek kullanılıyor).");
+    } else {
+      console.warn("[fetchFoldersList] Ağ/istek hatası:", err);
+    }
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem(scopedFoldersCacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            return sortFoldersBySavedOrder(parsed);
+          }
+        }
+      } catch {}
+    }
   } finally {
     clearTimeout(timeoutId);
   }
@@ -316,7 +342,7 @@ export async function fetchDecksList(): Promise<DeckItem[]> {
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort("Request timed out"), 30000);
   const scopedCacheKey = `${DECKS_CACHE_STORAGE_KEY}_${authCtx.userId}`;
   try {
     const url = `${API_BASE}/api/v1/decks?user_id=${encodeURIComponent(authCtx.userId)}`;
@@ -442,9 +468,9 @@ export async function getActiveDeckCards(
     return [];
   }
 
-  // Backend'den kartları çek (15sn timeout korumalı)
+  // Backend'den kartları çek (30sn timeout korumalı)
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort("Request timed out"), 30000);
   try {
     const res = await fetch(`${API_BASE}/api/v1/decks/${encodeURIComponent(targetId)}/cards`, {
       signal: controller.signal,

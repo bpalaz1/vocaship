@@ -216,6 +216,7 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_right: "Sağ",
     dock_pos_top: "Üst",
     dock_pos_bottom: "Alt",
+    events_filter_toggle: "Filtrele",
     ev_board_text_ph: "Tahtaya yansıtmak istediğiniz okuma parçasını, örnek cümleleri veya notları buraya yapıştırın...",
 
     // Reading, Speaking, Games, Leaderboard missing keys
@@ -482,6 +483,7 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_right: "Right",
     dock_pos_top: "Top",
     dock_pos_bottom: "Bottom",
+    events_filter_toggle: "Filter",
     ev_board_text_ph: "Paste reading text, example sentences, or notes to project on the board...",
 
     deck_create_failed: "Could not create deck.",
@@ -747,6 +749,7 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_right: "Rechts",
     dock_pos_top: "Oben",
     dock_pos_bottom: "Unten",
+    events_filter_toggle: "Filtern",
     ev_board_text_ph: "Text, Beispielsätze oder Notizen für die Tafel hier einfügen...",
 
     deck_create_failed: "Deck konnte nicht erstellt werden.",
@@ -1012,6 +1015,7 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_right: "Derecha",
     dock_pos_top: "Arriba",
     dock_pos_bottom: "Abajo",
+    events_filter_toggle: "Filtrar",
     ev_board_text_ph: "Pega texto, frases de ejemplo o notas para proyectar...",
 
     deck_create_failed: "No se pudo crear el mazo.",
@@ -1277,6 +1281,7 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_right: "Droite",
     dock_pos_top: "Haut",
     dock_pos_bottom: "Bas",
+    events_filter_toggle: "Filtrer",
     ev_board_text_ph: "Collez un texte ou des notes à afficher au tableau...",
 
     deck_create_failed: "Impossible de créer le paquet.",
@@ -1542,6 +1547,7 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_right: "Destra",
     dock_pos_top: "Alto",
     dock_pos_bottom: "Basso",
+    events_filter_toggle: "Filtra",
     ev_board_text_ph: "Incolla testo, frasi o appunti da mostrare sulla lavagna...",
 
     deck_create_failed: "Impossibile creare il mazzo.",
@@ -1807,6 +1813,7 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_right: "Справа",
     dock_pos_top: "Сверху",
     dock_pos_bottom: "Снизу",
+    events_filter_toggle: "Фильтр",
     ev_board_text_ph: "Вставьте текст, примеры или заметки для показа на доске...",
 
     deck_create_failed: "Не удалось создать колоду.",
