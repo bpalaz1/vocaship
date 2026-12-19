@@ -962,7 +962,6 @@ function ClubLiveStage({
               isHost={isHost}
               canPublish={canPublish}
               onNotify={showToast}
-              initialSharedText={event.reading_text}
             />
           ) : (
             <div className="flex flex-col gap-5">

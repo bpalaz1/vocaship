@@ -67,7 +67,6 @@ export interface EventSmartBoardProps {
   isHost: boolean;
   canPublish: boolean;
   onNotify?: (msg: string) => void;
-  initialSharedText?: string | null;
 }
 
 type BoardTool = "pen" | "highlighter" | "eraser" | "text" | "laser";
@@ -131,7 +130,6 @@ export default function EventSmartBoard({
   isHost,
   canPublish,
   onNotify,
-  initialSharedText,
 }: EventSmartBoardProps) {
   const { t } = useLanguage();
   const { isDark } = useAppTheme();
@@ -171,7 +169,7 @@ export default function EventSmartBoard({
   const [isMagnifierActive, setIsMagnifierActive] = useState<boolean>(false);
   const [allowParticipantDraw, setAllowParticipantDraw] = useState<boolean>(false);
 
-  // Evrensel Dosya (PDF, PowerPoint, Word, Excel) & Ortak Metin Durumları
+  // Evrensel Dosya (PDF, PowerPoint, Word, Excel) Durumları
   const [activeFileType, setActiveFileType] = useState<BoardFileType>("pdf");
   const [pdfPages, setPdfPages] = useState<string[]>([]);
   const [pdfAspectRatio, setPdfAspectRatio] = useState<number | null>(null);
@@ -185,9 +183,6 @@ export default function EventSmartBoard({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [uploadingPdf, setUploadingPdf] = useState<boolean>(false);
   const [loadingPdf, setLoadingPdf] = useState<boolean>(false);
-  const [sharedBoardText, setSharedBoardText] = useState<string>(initialSharedText || "");
-  const [showTextNoteModal, setShowTextNoteModal] = useState<boolean>(false);
-  const [draftSharedText, setDraftSharedText] = useState<string>(initialSharedText || "");
   const [pendingCanvasText, setPendingCanvasText] = useState<{ x: number; y: number; value: string } | null>(null);
   const [viewportWidth, setViewportWidth] = useState<number>(CANVAS_W);
 
@@ -714,14 +709,6 @@ export default function EventSmartBoard({
           if (pg === currentPageRef.current) {
             redrawCanvas(pg);
           }
-        } else if (msg.type === "EVENT_BOARD_SHARED_TEXT") {
-          setSharedBoardText(String(msg.text || ""));
-          if (msg.text) {
-            clearUploadedFileStates();
-            lastLoadedBoardPdfUrlRef.current = "";
-            lastProcessedPdfUrlRef.current = "";
-            lastLoadedBoardPdfVersionRef.current = "";
-          }
         } else if (msg.type === "EVENT_BOARD_LASER") {
           // Kendi lazer sinyali (echo) geldiyse ikinci nokta çizme
           if (myIdentity && remoteSender && remoteSender === myIdentity) return;
@@ -886,24 +873,6 @@ export default function EventSmartBoard({
     setPendingCanvasText(null);
   };
 
-  const handleSaveSharedText = () => {
-    const clean = draftSharedText.trim();
-    setSharedBoardText(clean);
-    if (clean) {
-      clearUploadedFileStates();
-      lastLoadedBoardPdfUrlRef.current = "";
-      lastProcessedPdfUrlRef.current = "";
-      lastLoadedBoardPdfVersionRef.current = "";
-    }
-    setShowTextNoteModal(false);
-    void publishBoardData({ type: "EVENT_BOARD_SHARED_TEXT", text: clean });
-    onNotify?.(
-      clean
-        ? `📄 ${t("ev_board_text_shared_toast", "Ortak çalışma metni tahtaya yansıtıldı.")}`
-        : `🧹 ${t("ev_board_text_cleared_toast", "Ortak tahta metni temizlendi.")}`
-    );
-  };
-
   const handleToggleParticipantDraw = () => {
     if (!isHost) return;
     const next = !allowParticipantDraw;
@@ -1032,7 +1001,7 @@ export default function EventSmartBoard({
         }`}
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Organizatör için Evrensel Dosya (PDF, PPT, Word, Excel) & Ortak Metin Yükleme */}
+          {/* Organizatör için Evrensel Dosya (PDF, PPT, Word, Excel) Yükleme */}
           {isHost && (
             <>
               <input
@@ -1055,23 +1024,6 @@ export default function EventSmartBoard({
                   <FileUp className="w-3.5 h-3.5" />
                 )}
                 <span>{t("ev_board_upload_file", "Dosya Yükle")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftSharedText(sharedBoardText);
-                  setShowTextNoteModal(true);
-                }}
-                title={t("ev_board_shared_text_btn", "Ortak Metin")}
-                className={`px-2 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                  isDark || isBoardFullscreen
-                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-emerald-300"
-                    : "bg-white hover:bg-emerald-50 border-slate-300 text-emerald-800"
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">{t("ev_board_shared_text_btn", "Ortak Metin")}</span>
               </button>
             </>
           )}
@@ -1420,7 +1372,7 @@ export default function EventSmartBoard({
                   height: `${scaledH}px`,
                 }}
               >
-                {/* Zemin: Yüklü PDF, PowerPoint, Word, Excel, Ortak Metin veya Temiz Beyaz Akıllı Tahta */}
+                {/* Zemin: Yüklü PDF, PowerPoint, Word, Excel veya Temiz Beyaz Akıllı Tahta */}
                 {isPpt ? (
                   <div
                     key={activeRemotePdfUrl || pdfFilename || "ev-ppt"}
@@ -1485,15 +1437,6 @@ export default function EventSmartBoard({
                     draggable={false}
                     className="w-full h-full block bg-white pointer-events-none select-none"
                   />
-                ) : sharedBoardText ? (
-                  <div className="w-full h-full bg-white p-6 sm:p-8 overflow-y-auto pointer-events-none select-none">
-                    <p
-                      className="text-slate-800 leading-relaxed whitespace-pre-wrap font-medium"
-                      style={{ fontSize: `${Math.max(12, Math.round(15 * (zoom / 100)))}px` }}
-                    >
-                      {sharedBoardText}
-                    </p>
-                  </div>
                 ) : (
               <div className="w-full h-full bg-white flex flex-col items-center justify-center text-slate-400 gap-2 pointer-events-none">
                 <FileText className="w-10 h-10 text-slate-300" />
@@ -1737,65 +1680,6 @@ export default function EventSmartBoard({
               })}
             </div>
           )}
-        </div>
-      )}
-
-      {/* ORTAK METİN EKLEME MODALI */}
-      {showTextNoteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div
-            className={`w-full max-w-lg rounded-3xl border p-5 space-y-4 shadow-2xl ${
-              isDark
-                ? "bg-slate-900 border-slate-700 text-slate-100"
-                : "bg-white border-slate-300 text-slate-900"
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-500" />
-                <span>{t("ev_board_shared_text_btn", "Ortak Metin")}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowTextNoteModal(false)}
-                className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <textarea
-              rows={6}
-              value={draftSharedText}
-              onChange={(e) => setDraftSharedText(e.target.value)}
-              placeholder={t(
-                "ev_board_shared_text_placeholder",
-                "Tahtaya yansıtmak istediğiniz okuma parçasını, örnek cümleleri veya notları buraya yapıştırın..."
-              )}
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm focus:outline-none focus:border-indigo-500 ${
-                isDark
-                  ? "bg-slate-950 border-slate-800 text-white placeholder-slate-500"
-                  : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400"
-              }`}
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowTextNoteModal(false)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                  isDark ? "bg-slate-800 text-slate-300" : "bg-slate-200 text-slate-800"
-                }`}
-              >
-                {t("ev_room_report_cancel", "Vazgeç")}
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveSharedText}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black cursor-pointer"
-              >
-                {t("ev_board_apply_text", "Tahtaya Yansıt")}
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

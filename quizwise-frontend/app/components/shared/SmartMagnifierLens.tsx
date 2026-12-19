@@ -252,7 +252,7 @@ export default function SmartMagnifierLens({
     }
   }, [active, snap, stageRef, drawingCanvasRef, lensSize, zoomFactor]);
 
-  // HTML / Metin tabanlı tahta (Word, Excel, PPT, Ortak Metin) için canlı 2x DOM aynası
+  // HTML / Dosya tabanlı tahta (Word, Excel, PPT) için canlı 2x DOM aynası
   useEffect(() => {
     if (!active || !snap || snap.hasMedia) return;
     const stage = stageRef.current;
