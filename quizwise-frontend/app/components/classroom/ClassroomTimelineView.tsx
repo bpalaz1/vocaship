@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
+  AlertTriangle,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
@@ -123,6 +124,103 @@ function formatArchiveDateTimeRange(
   return `${datePart} • ${sTime} – ${eTime}`;
 }
 
+interface ParsedTimelineSnapshot {
+  teachingActive: TimelineSessionItem[];
+  attendingActive: TimelineSessionItem[];
+  teachingArchive: TimelineSessionItem[];
+  attendingArchive: TimelineSessionItem[];
+  eventActive: GridRoleTaggedSession[];
+  eventArchive: GridRoleTaggedSession[];
+}
+
+const TIMELINE_CACHE_PREFIX = "vocaship_timeline_cache_v1_";
+const TIMELINE_CACHE_TTL_MS = 5 * 60 * 1000; // 5 dk stale-while-revalidate önbellek
+const TIMELINE_FETCH_TIMEOUT_MS = 18000; // 18 sn zaman aşımı koruması
+const memoryTimelineCache = new Map<string, { ts: number; data: ParsedTimelineSnapshot }>();
+
+function readTimelineCache(userId: string): ParsedTimelineSnapshot | null {
+  const mem = memoryTimelineCache.get(userId);
+  if (mem && Date.now() - mem.ts < TIMELINE_CACHE_TTL_MS) {
+    return mem.data;
+  }
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${TIMELINE_CACHE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { ts?: number; data?: ParsedTimelineSnapshot };
+    if (parsed?.data && typeof parsed.ts === "number" && Date.now() - parsed.ts < TIMELINE_CACHE_TTL_MS) {
+      memoryTimelineCache.set(userId, { ts: parsed.ts, data: parsed.data });
+      return parsed.data;
+    }
+  } catch {}
+  return null;
+}
+
+function writeTimelineCache(userId: string, data: ParsedTimelineSnapshot): void {
+  const entry = { ts: Date.now(), data };
+  memoryTimelineCache.set(userId, entry);
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(`${TIMELINE_CACHE_PREFIX}${userId}`, JSON.stringify(entry));
+  } catch {}
+}
+
+function parseTimelinePayload(data: any): ParsedTimelineSnapshot {
+  const tActive: TimelineSessionItem[] = Array.isArray(data?.teaching_active)
+    ? data.teaching_active
+    : (data?.teaching_sessions || []).filter(
+        (s: any) => s.status !== "completed" && s.status !== "expired"
+      );
+  const aActive: TimelineSessionItem[] = Array.isArray(data?.attending_active)
+    ? data.attending_active
+    : (data?.attending_sessions || []).filter(
+        (s: any) => s.status !== "completed" && s.status !== "expired"
+      );
+  const tArch: TimelineSessionItem[] = Array.isArray(data?.teaching_archive)
+    ? data.teaching_archive
+    : (data?.teaching_sessions || []).filter(
+        (s: any) => s.status === "completed" || s.status === "expired"
+      );
+  const aArch: TimelineSessionItem[] = Array.isArray(data?.attending_archive)
+    ? data.attending_archive
+    : (data?.attending_sessions || []).filter(
+        (s: any) => s.status === "completed" || s.status === "expired"
+      );
+
+  const rawMyEvents: any[] = Array.isArray(data?.my_events) ? data.my_events : [];
+  const mappedEvents: GridRoleTaggedSession[] = rawMyEvents
+    .filter((ev: any) => ev && ev.id && ev.visibility_status !== "expired")
+    .map((ev: any) => ({
+      session_id: `event-${ev.id}`,
+      class_id: String(ev.id),
+      class_name: String(ev.title || "Dil Kulübü"),
+      session_date_utc: ev.scheduled_at || null,
+      duration_minutes: Number(ev.duration_minutes || 45),
+      status:
+        ev.visibility_status === "live"
+          ? "live"
+          : ev.visibility_status === "completed"
+          ? "completed"
+          : "scheduled",
+      invite_slug: ev.invite_slug || null,
+      price: Number(ev.price || 0),
+      currency: ev.currency || "TRY",
+      role: "event" as const,
+      club_type: ev.club_type || "speaking",
+      visibility_status: ev.visibility_status || "draft_invite_only",
+      is_host: Boolean(ev.is_host),
+    }));
+
+  return {
+    teachingActive: tActive,
+    attendingActive: aActive,
+    teachingArchive: tArch,
+    attendingArchive: aArch,
+    eventActive: mappedEvents.filter((e) => e.status !== "completed"),
+    eventArchive: mappedEvents.filter((e) => e.status === "completed"),
+  };
+}
+
 export default function ClassroomTimelineView({
   userId,
   refreshTrigger = 0,
@@ -146,101 +244,168 @@ export default function ClassroomTimelineView({
   const [eventArchive, setEventArchive] = useState<GridRoleTaggedSession[]>([]);
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [startingSessionId, setStartingSessionId] = useState<string | null>(null);
+
+  const onTimelineLoadedRef = useRef(onTimelineLoaded);
+  onTimelineLoadedRef.current = onTimelineLoaded;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef<number>(0);
 
   const userTimezone = useMemo(
     () => getUserTimeZone(userProfile?.country_code),
     [userProfile?.country_code]
   );
 
-  const loadTimeline = useCallback(async () => {
-    if (!userId) {
-      setTeachingActive([]);
-      setAttendingActive([]);
-      setTeachingArchive([]);
-      setAttendingArchive([]);
-      setEventActive([]);
-      setEventArchive([]);
-      onTimelineLoaded?.({ activeCount: 0, archiveCount: 0 });
-      return;
-    }
+  const applySnapshot = useCallback((snap: ParsedTimelineSnapshot) => {
+    setTeachingActive(snap.teachingActive);
+    setAttendingActive(snap.attendingActive);
+    setTeachingArchive(snap.teachingArchive);
+    setAttendingArchive(snap.attendingArchive);
+    setEventActive(snap.eventActive);
+    setEventArchive(snap.eventArchive);
+    onTimelineLoadedRef.current?.({
+      activeCount:
+        snap.teachingActive.length + snap.attendingActive.length + snap.eventActive.length,
+      archiveCount:
+        snap.teachingArchive.length + snap.attendingArchive.length + snap.eventArchive.length,
+    });
+  }, []);
 
-    setIsLoading(true);
-    try {
-      const res = await fetch(
-        `${API_BASE}/api/v1/classroom/timeline?user_id=${encodeURIComponent(userId)}`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const tActive: TimelineSessionItem[] = Array.isArray(data.teaching_active)
-          ? data.teaching_active
-          : (data.teaching_sessions || []).filter(
-              (s: any) => s.status !== "completed" && s.status !== "expired"
-            );
-        const aActive: TimelineSessionItem[] = Array.isArray(data.attending_active)
-          ? data.attending_active
-          : (data.attending_sessions || []).filter(
-              (s: any) => s.status !== "completed" && s.status !== "expired"
-            );
-        const tArch: TimelineSessionItem[] = Array.isArray(data.teaching_archive)
-          ? data.teaching_archive
-          : (data.teaching_sessions || []).filter(
-              (s: any) => s.status === "completed" || s.status === "expired"
-            );
-        const aArch: TimelineSessionItem[] = Array.isArray(data.attending_archive)
-          ? data.attending_archive
-          : (data.attending_sessions || []).filter(
-              (s: any) => s.status === "completed" || s.status === "expired"
-            );
-
-        const rawMyEvents: any[] = Array.isArray(data.my_events) ? data.my_events : [];
-        const mappedEvents: GridRoleTaggedSession[] = rawMyEvents
-          .filter((ev: any) => ev && ev.id && ev.visibility_status !== "expired")
-          .map((ev: any) => ({
-            session_id: `event-${ev.id}`,
-            class_id: String(ev.id),
-            class_name: String(ev.title || "Dil Kulübü"),
-            session_date_utc: ev.scheduled_at || null,
-            duration_minutes: Number(ev.duration_minutes || 45),
-            status:
-              ev.visibility_status === "live"
-                ? "live"
-                : ev.visibility_status === "completed"
-                ? "completed"
-                : "scheduled",
-            invite_slug: ev.invite_slug || null,
-            price: Number(ev.price || 0),
-            currency: ev.currency || "TRY",
-            role: "event" as const,
-            club_type: ev.club_type || "speaking",
-            visibility_status: ev.visibility_status || "draft_invite_only",
-            is_host: Boolean(ev.is_host),
-          }));
-
-        const evActive = mappedEvents.filter((e) => e.status !== "completed");
-        const evArch = mappedEvents.filter((e) => e.status === "completed");
-
-        setTeachingActive(tActive);
-        setAttendingActive(aActive);
-        setTeachingArchive(tArch);
-        setAttendingArchive(aArch);
-        setEventActive(evActive);
-        setEventArchive(evArch);
-
-        onTimelineLoaded?.({
-          activeCount: tActive.length + aActive.length + evActive.length,
-          archiveCount: tArch.length + aArch.length + evArch.length,
+  const loadTimeline = useCallback(
+    async (options?: { forceFresh?: boolean }) => {
+      const forceFresh = Boolean(options?.forceFresh);
+      if (!userId) {
+        setLoadError(null);
+        setIsLoading(false);
+        applySnapshot({
+          teachingActive: [],
+          attendingActive: [],
+          teachingArchive: [],
+          attendingArchive: [],
+          eventActive: [],
+          eventArchive: [],
         });
+        return;
       }
-    } catch (err) {
-      console.warn("[ClassroomTimelineView] Timeline yüklenemedi:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [userId, onTimelineLoaded]);
 
+      // 1) Stale-while-revalidate: Önbellekte veri varsa anında ekrana bas, güncel veriyi sessizce çek
+      const cached = !forceFresh ? readTimelineCache(userId) : null;
+      if (cached) {
+        applySnapshot(cached);
+      }
+
+      // Önceki devam eden isteği temizle
+      if (activeAbortRef.current) {
+        try {
+          activeAbortRef.current.abort("Replaced by newer request");
+        } catch {}
+      }
+
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+      const mySeq = ++requestSeqRef.current;
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort("Timeline request timed out");
+      }, TIMELINE_FETCH_TIMEOUT_MS);
+
+      setIsLoading(true);
+      setLoadError(null);
+
+      try {
+        const [timelineResult] = await Promise.allSettled([
+          fetch(
+            `${API_BASE}/api/v1/classroom/timeline?user_id=${encodeURIComponent(userId)}&archive_limit=50`,
+            {
+              signal: controller.signal,
+              cache: forceFresh ? "no-store" : "default",
+            }
+          ).then(async (res) => {
+            if (!res.ok) {
+              throw new Error(`HTTP_${res.status}`);
+            }
+            return res.json();
+          }),
+        ]);
+
+        if (mySeq !== requestSeqRef.current) return;
+
+        if (timelineResult.status === "fulfilled") {
+          const snapshot = parseTimelinePayload(timelineResult.value);
+          writeTimelineCache(userId, snapshot);
+          applySnapshot(snapshot);
+          setLoadError(null);
+        } else {
+          const reason: any = timelineResult.reason;
+          const isReplaced =
+            reason === "Replaced by newer request" ||
+            String(reason?.message || reason || "").includes("Replaced by newer request");
+          if (isReplaced) return;
+
+          if (timedOut || reason === "Timeline request timed out" || reason?.name === "AbortError") {
+            setLoadError(
+              tRef.current(
+                "cal_load_timeout_err",
+                "Takvim sunucusu geç yanıt verdi (zaman aşımı). Lütfen tekrar deneyin."
+              )
+            );
+          } else {
+            setLoadError(
+              tRef.current(
+                "cal_load_failed_err",
+                "Ders takvimi şu an yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin."
+              )
+            );
+          }
+          console.warn("[ClassroomTimelineView] Timeline yüklenemedi:", reason);
+        }
+      } catch (err: any) {
+        if (mySeq !== requestSeqRef.current) return;
+        const isReplaced =
+          err === "Replaced by newer request" ||
+          String(err?.message || err || "").includes("Replaced by newer request");
+        if (!isReplaced) {
+          setLoadError(
+            timedOut
+              ? tRef.current(
+                  "cal_load_timeout_err",
+                  "Takvim sunucusu geç yanıt verdi (zaman aşımı). Lütfen tekrar deneyin."
+                )
+              : tRef.current(
+                  "cal_load_failed_err",
+                  "Ders takvimi şu an yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin."
+                )
+          );
+          console.warn("[ClassroomTimelineView] Timeline istisnası:", err);
+        }
+      } finally {
+        clearTimeout(timeoutId);
+        if (activeAbortRef.current === controller) {
+          activeAbortRef.current = null;
+        }
+        if (mySeq === requestSeqRef.current) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [userId, applySnapshot]
+  );
+
+  // Yalnızca userId veya açık refreshTrigger değiştiğinde tetiklenir (asla parent re-render döngüsüne girmez)
   useEffect(() => {
-    loadTimeline();
+    void loadTimeline({ forceFresh: refreshTrigger > 0 });
+    return () => {
+      if (activeAbortRef.current) {
+        try {
+          activeAbortRef.current.abort("Replaced by newer request");
+        } catch {}
+        activeAbortRef.current = null;
+      }
+    };
   }, [loadTimeline, refreshTrigger]);
 
   const allActiveForGrid = useMemo<GridRoleTaggedSession[]>(() => {
@@ -404,12 +569,12 @@ export default function ClassroomTimelineView({
 
           <button
             type="button"
-            onClick={loadTimeline}
+            onClick={() => void loadTimeline({ forceFresh: true })}
             disabled={isLoading}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer"
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             title={t("cal_refresh_title", "Takvimi Yenile")}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-indigo-500" : ""}`} />
           </button>
         </div>
       </div>
@@ -473,8 +638,45 @@ export default function ClassroomTimelineView({
         </div>
       )}
 
+      {/* HATA BİLDİRİM ŞERİDİ (Önbellekten veri varken arka plan yenileme başarısız olursa) */}
+      {loadError && (totalActiveCount > 0 || totalArchiveCount > 0) && (
+        <div className="px-3.5 py-2.5 rounded-2xl border border-amber-400/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => void loadTimeline({ forceFresh: true })}
+            className="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3 h-3 ${isLoading ? "animate-spin" : ""}`} />
+            <span>{t("cal_retry_btn", "Tekrar Dene")}</span>
+          </button>
+        </div>
+      )}
+
       {/* GÖVDE İÇERİĞİ */}
-      {isLoading && totalActiveCount === 0 && totalArchiveCount === 0 ? (
+      {loadError && totalActiveCount === 0 && totalArchiveCount === 0 ? (
+        <div className="p-8 rounded-2xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/20 flex flex-col items-center justify-center text-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-500">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-bold text-slate-900 dark:text-white max-w-md">
+            {loadError}
+          </p>
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => void loadTimeline({ forceFresh: true })}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-2 shadow-md transition cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            <span>🔄 {t("cal_retry_btn", "Tekrar Dene")}</span>
+          </button>
+        </div>
+      ) : isLoading && totalActiveCount === 0 && totalArchiveCount === 0 ? (
         <div className="p-10 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-center gap-3 text-sm text-slate-600 dark:text-slate-300">
           <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
           <span>{t("cal_syncing", "Ders takvimi senkronize ediliyor...")}</span>

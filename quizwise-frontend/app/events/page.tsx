@@ -542,6 +542,13 @@ export default function EventsDiscoverPage() {
     }
   };
 
+  const handleTimelineLoaded = useCallback(
+    ({ activeCount, archiveCount }: { activeCount: number; archiveCount: number }) => {
+      setTimelineTotalCount(activeCount + archiveCount);
+    },
+    []
+  );
+
   const handleOpenCreateClub = () => {
     if (!user && isGuest) {
       openRegistrationGate(
@@ -769,9 +776,7 @@ export default function EventsDiscoverPage() {
             <ClassroomTimelineView
               userId={currentUserId}
               refreshTrigger={timelineRefreshKey}
-              onTimelineLoaded={({ activeCount, archiveCount }) => {
-                setTimelineTotalCount(activeCount + archiveCount);
-              }}
+              onTimelineLoaded={handleTimelineLoaded}
               onCreateFromSlot={(isoUtcString) => {
                 if (!user && isGuest) {
                   openRegistrationGate(

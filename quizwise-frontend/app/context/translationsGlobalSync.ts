@@ -217,6 +217,9 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_top: "Üst",
     dock_pos_bottom: "Alt",
     events_filter_toggle: "Filtrele",
+    cal_load_timeout_err: "Takvim sunucusu geç yanıt verdi (zaman aşımı). Lütfen tekrar deneyin.",
+    cal_load_failed_err: "Ders takvimi şu an yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
+    cal_retry_btn: "Tekrar Dene",
     ev_board_text_ph: "Tahtaya yansıtmak istediğiniz okuma parçasını, örnek cümleleri veya notları buraya yapıştırın...",
 
     // Reading, Speaking, Games, Leaderboard missing keys
@@ -484,6 +487,9 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_top: "Top",
     dock_pos_bottom: "Bottom",
     events_filter_toggle: "Filter",
+    cal_load_timeout_err: "Calendar server timed out. Please try again.",
+    cal_load_failed_err: "Could not load the schedule right now. Check your connection and try again.",
+    cal_retry_btn: "Try Again",
     ev_board_text_ph: "Paste reading text, example sentences, or notes to project on the board...",
 
     deck_create_failed: "Could not create deck.",
@@ -750,6 +756,9 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_top: "Oben",
     dock_pos_bottom: "Unten",
     events_filter_toggle: "Filtern",
+    cal_load_timeout_err: "Zeitüberschreitung beim Laden des Kalenders. Bitte erneut versuchen.",
+    cal_load_failed_err: "Der Kalender konnte nicht geladen werden. Bitte Verbindung prüfen.",
+    cal_retry_btn: "Erneut versuchen",
     ev_board_text_ph: "Text, Beispielsätze oder Notizen für die Tafel hier einfügen...",
 
     deck_create_failed: "Deck konnte nicht erstellt werden.",
@@ -1016,6 +1025,9 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_top: "Arriba",
     dock_pos_bottom: "Abajo",
     events_filter_toggle: "Filtrar",
+    cal_load_timeout_err: "El servidor del calendario tardó demasiado. Inténtalo de nuevo.",
+    cal_load_failed_err: "No se pudo cargar el calendario. Verifica tu conexión e inténtalo otra vez.",
+    cal_retry_btn: "Reintentar",
     ev_board_text_ph: "Pega texto, frases de ejemplo o notas para proyectar...",
 
     deck_create_failed: "No se pudo crear el mazo.",
@@ -1282,6 +1294,9 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_top: "Haut",
     dock_pos_bottom: "Bas",
     events_filter_toggle: "Filtrer",
+    cal_load_timeout_err: "Délai dépassé lors du chargement du calendrier. Veuillez réessayer.",
+    cal_load_failed_err: "Impossible de charger le calendrier. Vérifiez votre connexion.",
+    cal_retry_btn: "Réessayer",
     ev_board_text_ph: "Collez un texte ou des notes à afficher au tableau...",
 
     deck_create_failed: "Impossible de créer le paquet.",
@@ -1548,6 +1563,9 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_top: "Alto",
     dock_pos_bottom: "Basso",
     events_filter_toggle: "Filtra",
+    cal_load_timeout_err: "Tempo scaduto nel caricamento del calendario. Riprova.",
+    cal_load_failed_err: "Impossibile caricare il calendario al momento. Controlla la connessione.",
+    cal_retry_btn: "Riprova",
     ev_board_text_ph: "Incolla testo, frasi o appunti da mostrare sulla lavagna...",
 
     deck_create_failed: "Impossibile creare il mazzo.",
@@ -1814,6 +1832,9 @@ export const GLOBAL_SYNC_TRANSLATIONS: Record<
     dock_pos_top: "Сверху",
     dock_pos_bottom: "Снизу",
     events_filter_toggle: "Фильтр",
+    cal_load_timeout_err: "Превышено время ожидания загрузки календаря. Попробуйте снова.",
+    cal_load_failed_err: "Не удалось загрузить расписание. Проверьте подключение и повторите попытку.",
+    cal_retry_btn: "Повторить",
     ev_board_text_ph: "Вставьте текст, примеры или заметки для показа на доске...",
 
     deck_create_failed: "Не удалось создать колоду.",

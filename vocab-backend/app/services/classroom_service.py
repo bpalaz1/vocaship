@@ -3169,14 +3169,42 @@ def _compute_actual_duration_minutes(session_row: Dict[str, Any]) -> Optional[in
     return int(session_row.get("duration_minutes") or 60)
 
 
-def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
+def _batch_select_in(
+    db: Any,
+    table: str,
+    columns: str,
+    col_name: str,
+    values: List[str],
+    chunk_size: int = 100,
+) -> List[Dict[str, Any]]:
+    """Supabase/PostgREST .in_() sorgusunu güvenli parçalar halinde çalıştırır; eksik sütun hatasında '*' ile yedeklenir."""
+    clean_vals = list(dict.fromkeys([str(v).strip() for v in values if v and str(v).strip()]))
+    if not clean_vals or not db:
+        return []
+    out: List[Dict[str, Any]] = []
+    for i in range(0, len(clean_vals), chunk_size):
+        chunk = clean_vals[i : i + chunk_size]
+        try:
+            res = db.table(table).select(columns).in_(col_name, chunk).execute()
+            out.extend(getattr(res, "data", None) or [])
+        except Exception:
+            if columns != "*":
+                try:
+                    res = db.table(table).select("*").in_(col_name, chunk).execute()
+                    out.extend(getattr(res, "data", None) or [])
+                except Exception:
+                    pass
+    return out
+
+
+def get_user_timeline(user_id: str, db=None, archive_limit: int = 50) -> Dict[str, Any]:
     """
     Tekil kullanıcı için doğrudan kalıcı DB (public.classes, public.class_sessions, public.session_attendees,
-    public.class_subscriptions) üzerinden 4 net liste döndürür:
+    public.class_subscriptions) üzerinden N+1 sorgusuz toplu sorgularla 4 net liste döndürür:
     1. teaching_active: teacher_id == user_id ve status IN ('scheduled', 'live')
     2. attending_active: session_attendees/class_subscriptions üzerinden kayıtlı ve status IN ('scheduled', 'live')
-    3. teaching_archive: teacher_id == user_id ve status == 'completed'
-    4. attending_archive: öğrenci olarak katıldığı ve status == 'completed'
+    3. teaching_archive: teacher_id == user_id ve status IN ('completed', 'expired') (son archive_limit kayıt)
+    4. attending_archive: öğrenci olarak katıldığı ve status IN ('completed', 'expired') (son archive_limit kayıt)
     """
     clean_uid = str(user_id or "").strip()
     if not clean_uid or not db:
@@ -3189,57 +3217,142 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
             "attending_sessions": [],
         }
 
-    # 1. Eğitmen olunan sınıfları doğrudan DB'den çek
+    class_cols = "id, name, teacher_id, invite_slug, join_code, price, monthly_price, currency, billing_model"
+    session_cols = "id, class_id, scheduled_at, session_date_utc, duration_minutes, status, started_at, ended_at"
+    attendee_cols = "id, class_id, session_id, student_id, user_id, payment_type, payment_status"
+
+    # 1. Eğitmen olunan sınıfları tek sorguda çek
     teaching_classes_map: Dict[str, Dict[str, Any]] = {}
     try:
-        c_res = db.table("classes").select("*").eq("teacher_id", clean_uid).execute()
+        try:
+            c_res = db.table("classes").select(class_cols).eq("teacher_id", clean_uid).execute()
+        except Exception:
+            c_res = db.table("classes").select("*").eq("teacher_id", clean_uid).execute()
         for row in (c_res.data or []):
             if row.get("id"):
                 teaching_classes_map[str(row["id"])] = row
     except Exception as e:
         print(f"[DB Get Teaching Classes Error]: {e}")
 
+    teaching_cids = list(teaching_classes_map.keys())
+    teaching_sessions_by_cid: Dict[str, List[Dict[str, Any]]] = {}
+    teaching_attendees_by_cid: Dict[str, List[Dict[str, Any]]] = {}
+    all_user_ids_needed: set[str] = set()
+    all_fetched_sessions: List[Dict[str, Any]] = []
+
+    if teaching_cids:
+        raw_t_sessions = _batch_select_in(db, "class_sessions", session_cols, "class_id", teaching_cids)
+        seen_ts: set[str] = set()
+        for row in raw_t_sessions:
+            sid = str(row.get("id") or "").strip()
+            cid = str(row.get("class_id") or "").strip()
+            if not sid or not cid or sid in seen_ts:
+                continue
+            seen_ts.add(sid)
+            norm = _normalize_session_row(row)
+            teaching_sessions_by_cid.setdefault(cid, []).append(norm)
+            all_fetched_sessions.append(norm)
+
+        raw_t_atts = _batch_select_in(db, "session_attendees", attendee_cols, "class_id", teaching_cids)
+        seen_ta: set[str] = set()
+        for row in raw_t_atts:
+            aid = str(row.get("id") or "").strip()
+            cid = str(row.get("class_id") or "").strip()
+            if not aid or not cid or aid in seen_ta:
+                continue
+            seen_ta.add(aid)
+            teaching_attendees_by_cid.setdefault(cid, []).append(row)
+            uid = str(row.get("student_id") or row.get("user_id") or "").strip()
+            if uid:
+                all_user_ids_needed.add(uid)
+
+    # 2. Öğrenci olarak katılım kayıtlarını çek (session_attendees + class_subscriptions)
+    attended_map: Dict[str, Dict[str, Any]] = {}
+    for row in _query_by_student_or_user(db, "session_attendees", clean_uid):
+        if row.get("id"):
+            attended_map[str(row["id"])] = row
+
+    covered_att_cids = {str(a.get("class_id")) for a in attended_map.values() if a.get("class_id")}
+    for sub in _query_by_student_or_user(db, "class_subscriptions", clean_uid):
+        if str(sub.get("status") or "active").lower() in ("cancelled", "canceled"):
+            continue
+        scid = str(sub.get("class_id") or "")
+        if scid and scid not in covered_att_cids:
+            covered_att_cids.add(scid)
+            attended_map[f"sub_{scid}"] = {
+                "id": f"sub_{scid}",
+                "class_id": scid,
+                "student_id": clean_uid,
+                "session_id": None,
+                "payment_type": "monthly",
+                "payment_status": "subscription_active",
+            }
+
+    # Öğrenci olunan sınıfları ve oturumları toplu çek (N+1 yok!)
+    attending_cids = list({str(a.get("class_id") or "").strip() for a in attended_map.values() if a.get("class_id")})
+    attending_classes_map: Dict[str, Dict[str, Any]] = {}
+    missing_cids = [cid for cid in attending_cids if cid not in teaching_classes_map]
+    for cid in attending_cids:
+        if cid in teaching_classes_map:
+            attending_classes_map[cid] = teaching_classes_map[cid]
+    if missing_cids:
+        for row in _batch_select_in(db, "classes", class_cols, "id", missing_cids):
+            if row.get("id"):
+                attending_classes_map[str(row["id"])] = row
+
+    for c_rec in attending_classes_map.values():
+        tid = str(c_rec.get("teacher_id") or "").strip()
+        if tid:
+            all_user_ids_needed.add(tid)
+
+    specific_sids = list({str(a.get("session_id") or "").strip() for a in attended_map.values() if a.get("session_id")})
+    whole_class_cids = list({str(a.get("class_id") or "").strip() for a in attended_map.values() if a.get("class_id") and not a.get("session_id")})
+
+    sessions_by_id: Dict[str, Dict[str, Any]] = {}
+    sessions_by_cid_for_att: Dict[str, List[Dict[str, Any]]] = {}
+
+    if specific_sids:
+        for row in _batch_select_in(db, "class_sessions", session_cols, "id", specific_sids):
+            sid = str(row.get("id") or "").strip()
+            if sid and sid not in sessions_by_id:
+                norm = _normalize_session_row(row)
+                sessions_by_id[sid] = norm
+                all_fetched_sessions.append(norm)
+
+    if whole_class_cids:
+        for row in _batch_select_in(db, "class_sessions", session_cols, "class_id", whole_class_cids):
+            sid = str(row.get("id") or "").strip()
+            cid = str(row.get("class_id") or "").strip()
+            if sid and cid:
+                norm = sessions_by_id.get(sid) or _normalize_session_row(row)
+                if sid not in sessions_by_id:
+                    sessions_by_id[sid] = norm
+                    all_fetched_sessions.append(norm)
+                sessions_by_cid_for_att.setdefault(cid, []).append(norm)
+
+    # 3. Tüm gerekli kullanıcı adlarını (öğrenci + eğitmen) TEK toplu sorguda çek
+    user_names_map: Dict[str, str] = {}
+    if all_user_ids_needed:
+        for u_row in _batch_select_in(db, "users", "id, full_name, username", "id", list(all_user_ids_needed)):
+            uid = str(u_row.get("id") or "").strip()
+            if uid:
+                user_names_map[uid] = u_row.get("full_name") or u_row.get("username") or "Kullanıcı"
+
+    # 4. Yalnızca kullanıcının kendi scheduled oturumları için tek seferde auto-expiry uygula
+    scheduled_user_sessions = [
+        s for s in all_fetched_sessions if str(s.get("status") or "scheduled").lower() == "scheduled"
+    ]
+    if scheduled_user_sessions:
+        _apply_auto_expiry_to_rows(db, scheduled_user_sessions)
+
+    # 5. Eğitmen listelerini derle
     teaching_active: List[Dict[str, Any]] = []
     teaching_archive: List[Dict[str, Any]] = []
 
     for cid, c_data in teaching_classes_map.items():
-        sessions_map: Dict[str, Dict[str, Any]] = {}
-        try:
-            s_res = db.table("class_sessions").select("*").eq("class_id", cid).execute()
-            for row in (s_res.data or []):
-                if row.get("id"):
-                    sessions_map[str(row["id"])] = _normalize_session_row(row)
-        except Exception:
-            pass
-
-        attendees_map: Dict[str, Dict[str, Any]] = {}
-        try:
-            att_res = db.table("session_attendees").select("*").eq("class_id", cid).execute()
-            for row in (att_res.data or []):
-                if row.get("id"):
-                    attendees_map[str(row["id"])] = row
-        except Exception:
-            pass
-        attendees = list(attendees_map.values())
-
-        attendee_user_ids = list({
-            str(a.get("student_id") or a.get("user_id"))
-            for a in attendees
-            if a.get("student_id") or a.get("user_id")
-        })
-        user_names_map: Dict[str, str] = {}
-        if attendee_user_ids:
-            try:
-                for uid in attendee_user_ids:
-                    u_row = db.table("users").select("full_name, username").eq("id", uid).execute()
-                    if u_row.data and len(u_row.data) > 0:
-                        name = u_row.data[0].get("full_name") or u_row.data[0].get("username") or "Öğrenci"
-                        user_names_map[uid] = name
-            except Exception:
-                pass
-
-        sessions_list_for_cid = list(sessions_map.values())
-        _apply_auto_expiry_to_rows(db, sessions_list_for_cid)
+        attendees = teaching_attendees_by_cid.get(cid, [])
+        sessions_list_for_cid = teaching_sessions_by_cid.get(cid, [])
+        canonical_slug = c_data.get("invite_slug") or c_data.get("join_code")
 
         for s in sessions_list_for_cid:
             sid = s["id"]
@@ -3255,7 +3368,6 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
             sess_names = [user_names_map.get(uid, f"Öğrenci-{uid[:4]}") for uid in sess_uids]
             status_val = str(s.get("status") or "scheduled").lower()
             actual_duration = _compute_actual_duration_minutes(s)
-            canonical_slug = c_data.get("invite_slug") or c_data.get("join_code")
 
             entry = {
                 "session_id": sid,
@@ -3285,84 +3397,37 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
 
     teaching_active.sort(key=lambda x: str(x.get("session_date_utc") or ""))
     teaching_archive.sort(key=lambda x: str(x.get("ended_at") or x.get("session_date_utc") or ""), reverse=True)
+    teaching_archive = teaching_archive[: max(1, archive_limit)]
     teaching_sessions = sorted(
         teaching_active + teaching_archive,
         key=lambda x: str(x.get("session_date_utc") or ""),
         reverse=True,
     )
 
-    # 2. Öğrenci olarak katılım kayıtlarını doğrudan DB'den çek (session_attendees + class_subscriptions)
-    attended_map: Dict[str, Dict[str, Any]] = {}
-    for row in _query_by_student_or_user(db, "session_attendees", clean_uid):
-        if row.get("id"):
-            attended_map[str(row["id"])] = row
-
-    covered_att_cids = {str(a.get("class_id")) for a in attended_map.values() if a.get("class_id")}
-    for sub in _query_by_student_or_user(db, "class_subscriptions", clean_uid):
-        if str(sub.get("status") or "active").lower() in ("cancelled", "canceled"):
-            continue
-        scid = str(sub.get("class_id") or "")
-        if scid and scid not in covered_att_cids:
-            covered_att_cids.add(scid)
-            attended_map[f"sub_{scid}"] = {
-                "id": f"sub_{scid}",
-                "class_id": scid,
-                "student_id": clean_uid,
-                "session_id": None,
-                "payment_type": "monthly",
-                "payment_status": "subscription_active",
-            }
-
+    # 6. Öğrenci listelerini derle
     attending_active: List[Dict[str, Any]] = []
     attending_archive: List[Dict[str, Any]] = []
-    seen_session_keys = set()
+    seen_session_keys: set[str] = set()
 
     for a in attended_map.values():
-        cid = a.get("class_id")
+        cid = str(a.get("class_id") or "").strip()
         if not cid:
             continue
-        c_record: Optional[Dict[str, Any]] = None
-        try:
-            c_res = db.table("classes").select("*").eq("id", cid).limit(1).execute()
-            if c_res.data and len(c_res.data) > 0:
-                c_record = c_res.data[0]
-        except Exception:
-            pass
+        c_record = attending_classes_map.get(cid)
         if not c_record:
             continue
 
         class_name = c_record.get("name", "Sınıf")
         teacher_id = c_record.get("teacher_id")
         canonical_slug = c_record.get("invite_slug") or c_record.get("join_code")
+        teacher_name = user_names_map.get(str(teacher_id or "").strip(), "Eğitmen")
 
-        teacher_name = "Eğitmen"
-        if teacher_id:
-            try:
-                u_row = db.table("users").select("full_name, username").eq("id", teacher_id).execute()
-                if u_row.data and len(u_row.data) > 0:
-                    teacher_name = u_row.data[0].get("full_name") or u_row.data[0].get("username") or "Eğitmen"
-            except Exception:
-                pass
-
-        sid = a.get("session_id")
-        sessions_to_add = []
+        sid = str(a.get("session_id") or "").strip()
         if sid:
-            try:
-                s_res = db.table("class_sessions").select("*").eq("id", sid).limit(1).execute()
-                if s_res.data and len(s_res.data) > 0:
-                    sessions_to_add.append(_normalize_session_row(s_res.data[0]))
-            except Exception:
-                pass
+            found = sessions_by_id.get(sid)
+            sessions_to_add = [found] if found else []
         else:
-            try:
-                s_res = db.table("class_sessions").select("*").eq("class_id", cid).execute()
-                for row in (s_res.data or []):
-                    if row.get("id"):
-                        sessions_to_add.append(_normalize_session_row(row))
-            except Exception:
-                pass
-
-        _apply_auto_expiry_to_rows(db, sessions_to_add)
+            sessions_to_add = sessions_by_cid_for_att.get(cid, [])
 
         for s in sessions_to_add:
             key = f"{cid}_{s['id']}"
@@ -3395,6 +3460,7 @@ def get_user_timeline(user_id: str, db=None) -> Dict[str, Any]:
 
     attending_active.sort(key=lambda x: str(x.get("session_date_utc") or ""))
     attending_archive.sort(key=lambda x: str(x.get("ended_at") or x.get("session_date_utc") or ""), reverse=True)
+    attending_archive = attending_archive[: max(1, archive_limit)]
     attending_sessions = sorted(
         attending_active + attending_archive,
         key=lambda x: str(x.get("session_date_utc") or ""),

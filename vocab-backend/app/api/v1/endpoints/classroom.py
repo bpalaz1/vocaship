@@ -8,7 +8,7 @@ import uuid
 from typing import Optional, List, Dict, Any, Union
 from datetime import datetime, timezone
 from pydantic import BaseModel, ValidationError
-from fastapi import APIRouter, HTTPException, Depends, Request, Body, UploadFile, File, Form, status
+from fastapi import APIRouter, HTTPException, Depends, Request, Body, UploadFile, File, Form, Query, status
 from fastapi.responses import JSONResponse, FileResponse
 from supabase import Client
 from app.core.database import get_db, get_write_db, FallbackDB
@@ -777,27 +777,45 @@ def join_class_via_invite(
 @router.get("/timeline", status_code=status.HTTP_200_OK)
 def get_classroom_timeline(
     user_id: str,
+    archive_limit: int = Query(default=50, ge=10, le=200),
     db: Client = Depends(get_db)
 ):
     """
-    Tekil kullanıcı için 4 net sınıf listesi + küresel kulüp etkinlikleri (my_events) döndürür:
-    1. teaching_active: eğitmen olduğu aktif (scheduled/live) dersler
-    2. attending_active: katılımcı olduğu aktif (scheduled/live) dersler
-    3. teaching_archive: eğitmen olduğu tamamlanmış (completed) dersler
-    4. attending_archive: katılımcı olduğu tamamlanmış (completed) dersler
-    5. my_events: kullanıcının organizatörü veya katılımcısı olduğu aktif/tamamlanmış kulüp etkinlikleri
+    Tekil kullanıcı için 4 net sınıf listesi + küresel kulüp etkinlikleri (my_events) döndürür.
+    Tüm sorgular seçici sütunlar ve toplu IN sorgularıyla çalışır (N+1 yok), pasif arşiv son archive_limit ile sınırlıdır.
     """
     if not user_id or not user_id.strip():
         raise HTTPException(status_code=400, detail="user_id parametresi zorunludur.")
     clean_uid = user_id.strip()
     read_db = get_write_db() or db
-    classroom_service.auto_expire_overdue_sessions(db=read_db)
-    timeline = classroom_service.get_user_timeline(user_id=clean_uid, db=read_db)
+    timeline = classroom_service.get_user_timeline(
+        user_id=clean_uid,
+        db=read_db,
+        archive_limit=archive_limit,
+    )
 
-    # Küresel Kulüp & Etkinlikleri (host_id == user_id veya event_attendees) topla
+    # Küresel Kulüp & Etkinlikleri (host_id == user_id veya event_attendees) toplu sorguyla çek
+    event_cols = "id, title, club_type, scheduled_at, duration_minutes, invite_slug, visibility_status, price, currency, host_id"
     my_events_map: Dict[str, Dict[str, Any]] = {}
     try:
-        hosted_res = read_db.table("events").select("*").eq("host_id", clean_uid).execute()
+        try:
+            hosted_res = (
+                read_db.table("events")
+                .select(event_cols)
+                .eq("host_id", clean_uid)
+                .neq("visibility_status", "expired")
+                .order("scheduled_at", desc=True)
+                .limit(100)
+                .execute()
+            )
+        except Exception:
+            hosted_res = (
+                read_db.table("events")
+                .select(event_cols)
+                .eq("host_id", clean_uid)
+                .limit(100)
+                .execute()
+            )
         for ev in (hosted_res.data or []):
             eid = str(ev.get("id") or "").strip()
             if eid:
@@ -806,32 +824,55 @@ def get_classroom_timeline(
         pass
 
     try:
-        att_res = read_db.table("event_attendees").select("event_id").eq("user_id", clean_uid).execute()
-        attended_ids = {
-            str(r.get("event_id") or "").strip()
-            for r in (att_res.data or [])
-            if str(r.get("event_id") or "").strip()
-        }
-        for eid in attended_ids:
-            if eid in my_events_map:
-                continue
-            try:
-                ev_res = read_db.table("events").select("*").eq("id", eid).limit(1).execute()
-                if ev_res.data and len(ev_res.data) > 0:
-                    ev_row = ev_res.data[0]
-                    is_host_flag = str(ev_row.get("host_id") or "").strip() == clean_uid
-                    my_events_map[eid] = {**ev_row, "_is_host": is_host_flag}
-            except Exception:
-                pass
+        att_res = (
+            read_db.table("event_attendees")
+            .select("event_id")
+            .eq("user_id", clean_uid)
+            .limit(120)
+            .execute()
+        )
+        missing_attended_ids = [
+            eid
+            for eid in dict.fromkeys(
+                str(r.get("event_id") or "").strip()
+                for r in (att_res.data or [])
+                if str(r.get("event_id") or "").strip()
+            )
+            if eid not in my_events_map
+        ]
+        if missing_attended_ids:
+            for i in range(0, len(missing_attended_ids), 100):
+                chunk = missing_attended_ids[i : i + 100]
+                try:
+                    ev_res = (
+                        read_db.table("events")
+                        .select(event_cols)
+                        .in_("id", chunk)
+                        .neq("visibility_status", "expired")
+                        .execute()
+                    )
+                except Exception:
+                    ev_res = (
+                        read_db.table("events")
+                        .select(event_cols)
+                        .in_("id", chunk)
+                        .execute()
+                    )
+                for ev_row in (ev_res.data or []):
+                    eid = str(ev_row.get("id") or "").strip()
+                    if eid and eid not in my_events_map:
+                        is_host_flag = str(ev_row.get("host_id") or "").strip() == clean_uid
+                        my_events_map[eid] = {**ev_row, "_is_host": is_host_flag}
     except Exception:
         pass
 
-    my_events: List[Dict[str, Any]] = []
+    active_events: List[Dict[str, Any]] = []
+    archived_events: List[Dict[str, Any]] = []
     for eid, ev in my_events_map.items():
         vis = str(ev.get("visibility_status") or "draft_invite_only").strip().lower()
         if vis == "expired":
             continue
-        my_events.append({
+        item = {
             "id": eid,
             "title": str(ev.get("title") or "Dil Kulübü"),
             "club_type": str(ev.get("club_type") or "speaking"),
@@ -842,9 +883,16 @@ def get_classroom_timeline(
             "price": float(ev.get("price") or 0.0),
             "currency": str(ev.get("currency") or "TRY"),
             "is_host": bool(ev.get("_is_host")),
-        })
+        }
+        if vis == "completed":
+            archived_events.append(item)
+        else:
+            active_events.append(item)
 
-    my_events.sort(key=lambda e: str(e.get("scheduled_at") or ""))
+    active_events.sort(key=lambda e: str(e.get("scheduled_at") or ""))
+    archived_events.sort(key=lambda e: str(e.get("scheduled_at") or ""), reverse=True)
+    my_events = active_events + archived_events[:archive_limit]
+
     if isinstance(timeline, dict):
         timeline["my_events"] = my_events
     return timeline
