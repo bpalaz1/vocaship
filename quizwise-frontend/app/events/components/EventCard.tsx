@@ -380,6 +380,35 @@ export default function EventCard({
                 </span>
               );
             })()}
+
+            {(() => {
+              const activeTopic =
+                event.topic_tag && event.topic_tag !== "general"
+                  ? event.topic_tag
+                  : Array.isArray(event.topic_tags) && event.topic_tags.length > 0
+                  ? event.topic_tags[0]
+                  : null;
+              if (!activeTopic || activeTopic === "general") return null;
+              const tagMeta = EVENT_TOPIC_TAG_MAP[activeTopic];
+              return (
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                    isDark
+                      ? "bg-violet-500/15 border-violet-400/45 text-violet-200"
+                      : "bg-violet-100 border-violet-300 text-violet-900"
+                  }`}
+                >
+                  {tagMeta ? (
+                    <>
+                      <span>{tagMeta.emoji}</span>
+                      <span>{t(tagMeta.labelKey, tagMeta.fallback)}</span>
+                    </>
+                  ) : (
+                    <span>#{activeTopic}</span>
+                  )}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -461,45 +490,6 @@ export default function EventCard({
         >
           {event.title}
         </h3>
-
-        {/* Konu / Hobi Etiket Rozetleri (En fazla 2 rozet + taşarsa +N) */}
-        {Array.isArray(event.topic_tags) && event.topic_tags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {event.topic_tags.slice(0, 2).map((slug) => {
-              const tagMeta = EVENT_TOPIC_TAG_MAP[slug];
-              return (
-                <span
-                  key={slug}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-                    isDark
-                      ? "bg-slate-800/80 border-slate-700/90 text-slate-200"
-                      : "bg-slate-100 border-slate-300 text-slate-800"
-                  }`}
-                >
-                  {tagMeta ? (
-                    <>
-                      <span>{tagMeta.emoji}</span>
-                      <span>{t(tagMeta.labelKey, tagMeta.fallback)}</span>
-                    </>
-                  ) : (
-                    <span>#{slug}</span>
-                  )}
-                </span>
-              );
-            })}
-            {event.topic_tags.length > 2 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full border text-[10px] font-mono font-bold ${
-                  isDark
-                    ? "bg-slate-950 border-slate-700 text-slate-400"
-                    : "bg-white border-slate-300 text-slate-600"
-                }`}
-              >
-                +{event.topic_tags.length - 2}
-              </span>
-            )}
-          </div>
-        )}
 
         {/* Yerel Tarih / Saat & Süre */}
         <div

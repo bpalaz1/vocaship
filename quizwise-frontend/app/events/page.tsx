@@ -60,10 +60,11 @@ import {
   CefrBand,
   EVENT_AGE_GROUPS,
   EVENT_TOPIC_TAGS,
+  EVENT_TOPIC_TAG_MAP,
   EventAgeGroup,
   EventItem,
-  EventPricingFilter,
   EventTimeFilter,
+  EventTopicTag,
   cancelManagedEvent,
   fetchDiscoverEvents,
   fetchMyManagedEvents,
@@ -247,6 +248,38 @@ function ManagedClubCard({
           >
             <span>{t("cal_in_my_calendar_badge", "✓ Takviminde")}</span>
           </span>
+
+          {ev.age_group && ev.age_group !== "all" && (() => {
+            const agMeta = EVENT_AGE_GROUPS.find((a) => a.value === ev.age_group);
+            if (!agMeta) return null;
+            return (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                  isDark
+                    ? "bg-sky-500/15 border-sky-400/45 text-sky-200"
+                    : "bg-sky-100 border-sky-300 text-sky-900"
+                }`}
+              >
+                {agMeta.emoji} {agMeta.shortBadge}
+              </span>
+            );
+          })()}
+
+          {ev.topic_tag && ev.topic_tag !== "general" && (() => {
+            const tagMeta = EVENT_TOPIC_TAG_MAP[ev.topic_tag];
+            if (!tagMeta) return null;
+            return (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                  isDark
+                    ? "bg-violet-500/15 border-violet-400/45 text-violet-200"
+                    : "bg-violet-100 border-violet-300 text-violet-900"
+                }`}
+              >
+                {tagMeta.emoji} {t(tagMeta.labelKey, tagMeta.fallback)}
+              </span>
+            );
+          })()}
         </div>
 
         <h3
@@ -424,8 +457,10 @@ export default function EventsDiscoverPage() {
   const [targetLang, setTargetLang] = useState<string>("ALL");
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("ALL");
   const [ageGroupFilter, setAgeGroupFilter] = useState<EventAgeGroup>("all");
-  const [pricingFilter, setPricingFilter] = useState<EventPricingFilter>("all");
-  const [topicFilter, setTopicFilter] = useState<string>("all");
+  const [topicTagFilter, setTopicTagFilter] = useState<EventTopicTag>("general");
+  const [onlyFree, setOnlyFree] = useState<boolean>(false);
+  const [hasSpots, setHasSpots] = useState<boolean>(false);
+  const [maxDuration, setMaxDuration] = useState<number | null>(null);
   const [timeFilter, setTimeFilter] = useState<EventTimeFilter>("all");
   const [searchInput, setSearchInput] = useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = useState<string>("");
@@ -492,8 +527,10 @@ export default function EventsDiscoverPage() {
           club_type: clubType,
           time_filter: timeFilter,
           age_group: ageGroupFilter,
-          pricing: pricingFilter,
-          topic: topicFilter,
+          topic_tag: topicTagFilter,
+          only_free: onlyFree,
+          has_spots: hasSpots,
+          max_duration: maxDuration,
           search: debouncedSearch,
           user_id: currentUserId || undefined,
         }),
@@ -535,7 +572,7 @@ export default function EventsDiscoverPage() {
     } finally {
       setLoading(false);
     }
-  }, [targetLang, cefrLevel, clubType, timeFilter, ageGroupFilter, pricingFilter, topicFilter, debouncedSearch, currentUserId, t]);
+  }, [targetLang, cefrLevel, clubType, timeFilter, ageGroupFilter, topicTagFilter, onlyFree, hasSpots, maxDuration, debouncedSearch, currentUserId, t]);
 
   useEffect(() => {
     void loadClubsData();
@@ -674,8 +711,10 @@ export default function EventsDiscoverPage() {
     (targetLang !== "ALL" ? 1 : 0) +
     (cefrLevel !== "ALL" ? 1 : 0) +
     (ageGroupFilter !== "all" ? 1 : 0) +
-    (pricingFilter !== "all" ? 1 : 0) +
-    (topicFilter !== "all" ? 1 : 0) +
+    (topicTagFilter !== "general" ? 1 : 0) +
+    (onlyFree ? 1 : 0) +
+    (hasSpots ? 1 : 0) +
+    (maxDuration !== null ? 1 : 0) +
     (timeFilter !== "all" ? 1 : 0);
 
   const hasActiveFilters = activePillFilterCount > 0 || Boolean(debouncedSearch);
@@ -685,8 +724,10 @@ export default function EventsDiscoverPage() {
     setTargetLang("ALL");
     setCefrLevel("ALL");
     setAgeGroupFilter("all");
-    setPricingFilter("all");
-    setTopicFilter("all");
+    setTopicTagFilter("general");
+    setOnlyFree(false);
+    setHasSpots(false);
+    setMaxDuration(null);
     setTimeFilter("all");
     setSearchInput("");
     setDebouncedSearch("");
@@ -1208,7 +1249,7 @@ export default function EventsDiscoverPage() {
 
                 {/* Yaş Grubu Açılır Kutusu */}
                 <select
-                  aria-label={t("age_group_label", "Hedef Yaş Grubu")}
+                  aria-label={t("age_group_label", "Yaş Grubu")}
                   value={ageGroupFilter}
                   onChange={(e) => setAgeGroupFilter(e.target.value as EventAgeGroup)}
                   className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
@@ -1232,64 +1273,27 @@ export default function EventsDiscoverPage() {
 
                 {/* Konu / Hobi Açılır Kutusu */}
                 <select
-                  aria-label={t("topic_tags_label", "Konu / Hobi Etiketleri")}
-                  value={topicFilter}
-                  onChange={(e) => setTopicFilter(e.target.value)}
-                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[190px] ${
-                    topicFilter !== "all"
+                  aria-label={t("topic_tag_label", "Konu / Hobi")}
+                  value={topicTagFilter}
+                  onChange={(e) => setTopicTagFilter(e.target.value as EventTopicTag)}
+                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[180px] ${
+                    topicTagFilter !== "general"
                       ? isDark
-                        ? "bg-emerald-950/60 border-emerald-500/60 text-emerald-200"
-                        : "bg-emerald-50 border-emerald-400 text-emerald-950"
+                        ? "bg-violet-950/70 border-violet-500/60 text-violet-200"
+                        : "bg-violet-50 border-violet-400 text-violet-950"
                       : isDark
                       ? "bg-slate-950 border-slate-800 text-slate-200"
                       : "bg-white border-slate-300 text-slate-900"
                   }`}
                 >
-                  <option value="all">{t("topic_all", "Tüm Konular / Hobiler")}</option>
                   {EVENT_TOPIC_TAGS.map((tag) => (
                     <option key={tag.value} value={tag.value}>
-                      {tag.emoji} {t(tag.labelKey, tag.fallback)}
+                      {tag.value === "general"
+                        ? t(tag.labelKey, tag.fallback)
+                        : `${tag.emoji} ${t(tag.labelKey, tag.fallback)}`}
                     </option>
                   ))}
                 </select>
-              </div>
-
-              {/* Ücretsiz / Biletli Kompakt Filtre Hapı */}
-              <div
-                className={`flex items-center gap-1 p-1 rounded-xl border shrink-0 ${
-                  isDark
-                    ? "bg-slate-950/90 border-slate-800"
-                    : "bg-slate-200/70 border-slate-300"
-                }`}
-              >
-                {(
-                  [
-                    { value: "free" as const, label: `🟢 ${t("price_free", "Ücretsiz")}` },
-                    { value: "paid" as const, label: `🎟️ ${t("price_paid", "Biletli")}` },
-                  ]
-                ).map((opt) => {
-                  const active = pricingFilter === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() =>
-                        setPricingFilter((prev) => (prev === opt.value ? "all" : opt.value))
-                      }
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                        active
-                          ? opt.value === "free"
-                            ? "bg-emerald-600 text-white shadow-sm"
-                            : "bg-amber-500 text-slate-950 shadow-sm"
-                          : isDark
-                          ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                          : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
               </div>
 
               {/* Zaman Filtre Hapları */}
@@ -1320,6 +1324,90 @@ export default function EventsDiscoverPage() {
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* İNCE HIZLI KARAR FİLTRE ŞERİDİ (Çocuklar 7–12 • Ücretsiz • Yeri Olanlar • 20–30 dk) */}
+          <div
+            className={`mt-2 pt-2 border-t flex flex-wrap items-center gap-1.5 ${
+              isDark ? "border-slate-800/75" : "border-slate-200"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                setAgeGroupFilter((prev) => (prev === "kids" ? "all" : "kids"))
+              }
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                ageGroupFilter === "kids"
+                  ? "bg-sky-600 border-sky-400 text-white shadow-xs"
+                  : isDark
+                  ? "bg-slate-950/75 border-slate-800 text-slate-300 hover:border-sky-500/50 hover:text-white"
+                  : "bg-white border-slate-300 text-slate-700 hover:border-sky-400 hover:text-slate-950"
+              }`}
+            >
+              <span>🧒</span>
+              <span>{t("quick_filter_kids", "Çocuklar (7–12)")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOnlyFree((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                onlyFree
+                  ? "bg-emerald-600 border-emerald-400 text-white shadow-xs"
+                  : isDark
+                  ? "bg-slate-950/75 border-slate-800 text-slate-300 hover:border-emerald-500/50 hover:text-white"
+                  : "bg-white border-slate-300 text-slate-700 hover:border-emerald-400 hover:text-slate-950"
+              }`}
+            >
+              <span>🟢</span>
+              <span>{t("quick_filter_free", "Ücretsiz")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHasSpots((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                hasSpots
+                  ? "bg-indigo-600 border-indigo-400 text-white shadow-xs"
+                  : isDark
+                  ? "bg-slate-950/75 border-slate-800 text-slate-300 hover:border-indigo-500/50 hover:text-white"
+                  : "bg-white border-slate-300 text-slate-700 hover:border-indigo-400 hover:text-slate-950"
+              }`}
+            >
+              <span>🪑</span>
+              <span>{t("quick_filter_spots", "Yeri Olanlar")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMaxDuration((prev) => (prev === 30 ? null : 30))}
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                maxDuration === 30
+                  ? "bg-amber-500 border-amber-400 text-slate-950 shadow-xs"
+                  : isDark
+                  ? "bg-slate-950/75 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-white"
+                  : "bg-white border-slate-300 text-slate-700 hover:border-amber-400 hover:text-slate-950"
+              }`}
+            >
+              <span>⏱️</span>
+              <span>{t("quick_filter_short", "20–30 dk")}</span>
+            </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className={`ml-auto px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                  isDark
+                    ? "bg-slate-900 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500"
+                    : "bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-950 hover:border-slate-400"
+                }`}
+              >
+                <X className="w-3 h-3" />
+                <span>{t("events_btn_clear_filters", "Temizle")}</span>
+              </button>
+            )}
           </div>
         </div>
 

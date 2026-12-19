@@ -4,7 +4,9 @@ from pydantic import BaseModel, Field, field_validator
 
 
 ALLOWED_EVENT_TOPIC_TAGS = (
-    "games",
+    "general",
+    "gaming",
+    "stories",
     "art",
     "music",
     "sports",
@@ -12,9 +14,24 @@ ALLOWED_EVENT_TOPIC_TAGS = (
     "travel",
     "cooking",
     "nature",
-    "books",
-    "exams",
+    "science",
+    "exam",
 )
+
+_TOPIC_TAG_ALIASES = {
+    "all": "general",
+    "games": "gaming",
+    "books": "stories",
+    "exams": "exam",
+}
+
+
+def canonicalize_topic_tag(value: Any) -> str:
+    clean = str(value or "general").strip().lower()
+    clean = _TOPIC_TAG_ALIASES.get(clean, clean)
+    if clean in ALLOWED_EVENT_TOPIC_TAGS:
+        return clean
+    return "general"
 
 
 class EventCreateRequest(BaseModel):
@@ -28,10 +45,26 @@ class EventCreateRequest(BaseModel):
         ..., description="CEFR seviye aralığı"
     )
     age_group: Literal["kids", "teens", "adults", "all"] = Field(
-        default="all", description="Hedef yaş grubu: kids | teens | adults | all"
+        default="all", description="Hedef yaş grubu: all | kids | teens | adults"
+    )
+    topic_tag: Literal[
+        "general",
+        "gaming",
+        "stories",
+        "art",
+        "music",
+        "sports",
+        "movies",
+        "travel",
+        "cooking",
+        "nature",
+        "science",
+        "exam",
+    ] = Field(
+        default="general", description="Kulüp hobi / konu etiketi"
     )
     topic_tags: List[str] = Field(
-        default_factory=list, description="Konu / hobi etiketleri (en fazla 3 etiket)"
+        default_factory=list, description="Opsiyonel ek konu / hobi etiketleri (geriye uyumluluk)"
     )
     scheduled_at: datetime = Field(..., description="ISO 8601 UTC planlanan başlangıç zamanı")
     duration_minutes: int = Field(default=45, ge=1, description="Etkinlik süresi (15-60 dakika)")
@@ -96,6 +129,11 @@ class EventCreateRequest(BaseModel):
             return "all"
         return clean
 
+    @field_validator("topic_tag", mode="before")
+    @classmethod
+    def normalize_topic_tag(cls, value: Any) -> str:
+        return canonicalize_topic_tag(value)
+
     @field_validator("topic_tags", mode="before")
     @classmethod
     def validate_topic_tags(cls, value: Any) -> List[str]:
@@ -110,8 +148,8 @@ class EventCreateRequest(BaseModel):
         cleaned: List[str] = []
         seen = set()
         for tag in raw_list:
-            slug = tag.lower()
-            if slug in ALLOWED_EVENT_TOPIC_TAGS and slug not in seen:
+            slug = canonicalize_topic_tag(tag)
+            if slug != "general" and slug not in seen:
                 seen.add(slug)
                 cleaned.append(slug)
         if len(cleaned) > 3:
