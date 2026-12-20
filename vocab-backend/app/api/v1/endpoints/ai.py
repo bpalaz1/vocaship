@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 import urllib.parse
 import httpx
@@ -15,6 +16,7 @@ from app.api.v1.endpoints.translate import (
     translate_via_mymemory_endpoint,
 )
 
+logger = logging.getLogger("vocaship.ai.api")
 router = APIRouter(tags=["Yapay Zeka & Sözlük"])
 
 # Eski importlar için takma ad
@@ -122,6 +124,7 @@ def _build_response(
         "native_lang": native_lang,
         "phonetic": clean_phonetic,
         "translation": clean_trans,
+        "meaning": clean_trans,
         "meanings": (
             [
                 {
@@ -543,7 +546,9 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
                 example_target = g_target
                 example_native = g_native
     elif isinstance(gemini_raw, Exception):
-        print(f"[Gemini Fallback Devrede]: {gemini_raw}")
+        err_msg = f"[AI Enrich Gemini Error] word='{word}' ({target_lang}->{native_lang}) {type(gemini_raw).__name__}: {gemini_raw}"
+        logger.error(err_msg)
+        print(err_msg)
 
     # Gemini başarısız olduysa veya hedef dilde çeviri üretemediyse hızlı ücretsiz çeviri yedeği
     if not translation and native_lang != target_lang:

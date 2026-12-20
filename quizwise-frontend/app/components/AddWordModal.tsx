@@ -208,6 +208,7 @@ export function useAddWordController({
         const translation = (
           data?.meanings?.[0]?.translation ||
           data?.translation ||
+          data?.meaning ||
           data?.meanings?.[0]?.definition ||
           ""
         ).trim();

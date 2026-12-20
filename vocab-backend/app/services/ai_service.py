@@ -2,6 +2,7 @@ import os
 import json
 import re
 import asyncio
+import logging
 import time
 from typing import Optional, List, Dict, Any
 from google import genai
@@ -9,6 +10,8 @@ from google.genai import types
 from dotenv import load_dotenv
 from app.core.config import settings
 from app.core.runtime_guard import MODEL_CHAIN, runtime_guard
+
+logger = logging.getLogger("vocaship.ai_service")
 
 # .env dosyasından ortam değişkenlerini yükle
 load_dotenv()
@@ -109,10 +112,12 @@ async def async_call_gemini_with_fallback(
             last_error = e
             err_str = str(e)
             err_category, is_fatal_auth = _classify_gemini_error(e)
-            print(
+            err_msg = (
                 f"[Gemini API Error] category={err_category} model={model_name} "
                 f"type={type(e).__name__} detail={err_str[:400]}"
             )
+            logger.error(err_msg)
+            print(err_msg)
             runtime_guard.record_ai_result(
                 success=False,
                 actor="ai_service",
@@ -283,32 +288,26 @@ async def batch_enrich_words(words: List[str], target_lang: str = "en", native_l
     for idx, res in enumerate(results):
         w = clean_words[idx]
         if isinstance(res, Exception):
+            logger.error(f"[Batch Enrich Exception] '{w}' çözümlenemedi: {type(res).__name__}: {res}")
             print(f"[Batch Enrich Exception] '{w}' çözümlenemedi: {res}")
             enriched_cards.append({
-                "is_valid": True,
+                "is_valid": False,
                 "word": w,
-                "phonetic": f"/{w}/",
-                "grammar_notes": "word",
-                "meanings": [{
-                    "part_of_speech": "general",
-                    "translation": w,
-                    "definition": w
-                }],
-                "example_sentences": [{
-                    "target": f"The word '{w}' is used in context.",
-                    "native": f"'{w}' kelimesi bağlam içinde kullanılır."
-                }]
+                "phonetic": "",
+                "grammar_notes": "",
+                "meanings": [],
+                "example_sentences": [],
             })
         elif isinstance(res, dict):
             enriched_cards.append(res)
         else:
             enriched_cards.append({
-                "is_valid": True,
+                "is_valid": False,
                 "word": w,
-                "phonetic": f"/{w}/",
-                "grammar_notes": "word",
-                "meanings": [{"part_of_speech": "general", "translation": w, "definition": w}],
-                "example_sentences": []
+                "phonetic": "",
+                "grammar_notes": "",
+                "meanings": [],
+                "example_sentences": [],
             })
 
     return enriched_cards

@@ -11,8 +11,9 @@ from typing import Any, Deque, Dict, Optional, Set, Tuple
 logger = logging.getLogger("vocaship.runtime_guard")
 
 MODEL_CHAIN = [
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3-flash-preview",
     "gemini-flash-latest",
 ]
 
@@ -132,7 +133,7 @@ class RuntimeGuard:
         self.blocked_ips: Dict[str, float] = {}
         self.auth_blocked_ips: Dict[str, float] = {}
         self.suspended_user_ids: Set[str] = set()
-        self.last_used_model: str = "gemini-flash-latest"
+        self.last_used_model: str = "gemini-3.5-flash-lite"
         self.last_model_version: str = ""
         self._gemini_error_timestamps: Deque[float] = deque(maxlen=30)
         self._ai_recent_calls: Deque[Tuple[float, bool]] = deque(maxlen=200)
