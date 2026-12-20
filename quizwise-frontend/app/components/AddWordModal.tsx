@@ -13,6 +13,7 @@ import {
 } from "../utils/guestShowcase";
 import {
   buildWordCacheKey,
+  deleteCachedWordEntry,
   getCachedWordEntry,
   setCachedWordEntry,
 } from "../utils/wordMemoryCache";
@@ -126,9 +127,11 @@ export function useAddWordController({
       const cacheKey = buildWordCacheKey(cleaned, tLang, nLang);
 
       // 1. HAFIZA ÖNCELİKLİ (0ms): Önce tarayıcı belleği & yerel sözlük havuzunu kontrol et
-      if (!forceAi && !cleanHint) {
+      if (forceAi) {
+        deleteCachedWordEntry(cleaned, tLang, nLang);
+      } else if (!cleanHint) {
         const localHit = getCachedWordEntry(cleaned, tLang, nLang);
-        if (localHit) {
+        if (localHit && localHit.translation.trim()) {
           cancelPendingRequests();
           requestSeqRef.current += 1;
           lastAutoWordRef.current = cacheKey;
@@ -185,6 +188,7 @@ export function useAddWordController({
             native_lang: nLang,
             context_hint: cleanHint || undefined,
             force_ai: forceAi,
+            force_refresh: forceAi,
           }),
         });
 
@@ -220,12 +224,18 @@ export function useAddWordController({
               ""
             ).trim()
           : "";
-        const phonetic = (data?.phonetic || "").trim();
+        const rawPhonetic = (data?.phonetic || "").trim();
         const resolvedWord = (data?.word || cleaned).trim();
+        const isFakePhonetic =
+          rawPhonetic.replace(/^[/[\s]+|[/\]\s]+$/g, "").toLowerCase() ===
+            resolvedWord.toLowerCase() &&
+          (resolvedWord.includes(" ") || resolvedWord.length > 3);
+        const phonetic = translation && !isFakePhonetic ? rawPhonetic : "";
+        const resolvedSource = translation ? data?.source || "gemini" : "empty";
 
         lastAutoWordRef.current = cacheKey;
 
-        // AI veya sunucu sonucunu tarayıcı hafızasına kaydet (bir sonraki sorguda 0ms & 0 AI)
+        // Yalnızca geçerli ve boş olmayan çeviri varsa tarayıcı hafızasına kaydet; boşsa bozuk kaydı sil
         if (translation && !cleanHint) {
           setCachedWordEntry({
             word: resolvedWord,
@@ -236,8 +246,10 @@ export function useAddWordController({
             definition: (data?.meanings?.[0]?.definition || "").trim(),
             exampleTarget,
             exampleNative,
-            source: data?.source || "memory_cache",
+            source: resolvedSource,
           });
+        } else if (!translation) {
+          deleteCachedWordEntry(cleaned, tLang, nLang);
         }
 
         setEnrichedData({
@@ -246,7 +258,7 @@ export function useAddWordController({
           translation,
           exampleEn: exampleTarget,
           exampleTr: exampleNative,
-          source: data?.source,
+          source: resolvedSource,
           targetLang: tLang,
           nativeLang: nLang,
         });
@@ -866,7 +878,16 @@ export default function AddWordModal({
             <div className="space-y-3.5 pt-1 animate-in fade-in duration-150">
               {validEnriched.source && (
                 <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs">
-                  {validEnriched.source === "common_vocab" ? (
+                  {!validEnriched.translation.trim() || validEnriched.source === "empty" ? (
+                    <span className="text-amber-300 font-semibold flex items-center gap-1.5">
+                      <span>
+                        {t(
+                          "source_ai_empty_retry",
+                          "⚠️ Otomatik anlam üretilemedi — Yenile'ye basın veya elle girin"
+                        )}
+                      </span>
+                    </span>
+                  ) : validEnriched.source === "common_vocab" ? (
                     <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
                       <Zap className="w-3.5 h-3.5" />
                       {t("source_common_vocab", "⚡ Hızlı Sözlük Havuzundan Anında Getirildi (0ms)")}

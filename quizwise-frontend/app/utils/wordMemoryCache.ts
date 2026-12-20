@@ -1025,7 +1025,28 @@ function isValidCachedEntry(entry: CachedWordEntry): boolean {
   const trans = (entry.translation || "").trim();
   if (!trans) return false;
   if (entry.nativeLang === "ru" && !CYRILLIC_RE.test(trans)) return false;
+  if (
+    entry.targetLang !== entry.nativeLang &&
+    (entry.nativeLang === "tr" || entry.nativeLang === "ru") &&
+    trans.toLowerCase() === normalizeWordTerm(entry.word)
+  ) {
+    return false;
+  }
   return true;
+}
+
+export function deleteCachedWordEntry(
+  word: string,
+  targetLang: string,
+  nativeLang: string
+): void {
+  const norm = normalizeWordTerm(word);
+  if (!norm) return;
+  hydrateFromLocalStorage();
+  const key = buildWordCacheKey(norm, targetLang, nativeLang);
+  if (memoryMap.delete(key)) {
+    persistToLocalStorage();
+  }
 }
 
 function hydrateFromLocalStorage() {
@@ -1159,8 +1180,12 @@ export function getCachedWordEntry(
 
   const key = buildWordCacheKey(norm, targetLang, nativeLang);
   const memHit = memoryMap.get(key);
-  if (memHit && isValidCachedEntry(memHit)) {
-    return memHit;
+  if (memHit) {
+    if (isValidCachedEntry(memHit)) {
+      return memHit;
+    }
+    memoryMap.delete(key);
+    persistToLocalStorage();
   }
 
   const builtInHit = lookupBuiltInPool(norm, targetLang, nativeLang);

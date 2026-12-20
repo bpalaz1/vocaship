@@ -32,6 +32,7 @@ class EnrichRequest(BaseModel):
     context_hint: Optional[str] = None
     memory_only: Optional[bool] = False
     force_ai: Optional[bool] = False
+    force_refresh: Optional[bool] = False
 
 
 def _normalize_word(word: str) -> str:
@@ -76,6 +77,21 @@ def _is_valid_translation_for_lang(
     return True
 
 
+def _sanitize_phonetic(phonetic: str, word: str) -> str:
+    """Ham kelime/cümleyi '/i am apple/' şeklinde sahte fonetik olarak döndürmeyi engeller."""
+    clean = (phonetic or "").strip()
+    if not clean:
+        return ""
+    stripped = clean.strip("/[] ").lower()
+    norm_word = _normalize_word(word)
+    if not stripped or stripped == "ipa" or stripped == "phonetic":
+        return ""
+    # Çok kelimeli ifadede veya raw yazımın aynısını slash içine aldıysa sahte fonetiği temizle
+    if stripped == norm_word and (" " in norm_word or len(norm_word) > 3):
+        return ""
+    return clean
+
+
 def _build_response(
     *,
     word: str,
@@ -90,28 +106,35 @@ def _build_response(
     collocations: Optional[list] = None,
     notes: str = "",
     source: str = "memory_cache",
+    saved_to_cache: bool = False,
 ) -> Dict[str, Any]:
     clean_ex_target = (example_target or "").strip()
     clean_ex_native = (example_native or "").strip() if clean_ex_target else ""
     clean_trans = (translation or "").strip()
     clean_def = (definition or "").strip()
+    clean_phonetic = _sanitize_phonetic(phonetic, word) if clean_trans else ""
 
     return {
-        "found": True,
+        "found": bool(clean_trans),
+        "saved_to_cache": bool(saved_to_cache and clean_trans),
         "word": word,
         "target_lang": target_lang,
         "native_lang": native_lang,
-        "phonetic": (phonetic or "").strip() or (f"/{word}/" if target_lang == "en" else ""),
+        "phonetic": clean_phonetic,
         "translation": clean_trans,
-        "meanings": [
-            {
-                "translation": clean_trans,
-                "definition": clean_def or (clean_trans if native_lang == "en" else ""),
-                "part_of_speech": (part_of_speech or "").strip(),
-                "target_lang": target_lang,
-                "native_lang": native_lang,
-            }
-        ],
+        "meanings": (
+            [
+                {
+                    "translation": clean_trans,
+                    "definition": clean_def or (clean_trans if native_lang == "en" else ""),
+                    "part_of_speech": (part_of_speech or "").strip(),
+                    "target_lang": target_lang,
+                    "native_lang": native_lang,
+                }
+            ]
+            if clean_trans
+            else []
+        ),
         "example_sentences": (
             [
                 {
@@ -126,7 +149,7 @@ def _build_response(
         ),
         "collocations": collocations or [],
         "notes": (notes or "").strip(),
-        "source": source,
+        "source": source if clean_trans else "empty",
         "was_corrected": False,
     }
 
@@ -156,11 +179,12 @@ def save_word_to_cache(
     if not _is_valid_translation_for_lang(translation, norm_word, t_lang, n_lang):
         return
 
+    clean_phonetic = _sanitize_phonetic(phonetic, norm_word)
     cache_payload = _build_response(
         word=norm_word,
         target_lang=t_lang,
         native_lang=n_lang,
-        phonetic=phonetic,
+        phonetic=clean_phonetic,
         translation=translation,
         definition=definition,
         part_of_speech=part_of_speech,
@@ -168,6 +192,7 @@ def save_word_to_cache(
         example_native=example_native,
         notes=notes,
         source="memory_cache" if source in ("gemini", "translate_fallback") else source,
+        saved_to_cache=True,
     )
 
     if len(WORD_MEMORY_CACHE) >= _MAX_RAM_CACHE_SIZE:
@@ -184,7 +209,7 @@ def save_word_to_cache(
             target_lang=t_lang,
             native_lang=n_lang,
             translation=translation,
-            phonetic=phonetic,
+            phonetic=clean_phonetic,
             definition=definition,
             part_of_speech=part_of_speech,
             example_target=example_target,
@@ -293,19 +318,35 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
     target_lang = _normalize_lang(payload.target_lang, "en")
     native_lang = _normalize_lang(payload.native_lang, "tr")
     context_hint = (payload.context_hint or "").strip()
-    skip_memory = bool(payload.force_ai and context_hint)
+    skip_memory = bool(payload.force_refresh or payload.force_ai)
+    is_multi_word = " " in word
 
     cache_key = (target_lang, native_lang, word)
 
+    if skip_memory:
+        WORD_MEMORY_CACHE.pop(cache_key, None)
+
     if not skip_memory:
-        # 1. KADEME: Süreç içi RAM Hafızası (0ms — kesin (target_lang, native_lang, word) eşleşmesi)
+        # 1. KADEME: Süreç içi RAM Hafızası (0ms — boş veya geçersiz kayıt cache miss sayılır)
         ram_hit = WORD_MEMORY_CACHE.get(cache_key)
-        if ram_hit and _is_valid_translation_for_lang(ram_hit.get("translation", ""), word, target_lang, native_lang):
-            return ram_hit
+        if ram_hit:
+            ram_trans = (
+                (ram_hit.get("translation") or "").strip()
+                or (
+                    (ram_hit.get("meanings") or [{}])[0].get("translation", "").strip()
+                    if isinstance(ram_hit.get("meanings"), list) and ram_hit.get("meanings")
+                    else ""
+                )
+            )
+            if _is_valid_translation_for_lang(ram_trans, word, target_lang, native_lang):
+                return ram_hit
+            WORD_MEMORY_CACHE.pop(cache_key, None)
 
         # 2. KADEME: Yerel Çok Dilli Hızlı Sözlük Havuzu (0ms — tüm 7 dil çifti, çapraz indeksli)
         pool_hit = lookup_vocab_pool(word, target_lang, native_lang)
-        if pool_hit:
+        if pool_hit and _is_valid_translation_for_lang(
+            pool_hit.get("translation", ""), word, target_lang, native_lang
+        ):
             resp = _build_response(
                 word=pool_hit["word"],
                 target_lang=target_lang,
@@ -316,36 +357,42 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
                 example_target=pool_hit.get("example_target", ""),
                 example_native=pool_hit.get("example_native", ""),
                 source="common_vocab",
+                saved_to_cache=True,
             )
             WORD_MEMORY_CACHE[cache_key] = resp
             return resp
 
-        # 3. KADEME: Kalıcı SQLite word_cache Tablosu (~1ms — önceki AI/sözlük sonuçları sunucu yeniden başlasa da 0 AI çağrısıyla döner)
+        # 3. KADEME: Kalıcı SQLite word_cache Tablosu (~1ms — boş kayıtları geçersiz sayıp siler)
         local_client = _get_local_cache_client(db)
         if local_client:
             cached_row = local_client.get_word_cache(word, target_lang, native_lang)
-            if cached_row and _is_valid_translation_for_lang(
-                cached_row.get("translation", ""), word, target_lang, native_lang
-            ):
-                resp = _build_response(
-                    word=word,
-                    target_lang=target_lang,
-                    native_lang=native_lang,
-                    phonetic=cached_row.get("phonetic") or "",
-                    translation=cached_row.get("translation") or "",
-                    definition=cached_row.get("definition") or "",
-                    part_of_speech=cached_row.get("part_of_speech") or "",
-                    example_target=cached_row.get("example_target") or "",
-                    example_native=cached_row.get("example_native") or "",
-                    notes=cached_row.get("notes") or "",
-                    source=cached_row.get("source") or "memory_cache",
-                )
-                WORD_MEMORY_CACHE[cache_key] = resp
-                return resp
+            if cached_row:
+                cached_trans = (cached_row.get("translation") or "").strip()
+                if _is_valid_translation_for_lang(cached_trans, word, target_lang, native_lang):
+                    resp = _build_response(
+                        word=word,
+                        target_lang=target_lang,
+                        native_lang=native_lang,
+                        phonetic=cached_row.get("phonetic") or "",
+                        translation=cached_trans,
+                        definition=cached_row.get("definition") or "",
+                        part_of_speech=cached_row.get("part_of_speech") or "",
+                        example_target=cached_row.get("example_target") or "",
+                        example_native=cached_row.get("example_native") or "",
+                        notes=cached_row.get("notes") or "",
+                        source=cached_row.get("source") or "memory_cache",
+                        saved_to_cache=True,
+                    )
+                    WORD_MEMORY_CACHE[cache_key] = resp
+                    return resp
+                else:
+                    local_client.delete_word_cache(word, target_lang, native_lang)
 
         # 4. KADEME: Dil Çifti Doğrulanmış Flashcards Tablosu (~1-2ms)
         db_card_hit = _lookup_flashcards_matching_lang(db, word, target_lang, native_lang)
-        if db_card_hit:
+        if db_card_hit and _is_valid_translation_for_lang(
+            db_card_hit.get("translation", ""), word, target_lang, native_lang
+        ):
             WORD_MEMORY_CACHE[cache_key] = db_card_hit
             return db_card_hit
 
@@ -353,6 +400,7 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
     if payload.memory_only:
         return {
             "found": False,
+            "saved_to_cache": False,
             "word": word,
             "target_lang": target_lang,
             "native_lang": native_lang,
@@ -360,7 +408,7 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
         }
 
     # 5. KADEME: Hafızada Yoksa Dış Sözlük / Gemini AI (Paralel, Düşük Gecikmeli)
-    if target_lang == "en" and native_lang == "en" and not context_hint:
+    if target_lang == "en" and native_lang == "en" and not context_hint and not is_multi_word and not skip_memory:
         dict_only = await async_fetch_from_free_dictionary(word, timeout=2.0)
         if dict_only and dict_only.get("meanings"):
             dict_def = dict_only["meanings"][0].get("definition", "").strip()
@@ -370,7 +418,7 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
                 else ""
             )
             dict_pos = dict_only["meanings"][0].get("part_of_speech", "")
-            dict_phon = dict_only.get("phonetic", "") or f"/{word}/"
+            dict_phon = _sanitize_phonetic(dict_only.get("phonetic", ""), word)
             if dict_def:
                 save_word_to_cache(
                     db,
@@ -396,9 +444,10 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
                     example_target=dict_ex,
                     example_native="",
                     source="free_dictionary",
+                    saved_to_cache=True,
                 )
 
-    # Gemini AI + (İngilizce ise fonetik desteği için paralel FreeDict)
+    # Gemini AI + (Tek İngilizce kelime ise fonetik desteği için paralel FreeDict; çok kelimeli ifadelerde FreeDict atlanır)
     gemini_task = async_generate_single_card(
         word=word,
         target_lang=target_lang,
@@ -406,7 +455,7 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
         level="B2",
         context_hint=context_hint or None,
     )
-    if target_lang == "en":
+    if target_lang == "en" and not is_multi_word:
         gemini_raw, dict_raw = await asyncio.gather(
             gemini_task,
             async_fetch_from_free_dictionary(word, timeout=1.6),
@@ -445,14 +494,28 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
         meanings = gemini_raw.get("meanings") or []
         if meanings and isinstance(meanings[0], dict):
             m0 = meanings[0]
-            cand_trans = (m0.get("translation") or m0.get("definition") or "").strip()
+            cand_trans = (
+                m0.get("translation")
+                or m0.get("meaning")
+                or m0.get("definition")
+                or ""
+            ).strip()
             if _is_valid_translation_for_lang(cand_trans, word, target_lang, native_lang):
                 translation = cand_trans
             definition = (m0.get("definition") or "").strip()
             part_of_speech = (m0.get("part_of_speech") or "").strip()
 
+        if not translation:
+            top_trans = (
+                gemini_raw.get("translation")
+                or gemini_raw.get("meaning")
+                or ""
+            ).strip()
+            if _is_valid_translation_for_lang(top_trans, word, target_lang, native_lang):
+                translation = top_trans
+
         if not phonetic:
-            phonetic = (gemini_raw.get("phonetic") or "").strip()
+            phonetic = _sanitize_phonetic(gemini_raw.get("phonetic") or "", word)
         notes = (gemini_raw.get("grammar_notes") or "").strip()
 
         sentences = gemini_raw.get("example_sentences") or []
@@ -473,6 +536,12 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
                         g_target, target_lang, native_lang
                     )
                     example_native = (translated_ex or "").strip()
+        elif gemini_raw.get("example_sentence"):
+            g_target = str(gemini_raw.get("example_sentence") or "").strip()
+            g_native = str(gemini_raw.get("sentence_translation") or "").strip()
+            if g_target:
+                example_target = g_target
+                example_native = g_native
     elif isinstance(gemini_raw, Exception):
         print(f"[Gemini Fallback Devrede]: {gemini_raw}")
 
@@ -496,15 +565,16 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
             )
             example_native = (translated_dict_ex or "").strip()
 
-    final_translation = translation or (dict_definition if native_lang == "en" else "")
+    final_translation = (translation or (dict_definition if native_lang == "en" else "")).strip()
     final_definition = (
         definition
         or (dict_definition if dict_definition and dict_definition.lower() != word else "")
         or (final_translation if native_lang == "en" else "")
     )
-    final_phonetic = phonetic or (f"/{word}/" if target_lang == "en" else "")
+    final_phonetic = _sanitize_phonetic(phonetic, word) if final_translation else ""
 
-    # Sonucu hafızaya ve kalıcı SQLite önbelleğine kaydet (özel bağlam ipucu yoksa)
+    # Yalnızca geçerli ve boş olmayan anlam/çeviri varsa hafızaya ve SQLite önbelleğine kaydet
+    did_save_to_cache = False
     if final_translation and not context_hint:
         save_word_to_cache(
             db,
@@ -520,6 +590,13 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
             notes=notes,
             source=source,
         )
+        did_save_to_cache = True
+    elif not final_translation:
+        # Boş yanıt dönüldüyse olası eski bozuk önbellek kaydını da temizle
+        WORD_MEMORY_CACHE.pop(cache_key, None)
+        local_client = _get_local_cache_client(db)
+        if local_client:
+            local_client.delete_word_cache(word, target_lang, native_lang)
 
     return _build_response(
         word=word,
@@ -532,5 +609,6 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
         example_target=example_target,
         example_native=example_native,
         notes=notes,
-        source=source if final_translation else "free_dictionary",
+        source=source if final_translation else "empty",
+        saved_to_cache=did_save_to_cache,
     )

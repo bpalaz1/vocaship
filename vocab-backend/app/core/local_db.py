@@ -645,6 +645,9 @@ class LocalDatabaseClient:
 
             CREATE INDEX IF NOT EXISTS idx_word_cache_lookup
                 ON word_cache (word, target_lang, native_lang);
+
+            DELETE FROM word_cache
+            WHERE TRIM(COALESCE(translation, '')) = '';
             """)
 
             _safe_add_columns("unlocked_characters", [
@@ -776,6 +779,26 @@ class LocalDatabaseClient:
                 result[k] = v
         return result
 
+    def delete_word_cache(
+        self, word: str, target_lang: str, native_lang: str
+    ) -> None:
+        norm_word = " ".join((word or "").strip().lower().split())
+        t_lang = (target_lang or "en").strip().lower()
+        n_lang = (native_lang or "tr").strip().lower()
+        if not norm_word:
+            return
+        cache_key = f"{t_lang}:{n_lang}:{norm_word}"
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(
+                    "DELETE FROM word_cache WHERE cache_key = ?",
+                    (cache_key,),
+                )
+                conn.commit()
+        except Exception:
+            pass
+
     def get_word_cache(
         self, word: str, target_lang: str, native_lang: str
     ) -> Optional[Dict[str, Any]]:
@@ -794,7 +817,17 @@ class LocalDatabaseClient:
                     (cache_key,),
                 )
                 row = cursor.fetchone()
-                return dict(row) if row else None
+                if not row:
+                    return None
+                row_dict = dict(row)
+                if not str(row_dict.get("translation") or "").strip():
+                    cursor.execute(
+                        "DELETE FROM word_cache WHERE cache_key = ?",
+                        (cache_key,),
+                    )
+                    conn.commit()
+                    return None
+                return row_dict
         except Exception:
             return None
 

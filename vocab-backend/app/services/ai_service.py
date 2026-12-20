@@ -171,15 +171,36 @@ def _build_single_card_prompt(
 ) -> str:
     target_name = LANG_MAP.get(target_lang.lower(), "English")
     native_name = LANG_MAP.get(native_lang.lower(), "Turkish")
+    is_phrase = len(clean_word.split()) > 1
     hint_line = ""
     if context_hint and context_hint.strip():
         hint_line = f"\nContext / Domain hint from user: {context_hint.strip()}"
 
     if target_lang.lower() == native_lang.lower():
+        if is_phrase:
+            task_line = (
+                f"Explain the {target_name} phrase or short sentence '{clean_word}' clearly in {native_name}."
+                f"\nIf the phrase has a grammar or article mistake (e.g. 'I am apple'), mention the natural corrected form in parentheses."
+                f"\nProvide ONE natural, grammatically correct example sentence in {target_name} demonstrating its proper usage, "
+                f"and a clear paraphrase/explanation of that exact sentence in {native_name}."
+                f"\nNEVER leave 'translation', 'example_sentences[0].target', or 'example_sentences[0].native' empty."
+            )
+        else:
+            task_line = (
+                f"Define the {target_name} word/phrase '{clean_word}' clearly and concisely in {native_name}."
+                f"\nProvide ONE natural example sentence in {target_name} using '{clean_word}', "
+                f"and a clear paraphrase/explanation of that exact sentence in {native_name}."
+            )
+    elif is_phrase:
         task_line = (
-            f"Define the {target_name} word/phrase '{clean_word}' clearly and concisely in {native_name}."
-            f"\nProvide ONE natural example sentence in {target_name} using '{clean_word}', "
-            f"and a clear paraphrase/explanation of that exact sentence in {native_name}."
+            f"Translate the {target_name} phrase, idiom, or short sentence '{clean_word}' into {native_name} (code: {native_lang})."
+            f"\nCRITICAL RULES:"
+            f"\n1. The input is a multi-word expression or short sentence — ALWAYS translate it naturally into {native_name} in 'meanings[0].translation'."
+            f"\n2. If the input has a minor grammar or article error (for example, 'I am apple' instead of 'I am an apple'), give the natural {native_name} translation and add the corrected {target_name} form briefly in parentheses (e.g. 'Ben elmayım (I am an apple)')."
+            f"\n3. Provide ONE natural, grammatically correct example sentence in {target_name} in 'example_sentences[0].target' showing the proper usage of this expression/sentence."
+            f"\n4. 'example_sentences[0].native' MUST be the EXACT, faithful translation of THAT SAME 'target' sentence into {native_name}."
+            f"\n5. 'phonetic' should be the real IPA pronunciation in {target_name} (or empty string if impractical); NEVER just wrap the raw input text in slashes like '/{clean_word}/'."
+            f"\n6. NEVER return empty strings for 'translation', 'example_sentences[0].target', or 'example_sentences[0].native'."
         )
     else:
         task_line = (
@@ -188,9 +209,11 @@ def _build_single_card_prompt(
             f"\n1. 'translation' MUST be written strictly in {native_name} (concise dictionary equivalents, e.g. 1-3 words separated by comma)."
             f"\n2. Provide ONE natural example sentence in {target_name} in 'example_sentences[0].target' containing '{clean_word}'."
             f"\n3. 'example_sentences[0].native' MUST be the EXACT, faithful translation of THAT SAME 'target' sentence into {native_name}. Never translate a different sentence."
-            f"\n4. 'phonetic' must be the IPA pronunciation of '{clean_word}' in {target_name}."
+            f"\n4. 'phonetic' must be the real IPA pronunciation of '{clean_word}' in {target_name}; NEVER just wrap the raw spelling in slashes."
+            f"\n5. NEVER return empty strings for 'translation', 'example_sentences[0].target', or 'example_sentences[0].native'."
         )
 
+    pos_hint = "phrase/sentence" if is_phrase else "noun/verb/adj/adv"
     return f"""{task_line}{hint_line}
 
 Return ONLY valid compact JSON with this exact schema:
@@ -198,17 +221,17 @@ Return ONLY valid compact JSON with this exact schema:
   "is_valid": true,
   "word": "{clean_word}",
   "phonetic": "/IPA/",
-  "grammar_notes": "noun/verb/adj/adv",
+  "grammar_notes": "{pos_hint}",
   "meanings": [
     {{
-      "part_of_speech": "noun/verb/adj/adv",
-      "translation": "concise {native_name} translation",
-      "definition": "short definition in {native_name}"
+      "part_of_speech": "{pos_hint}",
+      "translation": "natural {native_name} translation",
+      "definition": "short explanation in {native_name}"
     }}
   ],
   "example_sentences": [
     {{
-      "target": "natural sentence in {target_name}",
+      "target": "natural grammatically correct sentence in {target_name}",
       "native": "exact translation of the target sentence in {native_name}"
     }}
   ]
