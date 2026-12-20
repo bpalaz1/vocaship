@@ -177,8 +177,9 @@ export function useAddWordController({
       }
 
       try {
+        const cleanBase = API_BASE.replace(/\/+$/, "");
         const endpoint = forceAi ? "/api/v1/ai/enrich" : "/api/v1/ai/lookup";
-        const res = await fetch(`${API_BASE}${endpoint}`, {
+        const res = await fetch(`${cleanBase}${endpoint}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,

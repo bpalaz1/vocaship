@@ -46,7 +46,7 @@ AUTH_RATE_LIMIT_PATHS = (
 )
 
 CRUD_LIMIT_PER_MIN = 240       # Klasör, deste, kart, çalışma ve GET istekleri
-AI_LIMIT_PER_MIN = 10          # Yapay zekâ uç noktaları (kullanıcı/IP başına)
+AI_LIMIT_PER_MIN = 30          # Yapay zekâ & sözlük uç noktaları (kullanıcı/IP başına)
 AUTH_LIMIT_PER_15M = 10        # /auth/login ve /auth/register kaba kuvvet koruması
 AUTH_WINDOW_SECONDS = 900.0    # 15 dakika
 
