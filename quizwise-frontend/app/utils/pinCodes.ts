@@ -86,6 +86,14 @@ export function generatePinCode(prefix: PinPrefix | string, length: number = 4):
 }
 
 /**
+ * Her yeni canlı oyun lobisi için benzersiz rastgele GAM-XXXX kodu üretir
+ * (crypto.getRandomValues() tabanlı, kafa karıştıran 0/O/1/I/L karakterleri hariç).
+ */
+export function generateGamePin(): string {
+  return generatePinCode("GAM", 4);
+}
+
+/**
  * URL veya serbest metin olarak girilen PIN kodunu temizleyip büyük harfli XXX-XXXX biçimine getirir.
  */
 export function normalizePinCode(rawInput: string, defaultPrefix?: PinPrefix): string {

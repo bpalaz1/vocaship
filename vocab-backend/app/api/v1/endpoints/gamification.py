@@ -4,7 +4,7 @@ from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, HTTPException, status, Query
 from pydantic import BaseModel
 from app.core.database import get_db
-from app.core.pin_codes import normalize_pin_code
+from app.core.pin_codes import generate_pin_code, normalize_pin_code
 
 logger = logging.getLogger("vocaship.gamification")
 from app.schemas.gamification import (
@@ -185,13 +185,27 @@ LIVE_GAME_LOBBIES: Dict[str, Dict[str, Any]] = {}
 
 
 class LiveLobbySyncRequest(BaseModel):
-    room_code: str
+    room_code: Optional[str] = None
     host_id: Optional[str] = None
     host_name: Optional[str] = None
     mode: str = "coop_boss"
     duration_goal: str = "boss_barrage"
     room_name: str = "Sosyal Oyun Odası"
     status: str = "lobby"  # "lobby" | "running" | "ended"
+
+
+def _lobby_code_exists(code: str) -> bool:
+    if code in LIVE_GAME_LOBBIES:
+        return True
+    return _load_lobby_from_db(code) is not None
+
+
+def generate_game_pin() -> str:
+    """
+    Kriptografik olarak güvenli (secrets.choice) ve aktif odalarla çakışmayan
+    benzersiz GAM-XXXX oda kodu üretir.
+    """
+    return generate_pin_code("GAM", length=4, exists_fn=_lobby_code_exists)
 
 
 class LiveLobbyJoinRequest(BaseModel):
@@ -301,11 +315,37 @@ def _resolve_existing_lobby(room_code: str) -> Optional[Dict[str, Any]]:
     return mem_lobby
 
 
+@router.post("/lobby/create", status_code=status.HTTP_200_OK)
+async def create_live_lobby(payload: LiveLobbySyncRequest):
+    """Her yeni oyun lobisi veya yenileme için benzersiz, çakışmasız GAM-XXXX oda kodu üretir ve kaydeder."""
+    code = generate_game_pin()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    lobby: Dict[str, Any] = {
+        "room_code": code,
+        "host_id": payload.host_id or "",
+        "host_name": payload.host_name or "",
+        "mode": payload.mode or "coop_boss",
+        "duration_goal": payload.duration_goal or "boss_barrage",
+        "room_name": payload.room_name or "Sosyal Oyun Odası",
+        "status": "lobby",
+        "players": [],
+        "created_at": now_iso,
+        "updated_at": now_iso,
+    }
+    LIVE_GAME_LOBBIES[code] = lobby
+    _save_lobby_to_db(code, lobby)
+    return {"exists": True, **lobby}
+
+
 @router.post("/lobby", status_code=status.HTTP_200_OK)
 @router.post("/lobby/sync", status_code=status.HTTP_200_OK)
 async def sync_live_lobby(payload: LiveLobbySyncRequest):
     """Oda kurucusu (Host) canlı oyun odasını oluşturur veya mod/durum bilgilerini merkezi DB'ye senkronize eder."""
-    code = normalize_pin_code(payload.room_code, default_prefix="GAM")
+    code = (
+        normalize_pin_code(payload.room_code, default_prefix="GAM")
+        if payload.room_code and payload.room_code.strip()
+        else generate_game_pin()
+    )
     now_iso = datetime.now(timezone.utc).isoformat()
     existing = _resolve_existing_lobby(code)
 

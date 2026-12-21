@@ -46,11 +46,6 @@ export default function JoinCodeModal({
     setPinCode(raw);
   };
 
-  const handleQuickPreset = (preset: string) => {
-    setError(null);
-    setPinCode(preset);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = normalizePinCode(pinCode, "GAM");
@@ -173,21 +168,6 @@ export default function JoinCodeModal({
               <p className="text-[11px] text-slate-400 leading-relaxed text-center">
                 {t("game_join_hint", "Öğretmeninizin akıllı tahtada yansıttığı veya paylaştığı kodu yazın.")}
               </p>
-            </div>
-
-            {/* Hızlı Örnek Kod Rozetleri */}
-            <div className="flex items-center justify-center gap-2 pt-1">
-              <span className="text-[10px] text-slate-500 font-mono">{t("game_join_presets", "Hazır Kodlar:")}</span>
-              {["GAM-8M4X", "CLS-7K9W"].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => handleQuickPreset(preset)}
-                  className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 text-[10px] font-mono font-bold transition cursor-pointer border border-slate-700"
-                >
-                  {preset}
-                </button>
-              ))}
             </div>
 
             {error && (

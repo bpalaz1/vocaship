@@ -38,7 +38,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useGameRoomRealtime } from "../../hooks/useGameRoomRealtime";
 import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
-import { generatePinCode } from "../../utils/pinCodes";
+import { generateGamePin } from "../../utils/pinCodes";
 
 export type HostGameMode = "coop_boss" | "gold_raid" | "speed_recall";
 
@@ -62,10 +62,11 @@ function HostConsoleContent() {
   const [selectedMode, setSelectedMode] = useState<HostGameMode>(initialMode);
   const [durationGoal, setDurationGoal] = useState<string>("boss_barrage"); // '3m' | '5m' | 'boss_barrage'
   const [className, setClassName] = useState<string>(() => t("brd_host_default_room", "Sosyal Oyun Odası"));
-  const [classPin, setClassPin] = useState<string>("GAM-8M4X");
+  const [classPin, setClassPin] = useState<string>("");
   const [pinReady, setPinReady] = useState<boolean>(false);
   const [fallbackHostId, setFallbackHostId] = useState<string>("host-session");
   const [origin, setOrigin] = useState<string>(getInitialJoinBaseUrl);
+  const roomCreationSeqRef = React.useRef<number>(0);
 
   // Oyun Durumu
   const [gameStatus, setGameStatus] = useState<"lobby" | "running" | "ended">("lobby");
@@ -87,27 +88,68 @@ function HostConsoleContent() {
     user?.username ||
     "Host";
 
+  // Eski oturumlardan kod devralmadan her yeni lobi/mod/yenileme için benzersiz GAM-XXXX oda kodu üret
+  const createFreshRoom = React.useCallback(
+    async (modeOverride?: HostGameMode, durationOverride?: string) => {
+      const seq = ++roomCreationSeqRef.current;
+      const modeToUse = modeOverride || selectedMode;
+      const durationToUse = durationOverride || durationGoal;
+
+      // 1. Anında gecikmesiz rastgele fallback kodu üret (crypto.getRandomValues)
+      const localPin = generateGamePin();
+      setBackendStudents([]);
+      setClassPin(localPin);
+      setPinReady(true);
+
+      // 2. Backend'den secrets.choice() + aktif oda çakışma kontrolü ile kesin benzersiz kod al
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/gamification/lobby/create`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            host_id: hostId,
+            host_name: hostName,
+            mode: modeToUse,
+            duration_goal: durationToUse,
+            room_name: className,
+            status: "lobby",
+          }),
+        });
+        if (res.ok && seq === roomCreationSeqRef.current) {
+          const data = await res.json();
+          if (data?.room_code && typeof data.room_code === "string") {
+            setClassPin(data.room_code);
+          }
+        }
+      } catch {
+        // Backend erişilemezse localPin (crypto.getRandomValues) ile Supabase Realtime üzerinden devam et
+      }
+    },
+    [selectedMode, durationGoal, hostId, hostName, className]
+  );
+
   useEffect(() => {
     setOrigin(getJoinBaseUrl());
     try {
+      // Eski sürümlerden kalabilecek sabit/eski oda kodu cache'ini temizle
+      sessionStorage.removeItem("vocaship_active_game_room_pin");
+      localStorage.removeItem("vocaship_active_game_room_pin");
       let hid = sessionStorage.getItem("vocaship_host_session_id");
       if (!hid) {
         hid = `host-${Math.random().toString(36).slice(2, 10)}`;
         sessionStorage.setItem("vocaship_host_session_id", hid);
       }
       setFallbackHostId(hid);
-
-      const savedRoom = sessionStorage.getItem("vocaship_active_game_room_pin");
-      if (savedRoom && savedRoom.startsWith("GAM-")) {
-        setClassPin(savedRoom);
-      } else {
-        const freshPin = generatePinCode("GAM", 4);
-        sessionStorage.setItem("vocaship_active_game_room_pin", freshPin);
-        setClassPin(freshPin);
-      }
     } catch {}
-    setPinReady(true);
   }, []);
+
+  // Her yeni lobi açılışında veya URL ?game= parametresi değiştiğinde sıfırdan benzersiz oda kodu üret
+  useEffect(() => {
+    const modeFromUrl = (searchParams.get("game") as HostGameMode) || "coop_boss";
+    setSelectedMode(modeFromUrl);
+    createFreshRoom(modeFromUrl, durationGoal);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   // Ortak Supabase Realtime kanalı (game-room-${roomCode}) — Presence + Broadcast
   const { presencePlayers, broadcastStartGame } = useGameRoomRealtime({
@@ -119,7 +161,7 @@ function HostConsoleContent() {
     durationGoal,
     roomName: className,
     status: gameStatus,
-    enabled: pinReady,
+    enabled: pinReady && Boolean(classPin),
   });
 
   // Backend DB ve Supabase Realtime Presence oyuncularını tekil olarak birleştir
@@ -145,7 +187,7 @@ function HostConsoleContent() {
 
   // Host oda durumunu (kod, host_id, mod, süre, status) merkezi backend/Supabase DB'ye senkronize et
   useEffect(() => {
-    if (!pinReady) return;
+    if (!pinReady || !classPin) return;
     let cancelled = false;
     const syncRoom = async () => {
       try {
@@ -185,7 +227,7 @@ function HostConsoleContent() {
 
   // Telefondan/QR'dan bağlanan oyuncuları backend'den de periyodik kontrol et (3sn yedek senkron)
   useEffect(() => {
-    if (!pinReady || gameStatus === "ended") return;
+    if (!pinReady || !classPin || gameStatus === "ended") return;
     let cancelled = false;
     const pollPlayers = async () => {
       try {
@@ -228,19 +270,30 @@ function HostConsoleContent() {
 
   // PIN Kopyala
   const handleCopyPin = () => {
+    if (!classPin) return;
     navigator.clipboard.writeText(classPin);
     setCopiedPin(true);
     setTimeout(() => setCopiedPin(false), 2000);
   };
 
-  // Yeni PIN Üret (GAM-XXXX standardı)
+  // Yeni PIN Üret (GAM-XXXX standardı — QR ve davet linki anında güncellenir)
   const handleRegeneratePin = () => {
-    const nextPin = generatePinCode("GAM", 4);
-    setBackendStudents([]);
-    setClassPin(nextPin);
-    try {
-      sessionStorage.setItem("vocaship_active_game_room_pin", nextPin);
-    } catch {}
+    createFreshRoom(selectedMode, durationGoal);
+  };
+
+  // Oyun Modu Değiştir (eski oda kodunu devralmadan temiz oda kodu oluştur)
+  const handleSelectMode = (nextMode: HostGameMode) => {
+    if (nextMode === selectedMode) return;
+    setSelectedMode(nextMode);
+    createFreshRoom(nextMode, durationGoal);
+  };
+
+  // Biten maçtan yeni lobiye dön (yeni temiz oda kodu ile)
+  const handleOpenNewLobby = () => {
+    setGameStatus("lobby");
+    setShowWeakWords(false);
+    setShowPodium(false);
+    createFreshRoom(selectedMode, durationGoal);
   };
 
   // Oyunu Başlat (Supabase Realtime anlık yayın + Backend DB güncelleme)
@@ -268,10 +321,13 @@ function HostConsoleContent() {
     } catch {}
   };
 
-  const joinUrl = `${origin}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}`;
+  const joinUrl = classPin
+    ? `${origin}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}`
+    : `${origin}/games`;
 
   // Davet Linkini Kopyala
   const handleCopyInviteLink = () => {
+    if (!classPin) return;
     const url = `${getJoinBaseUrl()}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}`;
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
@@ -312,7 +368,7 @@ function HostConsoleContent() {
 
               <button
                 type="button"
-                onClick={() => setGameStatus("lobby")}
+                onClick={handleOpenNewLobby}
                 className="h-12 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer transition"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -472,7 +528,7 @@ function HostConsoleContent() {
             className="w-full py-2.5 px-4 rounded-xl bg-slate-950 border-2 border-amber-500/60 flex items-center justify-between gap-2 shadow-inner shrink-0"
           >
             <span className="text-2xl sm:text-3xl font-black font-mono tracking-widest text-amber-300 truncate">
-              {classPin}
+              {classPin || "GAM-····"}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               <button
@@ -575,7 +631,7 @@ function HostConsoleContent() {
                     key={m.id}
                     type="button"
                     data-theme-preserve={isSelected ? "dark" : undefined}
-                    onClick={() => setSelectedMode(m.id)}
+                    onClick={() => handleSelectMode(m.id)}
                     className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                       isSelected
                         ? "bg-gradient-to-br from-indigo-600 to-violet-600 border-indigo-400 text-white shadow-lg ring-2 ring-indigo-400/50"
