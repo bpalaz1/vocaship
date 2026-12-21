@@ -135,6 +135,7 @@ export default function Home() {
 
   // SM-2 & Zayıf Nokta Sayacı
   const [dueCount, setDueCount] = useState<number>(0);
+  const [dueCountByDeck, setDueCountByDeck] = useState<Record<string, number>>({});
   const [primaryDueDeckId, setPrimaryDueDeckId] = useState<string | null>(null);
   const [weakSpotCount, setWeakSpotCount] = useState<number>(0);
 
@@ -318,6 +319,7 @@ export default function Home() {
     if (!user || isGuest) {
       setWeakSpotCount(0);
       setDueCount(0);
+      setDueCountByDeck({});
       setPrimaryDueDeckId(null);
       if (typeof window !== "undefined") {
         try {
@@ -345,6 +347,13 @@ export default function Home() {
         const dueData: DueCardItem[] = await dueRes.value.json();
         if (Array.isArray(dueData)) {
           setDueCount(dueData.length);
+          const perDeck: Record<string, number> = {};
+          for (const card of dueData) {
+            if (card.deck_id) {
+              perDeck[card.deck_id] = (perDeck[card.deck_id] || 0) + 1;
+            }
+          }
+          setDueCountByDeck(perDeck);
           const firstWithDeck = dueData.find((c) => c.deck_id);
           setPrimaryDueDeckId(firstWithDeck?.deck_id || null);
         }
@@ -1734,17 +1743,37 @@ export default function Home() {
     );
   };
 
+  const handleOpenCreateDeckModal = () => {
+    if (!user && isGuest) {
+      openRegistrationGate(
+        t(
+          "lib_reg_gate_save",
+          "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç."
+        )
+      );
+      return;
+    }
+    if (selectedFolderFilter && selectedFolderFilter !== "all") {
+      setNewDeckFolderId(selectedFolderFilter);
+    } else if (folders.length > 0) {
+      setNewDeckFolderId(String(folders[0].id || "").trim());
+    } else {
+      setNewDeckFolderId("");
+    }
+    setIsCreateModalOpen(true);
+  };
+
   return (
     <div
       className={`w-full max-w-full overflow-x-hidden min-h-screen flex flex-col font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-200 ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
-      <div className="flex-1 w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 items-start">
+      <div className="flex-1 w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20 lg:pb-6 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5 items-start">
         {/* =================================================================== */}
         {/* 1. SOL SÜTUN: Deste & Kelime Ara + Klasörler + SM-2 Bilgi Kartı      */}
         {/* =================================================================== */}
-        <aside className="w-full lg:sticky lg:top-20 space-y-4">
+        <aside className="w-full lg:sticky lg:top-16 space-y-3">
           {/* Deste & Kelime Ara */}
           <div
             className={`p-4 rounded-3xl border space-y-2.5 transition-colors ${
@@ -1924,58 +1953,104 @@ export default function Home() {
         {/* =================================================================== */}
         {/* 2. ANA ALAN (SAĞ): SM-2 Bar + Aksiyonlar + 3 Sütunlu Deste Vitrini  */}
         {/* =================================================================== */}
-        <section className="min-w-0 w-full space-y-5">
-          {/* Üst SM-2 Günlük Tekrar Barı (Her İki Modda Koyu Kontrast Korunur) */}
-          <div
-            data-theme-preserve="dark"
-            className="p-5 sm:p-6 rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4"
-          >
-            <div className="absolute -right-10 -top-10 w-44 h-44 bg-indigo-500/15 rounded-full blur-2xl pointer-events-none" />
-            <div className="space-y-1.5 z-10 max-w-xl">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold uppercase tracking-wider">
-                {t("lib_daily_review_badge")}
-              </span>
-              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                {t("nav_library", "Kelime Havuzu")}
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                {user && !isGuest
-                  ? t("lib_waiting_words_msg", undefined, { count: heroWaitingCount })
-                  : t(
-                      "lib_guest_hero_msg",
-                      "Kişisel kelime destelerini oluştur, bilimsel SM-2 tekrar algoritmasıyla kalıcı hafızana yerleştir."
-                    )}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 z-10 shrink-0">
-              {user && !isGuest && (
-                <button
-                  type="button"
-                  onClick={() => setIsWeakSpotModalOpen(true)}
-                  className="px-4 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
-                >
-                  <Target className="w-3.5 h-3.5 text-rose-300" />
-                  <span>🎯 {t("lib_weak_spot")} ({weakSpotCount})</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleOpenQuickStudyModal}
-                className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
+        <section className="min-w-0 w-full space-y-4">
+          {/* Üst Günlük Tekrar Barı — Akıllı Sıfır Durumu (Sakin Zümrüt Yeşili) vs Bekleyen Tekrar (Dikkat Çekici Mor) */}
+          {(() => {
+            const isZeroReviewState = Boolean(
+              user && !isGuest && dueCount === 0 && weakSpotCount === 0
+            );
+            const hasPendingReviews = Boolean(
+              user && !isGuest && (dueCount > 0 || weakSpotCount > 0)
+            );
+            return (
+              <div
+                data-theme-preserve="dark"
+                className={`px-6 py-5 rounded-3xl text-white border shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${
+                  isZeroReviewState
+                    ? "bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/55 border-emerald-500/30"
+                    : "bg-slate-900 border-slate-800"
+                }`}
               >
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <span>✨ {t("lib_start_quick_study")}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+                <div
+                  className={`absolute -right-10 -top-10 w-44 h-44 rounded-full blur-2xl pointer-events-none ${
+                    isZeroReviewState ? "bg-emerald-500/15" : "bg-indigo-500/15"
+                  }`}
+                />
+                <div className="space-y-1.5 z-10 max-w-xl">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-tight">
+                      {t("nav_library", "Kelime Havuzu")}
+                    </h1>
+                    {isZeroReviewState ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-bold uppercase tracking-wider">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                        <span>{t("lib_zero_review_badge", "GÜNLÜK TEKRARLAR TAMAM")}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold uppercase tracking-wider">
+                        {t("lib_daily_review_badge")}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    {isZeroReviewState
+                      ? t(
+                          "lib_zero_review_msg",
+                          "Bugünkü tekrarların tamam! Yeni kelime ekleyebilir veya serbest çalışma başlatabilirsin."
+                        )
+                      : hasPendingReviews
+                      ? t("lib_waiting_words_msg", undefined, { count: heroWaitingCount })
+                      : t(
+                          "lib_guest_hero_msg",
+                          "Kişisel kelime destelerini oluştur, bilimsel tekrar algoritmasıyla kalıcı hafızana yerleştir."
+                        )}
+                  </p>
+                </div>
 
-          {/* Deste Vitrini Üst Barı */}
+                <div className="flex flex-wrap items-center gap-2.5 z-10 shrink-0">
+                  {user && !isGuest && weakSpotCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsWeakSpotModalOpen(true)}
+                      className="px-4 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+                    >
+                      <Target className="w-3.5 h-3.5 text-rose-300" />
+                      <span>🎯 {t("lib_weak_spot")} ({weakSpotCount})</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleOpenQuickStudyModal}
+                    className={`px-5 py-2.5 rounded-2xl text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer ${
+                      isZeroReviewState
+                        ? "bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-600/25"
+                        : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 shadow-lg shadow-indigo-600/30"
+                    }`}
+                  >
+                    <Sparkles className={`w-4 h-4 ${isZeroReviewState ? "text-emerald-200" : "text-amber-300"}`} />
+                    <span>
+                      {isZeroReviewState
+                        ? t("lib_start_free_study", "Serbest Çalışma Başlat")
+                        : `✨ ${t("lib_start_quick_study")}`}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Deste Vitrini Üst Barı — Net Araç Çubuğu Hiyerarşisi */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className={`flex items-center gap-2 text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-              <span className={`font-bold ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+              <span
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border ${
+                  isDark
+                    ? "bg-slate-900/70 border-slate-800 text-slate-300"
+                    : "bg-white/80 border-slate-300 text-slate-700"
+                }`}
+              >
                 {t("lib_decks_listed", undefined, { count: deckSearchResults.length })}
               </span>
               {selectedFolderFilter !== "all" && (
@@ -2016,14 +2091,14 @@ export default function Home() {
                   }
                   addWordCtrl.openModal(preferredDeckId || undefined);
                 }}
-                className={`px-3.5 py-2 rounded-xl border font-bold text-xs shadow-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95 ${
+                className={`px-3 py-2 rounded-xl border font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95 ${
                   isDark
-                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 hover:border-indigo-500/50 text-indigo-300"
-                    : "bg-[#f8fafc] hover:bg-indigo-50 border-slate-300 hover:border-indigo-400 text-indigo-700"
+                    ? "bg-slate-900/70 hover:bg-slate-800/80 border-slate-700/80 hover:border-slate-600 text-slate-200"
+                    : "bg-white/80 hover:bg-slate-100 border-slate-300 hover:border-slate-400 text-slate-700"
                 }`}
               >
-                <Sparkles className={`w-3.5 h-3.5 ${isDark ? "text-indigo-400" : "text-indigo-600"}`} />
-                <span>✨ {t("lib_add_word")}</span>
+                <Sparkles className={`w-3.5 h-3.5 ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                <span>{t("lib_add_word")}</span>
               </button>
 
               <button
@@ -2032,42 +2107,24 @@ export default function Home() {
                   setInitialImportCode("");
                   setIsImportModalOpen(true);
                 }}
-                className={`px-3.5 py-2 rounded-xl border font-bold text-xs shadow-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95 ${
+                className={`px-3 py-2 rounded-xl border font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95 ${
                   isDark
-                    ? "bg-slate-900 hover:bg-slate-800 border-amber-500/40 hover:border-amber-400 text-amber-300"
-                    : "bg-[#f8fafc] hover:bg-amber-50 border-amber-400/70 hover:border-amber-500 text-amber-800"
+                    ? "bg-slate-900/70 hover:bg-slate-800/80 border-slate-700/80 hover:border-slate-600 text-slate-200"
+                    : "bg-white/80 hover:bg-slate-100 border-slate-300 hover:border-slate-400 text-slate-700"
                 }`}
                 title={t("lib_import_by_code_tip", "Paylaşım Kodu veya Link ile Deste Al")}
               >
-                <KeyRound className={`w-3.5 h-3.5 ${isDark ? "text-amber-400" : "text-amber-600"}`} />
-                <span>🔑 {t("lib_import_by_code", "Kodla Deste Al")}</span>
+                <KeyRound className={`w-3.5 h-3.5 ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                <span>{t("lib_import_by_code", "Kodla Deste Al")}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  if (!user && isGuest) {
-                    openRegistrationGate(
-                      t(
-                        "lib_reg_gate_save",
-                        "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç."
-                      )
-                    );
-                    return;
-                  }
-                  if (selectedFolderFilter && selectedFolderFilter !== "all") {
-                    setNewDeckFolderId(selectedFolderFilter);
-                  } else if (folders.length > 0) {
-                    setNewDeckFolderId(String(folders[0].id || "").trim());
-                  } else {
-                    setNewDeckFolderId("");
-                  }
-                  setIsCreateModalOpen(true);
-                }}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md shadow-indigo-600/25 flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+                onClick={handleOpenCreateDeckModal}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-md shadow-indigo-600/30 flex items-center gap-1.5 transition cursor-pointer active:scale-95"
               >
-                <Plus className="w-3.5 h-3.5 text-amber-300" />
-                <span>+ {t("lib_new_deck")}</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t("lib_new_deck", "Yeni Deste").replace(/^\+\s*/, "")}</span>
               </button>
 
               {/* Kalıcı 2 Seçenekli Görünüm Değiştirici (Kart / Liste) */}
@@ -2210,11 +2267,11 @@ export default function Home() {
 
           {/* Deste Görünümleri (Kart / Liste) */}
           {loadingDecks ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div
                   key={n}
-                  className={`h-44 rounded-3xl border animate-pulse p-5 ${
+                  className={`min-h-[185px] lg:min-h-[195px] rounded-3xl border animate-pulse p-5 ${
                     isDark ? "bg-slate-900 border-slate-800" : "bg-[#f8fafc] border-slate-300"
                   }`}
                 />
@@ -2257,10 +2314,35 @@ export default function Home() {
             <div className="space-y-2.5">
               {deckSearchResults.map(({ deck, matchedWords, realCardCount }) => {
                 const normalizedFid = normalizeFolderId(deck.folder_id);
-                const folderLabel =
+                const parentFolder =
                   normalizedFid && validFolderIds.has(normalizedFid)
-                    ? folderNameMap.get(normalizedFid) || t("folder_badge_general", "Genel")
-                    : t("folder_badge_general", "Genel");
+                    ? folderObjMap.get(normalizedFid)
+                    : undefined;
+                const folderLabel =
+                  parentFolder?.name || t("folder_badge_general", "Genel");
+                const deckAccentHex = parentFolder?.color || "#6366f1";
+                const deckTheme = parentFolder?.color
+                  ? getFolderAccentTheme(parentFolder.color)
+                  : FOLDER_PALETTE[1];
+                const dueInDeck = dueCountByDeck[deck.id] || 0;
+                const learnedCount = Math.max(0, realCardCount - dueInDeck);
+                const progressPct =
+                  realCardCount > 0
+                    ? Math.round((learnedCount / realCardCount) * 100)
+                    : 0;
+                const trimmedDesc = (deck.description || "").trim();
+                const isGenericDesc =
+                  !trimmedDesc ||
+                  /sm-2/i.test(trimmedDesc) ||
+                  trimmedDesc === t("lib_personal_sm2_desc");
+                const deckSubtitle = !isGenericDesc
+                  ? trimmedDesc
+                  : realCardCount > 0
+                  ? t("lib_learned_of_total", "{learned} öğrenildi / {total} toplam", {
+                      learned: learnedCount,
+                      total: realCardCount,
+                    })
+                  : t("lib_empty_deck_sub", "Henüz kelime eklenmedi");
                 const isPresetDeck = deck.id.startsWith("preset_");
                 const isBeingDragged = draggedDeckId === deck.id;
 
@@ -2283,7 +2365,8 @@ export default function Home() {
                         router.push(`/study/${deck.id}`);
                       }
                     }}
-                    className={`p-3.5 sm:px-5 rounded-2xl border border-l-4 border-l-indigo-600 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group select-none cursor-grab active:cursor-grabbing ${
+                    style={{ borderLeftColor: deckAccentHex }}
+                    className={`p-3.5 sm:px-5 rounded-2xl border border-l-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group select-none cursor-grab active:cursor-grabbing ${
                       isDark
                         ? "bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-indigo-500/60 shadow-lg"
                         : "bg-white hover:bg-slate-50/90 border-slate-200/90 hover:border-indigo-400 shadow-sm hover:shadow-md"
@@ -2294,15 +2377,12 @@ export default function Home() {
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1 pointer-events-none">
-                      <GripVertical className={`w-4 h-4 shrink-0 ${isDark ? "text-slate-600 group-hover:text-slate-400" : "text-slate-400 group-hover:text-slate-600"}`} />
-                      <span className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${isDark ? "bg-indigo-500/15 border-indigo-500/30 text-indigo-400" : "bg-indigo-100 border-indigo-200 text-indigo-600"}`}>
+                      <GripVertical className={`w-4 h-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                      <span className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${isDark ? deckTheme.darkIconBg : deckTheme.lightIconBg}`}>
                         <Layers className="w-4 h-4" />
                       </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shrink-0 ${isDark ? "text-indigo-300 bg-indigo-500/20 border border-indigo-400/30" : "text-indigo-700 bg-indigo-100"}`}>
-                            {t("lib_badge_deck", "DESTE")}
-                          </span>
                           <h3 className={`text-sm font-bold transition truncate ${isDark ? "text-white group-hover:text-indigo-300" : "text-slate-900 group-hover:text-indigo-700"}`}>
                             {deck.title}
                           </h3>
@@ -2311,8 +2391,17 @@ export default function Home() {
                           </span>
                         </div>
                         <p className={`text-xs truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                          {deck.description || t("lib_personal_sm2_desc")}
+                          {deckSubtitle}
                         </p>
+                        <div className={`h-1.5 w-full max-w-[200px] rounded-full overflow-hidden ${isDark ? "bg-slate-800" : "bg-slate-200"}`}>
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${progressPct}%`,
+                              backgroundColor: deckAccentHex,
+                            }}
+                          />
+                        </div>
                         {trimmedQuery && matchedWords.length > 0 && (
                           <div className="flex flex-wrap gap-1 pt-0.5">
                             {matchedWords.slice(0, 3).map((mw, idx) => (
@@ -2332,9 +2421,13 @@ export default function Home() {
                       <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${isDark ? "bg-slate-950 border-slate-800 text-slate-300" : "bg-slate-100 border-slate-300 text-slate-800"}`}>
                         {realCardCount} {t("lib_word_unit")}
                       </span>
-                      <span className={`font-semibold hidden md:inline-flex items-center gap-1 text-[11px] ${isDark ? "text-emerald-400" : "text-emerald-700"}`}>
+                      <span className={`font-semibold hidden md:inline-flex items-center gap-1 text-[11px] ${dueInDeck > 0 ? (isDark ? "text-amber-300" : "text-amber-700") : (isDark ? "text-emerald-400" : "text-emerald-700")}`}>
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{t("lib_sm2_ready")}</span>
+                        <span>
+                          {dueInDeck > 0
+                            ? t("lib_due_ready_badge", "Tekrara Hazır")
+                            : t("lib_smart_review_ready", "Akıllı Tekrar")}
+                        </span>
                       </span>
                       {!isPresetDeck && (
                         <>
@@ -2350,7 +2443,7 @@ export default function Home() {
                               });
                             }}
                             title={t("lib_share_deck_tip", "Desteyi Paylaş")}
-                            className={`p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
+                            className={`opacity-40 group-hover:opacity-100 p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
                           >
                             <Share2 className="w-3.5 h-3.5" />
                           </button>
@@ -2360,7 +2453,7 @@ export default function Home() {
                               handleDeleteDeck(e, deck.id, deck.title)
                             }
                             title={t("lib_delete_deck_title")}
-                            className={`p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-rose-400 hover:bg-rose-500/15" : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"}`}
+                            className={`opacity-0 group-hover:opacity-100 p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-rose-400 hover:bg-rose-500/15" : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -2376,14 +2469,39 @@ export default function Home() {
               })}
             </div>
           ) : (
-            /* 3 SÜTUNLU GENİŞ KART GÖRÜNÜMÜ */
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            /* 3 SÜTUNLU DENGELİ KART GÖRÜNÜMÜ (2 SIRA EKRANI DOLDURUR + SİMETRİK TAMAMLAYICI KART) */
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {deckSearchResults.map(({ deck, matchedWords, realCardCount }) => {
                 const normalizedFid = normalizeFolderId(deck.folder_id);
-                const folderLabel =
+                const parentFolder =
                   normalizedFid && validFolderIds.has(normalizedFid)
-                    ? folderNameMap.get(normalizedFid) || t("folder_badge_general", "Genel")
-                    : t("folder_badge_general", "Genel");
+                    ? folderObjMap.get(normalizedFid)
+                    : undefined;
+                const folderLabel =
+                  parentFolder?.name || t("folder_badge_general", "Genel");
+                const deckAccentHex = parentFolder?.color || "#6366f1";
+                const deckTheme = parentFolder?.color
+                  ? getFolderAccentTheme(parentFolder.color)
+                  : FOLDER_PALETTE[1];
+                const dueInDeck = dueCountByDeck[deck.id] || 0;
+                const learnedCount = Math.max(0, realCardCount - dueInDeck);
+                const progressPct =
+                  realCardCount > 0
+                    ? Math.round((learnedCount / realCardCount) * 100)
+                    : 0;
+                const trimmedDesc = (deck.description || "").trim();
+                const isGenericDesc =
+                  !trimmedDesc ||
+                  /sm-2/i.test(trimmedDesc) ||
+                  trimmedDesc === t("lib_personal_sm2_desc");
+                const deckSubtitle = !isGenericDesc
+                  ? trimmedDesc
+                  : realCardCount > 0
+                  ? t("lib_learned_of_total", "{learned} öğrenildi / {total} toplam", {
+                      learned: learnedCount,
+                      total: realCardCount,
+                    })
+                  : t("lib_empty_deck_sub", "Henüz kelime eklenmedi");
                 const isPresetDeck = deck.id.startsWith("preset_");
                 const isBeingDragged = draggedDeckId === deck.id;
 
@@ -2406,7 +2524,8 @@ export default function Home() {
                         router.push(`/study/${deck.id}`);
                       }
                     }}
-                    className={`p-5 rounded-3xl border border-l-4 border-l-indigo-600 transition-all duration-200 flex flex-col justify-between group select-none cursor-grab active:cursor-grabbing relative overflow-hidden ${
+                    style={{ borderLeftColor: deckAccentHex }}
+                    className={`p-5 min-h-[185px] lg:min-h-[195px] rounded-3xl border border-l-4 transition-all duration-200 flex flex-col justify-between group select-none cursor-grab active:cursor-grabbing relative overflow-hidden ${
                       isDark
                         ? "bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-indigo-500/60 shadow-lg hover:shadow-indigo-500/10"
                         : "bg-white hover:bg-slate-50/90 border-slate-200/90 hover:border-indigo-400 shadow-sm hover:shadow-md"
@@ -2416,72 +2535,69 @@ export default function Home() {
                         : ""
                     }`}
                   >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 pointer-events-none">
-                          <GripVertical className={`w-4 h-4 shrink-0 ${isDark ? "text-slate-600 group-hover:text-slate-400" : "text-slate-400 group-hover:text-slate-600"}`} />
-                          <span className={`w-9 h-9 rounded-xl border flex items-center justify-center group-hover:scale-110 transition ${isDark ? "bg-indigo-500/15 border-indigo-500/30 text-indigo-400" : "bg-indigo-100 border-indigo-200 text-indigo-600"}`}>
-                            <Layers className="w-4 h-4" />
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          {!isPresetDeck && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setSharingDeck({
-                                    id: deck.id,
-                                    title: deck.title,
-                                    card_count: realCardCount,
-                                  });
-                                }}
-                                title={t("lib_share_deck_tip", "Desteyi Paylaş")}
-                                className={`p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
-                              >
-                                <Share2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) =>
-                                  handleDeleteDeck(e, deck.id, deck.title)
-                                }
-                                title={t("lib_delete_deck_title")}
-                                className={`opacity-0 group-hover:opacity-100 p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-rose-400 hover:bg-rose-500/15" : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                          <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold transition ${isDark ? "bg-slate-950 border-slate-800 text-slate-300 group-hover:text-indigo-300" : "bg-slate-100 border-slate-300 text-slate-800 group-hover:text-indigo-700"}`}>
-                            {realCardCount} {t("lib_word_unit")}
-                          </span>
-                        </div>
+                    {/* Üst Satır: Sürükleme + Klasör Renginde İkon + Klasör Rozeti + Aksiyonlar */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0 pointer-events-none">
+                        <GripVertical className={`w-4 h-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                        <span className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 group-hover:scale-105 transition ${isDark ? deckTheme.darkIconBg : deckTheme.lightIconBg}`}>
+                          <Layers className="w-4 h-4" />
+                        </span>
+                        <span className={`inline-block text-[10px] font-medium px-2 py-0.5 rounded-md border truncate max-w-[115px] ${isDark ? "bg-slate-800/70 text-slate-400 border-slate-700/80" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                          📁 {folderLabel}
+                        </span>
                       </div>
 
-                      <div className="space-y-1.5 pt-0.5 pointer-events-none">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded ${isDark ? "text-indigo-300 bg-indigo-500/20 border border-indigo-400/30" : "text-indigo-700 bg-indigo-100"}`}>
-                            {t("lib_badge_deck", "DESTE")}
-                          </span>
-                          <span className={`inline-block text-[10px] font-medium px-2 py-0.5 rounded-md border ${isDark ? "bg-slate-800/70 text-slate-400 border-slate-700/80" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
-                            📁 {folderLabel}
-                          </span>
-                        </div>
-                        <h3 className={`text-base font-bold transition line-clamp-1 ${isDark ? "text-white group-hover:text-indigo-300" : "text-slate-900 group-hover:text-indigo-700"}`}>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!isPresetDeck && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setSharingDeck({
+                                  id: deck.id,
+                                  title: deck.title,
+                                  card_count: realCardCount,
+                                });
+                              }}
+                              title={t("lib_share_deck_tip", "Desteyi Paylaş")}
+                              className={`opacity-40 group-hover:opacity-100 p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/15" : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"}`}
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) =>
+                                handleDeleteDeck(e, deck.id, deck.title)
+                              }
+                              title={t("lib_delete_deck_title")}
+                              className={`opacity-0 group-hover:opacity-100 p-1.5 rounded-lg transition cursor-pointer ${isDark ? "text-slate-400 hover:text-rose-400 hover:bg-rose-500/15" : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                        <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold transition ${isDark ? "bg-slate-950 border-slate-800 text-slate-300 group-hover:text-indigo-300" : "bg-slate-100 border-slate-300 text-slate-800 group-hover:text-indigo-700"}`}>
+                          {realCardCount} {t("lib_word_unit")}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Orta Bölüm: Başlık, Alt Bilgi, Arama Eşleşmeleri ve İlerleme Çubuğu */}
+                    <div className="my-3 space-y-2 pointer-events-none">
+                      <div className="space-y-1">
+                        <h3 className={`text-lg font-bold transition line-clamp-1 leading-snug ${isDark ? "text-white group-hover:text-indigo-300" : "text-slate-900 group-hover:text-indigo-700"}`}>
                           {deck.title}
                         </h3>
-                        <p className={`text-xs line-clamp-2 leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                          {deck.description || t("lib_personal_sm2_desc")}
+                        <p className={`text-xs line-clamp-1 leading-snug ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                          {deckSubtitle}
                         </p>
                       </div>
 
                       {/* Kelime Bazlı Arama Eşleşmeleri */}
                       {trimmedQuery && matchedWords.length > 0 && (
-                        <div className="pt-1 flex flex-wrap gap-1 pointer-events-none">
+                        <div className="flex flex-wrap gap-1">
                           {matchedWords.slice(0, 3).map((mw, idx) => (
                             <span
                               key={`${deck.id}-mw-${idx}`}
@@ -2497,12 +2613,27 @@ export default function Home() {
                           )}
                         </div>
                       )}
+
+                      <div className={`h-1.5 w-full rounded-full overflow-hidden ${isDark ? "bg-slate-800" : "bg-slate-200"}`}>
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${progressPct}%`,
+                            backgroundColor: deckAccentHex,
+                          }}
+                        />
+                      </div>
                     </div>
 
-                    <div className={`pt-4 mt-4 border-t flex items-center justify-between text-xs pointer-events-none ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-                      <span className={`font-semibold flex items-center gap-1 text-[11px] ${isDark ? "text-emerald-400" : "text-emerald-700"}`}>
+                    {/* Alt Satır: Akıllı Tekrar & Çalış → */}
+                    <div className={`pt-2.5 border-t flex items-center justify-between text-xs pointer-events-none ${isDark ? "border-slate-800" : "border-slate-200"}`}>
+                      <span className={`font-semibold flex items-center gap-1 text-[11px] ${dueInDeck > 0 ? (isDark ? "text-amber-300" : "text-amber-700") : (isDark ? "text-emerald-400" : "text-emerald-700")}`}>
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{t("lib_sm2_ready")}</span>
+                        <span>
+                          {dueInDeck > 0
+                            ? t("lib_due_ready_badge", "Tekrara Hazır")
+                            : t("lib_smart_review_ready", "Akıllı Tekrar")}
+                        </span>
                       </span>
                       <span className={`font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition ${isDark ? "text-indigo-400" : "text-indigo-700"}`}>
                         <span>{t("lib_study")}</span>
@@ -2512,6 +2643,37 @@ export default function Home() {
                   </div>
                 );
               })}
+
+              {/* Simetrik 3×2 Tamamlayıcı Kart (Son satırda boş hücre kaldığında şık + Yeni Deste Oluştur kartı) */}
+              {deckSearchResults.length > 0 && deckSearchResults.length % 3 !== 0 && (
+                <button
+                  type="button"
+                  onClick={handleOpenCreateDeckModal}
+                  className={`p-5 min-h-[185px] lg:min-h-[195px] rounded-3xl border-2 border-dashed transition-all duration-200 flex flex-col items-center justify-center text-center gap-2.5 group cursor-pointer ${
+                    isDark
+                      ? "bg-slate-900/35 hover:bg-slate-900/75 border-slate-700/70 hover:border-indigo-500/60 text-slate-300 hover:text-white"
+                      : "bg-white/50 hover:bg-white border-slate-300 hover:border-indigo-400 text-slate-600 hover:text-indigo-700"
+                  }`}
+                >
+                  <span
+                    className={`w-11 h-11 rounded-2xl border flex items-center justify-center transition-transform group-hover:scale-110 ${
+                      isDark
+                        ? "bg-indigo-500/15 border-indigo-500/30 text-indigo-300 group-hover:bg-indigo-500/25"
+                        : "bg-indigo-50 border-indigo-200 text-indigo-600 group-hover:bg-indigo-100"
+                    }`}
+                  >
+                    <Plus className="w-5 h-5" />
+                  </span>
+                  <div className="space-y-0.5">
+                    <div className="text-sm font-bold">
+                      {t("lib_create_new_deck_card", "Yeni Deste Oluştur")}
+                    </div>
+                    <div className={`text-xs ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                      {t("lib_create_new_deck_card_sub", "Kendi kelime listeni ekle")}
+                    </div>
+                  </div>
+                </button>
+              )}
             </div>
           )}
         </section>
