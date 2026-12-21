@@ -62,7 +62,10 @@ export const DEFAULT_TABS: TabItem[] = [
     labelKey: "mob_tab_games",
     href: "/games",
     icon: <Gamepad2 className="w-4 h-4" />,
-    isActive: (path) => path.startsWith("/games"),
+    isActive: (path) =>
+      path.startsWith("/games") ||
+      path.startsWith("/classroom/host") ||
+      path.includes("/lobby"),
   },
   {
     id: "classroom",
@@ -70,7 +73,10 @@ export const DEFAULT_TABS: TabItem[] = [
     labelKey: "mob_tab_classes",
     href: "/classroom",
     icon: <GraduationCap className="w-4 h-4" />,
-    isActive: (path) => path.startsWith("/classroom"),
+    isActive: (path) =>
+      path.startsWith("/classroom") &&
+      !path.startsWith("/classroom/host") &&
+      !path.includes("/lobby"),
   },
   {
     id: "clubs",

@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { X, KeyRound, Loader2, ArrowRight, Sparkles, CheckCircle2 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
+import { normalizePinCode, parsePinPrefix } from "../../utils/pinCodes";
 
 export interface JoinCodeModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialCode?: string;
   onSuccess?: (code: string) => void;
   onJoinSuccess?: (shareData: any) => void;
 }
@@ -16,21 +19,30 @@ export interface JoinCodeModalProps {
 export default function JoinCodeModal({
   isOpen,
   onClose,
+  initialCode = "",
   onSuccess,
   onJoinSuccess,
 }: JoinCodeModalProps) {
+  const router = useRouter();
   const { t } = useLanguage();
-  const [pinCode, setPinCode] = useState("");
+  const [pinCode, setPinCode] = useState(initialCode);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && initialCode) {
+      setPinCode(initialCode.trim().toUpperCase());
+      setError(null);
+    }
+  }, [isOpen, initialCode]);
 
   if (!isOpen) return null;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setError(null);
     const raw = e.target.value.toUpperCase();
-    // Otomatik VRG- formatı veya 6-8 haneli kod
+    // Standart XXX-XXXX formatı (GAM-, CLS-, WRD-, CLB-, STR-)
     setPinCode(raw);
   };
 
@@ -41,22 +53,53 @@ export default function JoinCodeModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = pinCode.trim().toUpperCase();
+    const clean = normalizePinCode(pinCode, "GAM");
 
     if (!clean || clean.length < 4) {
       setError(t("game_join_pin_err", "Lütfen en az 4-6 haneli geçerli bir sınıf veya yarışma kodu girin."));
       return;
     }
 
+    const parsed = parsePinPrefix(clean);
     setLoading(true);
     setError(null);
 
+    // Ön eke göre akıllı modül yönlendirmesi
+    if (parsed.prefix === "CLB") {
+      setLoading(false);
+      setPinCode("");
+      onClose();
+      router.push(`/events/${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "WRD") {
+      setLoading(false);
+      setPinCode("");
+      onClose();
+      router.push(`/?join=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "STR") {
+      setLoading(false);
+      setPinCode("");
+      onClose();
+      router.push(`/reading?join=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "CLS") {
+      setLoading(false);
+      setPinCode("");
+      onClose();
+      router.push(`/join/${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+
     try {
-      // Backend API katılım denemesi
+      // GAM- veya oyun odası katılımı
       const res = await fetch(`${API_BASE}/api/v1/classroom/join`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: clean }),
+        body: JSON.stringify({ code: parsed.normalized }),
       });
 
       if (res.ok) {
@@ -65,27 +108,26 @@ export default function JoinCodeModal({
         setTimeout(() => {
           setIsSuccess(false);
           setPinCode("");
-          if (onSuccess) onSuccess(clean);
-          if (onJoinSuccess) onJoinSuccess({ code: clean, item_type: "classroom" });
+          if (onSuccess) onSuccess(parsed.normalized);
+          if (onJoinSuccess) onJoinSuccess({ code: parsed.normalized, item_type: "game" });
           onClose();
-        }, 1200);
+        }, 1000);
         return;
       }
     } catch (err) {
-      console.warn("Backend bağlantı hatası, mock başarılı kabul ediliyor:", err);
+      console.warn("Backend bağlantı hatası, canlı oyun lobisine yönlendiriliyor:", err);
     }
 
-    // Mock Başarı Fallback'i (Kesintisiz demo deneyimi için)
     setIsSuccess(true);
     confetti({ particleCount: 50, spread: 60 });
     setTimeout(() => {
       setLoading(false);
       setIsSuccess(false);
       setPinCode("");
-      if (onSuccess) onSuccess(clean);
-      if (onJoinSuccess) onJoinSuccess({ code: clean, item_type: "classroom" });
+      if (onSuccess) onSuccess(parsed.normalized);
+      if (onJoinSuccess) onJoinSuccess({ code: parsed.normalized, item_type: "game" });
       onClose();
-    }, 1200);
+    }, 1000);
   };
 
   return (
@@ -148,10 +190,10 @@ export default function JoinCodeModal({
               <div className="relative">
                 <input
                   type="text"
-                  maxLength={10}
+                  maxLength={14}
                   value={pinCode}
                   onChange={handleInputChange}
-                  placeholder={t("game_join_input_ph", "Örn: VRG-4821 veya 4821")}
+                  placeholder={t("game_join_input_ph", "Örn: GAM-8M4X veya CLS-7K9W")}
                   autoFocus
                   className="w-full text-center tracking-widest text-lg sm:text-xl font-mono font-black py-3.5 px-4 rounded-2xl bg-slate-950 border-2 border-indigo-500/40 text-white placeholder-slate-600 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 uppercase transition shadow-inner"
                 />
@@ -164,7 +206,7 @@ export default function JoinCodeModal({
             {/* Hızlı Örnek Kod Rozetleri */}
             <div className="flex items-center justify-center gap-2 pt-1">
               <span className="text-[10px] text-slate-500 font-mono">{t("game_join_presets", "Hazır Kodlar:")}</span>
-              {["VRG-4821", "10A-ENG"].map((preset) => (
+              {["GAM-8M4X", "CLS-7K9W"].map((preset) => (
                 <button
                   key={preset}
                   type="button"

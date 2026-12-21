@@ -117,7 +117,7 @@ function cleanToken(token: string): string {
 export default function LiveReadingRoom({
   sessionId = "live-10a-0800",
   isTeacher = false,
-  classCode = "VRG-2535",
+  classCode = "CLS-7K9W",
   className = "10-A • C1 Project Controls",
   story = DEFAULT_LIVE_STORY,
   onClose,

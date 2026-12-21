@@ -176,7 +176,7 @@ const PART_B_DATA: Record<string, [string, string, string, string, string]> = {
   game_join_code_lbl: ["Kod:", "Code:", "Code:", "Código:", "Code :"],
   game_join_hint: ["Öğretmeninizin akıllı tahtada yansıttığı veya paylaştığı kodu yazın.", "Enter the code shared by your teacher or shown on the Smart Board.", "Geben Sie den Code vom Smartboard oder Ihrer Lehrkraft ein.", "Introduce el código mostrado en la pizarra o por tu profesor.", "Entrez le code affiché au tableau ou donné par votre enseignant."],
   game_join_input_lbl: ["6 Haneli Katılım Kodu (PIN)", "6-Digit Join Code (PIN)", "6-stelliger Zugangscode (PIN)", "Código de acceso (PIN de 6 dígitos)", "Code d'accès à 6 chiffres (PIN)"],
-  game_join_input_ph: ["Örn: VRG-4821 veya 4821", "E.g. VRG-4821 or 4821", "Z. B. VRG-4821 oder 4821", "Ej.: VRG-4821 o 4821", "Ex. : VRG-4821 ou 4821"],
+  game_join_input_ph: ["Örn: GAM-8M4X veya CLS-7K9W", "E.g. GAM-8M4X or CLS-7K9W", "Z. B. GAM-8M4X oder CLS-7K9W", "Ej.: GAM-8M4X o CLS-7K9W", "Ex. : GAM-8M4X ou CLS-7K9W"],
   game_join_pin_err: ["Lütfen en az 4-6 haneli geçerli bir sınıf veya yarışma kodu girin.", "Please enter a valid 4-6 digit class or game code.", "Bitte geben Sie einen gültigen 4-6-stelligen Code ein.", "Introduce un código válido de 4 a 6 dígitos.", "Veuillez saisir un code valide de 4 à 6 caractères."],
   game_join_presets: ["Hazır Kodlar:", "Preset Codes:", "Beispielcodes:", "Códigos de prueba:", "Codes exemples :"],
   game_join_redirect: ["Canlı lobiye yönlendiriliyorsunuz...", "Redirecting to live lobby...", "Weiterleitung zur Live-Lobby...", "Redirigiendo a la sala en vivo...", "Redirection vers le salon en direct..."],

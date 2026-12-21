@@ -12,20 +12,14 @@ import {
   UserX,
 } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
+import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
+import { generatePinCode } from "../../utils/pinCodes";
 
 /**
- * 3 Karakter - 3 Karakter PIN üretici (Örn: 7A2-5K9)
- * Sadece rakamlar ve A, B, K, M, T karakterleri kullanılır.
+ * Merkezi VocaShip standardına uygun CLS-XXXX sınıf PIN üretici (Örn: CLS-7K9W).
  */
 export function generateClassPin(): string {
-  const chars = "0123456789ABKMT";
-  let part1 = "";
-  let part2 = "";
-  for (let i = 0; i < 3; i++) {
-    part1 += chars[Math.floor(Math.random() * chars.length)];
-    part2 += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return `${part1}-${part2}`;
+  return generatePinCode("CLS", 4);
 }
 
 export interface ClassPinModalProps {
@@ -45,20 +39,14 @@ export default function ClassPinModal({
 }: ClassPinModalProps) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
-  const [origin, setOrigin] = useState(() =>
-    typeof window !== "undefined"
-      ? window.location.origin
-      : (process.env.NEXT_PUBLIC_APP_URL || "https://vocaship.vercel.app").replace(/\/+$/, "")
-  );
+  const [origin, setOrigin] = useState<string>(getInitialJoinBaseUrl);
   const [activePin, setActivePin] = useState<string>(classCode || "");
   const [guestStudent, setGuestStudent] = useState<string | null>(
     "Caner T. (Misafir)"
   );
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
+    setOrigin(getJoinBaseUrl());
   }, []);
 
   useEffect(() => {

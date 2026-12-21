@@ -176,7 +176,7 @@ export default function ShareModal({
                             </span>
                             <div className="flex items-center justify-center gap-3 my-2">
                                 <span className="text-3xl sm:text-4xl font-black font-mono tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-sky-300 to-indigo-300">
-                                    {shareData?.pin || "QW-...."}
+                                    {shareData?.pin || "WRD-...."}
                                 </span>
                                 <button
                                     onClick={copyPinOnly}

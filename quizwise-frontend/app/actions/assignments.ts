@@ -63,7 +63,7 @@ export async function fetchStudentAssignments({
         {
           id: "assign-1",
           classroom_id: "cls-1",
-          class_code: "VRG-2535",
+          class_code: "CLS-7K9W",
           title: "The Architecture of Deep Focus",
           story_content:
             "Deep focus is the ability to concentrate without distraction on a demanding task. Cultivating resilience against superficial distractions is essential for complex problem solving.",
@@ -136,7 +136,7 @@ export async function createLiveVocabularyAssignment(
   const clsLabel = params.className || params.classCode || pickUiText({ tr: "Canlı Oturum", en: "Live Session", de: "Live-Sitzung", es: "Sesión en vivo", fr: "Session en direct", it: "Sessione Live", ru: "Онлайн-занятие" });
   const payload = {
     classroom_id: params.classId || "cls-1",
-    class_code: params.classCode || "VRG-2535",
+    class_code: params.classCode || "CLS-7K9W",
     title: formatUiText({ tr: "Canlı Ders Kelime Tekrarı: {cls} ({cnt} Terim)", en: "Live Lesson Vocab Review: {cls} ({cnt} Terms)", de: "Live-Unterricht Wortschatz: {cls} ({cnt} Begriffe)", es: "Repaso en vivo: {cls} ({cnt} términos)", fr: "Révision en direct : {cls} ({cnt} termes)", it: "Ripasso Vocaboli Live: {cls} ({cnt} termini)", ru: "Повторение слов с урока: {cls} ({cnt} терминов)" }, { cls: clsLabel, cnt: params.capturedWords.length }),
     homework_type: "vocabulary_review",
     story_content: formatUiText({ tr: "Bu ödev, {cls} canlı ders oturumunda eğitmen tarafından konuşulan kritik kelimelerden otomatik olarak derlenmiştir.", en: "This assignment was automatically compiled from key terms spoken by the instructor during the {cls} live session.", de: "Diese Aufgabe wurde automatisch aus wichtigen Begriffen der Live-Sitzung {cls} zusammengestellt.", es: "Esta tarea se compiló automáticamente con los términos clave de la sesión en vivo {cls}.", fr: "Ce devoir a été compilé automatiquement à partir des termes clés de la session en direct {cls}.", it: "Questo compito è stato compilato automaticamente dai termini chiave pronunciati dall'insegnante durante la sessione live {cls}.", ru: "Это задание автоматически составлено из ключевых слов, произнесённых преподавателем на онлайн-уроке {cls}." }, { cls: clsLabel }),

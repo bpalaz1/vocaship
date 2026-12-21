@@ -26,6 +26,7 @@ import { useProfile } from "../../context/ProfileContext";
 import { useAuth } from "../../context/AuthContext";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
 import SendMaterialModal from "../../components/classroom/SendMaterialModal";
 import ClassLiveQRModal from "../../components/classroom/ClassLiveQRModal";
 import { formatLocalSessionTime } from "../../utils/calendarUtils";
@@ -121,12 +122,10 @@ function ClassroomRoomContent() {
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [isSendMaterialOpen, setIsSendMaterialOpen] = useState<boolean>(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState<boolean>(false);
-  const [origin, setOrigin] = useState<string>("https://vocaship.com");
+  const [origin, setOrigin] = useState<string>(getInitialJoinBaseUrl);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
+    setOrigin(getJoinBaseUrl());
   }, []);
 
   const loadRoomData = useCallback(async () => {
@@ -472,9 +471,10 @@ function ClassroomRoomContent() {
   };
 
   const handleCopyInviteLink = () => {
+    const baseUrl = getJoinBaseUrl();
     const url = activeInviteCode
-      ? `${window.location.origin}/join/${encodeURIComponent(activeInviteCode)}`
-      : `${window.location.origin}/classroom/${encodeURIComponent(classId)}`;
+      ? `${baseUrl}/join/${encodeURIComponent(activeInviteCode)}`
+      : `${baseUrl}/classroom/${encodeURIComponent(classId)}`;
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 1800);

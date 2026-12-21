@@ -19,7 +19,7 @@ export interface LiveSessionData {
 export const LIVE_SESSION_STORAGE_KEY = "vocaship_live_session";
 export const LIVE_SESSION_CHANNEL_NAME = "class-live-status";
 
-export function useLiveSession(classCode: string = "VRG-2535") {
+export function useLiveSession(classCode: string = "CLS-7K9W") {
   const [liveSession, setLiveSession] = useState<LiveSessionData | null>(null);
   const [isLiveActive, setIsLiveActive] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);

@@ -32,7 +32,10 @@ import confetti from "canvas-confetti";
 import CoopBossArena from "../../components/games/CoopBossArena";
 import PostGameWeakWords from "../../components/games/PostGameWeakWords";
 import ClassroomPodiumModal from "../../components/games/ClassroomPodiumModal";
+import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
+import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
+import { generatePinCode } from "../../utils/pinCodes";
 
 export type HostGameMode = "coop_boss" | "gold_raid" | "speed_recall";
 
@@ -54,18 +57,15 @@ function HostConsoleContent() {
   const [selectedMode, setSelectedMode] = useState<HostGameMode>(initialMode);
   const [durationGoal, setDurationGoal] = useState<string>("boss_barrage"); // '3m' | '5m' | 'boss_barrage'
   const [className, setClassName] = useState<string>(() => t("brd_host_default_room", "Sosyal Oyun Odası"));
-  const [classPin, setClassPin] = useState<string>("VRG-8421");
-  const [origin, setOrigin] = useState<string>(() =>
-    typeof window !== "undefined"
-      ? window.location.origin
-      : (process.env.NEXT_PUBLIC_APP_URL || "https://vocaship.vercel.app").replace(/\/+$/, "")
-  );
+  const [classPin, setClassPin] = useState<string>("GAM-8M4X");
+  const [origin, setOrigin] = useState<string>(getInitialJoinBaseUrl);
 
   // Oyun Durumu
   const [gameStatus, setGameStatus] = useState<"lobby" | "running" | "ended">("lobby");
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [copiedPin, setCopiedPin] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   // Gerçek katılımcı listesi (0 oyuncu ile başlar)
   const [students, setStudents] = useState<ConnectedStudent[]>([]);
@@ -73,10 +73,77 @@ function HostConsoleContent() {
   const [showWeakWords, setShowWeakWords] = useState<boolean>(false);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
+    setOrigin(getJoinBaseUrl());
   }, []);
+
+  // Host oda durumunu (kod, mod, süre, status) backend'e senkronize et
+  useEffect(() => {
+    let cancelled = false;
+    const syncRoom = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/gamification/lobby/sync`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            room_code: classPin,
+            mode: selectedMode,
+            duration_goal: durationGoal,
+            room_name: className,
+            status: gameStatus,
+          }),
+        });
+        if (!cancelled && res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.players)) {
+            setStudents(
+              data.players.map((p: any) => ({
+                id: String(p.id),
+                name: String(p.name || "Oyuncu"),
+                avatar: String(p.avatar || "🦊"),
+                status: p.status === "in_game" ? "in_game" : "ready",
+              }))
+            );
+          }
+        }
+      } catch {}
+    };
+    syncRoom();
+    return () => {
+      cancelled = true;
+    };
+  }, [classPin, selectedMode, durationGoal, className, gameStatus]);
+
+  // Telefondan/QR'dan bağlanan oyuncuları canlı olarak odaya yansıt (2.5sn polling)
+  useEffect(() => {
+    if (gameStatus === "ended") return;
+    let cancelled = false;
+    const pollPlayers = async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(classPin)}`,
+          { cache: "no-store" }
+        );
+        if (!cancelled && res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.players)) {
+            setStudents(
+              data.players.map((p: any) => ({
+                id: String(p.id),
+                name: String(p.name || "Oyuncu"),
+                avatar: String(p.avatar || "🦊"),
+                status: p.status === "in_game" ? "in_game" : "ready",
+              }))
+            );
+          }
+        }
+      } catch {}
+    };
+    const interval = setInterval(pollPlayers, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [classPin, gameStatus]);
 
   // Tam Ekran Aç/Kapat
   const toggleFullscreen = () => {
@@ -96,16 +163,9 @@ function HostConsoleContent() {
     setTimeout(() => setCopiedPin(false), 2000);
   };
 
-  // Yeni PIN Üret
+  // Yeni PIN Üret (GAM-XXXX standardı)
   const handleRegeneratePin = () => {
-    const chars = "0123456789ABKMT";
-    let p1 = "";
-    let p2 = "";
-    for (let i = 0; i < 3; i++) {
-      p1 += chars[Math.floor(Math.random() * chars.length)];
-      p2 += chars[Math.floor(Math.random() * chars.length)];
-    }
-    setClassPin(`VRG-${p1}${p2}`);
+    setClassPin(generatePinCode("GAM", 4));
   };
 
   // Oyunu Başlat
@@ -132,7 +192,15 @@ function HostConsoleContent() {
     } catch {}
   };
 
-  const joinUrl = `${origin}/games?joinCode=${classPin}`;
+  const joinUrl = `${origin}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}`;
+
+  // Davet Linkini Kopyala
+  const handleCopyInviteLink = () => {
+    const url = `${getJoinBaseUrl()}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}`;
+    navigator.clipboard.writeText(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
 
   // =======================================================================
   // DURUM A: OYUN BİTTİ (PODYUM VE KELİME RÖNTGENİ)
@@ -270,27 +338,30 @@ function HostConsoleContent() {
   }
 
   // =======================================================================
-  // DURUM C: LOBİ EKRANI (ODA KURUCUSU OYUN LOBİSİ)
+  // DURUM C: LOBİ EKRANI (ODA KURUCUSU OYUN LOBİSİ — TEK SAYFA KOMPAKT DÜZEN)
   // =======================================================================
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* 1. ÜST ŞERİT: BAŞLIK, ODA ADI VE TAM EKRAN */}
-      <header className="w-full bg-slate-900/90 border-b border-slate-800 px-4 sm:px-8 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+    <div className="min-h-[calc(100vh-64px)] lg:h-[calc(100vh-64px)] lg:overflow-hidden bg-[#dce3ec] text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col">
+      {/* 1. ÜST ŞERİT: KOMPAKT BAŞLIK, ODA ADI VE TAM EKRAN */}
+      <header
+        data-theme-preserve="dark"
+        className="w-full bg-slate-900 border-b border-slate-800 px-4 sm:px-5 py-2.5 flex items-center justify-between shrink-0"
+      >
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/games"
-            className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition flex items-center gap-1.5 text-xs font-bold"
+            className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition flex items-center gap-1.5 text-xs font-bold shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">{t("brd_host_back_arena", "Oyunlar Arenasına Dön")}</span>
           </Link>
 
-          <div>
-            <h1 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-              <Gamepad2 className="w-5 h-5 text-indigo-400" />
-              <span>{t("brd_host_lobby_badge", "Oda Kurucusu Canlı Oyun Lobisi")}</span>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-black text-white flex items-center gap-2 truncate">
+              <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400 shrink-0" />
+              <span className="truncate">{t("brd_host_lobby_badge", "Oda Kurucusu Canlı Oyun Lobisi")}</span>
             </h1>
-            <p className="text-xs text-slate-400">
+            <p className="text-[11px] text-slate-400 truncate">
               {t("brd_host_console_sub", "Oyun Odası Yönetici Konsolu")} • {className}
             </p>
           </div>
@@ -299,37 +370,40 @@ function HostConsoleContent() {
         <button
           type="button"
           onClick={toggleFullscreen}
-          className="h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center gap-1.5 text-xs font-bold transition cursor-pointer"
+          className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center gap-1.5 text-xs font-bold transition cursor-pointer shrink-0"
         >
           {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           <span className="hidden sm:inline">{t("fullscreen", "Tam Ekran")}</span>
         </button>
       </header>
 
-      {/* 2. ANA PANEL: SOLDA DEV PIN & QR, SAĞDA OYUN AYARLARI */}
-      <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-8 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-6 items-start">
-        {/* SOL PANEL: DEV PIN VE DİNAMİK QR KODU */}
-        <section className="bg-slate-900 border-2 border-slate-800 rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center space-y-6 shadow-2xl relative overflow-hidden">
-          <div className="space-y-1">
-            <span className="text-xs font-black text-amber-400 uppercase tracking-widest block">
+      {/* 2. ANA PANEL: 12 KOLONLU TEK EKRAN DÜZENİ */}
+      <main className="flex-1 min-h-0 max-w-7xl mx-auto w-full px-4 sm:px-5 py-3 lg:max-h-[calc(100vh-120px)] grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* SOL SÜTUN (4 KOLON): ODA KODU, QR KOD VE DAVET LİNKİ */}
+        <section className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-between text-center space-y-3 shadow-xl relative overflow-hidden lg:h-full lg:min-h-0">
+          <div className="space-y-0.5 shrink-0">
+            <span className="text-[11px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest block">
               {t("brd_host_room_code_hdr", "KATILIM KODU (ODA KODU)")}
             </span>
-            <p className="text-xs text-slate-400">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
               {t("brd_host_room_code_sub", "Oyuncular cihazlarından kodu girerek lobiye bağlanır.")}
             </p>
           </div>
 
-          {/* DEV 6 HANELİ PIN KUTUSU */}
-          <div className="w-full py-4 px-6 rounded-2xl bg-slate-950 border-2 border-amber-500/50 flex items-center justify-between shadow-inner">
-            <span className="text-3xl sm:text-5xl font-black font-mono tracking-widest text-amber-300">
+          {/* KOMPAKT PIN KUTUSU */}
+          <div
+            data-theme-preserve="dark"
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-950 border-2 border-amber-500/60 flex items-center justify-between gap-2 shadow-inner shrink-0"
+          >
+            <span className="text-2xl sm:text-3xl font-black font-mono tracking-widest text-amber-300 truncate">
               {classPin}
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={handleCopyPin}
                 title={t("copy", "Kodu Kopyala")}
-                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+                className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition cursor-pointer"
               >
                 {copiedPin ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
               </button>
@@ -337,171 +411,208 @@ function HostConsoleContent() {
                 type="button"
                 onClick={handleRegeneratePin}
                 title={t("brd_host_new_code_tip", "Yeni Kod Üret")}
-                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+                className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* DİNAMİK QR KODU */}
-          <div className="p-4 rounded-3xl bg-white shadow-2xl flex flex-col items-center justify-center">
-            <QRCodeSVG value={joinUrl} size={180} level="H" includeMargin={false} />
-            <span className="text-[10px] font-black font-mono text-slate-900 mt-2">
+          {/* DENGELİ QR KODU (160px) */}
+          <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-lg flex flex-col items-center justify-center shrink-0">
+            <div className="w-40 h-40 flex items-center justify-center">
+              <QRCodeSVG value={joinUrl} size={160} level="H" includeMargin={false} />
+            </div>
+            <span className="text-[10px] font-black font-mono text-slate-900 mt-1.5">
               {t("brd_host_scan_join", "Kamerayla Tara ve Katıl")}
             </span>
           </div>
 
-          {/* BAĞLI OYUNCU SAYAÇ ROZETİ */}
-          <div className="w-full py-3 px-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-indigo-400" />
-              <span className="text-xs font-bold text-white">{t("brd_host_ready_players", "Hazır Oyuncular:")}</span>
+          {/* DAVET LİNKİNİ KOPYALA & HAZIR OYUNCULAR */}
+          <div className="w-full space-y-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyInviteLink}
+              className="w-full py-2 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              {copiedLink ? (
+                <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Copy className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              )}
+              <span>{copiedLink ? t("copied", "Kopyalandı") : t("cls_room_copy_link", "Davet Linkini Kopyala")}</span>
+            </button>
+
+            <div className="w-full py-2.5 px-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  {t("brd_host_ready_players", "Hazır Oyuncular:")}
+                </span>
+              </div>
+              <span className="text-xs sm:text-sm font-black font-mono text-indigo-700 dark:text-indigo-300">
+                {students.length} {t("brd_host_player_unit", "Oyuncu")}
+              </span>
             </div>
-            <span className="text-sm font-black font-mono text-indigo-300">
-              {students.length} {t("brd_host_player_unit", "Oyuncu")}
-            </span>
           </div>
         </section>
 
-        {/* SAĞ PANEL: OYUN AYARLARI, MOD SEÇİMİ VE BAĞLI OYUNCULAR */}
-        <section className="space-y-6">
+        {/* SAĞ SÜTUN (8 KOLON): MOD, SÜRE, OYUNCULAR & BAŞLAT */}
+        <section className="lg:col-span-8 flex flex-col gap-3 lg:h-full lg:min-h-0">
           {/* A) OYUN MODU SEÇİMİ */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
-            <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-              <Flame className="w-4 h-4 text-amber-400" />
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5 shadow-lg shrink-0">
+            <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Flame className="w-4 h-4 text-amber-500 dark:text-amber-400" />
               <span>{t("brd_host_step1", "1. Canlı Oyun Modunu Seç")}</span>
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* MOD 1: ORTAK BOSS BASKINI */}
-              <button
-                type="button"
-                onClick={() => setSelectedMode("coop_boss")}
-                className={`p-4 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  selectedMode === "coop_boss"
-                    ? "bg-rose-500/15 border-rose-500 text-white ring-2 ring-rose-500/30 shadow-lg shadow-rose-500/10"
-                    : "bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-700"
-                }`}
-              >
-                <div className="space-y-1.5">
-                  <span className="text-2xl">🐉</span>
-                  <h3 className="text-xs sm:text-sm font-black">{t("brd_host_m1_t", "Ortak Boss Baskını")}</h3>
-                  <p className="text-[11px] text-slate-400 leading-snug">
-                    {t("brd_host_m1_d", "Tüm oyuncular tek 10.000 HP ejderhayı devirir; herkes takıma katkı sağlar.")}
-                  </p>
-                </div>
-                <span className="mt-3 text-[10px] font-bold text-rose-400 uppercase tracking-wider">
-                  {t("brd_host_m1_tag", "Co-op Raid (Tavsiye)")}
-                </span>
-              </button>
-
-              {/* MOD 2: HAZİNE AVI */}
-              <button
-                type="button"
-                onClick={() => setSelectedMode("gold_raid")}
-                className={`p-4 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  selectedMode === "gold_raid"
-                    ? "bg-amber-500/15 border-amber-500 text-white ring-2 ring-amber-500/30 shadow-lg shadow-amber-500/10"
-                    : "bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-700"
-                }`}
-              >
-                <div className="space-y-1.5">
-                  <span className="text-2xl">🏴‍☠️</span>
-                  <h3 className="text-xs sm:text-sm font-black">{t("brd_host_m2_t", "Hazine Avı & Sandık")}</h3>
-                  <p className="text-[11px] text-slate-400 leading-snug">
-                    {t("brd_host_m2_d", "Sandık açma, 2x altın çarpanı ve arkadaşlarından altın yağmalama mücadelesi.")}
-                  </p>
-                </div>
-                <span className="mt-3 text-[10px] font-bold text-amber-400 uppercase tracking-wider">
-                  {t("brd_host_m2_tag", "Hazine Avı")}
-                </span>
-              </button>
-
-              {/* MOD 3: HIZLI KOMBO */}
-              <button
-                type="button"
-                onClick={() => setSelectedMode("speed_recall")}
-                className={`p-4 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                  selectedMode === "speed_recall"
-                    ? "bg-cyan-500/15 border-cyan-500 text-white ring-2 ring-cyan-500/30 shadow-lg shadow-cyan-500/10"
-                    : "bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-700"
-                }`}
-              >
-                <div className="space-y-1.5">
-                  <span className="text-2xl">⚡</span>
-                  <h3 className="text-xs sm:text-sm font-black">{t("brd_host_m3_t", "5s Hızlı Kombo")}</h3>
-                  <p className="text-[11px] text-slate-400 leading-snug">
-                    {t("brd_host_m3_d", "5 saniyelik seri refleks turlarıyla anlık hız ve dikkat yarışı.")}
-                  </p>
-                </div>
-                <span className="mt-3 text-[10px] font-bold text-cyan-400 uppercase tracking-wider">
-                  {t("brd_host_m3_tag", "Seri Refleks")}
-                </span>
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                {
+                  id: "coop_boss" as HostGameMode,
+                  emoji: "🐉",
+                  title: t("brd_host_m1_t", "Ortak Boss Baskını"),
+                  desc: t("brd_host_m1_d", "Tüm oyuncular tek 10.000 HP ejderhayı devirir; herkes takıma katkı sağlar."),
+                  tag: t("brd_host_m1_tag", "Co-op Raid (Tavsiye)"),
+                  tagColor: "text-rose-600 dark:text-rose-400",
+                },
+                {
+                  id: "gold_raid" as HostGameMode,
+                  emoji: "🏴‍☠️",
+                  title: t("brd_host_m2_t", "Hazine Avı & Sandık"),
+                  desc: t("brd_host_m2_d", "Sandık açma, 2x altın çarpanı ve arkadaşlarından altın yağmalama mücadelesi."),
+                  tag: t("brd_host_m2_tag", "Hazine Avı"),
+                  tagColor: "text-amber-600 dark:text-amber-400",
+                },
+                {
+                  id: "speed_recall" as HostGameMode,
+                  emoji: "⚡",
+                  title: t("brd_host_m3_t", "5s Hızlı Kombo"),
+                  desc: t("brd_host_m3_d", "5 saniyelik seri refleks turlarıyla anlık hız ve dikkat yarışı."),
+                  tag: t("brd_host_m3_tag", "Seri Refleks"),
+                  tagColor: "text-sky-600 dark:text-sky-400",
+                },
+              ].map((m) => {
+                const isSelected = selectedMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    data-theme-preserve={isSelected ? "dark" : undefined}
+                    onClick={() => setSelectedMode(m.id)}
+                    className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                      isSelected
+                        ? "bg-gradient-to-br from-indigo-600 to-violet-600 border-indigo-400 text-white shadow-lg ring-2 ring-indigo-400/50"
+                        : "bg-slate-50 border-slate-300 hover:border-indigo-400 text-slate-900 dark:bg-slate-800/90 dark:border-slate-700 dark:hover:border-indigo-400 dark:text-slate-100"
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-lg leading-none">{m.emoji}</span>
+                        <h3
+                          className={`text-xs sm:text-sm font-bold leading-tight ${
+                            isSelected ? "text-white" : "text-slate-900 dark:text-white"
+                          }`}
+                        >
+                          {m.title}
+                        </h3>
+                      </div>
+                      <p
+                        className={`text-xs leading-snug line-clamp-2 ${
+                          isSelected ? "text-indigo-100" : "text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {m.desc}
+                      </p>
+                    </div>
+                    <span
+                      className={`mt-2 text-[10px] font-extrabold uppercase tracking-wider ${
+                        isSelected ? "text-white" : m.tagColor
+                      }`}
+                    >
+                      {m.tag}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* B) SÜRE VE HEDEF SEÇİMİ */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
-            <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-              <Zap className="w-4 h-4 text-indigo-400" />
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5 shadow-lg shrink-0">
+            <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <Zap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>{t("brd_host_step2", "2. Seans Süresi ve Baraj Hedefi")}</span>
             </h2>
 
-            <div className="flex flex-wrap gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {[
                 { id: "boss_barrage", label: t("brd_host_g1_t", "🐉 10.000 HP Canavar Barajı"), desc: t("brd_host_g1_d", "Canavar ölünceye kadar") },
                 { id: "3m", label: t("brd_host_g2_t", "⏱️ 3 Dakikalık Hızlı Tur"), desc: t("brd_host_g2_d", "Zamana karşı hızlı sprint") },
                 { id: "5m", label: t("brd_host_g3_t", "⏱️ 5 Dakikalık Tam Karşılaşma"), desc: t("brd_host_g3_d", "Kapsamlı pratik ve yarış") },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setDurationGoal(opt.id)}
-                  className={`px-4 py-3 rounded-2xl border text-left transition cursor-pointer ${
-                    durationGoal === opt.id
-                      ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/30 font-bold"
-                      : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
-                  }`}
-                >
-                  <span className="text-xs sm:text-sm font-black block">{opt.label}</span>
-                  <span className="text-[10px] text-slate-400">{opt.desc}</span>
-                </button>
-              ))}
+              ].map((opt) => {
+                const isSelected = durationGoal === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-theme-preserve={isSelected ? "dark" : undefined}
+                    onClick={() => setDurationGoal(opt.id)}
+                    className={`py-2 px-3 rounded-xl border text-left transition cursor-pointer ${
+                      isSelected
+                        ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/30 font-bold"
+                        : "bg-slate-50 border-slate-300 hover:border-indigo-400 text-slate-900 dark:bg-slate-800/90 dark:border-slate-700 dark:hover:border-indigo-400 dark:text-slate-100"
+                    }`}
+                  >
+                    <span
+                      className={`text-xs font-bold block leading-snug ${
+                        isSelected ? "text-white" : "text-slate-900 dark:text-white"
+                      }`}
+                    >
+                      {opt.label}
+                    </span>
+                    <span
+                      className={`text-[11px] block mt-0.5 leading-snug ${
+                        isSelected ? "text-indigo-100" : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {opt.desc}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* C) CANLI BAĞLANAN OYUNCULAR ŞERİDİ */}
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-                <Users className="w-4 h-4 text-emerald-400" />
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5 shadow-lg flex-1 min-h-[110px] lg:overflow-hidden">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>{t("brd_host_step3", "3. Bağlanan Oyuncular")} ({students.length})</span>
               </h2>
-              <span className="text-xs text-emerald-400 font-bold flex items-center gap-1">
+              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
                 <span>{t("brd_host_live_conn", "Canlı Bağlantı Açık")}</span>
               </span>
             </div>
 
-            {/* Oyuncu Avatar Rozetleri veya Şık Canlı Bekleme Sahnesi */}
             {students.length === 0 ? (
-              <div className="py-8 px-6 rounded-2xl bg-slate-950/70 border border-dashed border-slate-800 flex flex-col items-center justify-center text-center space-y-3">
-                <div className="flex items-center gap-3">
-                  <span className="relative flex h-3 w-3">
+              <div className="flex-1 min-h-0 py-3 px-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-dashed border-slate-300 dark:border-slate-800 flex flex-col items-center justify-center text-center gap-1.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="relative flex h-2.5 w-2.5">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                   </span>
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-inner">
-                    <Users className="w-5 h-5" />
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                    <Users className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="space-y-1 max-w-md">
-                  <p className="text-sm sm:text-base font-bold text-white">
+                <div className="space-y-0.5 max-w-md">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     {t("brd_host_waiting_title", "Oyuncuların katılması bekleniyor...")}
                   </p>
-                  <p className="text-xs text-slate-400 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
                     {t(
                       "brd_host_waiting_sub",
                       "Yukarıdaki Oda Kodunu (PIN) paylaşın; katılan oyuncular kendi avatarlarıyla anında burada görünecek."
@@ -510,14 +621,14 @@ function HostConsoleContent() {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 max-h-48 overflow-y-auto pr-1">
+              <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pr-1 content-start">
                 {students.map((st) => (
                   <div
                     key={st.id}
-                    className="p-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2 text-xs animate-in fade-in duration-300"
+                    className="p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-2 text-xs animate-in fade-in duration-300"
                   >
-                    <span className="text-lg">{st.avatar}</span>
-                    <span className="font-bold text-white truncate max-w-[90px]">
+                    <span className="text-base">{st.avatar}</span>
+                    <span className="font-bold text-slate-900 dark:text-white truncate max-w-[90px]">
                       {st.name}
                     </span>
                   </div>
@@ -526,25 +637,26 @@ function HostConsoleContent() {
             )}
           </div>
 
-          {/* D) DOKUNMATİK DEV OYUNU BAŞLAT BUTONU (~56px) */}
+          {/* D) OYUNU BAŞLAT BUTONU (KOMPAKT & KESİLMEZ) */}
           <button
             type="button"
             disabled={students.length === 0}
             onClick={handleStartGame}
-            className={`w-full h-16 rounded-3xl font-black text-base sm:text-lg flex items-center justify-center gap-3 transition tracking-wide ${
+            data-theme-preserve={students.length > 0 ? "dark" : undefined}
+            className={`w-full h-12 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2.5 transition tracking-wide shrink-0 ${
               students.length === 0
-                ? "bg-slate-800 border border-slate-700 text-slate-300 opacity-60 cursor-not-allowed"
-                : "bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 hover:from-emerald-400 hover:to-indigo-500 text-slate-950 shadow-xl shadow-emerald-500/25 active:scale-98 cursor-pointer"
+                ? "bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-not-allowed"
+                : "bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 hover:from-emerald-400 hover:to-indigo-500 text-white shadow-xl shadow-emerald-500/25 active:scale-[0.99] cursor-pointer"
             }`}
           >
             {students.length === 0 ? (
               <>
-                <Radio className="w-5 h-5 text-emerald-400 animate-pulse" />
+                <Radio className="w-4 h-4 text-emerald-600 dark:text-emerald-400 animate-pulse" />
                 <span>{t("brd_host_waiting_btn", "Waiting for Players...")}</span>
               </>
             ) : (
               <>
-                <Play className="w-6 h-6 fill-slate-950" />
+                <Play className="w-5 h-5 fill-white" />
                 <span>{t("brd_host_start", "▶️ CANLI OYUNU BAŞLAT")}</span>
               </>
             )}

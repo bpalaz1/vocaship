@@ -36,6 +36,7 @@ import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
 import SendMaterialModal from "../components/classroom/SendMaterialModal";
 import ProUpgradeModal from "../components/classroom/ProUpgradeModal";
 import JoinClassModal from "../components/classroom/JoinClassModal";
+import { normalizePinCode, parsePinPrefix } from "../utils/pinCodes";
 import { useProfile } from "../context/ProfileContext";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -622,17 +623,43 @@ function ClassroomContent() {
     }
   };
 
-  // 3. Öğrenci PIN ile Katılım -> Backend join-by-pin doğrulaması sonrası yetkiliyse tahtaya, ödemesiz/kayıtsızsa /join/[slug] ödeme kapısına yönlendir
+  // 3. Öğrenci PIN ile Katılım -> İlk 3 harfe göre akıllı yönlendirme (CLB/GAM/WRD/STR), CLS için backend join-by-pin
   const handleStudentJoin = async (pinOverride?: string) => {
-    const clean = String(pinOverride ?? studentPin).trim().toUpperCase();
+    const clean = normalizePinCode(String(pinOverride ?? studentPin));
     if (!clean) return;
+
+    const parsed = parsePinPrefix(clean);
+    if (parsed.prefix === "CLB") {
+      setShowJoinPinModal(false);
+      setStudentPin("");
+      router.push(`/events/${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "GAM") {
+      setShowJoinPinModal(false);
+      setStudentPin("");
+      router.push(`/games?join=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "WRD") {
+      setShowJoinPinModal(false);
+      setStudentPin("");
+      router.push(`/?join=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "STR") {
+      setShowJoinPinModal(false);
+      setStudentPin("");
+      router.push(`/reading?join=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
 
     try {
       const res = await fetch(`${API_BASE}/api/v1/classroom/join-by-pin`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          pin: clean,
+          pin: parsed.normalized,
           user_id: currentUserId || undefined,
         }),
       });

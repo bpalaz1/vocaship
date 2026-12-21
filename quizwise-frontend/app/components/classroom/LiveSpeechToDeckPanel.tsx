@@ -47,7 +47,7 @@ export default function LiveSpeechToDeckPanel({
   errorMessage,
   role = "student",
   classId = "cls-1",
-  classCode = "VRG-2535",
+  classCode = "CLS-7K9W",
   className = "10-A • C1 Project Controls",
   onRemoveWord,
   onClearWords,

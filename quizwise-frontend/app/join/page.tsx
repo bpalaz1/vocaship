@@ -178,7 +178,7 @@ function JoinContent() {
           <div className="text-center space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-mono font-bold text-xs">
               <Tv className="w-3.5 h-3.5" />
-              <span>{t("join_cls_code_lbl", "Sınıf Kodu:")} {codeParam || "VRG-2535"}</span>
+              <span>{t("join_cls_code_lbl", "Sınıf Kodu:")} {codeParam || "CLS-7K9W"}</span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">

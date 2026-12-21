@@ -147,7 +147,7 @@ const VOCABULARY_DICTIONARY: Record<
 
 export function useLiveTranscription({
   sessionId = "live-session-1",
-  classCode = "VRG-2535",
+  classCode = "CLS-7K9W",
   isTeacher = false,
   lang = "en-US",
   onNewWord,

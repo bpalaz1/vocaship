@@ -352,7 +352,7 @@ export default function SplitScreenDuelPage() {
             </button>
 
             <Link
-              href="/classroom/host"
+              href="/games/lobby"
               className="h-14 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm flex items-center gap-2 transition"
             >
               <School className="w-4 h-4" />
@@ -381,7 +381,7 @@ export default function SplitScreenDuelPage() {
       <header className="h-16 bg-slate-900 border-b-2 border-slate-800 px-4 flex items-center justify-between shrink-0 shadow-lg z-20">
         <div className="flex items-center gap-2">
           <Link
-            href="/classroom/host"
+            href="/games/lobby"
             className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
             title={t("brd_duel_back_lobby", "Lobiye Dön")}
           >

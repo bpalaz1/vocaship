@@ -41,6 +41,7 @@ import AvatarPickerModal from "../components/profile/AvatarPickerModal";
 import GameCard, { GameCardItem } from "../components/games/GameCard";
 import GameModeSelectModal from "../components/games/GameModeSelectModal";
 import JoinCodeModal from "../components/games/JoinCodeModal";
+import LiveGameJoinOverlay from "../components/games/LiveGameJoinOverlay";
 import ChestShopModal from "../components/shop/ChestShopModal";
 import { CHESTS } from "../data/chestItems";
 import { getLocalizedChestInfo } from "../data/collectionLocales";
@@ -246,6 +247,12 @@ export default function GamesPage() {
   // Modallar
   const [selectedModeForDialog, setSelectedModeForDialog] = useState<GameMode | null>(null);
   const [isJoinCodeModalOpen, setIsJoinCodeModalOpen] = useState(false);
+  const [initialJoinCode, setInitialJoinCode] = useState("");
+  const [joinedLiveRoom, setJoinedLiveRoom] = useState<{
+    roomCode: string;
+    mode?: string | null;
+  } | null>(null);
+  const [guestPlayerId, setGuestPlayerId] = useState<string>("guest-player");
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isClassLeaderboardOpen, setIsClassLeaderboardOpen] = useState(false);
   const [isChestModalOpen, setIsChestModalOpen] = useState(false);
@@ -255,6 +262,7 @@ export default function GamesPage() {
   const [mistakesCount, setMistakesCount] = useState(0);
   const [isRevengeModalOpen, setIsRevengeModalOpen] = useState(false);
   const [isGrandmasterModalOpen, setIsGrandmasterModalOpen] = useState(false);
+  const [savedGrandmaster, setSavedGrandmaster] = useState(false);
 
   // Kullanıcı Altın & XP Durumu
   const [userProfile, setUserProfile] = useState<{
@@ -398,14 +406,35 @@ export default function GamesPage() {
 
     // URL üzerinden ?tab=shop veya #shop gelirse 3 sekmeli Sandık & Başarı Merkezi'ni doğrudan aç
     if (typeof window !== "undefined") {
+      try {
+        let gid = sessionStorage.getItem("vocaship_guest_player_id");
+        if (!gid) {
+          gid = `guest-${Math.random().toString(36).slice(2, 8)}`;
+          sessionStorage.setItem("vocaship_guest_player_id", gid);
+        }
+        setGuestPlayerId(gid);
+      } catch {}
+
       const params = new URLSearchParams(window.location.search);
       if (params.get("tab") === "shop" || window.location.hash === "#shop") {
         setIsChestModalOpen(true);
       }
+      const urlJoinRoom = (params.get("join") || params.get("joinCode"))?.trim();
+      const urlMode = params.get("mode")?.trim() || null;
+      if (urlJoinRoom) {
+        setJoinedLiveRoom({
+          roomCode: urlJoinRoom.toUpperCase(),
+          mode: urlMode,
+        });
+      }
 
       const savedGm = localStorage.getItem("vocaship_grandmaster") === "true";
       const gmCelebrated = localStorage.getItem("vocaship_gm_celebrated") === "true";
+      if (savedGm) {
+        setSavedGrandmaster(true);
+      }
       if (learnedWordsCount >= 1000 || savedGm) {
+        setSavedGrandmaster(true);
         if (!savedGm) {
           localStorage.setItem("vocaship_grandmaster", "true");
         }
@@ -456,7 +485,7 @@ export default function GamesPage() {
     setSelectedModeForDialog(null);
     const isEducator = Boolean(user?.isEducator || user?.role === "teacher" || user?.role === "educator");
     if (isEducator) {
-      router.push("/classroom/host?game=" + mode);
+      router.push("/games/lobby?game=" + encodeURIComponent(mode));
     } else {
       setIsJoinCodeModalOpen(true);
     }
@@ -529,9 +558,7 @@ export default function GamesPage() {
     return toFlashcardItems(activeCards);
   }, [activeCards]);
 
-  const isGrandmaster =
-    learnedWordsCount >= 1000 ||
-    (typeof window !== "undefined" && localStorage.getItem("vocaship_grandmaster") === "true");
+  const isGrandmaster = learnedWordsCount >= 1000 || savedGrandmaster;
 
   return (
     <div
@@ -813,12 +840,46 @@ export default function GamesPage() {
       {/* 4. Canlı Katılım Kodu Giriş Modalı */}
       <JoinCodeModal
         isOpen={isJoinCodeModalOpen}
+        initialCode={initialJoinCode}
         onClose={() => setIsJoinCodeModalOpen(false)}
         onJoinSuccess={(shareData) => {
           setIsJoinCodeModalOpen(false);
-          router.push("/classroom?joinCode=" + encodeURIComponent(shareData?.code || ""));
+          const code = String(shareData?.code || "").trim().toUpperCase();
+          if (code.startsWith("GAM-")) {
+            setJoinedLiveRoom({ roomCode: code, mode: shareData?.mode || "coop_boss" });
+          } else {
+            router.push("/classroom?joinCode=" + encodeURIComponent(code));
+          }
         }}
       />
+
+      {/* 4.2 QR / Davet Linki ile Doğrudan Canlı Oyun Odasına Bağlanma Ekranı */}
+      {joinedLiveRoom && !activeGame && (
+        <LiveGameJoinOverlay
+          roomCode={joinedLiveRoom.roomCode}
+          initialMode={joinedLiveRoom.mode}
+          playerId={user?.id || profileData?.id || guestPlayerId}
+          playerName={
+            profileData?.full_name ||
+            profileData?.username ||
+            user?.fullName ||
+            user?.username ||
+            t("games_explorer_fallback", "Misafir Oyuncu")
+          }
+          playerAvatar="🦊"
+          onLaunchGame={(mode) => {
+            if (activeCards.length === 0) {
+              setActiveCards(DEFAULT_GAME_WORDS);
+            }
+            setJoinedLiveRoom(null);
+            setActiveGame(mode);
+          }}
+          onLeaveRoom={() => {
+            setJoinedLiveRoom(null);
+            router.replace("/games");
+          }}
+        />
+      )}
 
       {/* 4.5 Tek Merkez: Sandık Mağazası & Başarı Merkezi Modalı */}
       <ChestShopModal

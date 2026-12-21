@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { X, ArrowRight, Loader2, KeyRound, AlertCircle, Sparkles } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 import { API_BASE, resilientFetch } from "../config";
 import { extractJoinPinFromInput } from "./classroom/JoinClassModal";
+import { normalizePinCode, parsePinPrefix } from "../utils/pinCodes";
 
 interface JoinCodeModalProps {
     isOpen: boolean;
@@ -13,6 +15,7 @@ interface JoinCodeModalProps {
 }
 
 export default function JoinCodeModal({ isOpen, onClose, onJoinSuccess }: JoinCodeModalProps) {
+    const router = useRouter();
     const { t } = useLanguage();
     const [code, setCode] = useState("");
     const [loading, setLoading] = useState(false);
@@ -44,17 +47,41 @@ export default function JoinCodeModal({ isOpen, onClose, onJoinSuccess }: JoinCo
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        const trimmed = code.trim().toUpperCase();
+        const trimmed = normalizePinCode(code);
         if (!trimmed) {
-            setError(t("error_enter_pin", "Lütfen 6 haneli katılım kodunu girin."));
+            setError(t("error_enter_pin", "Lütfen geçerli bir katılım kodu girin."));
             return;
         }
 
+        const parsed = parsePinPrefix(trimmed);
         setLoading(true);
         setError(null);
 
         try {
-            const res = await resilientFetch(`${API_BASE}/api/v1/share/${encodeURIComponent(trimmed)}`);
+            // Ön eke göre akıllı yönlendirme (CLS -> /classroom, GAM -> /games, CLB -> /events, STR -> /reading, WRD -> /)
+            if (parsed.prefix === "CLS") {
+                setCode("");
+                onClose();
+                router.push(`/join/${encodeURIComponent(parsed.normalized)}`);
+                return;
+            }
+
+            if (parsed.prefix === "GAM") {
+                setCode("");
+                onClose();
+                router.push(`/games?join=${encodeURIComponent(parsed.normalized)}`);
+                return;
+            }
+
+            if (parsed.prefix === "CLB") {
+                setCode("");
+                onClose();
+                router.push(`/events/${encodeURIComponent(parsed.normalized)}`);
+                return;
+            }
+
+            const shareCode = normalizePinCode(trimmed, parsed.prefix === "STR" ? "STR" : "WRD");
+            const res = await resilientFetch(`${API_BASE}/api/v1/share/${encodeURIComponent(shareCode)}`);
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
                 throw new Error(errData.detail || t("error_connection_failed", "Geçersiz veya süresi dolmuş katılım kodu."));
@@ -64,6 +91,9 @@ export default function JoinCodeModal({ isOpen, onClose, onJoinSuccess }: JoinCo
             onJoinSuccess(data);
             setCode("");
             onClose();
+            if (parsed.prefix === "STR") {
+                router.push(`/reading?join=${encodeURIComponent(shareCode)}`);
+            }
         } catch (err: any) {
             setError(err.message || t("error_connection_failed", "Bağlantı sağlanamadı. Lütfen kodu kontrol edin."));
         } finally {
@@ -109,7 +139,7 @@ export default function JoinCodeModal({ isOpen, onClose, onJoinSuccess }: JoinCo
                             <input
                                 type="text"
                                 autoFocus
-                                placeholder={t("placeholder_join_pin", "Örn: QW-8492 veya 8492")}
+                                placeholder={t("placeholder_join_pin", "Örn: WRD-5T2N veya CLS-7K9W")}
                                 value={code}
                                 onPaste={handleCodePaste}
                                 onChange={handleCodeChange}
@@ -117,7 +147,7 @@ export default function JoinCodeModal({ isOpen, onClose, onJoinSuccess }: JoinCo
                             />
                         </div>
                         <p className="text-[11px] text-slate-500 text-center">
-                            {t("hint_join_pin", "\"QW-\" yazmadan yalnızca 4 haneli numarayı da girebilirsiniz.")}
+                            {t("hint_join_pin", "CLS- (Sınıf), GAM- (Oyun), WRD- (Deste), CLB- (Kulüp), STR- (Hikaye) kodlarını doğrudan girebilirsiniz.")}
                         </p>
                     </div>
 

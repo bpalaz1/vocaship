@@ -18,7 +18,7 @@ type JoinTabMode = "pin" | "qr";
 
 /**
  * Yapıştırılan tam davet URL'sinden (?join=..., /join/..., /events/...) veya ham metinden
- * temiz PIN / slug kodunu ayıklar (örn. https://vocaship.vercel.app/join/VRG-2535 -> VRG-2535).
+ * temiz PIN / slug kodunu ayıklar (örn. https://vocaship.vercel.app/join/CLS-7K9W -> CLS-7K9W).
  */
 export function extractJoinPinFromInput(rawValue: string): string {
   const text = String(rawValue || "").trim();
@@ -128,7 +128,7 @@ function parseScannedQrPayload(
     // URL değilse doğrudan PIN olarak devam et
   }
 
-  // 2. Doğrudan PIN kodu (örn. PEF-842 veya PEF842)
+  // 2. Doğrudan PIN kodu (örn. CLS-7K9W veya CLS7K9W)
   const cleanedPin = text.replace(/\s+/g, "").toUpperCase();
   if (/^[A-Z0-9-]{4,20}$/.test(cleanedPin)) {
     return { type: "pin", pin: cleanedPin };
@@ -430,7 +430,7 @@ export default function JoinClassModal({
           <form onSubmit={handlePinFormSubmit} className="space-y-3 pt-1">
             <input
               type="text"
-              placeholder={t("cls_pin_ph", "Örn: PEF-842")}
+              placeholder={t("cls_pin_ph", "Örn: CLS-7K9W")}
               value={studentPin}
               onPaste={(e) => {
                 e.preventDefault();

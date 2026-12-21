@@ -18,6 +18,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
+import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
 
 export interface ClassLiveQRModalProps {
   isOpen: boolean;
@@ -42,16 +43,10 @@ export default function ClassLiveQRModal({
   const resolvedClassName = className || t("cls_card_live", "Canlı Ders");
   const [copied, setCopied] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [origin, setOrigin] = useState(() =>
-    typeof window !== "undefined"
-      ? window.location.origin
-      : (process.env.NEXT_PUBLIC_APP_URL || "https://vocaship.vercel.app").replace(/\/+$/, "")
-  );
+  const [origin, setOrigin] = useState<string>(getInitialJoinBaseUrl);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
+    setOrigin(getJoinBaseUrl());
   }, []);
 
   // Fullscreen event listener

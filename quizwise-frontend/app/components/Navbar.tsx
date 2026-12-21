@@ -207,14 +207,20 @@ export default function Navbar() {
       href: "/games",
       icon: Gamepad2,
       emoji: "🎮",
-      isActive: pathname.startsWith("/games"),
+      isActive:
+        pathname.startsWith("/games") ||
+        pathname.startsWith("/classroom/host") ||
+        pathname.includes("/lobby"),
     },
     {
       name: t("nav_classrooms", "Sınıflarım"),
       href: "/classroom",
       icon: GraduationCap,
       emoji: "🎓",
-      isActive: pathname.startsWith("/classroom"),
+      isActive:
+        pathname.startsWith("/classroom") &&
+        !pathname.startsWith("/classroom/host") &&
+        !pathname.includes("/lobby"),
     },
     {
       name: t("nav_clubs", "Kulüpler"),

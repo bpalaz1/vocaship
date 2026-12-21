@@ -847,11 +847,12 @@ function WritingStudioContent() {
 
   const [sourceType, setSourceType] = useState<SourceType>(initialSource);
   const [splitMode, setSplitMode] = useState<SplitMode>("side_by_side");
-  const [activeLevel, setActiveLevel] = useState<CEFRLevel>(() =>
-    readProfileTargetLevel(userProfile)
-  );
+  const [hasMounted, setHasMounted] = useState<boolean>(false);
+  // SSR ve ilk istemci render'ında birebir aynı değerle başla; gerçek seviye mount sonrası localStorage/profilden okunur
+  const [activeLevel, setActiveLevel] = useState<CEFRLevel>("B1");
 
   useEffect(() => {
+    setHasMounted(true);
     const syncLevel = () => {
       setActiveLevel(readProfileTargetLevel(userProfile));
     };
@@ -1049,8 +1050,8 @@ function WritingStudioContent() {
       }
     }
 
-    // 3. localStorage içindeki quizwise_progress_* (devam eden / tamamlanan hikayeler)
-    if (typeof window !== "undefined") {
+    // 3. localStorage içindeki quizwise_progress_* (yalnızca mount sonrası okuyarak SSR hydration uyumunu koru)
+    if (hasMounted && typeof window !== "undefined") {
       try {
         const progressIds = new Set<string>();
         for (let i = 0; i < localStorage.length; i++) {
@@ -1075,7 +1076,7 @@ function WritingStudioContent() {
     }
 
     return Array.from(map.values());
-  }, [userStories, t]);
+  }, [userStories, t, hasMounted]);
 
   const handleSelectStory = useCallback(
     (storyId: string) => {
@@ -1546,12 +1547,20 @@ function WritingStudioContent() {
     } catch {}
   };
 
+  const isSideBySide = splitMode === "side_by_side";
+
   return (
-    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 bg-[#0B0F19] text-slate-100">
-      {/* 1. ÜST KONTROL ŞERİDİ (TEK SATIR) */}
+    <main
+      className={`flex-1 w-full max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3 bg-[#0B0F19] text-slate-100 ${
+        isSideBySide
+          ? "lg:h-[calc(100dvh-76px)] lg:max-h-[calc(100dvh-76px)] lg:overflow-hidden"
+          : "pb-10"
+      }`}
+    >
+      {/* 1. ÜST KONTROL ŞERİDİ (KOMPAKT TEK SATIR) */}
       <header
         data-theme-preserve="dark"
-        className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg text-white"
+        className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg text-white shrink-0"
       >
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 pr-2 mr-1 border-r border-slate-700/80">
@@ -1603,8 +1612,8 @@ function WritingStudioContent() {
           <button
             type="button"
             onClick={() => setSplitMode("side_by_side")}
-            className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
-              splitMode === "side_by_side"
+            className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
+              isSideBySide
                 ? "bg-indigo-600 text-white shadow-sm"
                 : "text-slate-400 hover:text-white"
             }`}
@@ -1615,8 +1624,8 @@ function WritingStudioContent() {
           <button
             type="button"
             onClick={() => setSplitMode("top_bottom")}
-            className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
-              splitMode === "top_bottom"
+            className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
+              !isSideBySide
                 ? "bg-indigo-600 text-white shadow-sm"
                 : "text-slate-400 hover:text-white"
             }`}
@@ -1629,15 +1638,21 @@ function WritingStudioContent() {
 
       {/* 2. BÖLÜNEBİLİR ÇALIŞMA ALANI */}
       <div
-        className={`grid gap-5 items-start ${
-          splitMode === "side_by_side" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"
-        }`}
+        className={
+          isSideBySide
+            ? "flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4"
+            : "grid grid-cols-1 gap-4 items-start"
+        }
       >
         {/* SOL / ÜST PANEL: YAZIM MASASI */}
-        <section className="min-w-0 overflow-hidden rounded-3xl bg-slate-900/90 border border-slate-800 p-5 shadow-xl space-y-4">
+        <section
+          className={`min-w-0 rounded-2xl sm:rounded-3xl bg-slate-900/90 border border-slate-800 p-4 shadow-xl flex flex-col gap-2.5 ${
+            isSideBySide ? "lg:h-full lg:min-h-0 lg:overflow-hidden" : ""
+          }`}
+        >
           {/* Hikaye Seçici & Referans Kartı (Yalnızca Hikayeden aktifken) */}
           {sourceType === "story" && (
-            <div className="space-y-2.5 min-w-0">
+            <div className="space-y-1.5 min-w-0 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-xs font-semibold text-slate-400 shrink-0">{t("wr_select_story", "Hikaye Seç:")}</span>
                 <select
@@ -1654,11 +1669,11 @@ function WritingStudioContent() {
                 </select>
               </div>
               {selectedStorySummary && (
-                <div className="p-3 rounded-2xl bg-indigo-100/70 dark:bg-indigo-950/30 border border-indigo-300 dark:border-indigo-500/30 space-y-1">
-                  <div className="text-xs font-bold text-indigo-900 dark:text-indigo-300">
+                <div className="px-3 py-2 rounded-xl bg-indigo-100/70 dark:bg-indigo-950/30 border border-indigo-300 dark:border-indigo-500/30 space-y-0.5">
+                  <div className="text-xs font-bold text-indigo-900 dark:text-indigo-300 truncate">
                     📖 {sourceTitle}
                   </div>
-                  <p className="text-[11px] sm:text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug line-clamp-2">
                     {selectedStorySummary}
                   </p>
                 </div>
@@ -1668,7 +1683,7 @@ function WritingStudioContent() {
 
           {/* Deste Seçici (Yalnızca Destemden aktifken) */}
           {sourceType === "deck" && decks.length > 0 && (
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 shrink-0">
               <span className="text-xs font-semibold text-slate-400 shrink-0">{t("wr_select_deck", "Deste:")}</span>
               <select
                 value={selectedDeckId}
@@ -1691,15 +1706,15 @@ function WritingStudioContent() {
           )}
 
           {/* Görev & Canlı Yeşil Kelime Havuzu */}
-          <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
-            <div className="flex items-start justify-between gap-3 p-3 rounded-xl bg-indigo-100/90 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-500/40 font-semibold">
-              <p className="text-xs sm:text-sm leading-snug">
+          <div className="p-2.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2 shrink-0">
+            <div className="flex items-start justify-between gap-2.5 px-3 py-2 rounded-xl bg-indigo-100/90 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-500/40 font-semibold">
+              <p className="text-xs leading-snug">
                 {taskPrompt}
               </p>
               <button
                 type="button"
                 onClick={handleRefreshSection}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 border border-amber-500/40 font-bold text-[11px] transition cursor-pointer shrink-0 active:scale-95"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 border border-amber-500/40 font-bold text-[11px] transition cursor-pointer shrink-0 active:scale-95"
                 title={t("wr_refresh_section_tip", "Soruyu ve cümle başlatıcıları yenile")}
               >
                 <RefreshCw className="w-3 h-3" />
@@ -1708,11 +1723,11 @@ function WritingStudioContent() {
             </div>
 
             {targetWords.length === 0 ? (
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
                 {t("wr_no_target_words", "Hedef kelimelerle çalışmak için yukarıdan bir Hikaye, Konuşma veya Deste seçin (veya doğrudan serbest yazın).")}
               </p>
             ) : (
-              <div className="flex flex-wrap items-center gap-2 relative">
+              <div className="flex flex-wrap items-center gap-1.5 relative">
                 {targetWords.slice(0, 5).map((item) => {
                   const isUsed = matchedWordsSet.has(item.word.toLowerCase());
                   return (
@@ -1724,7 +1739,7 @@ function WritingStudioContent() {
                           prev?.word === item.word ? null : item
                         )
                       }
-                      className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer flex items-center gap-1 ${
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold border transition cursor-pointer flex items-center gap-1 ${
                         isUsed
                           ? "bg-emerald-100 border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-400 dark:text-emerald-200 shadow-sm shadow-emerald-500/20"
                           : "bg-slate-200 border-slate-400 text-slate-900 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100 hover:border-indigo-500"
@@ -1739,15 +1754,15 @@ function WritingStudioContent() {
             )}
 
             {selectedWordPopup && (
-              <div className="p-2.5 rounded-xl bg-slate-900 border border-indigo-500/40 text-xs space-y-1 animate-in fade-in duration-150">
-                <div className="flex items-center justify-between">
+              <div className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-indigo-500/40 text-xs space-y-0.5 animate-in fade-in duration-150">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-indigo-800 dark:text-indigo-300">{selectedWordPopup.word}</span>
-                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold truncate">
                     {selectedWordPopup.meaning || t("wr_meaning_hint_fallback", "Anlam için yazmaya devam edin")}
                   </span>
                 </div>
                 {selectedWordPopup.example && (
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 italic">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 italic line-clamp-1">
                     &ldquo;{selectedWordPopup.example}&rdquo;
                   </p>
                 )}
@@ -1755,7 +1770,7 @@ function WritingStudioContent() {
             )}
           </div>
 
-          {/* Ferah Editör */}
+          {/* Esnek Yazım Editörü */}
           <textarea
             ref={textareaRef}
             value={text}
@@ -1767,12 +1782,20 @@ function WritingStudioContent() {
               "wr_editor_placeholder",
               "Cümlelerini buraya yaz... Hedef kelimeleri kullandıkça yukarıdaki etiketler yeşile dönecek."
             )}
-            className="w-full min-h-[220px] rounded-2xl bg-slate-950 border border-slate-800 focus:border-indigo-500 p-4 text-base sm:text-lg leading-relaxed text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-y"
+            className={`w-full rounded-2xl bg-slate-950 border border-slate-800 focus:border-indigo-500 p-3.5 text-sm sm:text-base leading-relaxed text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${
+              isSideBySide
+                ? "flex-1 min-h-[110px] resize-none"
+                : "min-h-[200px] resize-y"
+            }`}
           />
 
           {/* Fısıltı Koçu Kalıpları */}
           {showStarters && (
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5 animate-in fade-in duration-150">
+            <div
+              className={`p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 animate-in fade-in duration-150 shrink-0 ${
+                isSideBySide ? "lg:max-h-36 lg:overflow-y-auto" : ""
+              }`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300">
                   {t("wr_starters_hdr", "💡 Sentence Starters (Click to insert into editor):")}
@@ -1781,7 +1804,7 @@ function WritingStudioContent() {
                   <button
                     type="button"
                     onClick={handleRefreshSection}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 border border-amber-500/40 font-bold text-[11px] transition cursor-pointer active:scale-95"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 border border-amber-500/40 font-bold text-[11px] transition cursor-pointer active:scale-95"
                   >
                     <RefreshCw className="w-3 h-3" />
                     <span>{t("wr_btn_refresh", "Yenile")}</span>
@@ -1790,7 +1813,7 @@ function WritingStudioContent() {
                     type="button"
                     onClick={() => setShowStarters(false)}
                     aria-label={t("close", "Kapat")}
-                    className="px-2 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-amber-500/15 dark:hover:bg-slate-800/70 text-[11px] font-bold transition cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-amber-500/15 dark:hover:bg-slate-800/70 text-[11px] font-bold transition cursor-pointer"
                   >
                     ✕
                   </button>
@@ -1798,18 +1821,18 @@ function WritingStudioContent() {
               </div>
 
               {ideaSpark && (
-                <div className="px-3 py-2 rounded-xl bg-indigo-100/90 dark:bg-indigo-500/15 border border-indigo-300 dark:border-indigo-400/30 text-xs font-medium text-indigo-950 dark:text-indigo-100 leading-relaxed">
+                <div className="px-2.5 py-1.5 rounded-xl bg-indigo-100/90 dark:bg-indigo-500/15 border border-indigo-300 dark:border-indigo-400/30 text-xs font-medium text-indigo-950 dark:text-indigo-100 leading-snug">
                   ✨ {ideaSpark}
                 </div>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {sentenceStarters.map((item, idx) => (
                   <button
                     key={`${sourceType}-${activeRefreshIndex}-${idx}`}
                     type="button"
                     onClick={() => handleAppendStarter(item.starter)}
-                    className="w-full text-left px-3 py-2.5 rounded-xl bg-white/90 dark:bg-slate-950/80 hover:bg-amber-50 dark:hover:bg-slate-900 border border-amber-300/70 dark:border-slate-800 space-y-1 transition cursor-pointer"
+                    className="w-full text-left px-2.5 py-2 rounded-xl bg-white/90 dark:bg-slate-950/80 hover:bg-amber-50 dark:hover:bg-slate-900 border border-amber-300/70 dark:border-slate-800 space-y-0.5 transition cursor-pointer"
                   >
                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300/90 block">
                       {item.label}
@@ -1827,14 +1850,14 @@ function WritingStudioContent() {
           )}
 
           {analyzeError && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 font-medium">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 font-medium shrink-0">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{analyzeError}</span>
             </div>
           )}
 
-          {/* Alt Aksiyon Barı */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          {/* Alt Aksiyon Barı (Kartın Altında Her Zaman Görünür) */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-800/70 shrink-0">
             <button
               type="button"
               onClick={handleNeedIdeas}
@@ -1854,7 +1877,7 @@ function WritingStudioContent() {
                 type="button"
                 disabled={!text.trim() || isAnalyzing}
                 onClick={handleAnalyze}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer"
               >
                 {isAnalyzing ? (
                   <>
@@ -1873,11 +1896,15 @@ function WritingStudioContent() {
         </section>
 
         {/* SAĞ / ALT PANEL: ANALİZ & KARNE */}
-        <section className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 shadow-xl space-y-4">
+        <section
+          className={`min-w-0 rounded-2xl sm:rounded-3xl bg-slate-900/90 border border-slate-800 p-4 shadow-xl flex flex-col gap-2.5 ${
+            isSideBySide ? "lg:h-full lg:min-h-0 lg:overflow-hidden" : ""
+          }`}
+        >
           {!analysisResult ? (
-            <div className="min-h-[300px] flex flex-col items-center justify-center text-center p-6 space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                <Sparkles className="w-7 h-7" />
+            <div className="flex-1 min-h-[240px] flex flex-col items-center justify-center text-center p-6 space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                <Sparkles className="w-6 h-6" />
               </div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">{t("wr_report_title", "Yazım Analizi & Karne")}</h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md leading-relaxed">
@@ -1886,14 +1913,14 @@ function WritingStudioContent() {
                 {t(
                   "wr_report_empty_suffix",
                   "butonuna bastığında yazım, gramer ve {level} akıcılık karnen burada açılacak.",
-                  { level: activeLevel }
+                  { level: hasMounted ? activeLevel : "B1" }
                 )}
               </p>
             </div>
           ) : (
-            <div className="space-y-4 animate-in fade-in duration-200">
-              {/* 1. CEFR Seviye Rozeti & Doğru Kullanılan Hedef Kelimeler */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex-1 min-h-0 flex flex-col gap-2.5 animate-in fade-in duration-200">
+              {/* 1. CEFR Seviye Rozeti & Doğru Kullanılan Hedef Kelimeler (Üstte Sabit) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
                 <div className="flex items-center gap-2">
                   <span className="px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/40 text-indigo-800 dark:text-indigo-300 text-xs font-black">
                     {t("wr_level_badge", "Yazının Seviyesi: {level}", { level: analysisResult.cefr_level })}
@@ -1903,7 +1930,7 @@ function WritingStudioContent() {
                   {(analysisResult.used_target_words || []).map((w) => (
                     <span
                       key={w}
-                      className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-400 dark:text-emerald-200 text-[11px] font-bold"
+                      className="px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-400 dark:text-emerald-200 text-[11px] font-bold"
                     >
                       ✓ {w}
                     </span>
@@ -1911,177 +1938,188 @@ function WritingStudioContent() {
                 </div>
               </div>
 
-              {/* 2. Yazım & Gramer Düzeltmeleri (Diff View) */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  {t("wr_corrections_hdr", "Yazım & Gramer Düzeltmeleri")}
-                </h3>
-                {analysisResult.corrections.length === 0 ? (
-                  <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
-                    {t("wr_no_errors", "Harika! Kritik bir yazım veya gramer hatası bulunmadı.")}
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {analysisResult.corrections.map((corr, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1"
-                      >
-                        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                          <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300 line-through">
-                            {corr.original}
-                          </span>
-                          <span className="text-slate-500">→</span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                            {corr.corrected}
-                          </span>
+              {/* Kaydırılabilir Kompakt Geri Bildirim Gövdesi */}
+              <div
+                className={`space-y-2.5 ${
+                  isSideBySide ? "flex-1 min-h-0 overflow-y-auto pr-1" : ""
+                }`}
+              >
+                {/* 2. Yazım & Gramer Düzeltmeleri (Diff View) */}
+                <div className="space-y-1.5">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                    {t("wr_corrections_hdr", "Yazım & Gramer Düzeltmeleri")}
+                  </h3>
+                  {analysisResult.corrections.length === 0 ? (
+                    <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
+                      {t("wr_no_errors", "Harika! Kritik bir yazım veya gramer hatası bulunmadı.")}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {analysisResult.corrections.map((corr, idx) => (
+                        <div
+                          key={idx}
+                          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300 line-through">
+                              {corr.original}
+                            </span>
+                            <span className="text-slate-500">→</span>
+                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                              {corr.corrected}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-700 dark:text-slate-300 leading-snug">{corr.explanation}</p>
                         </div>
-                        <p className="text-xs text-slate-700 dark:text-slate-300">{corr.explanation}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
-              {/* 3. Altın Versiyon (Dinamik Seviye Doğal Akış) & Önerilen Kelimeler */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50 via-white to-emerald-50 dark:from-indigo-950/50 dark:via-slate-950/80 dark:to-emerald-950/30 border border-indigo-200 dark:border-indigo-500/35 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                    ✨ {t("wr_gold_version", "Altın Versiyon (Hedef: {level})", { level: activeLevel })}
-                  </span>
+                {/* 3. Altın Versiyon (Dinamik Seviye Doğal Akış) & Önerilen Kelimeler */}
+                <div className="px-3 py-2.5 rounded-xl bg-gradient-to-br from-indigo-50 via-white to-emerald-50 dark:from-indigo-950/50 dark:via-slate-950/80 dark:to-emerald-950/30 border border-indigo-200 dark:border-indigo-500/35 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                      ✨ {t("wr_gold_version", "Altın Versiyon (Hedef: {level})", { level: activeLevel })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => speakPreview(analysisResult.c1_natural_version)}
+                      className="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Volume2 className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                      <span>{t("wr_listen", "Dinle")}</span>
+                    </button>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed">
+                    {analysisResult.c1_natural_version}
+                  </p>
+
+                  {analysisResult.suggested_words.length > 0 && (
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                          {t("wr_suggested_words_hdr", "Desteye Eklenebilecek Yeni Kelimeler:")}
+                        </span>
+                        {decks.length > 0 ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-600 dark:text-slate-400">{t("wr_target_deck_lbl", "Hedef Deste:")}</span>
+                            <select
+                              value={selectedDeckId}
+                              onChange={(e) => setSelectedDeckId(e.target.value)}
+                              className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] text-white focus:outline-none focus:border-indigo-500"
+                            >
+                              {decks.map((d) => (
+                                <option key={d.id} value={d.id}>
+                                  {d.title}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                            {t("wr_create_deck_first", "Önce Kelime Havuzu'ndan bir deste oluşturun")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        {analysisResult.suggested_words.map((sw) => {
+                          const isSaved = Boolean(savedSuggestedWords[sw.word]);
+                          return (
+                            <div
+                              key={sw.word}
+                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-bold text-slate-900 dark:text-white">{sw.word}</span>
+                                {sw.phonetic && (
+                                  <span className="ml-1.5 text-[10px] font-mono text-indigo-700 dark:text-indigo-300">
+                                    {sw.phonetic}
+                                  </span>
+                                )}
+                                <span className="ml-2 text-emerald-700 dark:text-emerald-300">— {sw.meaning}</span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isSaved || savingWordKey === sw.word || decks.length === 0}
+                                onClick={() => handleSaveSuggestedWord(sw)}
+                                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                                  isSaved
+                                    ? "bg-emerald-100 text-emerald-900 border border-emerald-400 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40"
+                                    : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                                }`}
+                              >
+                                {isSaved ? (
+                                  <>
+                                    <Check className="w-3 h-3" />
+                                    <span>{t("wr_added", "Eklendi")}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="w-3 h-3" />
+                                    <span>{t("wr_add_to_deck", "Desteye Ekle")}</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Opsiyonel Sınıf Ödevi Teslimi */}
+                {activeClass && (
                   <button
                     type="button"
-                    onClick={() => speakPreview(analysisResult.c1_natural_version)}
-                    className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
+                    disabled={homeworkSent || sendingHomework}
+                    onClick={handleSendHomeworkToClass}
+                    className="w-full py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                    <span>{t("wr_listen", "Dinle")}</span>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>
+                      {homeworkSent
+                        ? t("wr_hw_sent", "✓ Ödev {className} Sınıfına Gönderildi", { className: activeClass.className })
+                        : t("wr_hw_send", "📤 Ödevi Sınıfa Gönder ({className})", { className: activeClass.className })}
+                    </span>
                   </button>
-                </div>
-                <p className="text-sm text-slate-900 dark:text-slate-100 leading-relaxed">
-                  {analysisResult.c1_natural_version}
-                </p>
-
-                {analysisResult.suggested_words.length > 0 && (
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        {t("wr_suggested_words_hdr", "Desteye Eklenebilecek Yeni Kelimeler:")}
-                      </span>
-                      {decks.length > 0 ? (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-slate-600 dark:text-slate-400">{t("wr_target_deck_lbl", "Hedef Deste:")}</span>
-                          <select
-                            value={selectedDeckId}
-                            onChange={(e) => setSelectedDeckId(e.target.value)}
-                            className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-indigo-500"
-                          >
-                            {decks.map((d) => (
-                              <option key={d.id} value={d.id}>
-                                {d.title}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                          {t("wr_create_deck_first", "Önce Kelime Havuzu'ndan bir deste oluşturun")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-1.5">
-                      {analysisResult.suggested_words.map((sw) => {
-                        const isSaved = Boolean(savedSuggestedWords[sw.word]);
-                        return (
-                          <div
-                            key={sw.word}
-                            className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <span className="font-bold text-slate-900 dark:text-white">{sw.word}</span>
-                              {sw.phonetic && (
-                                <span className="ml-1.5 text-[10px] font-mono text-indigo-700 dark:text-indigo-300">
-                                  {sw.phonetic}
-                                </span>
-                              )}
-                              <span className="ml-2 text-emerald-700 dark:text-emerald-300">— {sw.meaning}</span>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={isSaved || savingWordKey === sw.word || decks.length === 0}
-                              onClick={() => handleSaveSuggestedWord(sw)}
-                              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] shrink-0 flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
-                                isSaved
-                                  ? "bg-emerald-100 text-emerald-900 border border-emerald-400 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40"
-                                  : "bg-indigo-600 hover:bg-indigo-500 text-white"
-                              }`}
-                            >
-                              {isSaved ? (
-                                <>
-                                  <Check className="w-3 h-3" />
-                                  <span>{t("wr_added", "Eklendi")}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Plus className="w-3 h-3" />
-                                  <span>{t("wr_add_to_deck", "Desteye Ekle")}</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
                 )}
               </div>
-
-              {/* 4. Opsiyonel Sınıf Ödevi Teslimi */}
-              {activeClass && (
-                <button
-                  type="button"
-                  disabled={homeworkSent || sendingHomework}
-                  onClick={handleSendHomeworkToClass}
-                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>
-                    {homeworkSent
-                      ? t("wr_hw_sent", "✓ Ödev {className} Sınıfına Gönderildi", { className: activeClass.className })
-                      : t("wr_hw_send", "📤 Ödevi Sınıfa Gönder ({className})", { className: activeClass.className })}
-                  </span>
-                </button>
-              )}
             </div>
           )}
         </section>
       </div>
 
       {/* 3. AÇILIR/KAPANIR YAZIM ARŞİVİM ÇEKMECESİ */}
-      <section className="rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <section className="rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 overflow-hidden shrink-0">
         <button
           type="button"
           onClick={() => setArchiveOpen((prev) => !prev)}
-          className="w-full px-5 py-3.5 flex items-center justify-between text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50 transition cursor-pointer"
+          className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-bold text-slate-900 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50 transition cursor-pointer"
         >
           <span className="flex items-center gap-2">
-            <Archive className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <Archive className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
             <span>🗂️ {t("wr_archive_title", "Yazım Arşivim ({count})", { count: archiveList.length })}</span>
           </span>
           {archiveOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
 
         {archiveOpen && (
-          <div className="p-4 pt-0 space-y-2.5 border-t border-slate-200 dark:border-slate-800/80">
+          <div
+            className={`p-3 pt-2 space-y-2 border-t border-slate-200 dark:border-slate-800/80 ${
+              isSideBySide ? "lg:max-h-40 lg:overflow-y-auto" : ""
+            }`}
+          >
             {archiveList.length === 0 ? (
-              <p className="text-xs text-slate-600 dark:text-slate-400 py-3 text-center">
+              <p className="text-xs text-slate-600 dark:text-slate-400 py-2 text-center">
                 {t("wr_archive_empty", "Henüz kaydedilmiş bir yazım çalışmanız bulunmuyor.")}
               </p>
             ) : (
               archiveList.map((entry) => (
                 <div
                   key={entry.id}
-                  className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1.5"
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-bold text-indigo-700 dark:text-indigo-300">{entry.sourceTitle}</span>
