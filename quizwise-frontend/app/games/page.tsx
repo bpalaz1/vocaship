@@ -40,6 +40,7 @@ import { useAppTheme } from "../context/ThemeContext";
 import AvatarPickerModal from "../components/profile/AvatarPickerModal";
 import GameCard, { GameCardItem } from "../components/games/GameCard";
 import GameModeSelectModal from "../components/games/GameModeSelectModal";
+import { normalizePinCode } from "../utils/pinCodes";
 import JoinCodeModal from "../components/games/JoinCodeModal";
 import LiveGameJoinOverlay from "../components/games/LiveGameJoinOverlay";
 import ChestShopModal from "../components/shop/ChestShopModal";
@@ -423,7 +424,7 @@ export default function GamesPage() {
       const urlMode = params.get("mode")?.trim() || null;
       if (urlJoinRoom) {
         setJoinedLiveRoom({
-          roomCode: urlJoinRoom.toUpperCase(),
+          roomCode: normalizePinCode(urlJoinRoom, "GAM"),
           mode: urlMode,
         });
       }
@@ -877,6 +878,10 @@ export default function GamesPage() {
           onLeaveRoom={() => {
             setJoinedLiveRoom(null);
             router.replace("/games");
+          }}
+          onSwitchCode={(newCode) => {
+            setJoinedLiveRoom({ roomCode: newCode, mode: null });
+            router.replace(`/games?join=${encodeURIComponent(newCode)}`);
           }}
         />
       )}

@@ -1,5 +1,12 @@
-from typing import Optional, Dict, Any
-from fastapi import APIRouter, status, Query
+from datetime import datetime, timezone
+import logging
+from typing import Optional, Dict, Any, List
+from fastapi import APIRouter, HTTPException, status, Query
+from pydantic import BaseModel
+from app.core.database import get_db
+from app.core.pin_codes import normalize_pin_code
+
+logger = logging.getLogger("vocaship.gamification")
 from app.schemas.gamification import (
     AwardXPRequest,
     UserProfileResponse,
@@ -169,5 +176,243 @@ async def unlock_character_endpoint(payload: UnlockCharacterRequest):
         completed_stories_count=payload.completed_stories_count,
         language=payload.language,
     )
+
+
+# ==============================================================================
+# CANLI OYUN LOBİSİ (LIVE GAME LOBBY — MERKEZİ BACKEND + SUPABASE DB KAYDI)
+# ==============================================================================
+LIVE_GAME_LOBBIES: Dict[str, Dict[str, Any]] = {}
+
+
+class LiveLobbySyncRequest(BaseModel):
+    room_code: str
+    host_id: Optional[str] = None
+    host_name: Optional[str] = None
+    mode: str = "coop_boss"
+    duration_goal: str = "boss_barrage"
+    room_name: str = "Sosyal Oyun Odası"
+    status: str = "lobby"  # "lobby" | "running" | "ended"
+
+
+class LiveLobbyJoinRequest(BaseModel):
+    player_id: str
+    name: str
+    avatar: str = "🦊"
+    mode: Optional[str] = None
+
+
+class LiveLobbyLeaveRequest(BaseModel):
+    player_id: str
+
+
+def _merge_players(base_players: List[Dict[str, Any]], incoming_players: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    merged: Dict[str, Dict[str, Any]] = {}
+    for p in base_players or []:
+        pid = str(p.get("id") or "").strip()
+        if pid:
+            merged[pid] = dict(p)
+    for p in incoming_players or []:
+        pid = str(p.get("id") or "").strip()
+        if pid:
+            prev = merged.get(pid, {})
+            merged[pid] = {**prev, **p, "id": pid}
+    return list(merged.values())
+
+
+def _load_lobby_from_db(code: str) -> Optional[Dict[str, Any]]:
+    try:
+        db = get_db()
+        res = (
+            db.table("shared_items")
+            .select("*")
+            .eq("pin", code)
+            .eq("item_type", "game_lobby")
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            payload = res.data[0].get("payload")
+            if isinstance(payload, dict):
+                return payload
+    except Exception as exc:
+        logger.warning(f"[LiveLobby] DB load skipped for {code}: {exc}")
+    return None
+
+
+def _save_lobby_to_db(code: str, lobby: Dict[str, Any]) -> None:
+    try:
+        db = get_db()
+        existing = (
+            db.table("shared_items")
+            .select("pin")
+            .eq("pin", code)
+            .eq("item_type", "game_lobby")
+            .limit(1)
+            .execute()
+        )
+        if existing.data:
+            (
+                db.table("shared_items")
+                .update(
+                    {
+                        "title": lobby.get("room_name") or "Sosyal Oyun Odası",
+                        "item_id": lobby.get("host_id") or "",
+                        "payload": lobby,
+                    }
+                )
+                .eq("pin", code)
+                .eq("item_type", "game_lobby")
+                .execute()
+            )
+        else:
+            db.table("shared_items").insert(
+                {
+                    "pin": code,
+                    "item_type": "game_lobby",
+                    "item_id": lobby.get("host_id") or "",
+                    "title": lobby.get("room_name") or "Sosyal Oyun Odası",
+                    "payload": lobby,
+                    "created_at": lobby.get("created_at") or datetime.now(timezone.utc).isoformat(),
+                }
+            ).execute()
+    except Exception as exc:
+        logger.warning(f"[LiveLobby] DB save skipped for {code}: {exc}")
+
+
+def _resolve_existing_lobby(room_code: str) -> Optional[Dict[str, Any]]:
+    code = normalize_pin_code(room_code, default_prefix="GAM")
+    mem_lobby = LIVE_GAME_LOBBIES.get(code)
+    db_lobby = _load_lobby_from_db(code)
+
+    if db_lobby and mem_lobby:
+        # En güncel kaydı seç, oyuncuları kaybetmeden birleştir
+        db_ts = str(db_lobby.get("updated_at") or "")
+        mem_ts = str(mem_lobby.get("updated_at") or "")
+        newer = dict(db_lobby if db_ts >= mem_ts else mem_lobby)
+        older = mem_lobby if db_ts >= mem_ts else db_lobby
+        newer["players"] = _merge_players(older.get("players", []), newer.get("players", []))
+        LIVE_GAME_LOBBIES[code] = newer
+        return newer
+
+    if db_lobby:
+        LIVE_GAME_LOBBIES[code] = dict(db_lobby)
+        return LIVE_GAME_LOBBIES[code]
+
+    return mem_lobby
+
+
+@router.post("/lobby", status_code=status.HTTP_200_OK)
+@router.post("/lobby/sync", status_code=status.HTTP_200_OK)
+async def sync_live_lobby(payload: LiveLobbySyncRequest):
+    """Oda kurucusu (Host) canlı oyun odasını oluşturur veya mod/durum bilgilerini merkezi DB'ye senkronize eder."""
+    code = normalize_pin_code(payload.room_code, default_prefix="GAM")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    existing = _resolve_existing_lobby(code)
+
+    lobby: Dict[str, Any] = dict(existing) if existing else {
+        "room_code": code,
+        "host_id": payload.host_id or "",
+        "host_name": payload.host_name or "",
+        "mode": payload.mode or "coop_boss",
+        "duration_goal": payload.duration_goal or "boss_barrage",
+        "room_name": payload.room_name or "Sosyal Oyun Odası",
+        "status": "lobby",
+        "players": [],
+        "created_at": now_iso,
+        "updated_at": now_iso,
+    }
+
+    if payload.host_id:
+        lobby["host_id"] = payload.host_id
+    if payload.host_name:
+        lobby["host_name"] = payload.host_name
+    lobby["mode"] = payload.mode or lobby.get("mode") or "coop_boss"
+    lobby["duration_goal"] = payload.duration_goal or lobby.get("duration_goal") or "boss_barrage"
+    if payload.room_name:
+        lobby["room_name"] = payload.room_name
+    if payload.status in ("lobby", "running", "ended"):
+        lobby["status"] = payload.status
+    lobby["updated_at"] = now_iso
+
+    LIVE_GAME_LOBBIES[code] = lobby
+    _save_lobby_to_db(code, lobby)
+    return {"exists": True, **lobby}
+
+
+@router.get("/lobby/{room_code}", status_code=status.HTTP_200_OK)
+async def get_live_lobby(room_code: str):
+    """Belirli bir canlı oyun odasının durumunu, seçili modunu ve bağlı oyuncuları merkezi DB'den döner."""
+    code = normalize_pin_code(room_code, default_prefix="GAM")
+    lobby = _resolve_existing_lobby(code)
+    if not lobby:
+        return {
+            "exists": False,
+            "room_code": code,
+            "detail": f"Oda bulunamadı: {code}",
+            "mode": "coop_boss",
+            "duration_goal": "boss_barrage",
+            "room_name": "Sosyal Oyun Odası",
+            "status": "not_found",
+            "players": [],
+        }
+    return {"exists": True, **lobby}
+
+
+@router.post("/lobby/{room_code}/join", status_code=status.HTTP_200_OK)
+async def join_live_lobby(room_code: str, payload: LiveLobbyJoinRequest):
+    """QR kod veya PIN ile gelen oyuncuyu mevcut canlı oyun odasına benzersiz kimliğiyle kaydeder."""
+    code = normalize_pin_code(room_code, default_prefix="GAM")
+    lobby = _resolve_existing_lobby(code)
+    if not lobby:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Oda bulunamadı ({code}). Lütfen kodu kontrol edin veya oda kurucusunun lobiyi açtığından emin olun.",
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    pid = str(payload.player_id or "").strip() or f"guest-{int(datetime.now(timezone.utc).timestamp())}"
+    pname = str(payload.name or "").strip()[:32] or "Oyuncu"
+    pavatar = str(payload.avatar or "🦊").strip()[:8] or "🦊"
+
+    players: List[Dict[str, Any]] = list(lobby.get("players") or [])
+    existing_player = next((p for p in players if str(p.get("id")) == pid), None)
+    if existing_player:
+        existing_player["name"] = pname
+        existing_player["avatar"] = pavatar
+        existing_player["status"] = "in_game" if lobby.get("status") == "running" else "ready"
+        existing_player["last_seen"] = now_iso
+    else:
+        players.append(
+            {
+                "id": pid,
+                "name": pname,
+                "avatar": pavatar,
+                "status": "in_game" if lobby.get("status") == "running" else "ready",
+                "joined_at": now_iso,
+                "last_seen": now_iso,
+            }
+        )
+    lobby["players"] = players
+    lobby["updated_at"] = now_iso
+
+    LIVE_GAME_LOBBIES[code] = lobby
+    _save_lobby_to_db(code, lobby)
+    return {"exists": True, "joined": True, **lobby}
+
+
+@router.post("/lobby/{room_code}/leave", status_code=status.HTTP_200_OK)
+async def leave_live_lobby(room_code: str, payload: LiveLobbyLeaveRequest):
+    """Oyuncu bekleme odasından ayrıldığında listeden çıkarır."""
+    code = normalize_pin_code(room_code, default_prefix="GAM")
+    lobby = _resolve_existing_lobby(code)
+    if lobby:
+        lobby["players"] = [
+            p for p in (lobby.get("players") or []) if str(p.get("id")) != str(payload.player_id)
+        ]
+        lobby["updated_at"] = datetime.now(timezone.utc).isoformat()
+        LIVE_GAME_LOBBIES[code] = lobby
+        _save_lobby_to_db(code, lobby)
+    return {"ok": True, "room_code": code}
+
 
 

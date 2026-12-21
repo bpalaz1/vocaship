@@ -580,7 +580,7 @@ def get_live_status(class_code: Optional[str] = None):
     """
     Belirli bir sınıfın veya genel aktif canlı ders durumunu döner.
     """
-    clean_code = (class_code or "VRG-2535").replace("-", "").upper()
+    clean_code = (class_code or "CLS-7K9W").replace("-", "").upper()
     session = ACTIVE_LIVE_SESSIONS.get(clean_code)
     if not session or not (session.get("isLive") or session.get("is_live")):
         return {"is_live": False, "session": None}

@@ -12,7 +12,7 @@ class ClassroomCreateRequest(BaseModel):
 class ClassroomResponse(BaseModel):
     id: str
     name: str
-    code: str = Field(..., description="Benzersiz 6 haneli sınıf kodu, örn: VRG-2535")
+    code: str = Field(..., description="Benzersiz sınıf katılım kodu, örn: CLS-7K9W")
     student_count: int = 0
     grade_level: Optional[str] = "Intermediate"
     created_at: Optional[str] = None

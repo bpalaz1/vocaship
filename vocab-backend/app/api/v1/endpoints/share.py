@@ -1,12 +1,11 @@
 import os
-import random
-import string
 import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 from app.core.database import get_db
+from app.core.pin_codes import generate_pin_code, normalize_pin_code
 
 logger = logging.getLogger("vocaship.share")
 
@@ -27,34 +26,25 @@ class CreateShareRequest(BaseModel):
     data: Optional[Dict[str, Any]] = None
 
 
-def generate_pin() -> str:
-    """Generates a unique 6-character/digit code in 'QW-XXXX' format (e.g. 'QW-8492')."""
-    digits = "".join(random.choices(string.digits, k=4))
-    return f"QW-{digits}"
+def generate_pin(item_type: str = "deck") -> str:
+    """
+    Paylaşım türüne göre merkezi standartta benzersiz PIN üretir:
+    - story -> STR-XXXX (ör. STR-4H6Y)
+    - deck / both -> WRD-XXXX (ör. WRD-5T2N)
+    """
+    prefix = "STR" if str(item_type or "").strip().lower() == "story" else "WRD"
+
+    def _exists(candidate: str) -> bool:
+        if candidate in SHARED_STORE:
+            return True
+        return _load_from_db(candidate) is not None
+
+    return generate_pin_code(prefix, length=4, exists_fn=_exists)
 
 
 def normalize_code(code: str) -> str:
-    """Cleans and standardizes input code to 'QW-XXXX' format."""
-    cleaned = code.strip().upper()
-    # Strip URL fragments or query parameters if user pasted a link
-    if "JOIN=" in cleaned:
-        cleaned = cleaned.split("JOIN=")[-1]
-    if "?" in cleaned:
-        cleaned = cleaned.split("?")[-1]
-    if "=" in cleaned:
-        cleaned = cleaned.split("=")[-1]
-    if "&" in cleaned:
-        cleaned = cleaned.split("&")[0]
-    cleaned = cleaned.strip()
-
-    # If user typed just 4 digits e.g. "8492" -> "QW-8492"
-    if cleaned.isdigit() and len(cleaned) == 4:
-        return f"QW-{cleaned}"
-    # If user typed "QW8492" without hyphen -> "QW-8492"
-    if cleaned.startswith("QW") and len(cleaned) == 6 and cleaned[2:].isdigit():
-        return f"QW-{cleaned[2:]}"
-
-    return cleaned
+    """Girilen kodu standart XXX-XXXX formatına normalize eder."""
+    return normalize_pin_code(code, default_prefix="WRD")
 
 
 def _save_to_db(pin: str, item_type: str, item_id: Optional[str], title: str, full_payload: Dict[str, Any]):
@@ -92,17 +82,13 @@ def _load_from_db(pin: str) -> Optional[Dict[str, Any]]:
 @router.post("")
 async def create_share(payload: CreateShareRequest):
     """
-    Creates a unique 6-digit classroom/share code (e.g. 'QW-8492') for a deck or story.
+    Creates a unique share code (WRD-XXXX for decks, STR-XXXX for stories).
     Returns the PIN, shareable direct link, and full data.
     """
     db = get_db()
 
-    # 1. Generate unique PIN
-    pin = generate_pin()
-    attempts = 0
-    while pin in SHARED_STORE and attempts < 100:
-        pin = generate_pin()
-        attempts += 1
+    # 1. Generate unique PIN with collision check
+    pin = generate_pin(payload.item_type)
 
     deck_data = payload.deck or {}
     cards_data = payload.cards or payload.words or []
@@ -177,7 +163,7 @@ async def get_share_content(code: str):
     if not item:
         raise HTTPException(
             status_code=404,
-            detail=f"Geçersiz veya süresi dolmuş katılım kodu: '{code}' (Beklenen format: QW-XXXX)"
+            detail=f"Geçersiz veya süresi dolmuş katılım kodu: '{code}' (Beklenen format: WRD-XXXX veya STR-XXXX)"
         )
 
     # Ensure cards are up-to-date if item has a deck_id

@@ -24,7 +24,7 @@ class CloneSharedDeckPayload(BaseModel):
 
 def _deck_share_code(deck_id: str) -> str:
     clean = str(deck_id or "").strip().replace("-", "")
-    return f"VS-{clean[:6].upper()}"
+    return f"WRD-{clean[:6].upper()}"
 
 
 def _extract_user_field(current_user: Any, key: str, default: str = "") -> str:

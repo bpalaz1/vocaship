@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.pin_codes import PIN_ALPHABET, generate_pin_code
 from app.services.ai_service import async_call_gemini_with_fallback
 
 logger = logging.getLogger("vocaship.events")
@@ -14,8 +15,8 @@ logger = logging.getLogger("vocaship.events")
 _LAST_CLEANUP_MONO: float = 0.0
 _CLEANUP_MIN_INTERVAL_SEC: float = 30.0
 
-# Davet kodu karakter seti (karışabilecek 0/O ve 1/I hariç)
-_SLUG_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+# Davet kodu karakter seti (merkezi standart: 0, O, 1, I, L hariç)
+_SLUG_ALPHABET = PIN_ALPHABET
 
 # Hızlı yerel güvenlik ve spam/reklam filtresi
 _EVENT_MODERATION_BLOCKLIST = re.compile(
@@ -116,26 +117,20 @@ async def moderate_event_content(
 
 
 def generate_invite_slug(db: Any = None) -> str:
-    """CLB- önekiyle 5 karakterli benzersiz davet kodu üretir (Örn: CLB-84K2M)."""
-    for _ in range(12):
-        code = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(5))
-        slug = f"CLB-{code}"
+    """CLB- önekiyle benzersiz 4 karakterli kulüp davet kodu üretir (Örn: CLB-9P3R)."""
+    def _exists(slug: str) -> bool:
         if db is None:
-            return slug
-        try:
-            existing = (
-                db.table("events")
-                .select("id")
-                .eq("invite_slug", slug)
-                .limit(1)
-                .execute()
-            )
-            if not (existing.data and len(existing.data) > 0):
-                return slug
-        except Exception:
-            return slug
-    # Son çare olarak 5 karakterli rastgele kod döndür
-    return f"CLB-{''.join(secrets.choice(_SLUG_ALPHABET) for _ in range(5))}"
+            return False
+        existing = (
+            db.table("events")
+            .select("id")
+            .eq("invite_slug", slug)
+            .limit(1)
+            .execute()
+        )
+        return bool(existing.data and len(existing.data) > 0)
+
+    return generate_pin_code("CLB", length=4, exists_fn=_exists if db is not None else None)
 
 
 def _extract_missing_col_service(err_text: str) -> Optional[str]:

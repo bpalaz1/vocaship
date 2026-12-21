@@ -33,7 +33,10 @@ import CoopBossArena from "../../components/games/CoopBossArena";
 import PostGameWeakWords from "../../components/games/PostGameWeakWords";
 import ClassroomPodiumModal from "../../components/games/ClassroomPodiumModal";
 import { API_BASE } from "../../config";
+import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
+import { useGameRoomRealtime } from "../../hooks/useGameRoomRealtime";
 import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
 import { generatePinCode } from "../../utils/pinCodes";
 
@@ -48,6 +51,8 @@ interface ConnectedStudent {
 
 function HostConsoleContent() {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const { userProfile } = useProfile();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -58,6 +63,8 @@ function HostConsoleContent() {
   const [durationGoal, setDurationGoal] = useState<string>("boss_barrage"); // '3m' | '5m' | 'boss_barrage'
   const [className, setClassName] = useState<string>(() => t("brd_host_default_room", "Sosyal Oyun Odası"));
   const [classPin, setClassPin] = useState<string>("GAM-8M4X");
+  const [pinReady, setPinReady] = useState<boolean>(false);
+  const [fallbackHostId, setFallbackHostId] = useState<string>("host-session");
   const [origin, setOrigin] = useState<string>(getInitialJoinBaseUrl);
 
   // Oyun Durumu
@@ -67,17 +74,78 @@ function HostConsoleContent() {
   const [copiedPin, setCopiedPin] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
-  // Gerçek katılımcı listesi (0 oyuncu ile başlar)
-  const [students, setStudents] = useState<ConnectedStudent[]>([]);
+  // Gerçek katılımcı listesi (Backend DB + Supabase Realtime Presence birleşimi)
+  const [backendStudents, setBackendStudents] = useState<ConnectedStudent[]>([]);
   const [showPodium, setShowPodium] = useState<boolean>(false);
   const [showWeakWords, setShowWeakWords] = useState<boolean>(false);
 
+  const hostId = user?.id || userProfile?.id || fallbackHostId;
+  const hostName =
+    userProfile?.full_name ||
+    userProfile?.username ||
+    user?.fullName ||
+    user?.username ||
+    "Host";
+
   useEffect(() => {
     setOrigin(getJoinBaseUrl());
+    try {
+      let hid = sessionStorage.getItem("vocaship_host_session_id");
+      if (!hid) {
+        hid = `host-${Math.random().toString(36).slice(2, 10)}`;
+        sessionStorage.setItem("vocaship_host_session_id", hid);
+      }
+      setFallbackHostId(hid);
+
+      const savedRoom = sessionStorage.getItem("vocaship_active_game_room_pin");
+      if (savedRoom && savedRoom.startsWith("GAM-")) {
+        setClassPin(savedRoom);
+      } else {
+        const freshPin = generatePinCode("GAM", 4);
+        sessionStorage.setItem("vocaship_active_game_room_pin", freshPin);
+        setClassPin(freshPin);
+      }
+    } catch {}
+    setPinReady(true);
   }, []);
 
-  // Host oda durumunu (kod, mod, süre, status) backend'e senkronize et
+  // Ortak Supabase Realtime kanalı (game-room-${roomCode}) — Presence + Broadcast
+  const { presencePlayers, broadcastStartGame } = useGameRoomRealtime({
+    roomCode: classPin,
+    role: "host",
+    userId: hostId,
+    userName: hostName,
+    mode: selectedMode,
+    durationGoal,
+    roomName: className,
+    status: gameStatus,
+    enabled: pinReady,
+  });
+
+  // Backend DB ve Supabase Realtime Presence oyuncularını tekil olarak birleştir
+  const students: ConnectedStudent[] = React.useMemo(() => {
+    const map = new Map<string, ConnectedStudent>();
+    for (const s of backendStudents) {
+      if (s.id && s.id !== hostId) {
+        map.set(s.id, s);
+      }
+    }
+    for (const p of presencePlayers) {
+      if (p.id && p.id !== hostId) {
+        map.set(p.id, {
+          id: p.id,
+          name: p.name,
+          avatar: p.avatar || "🦊",
+          status: p.status === "in_game" ? "in_game" : "ready",
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [backendStudents, presencePlayers, hostId]);
+
+  // Host oda durumunu (kod, host_id, mod, süre, status) merkezi backend/Supabase DB'ye senkronize et
   useEffect(() => {
+    if (!pinReady) return;
     let cancelled = false;
     const syncRoom = async () => {
       try {
@@ -86,6 +154,8 @@ function HostConsoleContent() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             room_code: classPin,
+            host_id: hostId,
+            host_name: hostName,
             mode: selectedMode,
             duration_goal: durationGoal,
             room_name: className,
@@ -95,7 +165,7 @@ function HostConsoleContent() {
         if (!cancelled && res.ok) {
           const data = await res.json();
           if (Array.isArray(data?.players)) {
-            setStudents(
+            setBackendStudents(
               data.players.map((p: any) => ({
                 id: String(p.id),
                 name: String(p.name || "Oyuncu"),
@@ -111,11 +181,11 @@ function HostConsoleContent() {
     return () => {
       cancelled = true;
     };
-  }, [classPin, selectedMode, durationGoal, className, gameStatus]);
+  }, [pinReady, classPin, hostId, hostName, selectedMode, durationGoal, className, gameStatus]);
 
-  // Telefondan/QR'dan bağlanan oyuncuları canlı olarak odaya yansıt (2.5sn polling)
+  // Telefondan/QR'dan bağlanan oyuncuları backend'den de periyodik kontrol et (3sn yedek senkron)
   useEffect(() => {
-    if (gameStatus === "ended") return;
+    if (!pinReady || gameStatus === "ended") return;
     let cancelled = false;
     const pollPlayers = async () => {
       try {
@@ -126,7 +196,7 @@ function HostConsoleContent() {
         if (!cancelled && res.ok) {
           const data = await res.json();
           if (Array.isArray(data?.players)) {
-            setStudents(
+            setBackendStudents(
               data.players.map((p: any) => ({
                 id: String(p.id),
                 name: String(p.name || "Oyuncu"),
@@ -138,12 +208,12 @@ function HostConsoleContent() {
         }
       } catch {}
     };
-    const interval = setInterval(pollPlayers, 2500);
+    const interval = setInterval(pollPlayers, 3000);
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [classPin, gameStatus]);
+  }, [pinReady, classPin, gameStatus]);
 
   // Tam Ekran Aç/Kapat
   const toggleFullscreen = () => {
@@ -165,13 +235,19 @@ function HostConsoleContent() {
 
   // Yeni PIN Üret (GAM-XXXX standardı)
   const handleRegeneratePin = () => {
-    setClassPin(generatePinCode("GAM", 4));
+    const nextPin = generatePinCode("GAM", 4);
+    setBackendStudents([]);
+    setClassPin(nextPin);
+    try {
+      sessionStorage.setItem("vocaship_active_game_room_pin", nextPin);
+    } catch {}
   };
 
-  // Oyunu Başlat
+  // Oyunu Başlat (Supabase Realtime anlık yayın + Backend DB güncelleme)
   const handleStartGame = () => {
     setGameStatus("running");
     setIsPaused(false);
+    broadcastStartGame(selectedMode, durationGoal);
     try {
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.5 } });
     } catch {}

@@ -61,7 +61,7 @@ IN_MEMORY_TEACHER_STORIES: List[Dict[str, Any]] = [
         ],
         "status": "approved",
         "visibility": "class_only",
-        "share_code": "QW-T821",
+        "share_code": "WRD-5T2N",
         "created_at": "2026-10-22T10:00:00Z"
     }
 ]
@@ -73,7 +73,7 @@ IN_MEMORY_ASSIGNMENTS: List[Dict[str, Any]] = [
     {
         "id": "assign-1",
         "classroom_id": "cls-1",
-        "class_code": "VRG-2535",
+        "class_code": "CLS-7K9W",
         "title": "The Architecture of Deep Focus",
         "story_content": "Deep focus is the ability to concentrate without distraction on a demanding task. Cultivating resilience against superficial distractions is essential for complex problem solving.",
         "target_words": [
@@ -128,7 +128,7 @@ IN_MEMORY_ASSIGNMENTS: List[Dict[str, Any]] = [
     {
         "id": "assign-2",
         "classroom_id": "cls-1",
-        "class_code": "VRG-2535",
+        "class_code": "CLS-7K9W",
         "title": "FIDIC Sözleşmeleri & Delay Claims",
         "story_content": "Under FIDIC Clause 20.1, the Contractor must give notice of any claim within 28 days of becoming aware of the event.",
         "target_words": [
@@ -154,7 +154,7 @@ IN_MEMORY_ASSIGNMENTS: List[Dict[str, Any]] = [
     {
         "id": "assign-3-isolated",
         "classroom_id": "cls-2",
-        "class_code": "VRG-8492",
+        "class_code": "CLS-8M4X",
         "title": "FIDIC Dispute Adjudication Board Strategy (Yetkisiz Sınıf Ödevi)",
         "story_content": "Alternative Dispute Resolution (ADR) under multilateral development banks guidelines.",
         "target_words": [
@@ -170,28 +170,30 @@ IN_MEMORY_ASSIGNMENTS: List[Dict[str, Any]] = [
 IN_MEMORY_CLASS_MEMBERS: List[Dict[str, Any]] = []
 
 def generate_classroom_code() -> str:
-    """VRG- ile başlayan 6-8 haneli benzersiz sınıf kodu üretir (örn: VRG-2535)."""
-    digits = "".join(random.choices(string.digits, k=4))
-    return f"VRG-{digits}"
+    """CLS- önekiyle benzersiz 4 karakterli sınıf kodu üretir (örn: CLS-7K9W)."""
+    from app.core.pin_codes import generate_pin_code
+
+    def _exists(candidate: str) -> bool:
+        return any(str(c.get("code") or "").upper() == candidate for c in IN_MEMORY_CLASSES) or any(
+            str(c.get("invite_slug") or "").upper() == candidate for c in IN_MEMORY_CLASSES_V2
+        )
+
+    return generate_pin_code("CLS", length=4, exists_fn=_exists)
 
 def generate_share_code() -> str:
-    """QW- ile başlayan 6 karakterli benzersiz paylaşım kodu üretir."""
-    digits = "".join(random.choices(string.digits, k=4))
-    return f"QW-{digits}"
+    """WRD- önekiyle benzersiz paylaşım kodu üretir (örn: WRD-5T2N)."""
+    from app.core.pin_codes import generate_pin_code
+
+    return generate_pin_code("WRD", length=4)
 
 def normalize_class_code(code: str) -> str:
-    """Sınıf kodunu VRG-XXXX formatına standartlaştırır."""
-    cleaned = code.strip().upper()
-    if "-" in cleaned:
-        return cleaned
-    if cleaned.startswith("VRG") and len(cleaned) == 7:
-        return f"VRG-{cleaned[3:]}"
-    if cleaned.isdigit() and len(cleaned) == 4:
-        return f"VRG-{cleaned}"
-    return cleaned
+    """Sınıf kodunu CLS-XXXX formatına standartlaştırır."""
+    from app.core.pin_codes import normalize_pin_code
+
+    return normalize_pin_code(code, default_prefix="CLS")
 
 def create_classroom(name: str, grade_level: str = "Intermediate", db=None) -> Dict[str, Any]:
-    """Yeni bir sınıf açar ve benzersiz VRG-XXXX kodu üretir."""
+    """Yeni bir sınıf açar ve benzersiz CLS-XXXX kodu üretir."""
     cls_id = str(uuid.uuid4())
     code = generate_classroom_code()
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -759,7 +761,7 @@ def create_assignment(data: dict, db=None) -> Dict[str, Any]:
         (c for c in IN_MEMORY_CLASSES if c["id"] == classroom_id or c["code"] == classroom_id),
         None
     )
-    class_code = matching_cls["code"] if matching_cls else (classroom_id if "VRG" in classroom_id else "VRG-2535")
+    class_code = matching_cls["code"] if matching_cls else (classroom_id if "CLS" in classroom_id else "CLS-7K9W")
 
     target_words = data.get("target_words") or data.get("target_vocabulary") or []
     raw_questions = data.get("questions") or data.get("comprehension_questions") or []
@@ -1789,28 +1791,19 @@ IN_MEMORY_MATERIAL_DELIVERIES: List[Dict[str, Any]] = []
 
 
 def generate_invite_slug(db=None) -> str:
-    """Benzersiz kısa davet / PIN kodu üretir (Örn: VRG-2535 formatında 3 harf + 4 rakam)."""
-    letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-    digits = "0123456789"
-    for _ in range(50):
-        part1 = "".join(random.choices(letters, k=3))
-        part2 = "".join(random.choices(digits, k=4))
-        slug = f"{part1}-{part2}"
+    """CLS- önekiyle benzersiz kısa sınıf davet / PIN kodu üretir (Örn: CLS-7K9W)."""
+    from app.core.pin_codes import generate_pin_code
 
-        # DB ve bellek kontrolü
-        exists = False
-        if db:
-            try:
-                res = db.table("classes").select("id").eq("invite_slug", slug).execute()
-                if res.data and len(res.data) > 0:
-                    exists = True
-            except Exception:
-                pass
-        if not exists:
-            if not any(str(c.get("invite_slug") or "").upper() == slug for c in IN_MEMORY_CLASSES_V2):
-                return slug
+    def _exists(slug: str) -> bool:
+        if any(str(c.get("invite_slug") or "").upper() == slug for c in IN_MEMORY_CLASSES_V2):
+            return True
+        if db is not None:
+            res = db.table("classes").select("id").eq("invite_slug", slug).limit(1).execute()
+            if res.data and len(res.data) > 0:
+                return True
+        return False
 
-    return f"{uuid.uuid4().hex[:3].upper()}-{str(random.randint(1000, 9999))}"
+    return generate_pin_code("CLS", length=4, exists_fn=_exists)
 
 
 def _resolve_class_invite_slug(class_id: str, db=None) -> Optional[str]:
@@ -3573,11 +3566,10 @@ def get_user_timeline(user_id: str, db=None, archive_limit: int = 50) -> Dict[st
 
 
 def _generate_live_join_code() -> str:
-    """7A2-5K9 formatında kısa ve okunaklı canlı ders katılım kodu üretir."""
-    alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-    part1 = "".join(random.choices(alphabet, k=3))
-    part2 = "".join(random.choices(alphabet, k=3))
-    return f"{part1}-{part2}"
+    """CLS-XXXX formatında kısa ve okunaklı canlı ders katılım kodu üretir."""
+    from app.core.pin_codes import generate_pin_code
+
+    return generate_pin_code("CLS", length=4)
 
 
 def start_live_session(

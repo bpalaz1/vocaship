@@ -94,40 +94,12 @@ export default function JoinCodeModal({
       return;
     }
 
-    try {
-      // GAM- veya oyun odası katılımı
-      const res = await fetch(`${API_BASE}/api/v1/classroom/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: parsed.normalized }),
-      });
-
-      if (res.ok) {
-        setIsSuccess(true);
-        confetti({ particleCount: 50, spread: 60 });
-        setTimeout(() => {
-          setIsSuccess(false);
-          setPinCode("");
-          if (onSuccess) onSuccess(parsed.normalized);
-          if (onJoinSuccess) onJoinSuccess({ code: parsed.normalized, item_type: "game" });
-          onClose();
-        }, 1000);
-        return;
-      }
-    } catch (err) {
-      console.warn("Backend bağlantı hatası, canlı oyun lobisine yönlendiriliyor:", err);
-    }
-
-    setIsSuccess(true);
-    confetti({ particleCount: 50, spread: 60 });
-    setTimeout(() => {
-      setLoading(false);
-      setIsSuccess(false);
-      setPinCode("");
-      if (onSuccess) onSuccess(parsed.normalized);
-      if (onJoinSuccess) onJoinSuccess({ code: parsed.normalized, item_type: "game" });
-      onClose();
-    }, 1000);
+    // GAM- canlı oyun odasına doğrudan bağlan (gerçek oda doğrulaması LiveGameJoinOverlay + Realtime ile yapılır)
+    setLoading(false);
+    setPinCode("");
+    if (onSuccess) onSuccess(parsed.normalized);
+    if (onJoinSuccess) onJoinSuccess({ code: parsed.normalized, item_type: "game" });
+    onClose();
   };
 
   return (
