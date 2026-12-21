@@ -253,6 +253,7 @@ export default function GamesPage() {
     roomCode: string;
     mode?: string | null;
   } | null>(null);
+  const [activeLiveRoomCode, setActiveLiveRoomCode] = useState<string | null>(null);
   const [guestPlayerId, setGuestPlayerId] = useState<string>("guest-player");
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isClassLeaderboardOpen, setIsClassLeaderboardOpen] = useState(false);
@@ -869,9 +870,7 @@ export default function GamesPage() {
           }
           playerAvatar="🦊"
           onLaunchGame={(mode) => {
-            if (activeCards.length === 0) {
-              setActiveCards(DEFAULT_GAME_WORDS);
-            }
+            setActiveLiveRoomCode(joinedLiveRoom.roomCode);
             setJoinedLiveRoom(null);
             setActiveGame(mode);
           }}
@@ -1152,6 +1151,7 @@ export default function GamesPage() {
         <CoopBossArena
           cards={activeCards}
           deckTitle={activeDeck?.title || t("games_default_pool")}
+          roomCode={activeLiveRoomCode || undefined}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
             setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));

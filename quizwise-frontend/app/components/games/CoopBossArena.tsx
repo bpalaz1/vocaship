@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import Link from "next/link";
 import confetti from "canvas-confetti";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   Flame,
   Swords,
-  Shield,
-  Zap,
   Trophy,
   X,
   Volume2,
@@ -15,19 +15,33 @@ import {
   Users,
   Heart,
   Pause,
-  Play,
-  RotateCcw,
+  BookOpen,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import RespawnModal from "./RespawnModal";
 import PostGameWeakWords from "./PostGameWeakWords";
 import ClassroomPodiumModal from "./ClassroomPodiumModal";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
+import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
+import { supabase } from "../../utils/supabaseClient";
+import { normalizePinCode } from "../../utils/pinCodes";
+import {
+  DeckItem,
+  GameWordPair,
+  fetchDecksList,
+  getActiveDeckCards,
+  getActiveDeckId,
+  setActiveDeckId,
+} from "../../utils/activeDeckStore";
 
 export interface CoopBossArenaProps {
   cards: Array<{ word: string; meaning: string; phonetic?: string }>;
   deckTitle?: string;
   className?: string;
+  roomCode?: string;
   isHost?: boolean;
   isPaused?: boolean;
   onClose: () => void;
@@ -42,29 +56,16 @@ interface DamageIndicator {
   sender?: string;
 }
 
-interface ClassmateHitEvent {
+interface RealAttackEvent {
   id: string;
+  userId: string;
   studentName: string;
   avatar: string;
   damage: number;
   isCrit: boolean;
+  word?: string;
   timestamp: number;
 }
-
-const CLASSMATE_NAMES = [
-  { name: "Selin Y.", avatar: "🦊" },
-  { name: "Kaan A.", avatar: "🦁" },
-  { name: "Elif D.", avatar: "🦉" },
-  { name: "Mert Ö.", avatar: "🐼" },
-  { name: "Zeynep K.", avatar: "🐱" },
-  { name: "Caner A.", avatar: "🐻" },
-  { name: "Deniz K.", avatar: "🐯" },
-  { name: "Ayşe Ç.", avatar: "🦅" },
-  { name: "Oğuzhan T.", avatar: "🐸" },
-  { name: "İrem Y.", avatar: "🦄" },
-  { name: "Tolga E.", avatar: "🥷" },
-  { name: "Burak V.", avatar: "🤖" },
-];
 
 const MAX_BOSS_HP = 10000;
 
@@ -133,7 +134,8 @@ const playSoundEffect = (type: "hit" | "crit" | "boss_attack" | "victory") => {
 export default function CoopBossArena({
   cards,
   deckTitle,
-  className = "10-A",
+  className = "Oyun Odası",
+  roomCode,
   isHost = false,
   isPaused = false,
   onClose,
@@ -141,12 +143,47 @@ export default function CoopBossArena({
   onAwardGold,
 }: CoopBossArenaProps) {
   const { t } = useLanguage();
-  const resolvedDeckTitle = deckTitle || t("game_coop_default_deck", "10-A Ortak Kelime Havuzu");
-  // Canavar Durumu
+  const { user } = useAuth();
+  const { userProfile } = useProfile();
+
+  // Gerçek Kullanıcı Kimliği
+  const [fallbackPlayerId, setFallbackPlayerId] = useState<string>("player-local");
+  useEffect(() => {
+    try {
+      let gid = sessionStorage.getItem("vocaship_guest_player_id");
+      if (!gid) {
+        gid = `player-${Math.random().toString(36).slice(2, 8)}`;
+        sessionStorage.setItem("vocaship_guest_player_id", gid);
+      }
+      setFallbackPlayerId(gid);
+    } catch {}
+  }, []);
+
+  const currentUserId = user?.id || userProfile?.id || fallbackPlayerId;
+  const currentUserName =
+    userProfile?.full_name ||
+    userProfile?.username ||
+    user?.fullName ||
+    user?.username ||
+    t("lb_you", "Sen");
+  const currentUserAvatar = "🦊";
+
+  // Aktif Deste & Gerçek Kelime Seti Durumu (ASLA sahte 'mitigate' yedeğine düşmez)
+  const [availableDecks, setAvailableDecks] = useState<DeckItem[]>([]);
+  const [selectedDeckId, setSelectedDeckId] = useState<string>("");
+  const [activeDeckTitle, setActiveDeckTitle] = useState<string>(deckTitle || "");
+  const [deckCards, setDeckCards] = useState<GameWordPair[]>(() =>
+    Array.isArray(cards) && cards.length >= 4 ? cards : []
+  );
+  const [loadingDeck, setLoadingDeck] = useState<boolean>(
+    !(Array.isArray(cards) && cards.length >= 4)
+  );
+
+  // Canavar & Gerçek Saldırı Akışı Durumu (Başlangıçta tamamen boş, sıfır sahte karakter)
   const [bossHp, setBossHp] = useState<number>(MAX_BOSS_HP);
   const [bossState, setBossState] = useState<"idle" | "hit" | "attack">("idle");
   const [damageIndicators, setDamageIndicators] = useState<DamageIndicator[]>([]);
-  const [liveHits, setLiveHits] = useState<ClassmateHitEvent[]>([]);
+  const [attackFeed, setAttackFeed] = useState<RealAttackEvent[]>([]);
 
   // Oyuncu Durumu
   const [playerDamageDealt, setPlayerDamageDealt] = useState(0);
@@ -163,177 +200,79 @@ export default function CoopBossArena({
   const [isRespawnOpen, setIsRespawnOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
-  // Güvenli Soru Havuzu
-  const safeCards = useMemo(() => {
-    return cards && cards.length >= 4 ? cards : [
-      { word: "mitigate", meaning: "Hafifletmek, etkisini azaltmak", phonetic: "/ˈmɪt.ɪ.ɡeɪt/" },
-      { word: "allocate", meaning: "Tahsis etmek, paylaştırmak", phonetic: "/ˈæl.ə.keɪt/" },
-      { word: "variance", meaning: "Farklılık, sapma, değişkenlik", phonetic: "/ˈveə.ri.əns/" },
-      { word: "resilient", meaning: "Dirençli, esnek", phonetic: "/rɪˈzɪl.jənt/" },
-      { word: "feasibility", meaning: "Uygulanabilirlik, fizibilite", phonetic: "/ˌfiː.zəˈbɪl.ə.ti/" },
-      { word: "contingency", meaning: "Beklenmedik durum, ihtiyat", phonetic: "/kənˈtɪn.dʒən.si/" },
-    ];
-  }, [cards]);
+  const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
+  const victoryTriggeredRef = useRef<boolean>(false);
 
-  const activeCard = safeCards[currentRound % safeCards.length];
+  // Deste Seçimi & Kart Yükleme (?deckId=... -> getActiveDeckId() -> hızlı seçici)
+  const loadDeckById = useCallback(
+    async (targetId: string, decksSnapshot?: DeckItem[]) => {
+      if (!targetId) return;
+      setLoadingDeck(true);
+      try {
+        setSelectedDeckId(targetId);
+        setActiveDeckId(targetId);
+        const list = decksSnapshot || availableDecks;
+        const found = list.find((d) => d.id === targetId);
+        if (found?.title) {
+          setActiveDeckTitle(found.title);
+        }
+        const loaded = await getActiveDeckCards(targetId, false);
+        setDeckCards(Array.isArray(loaded) ? loaded : []);
+        setCurrentRound(0);
+        setAnsweredIndex(null);
+        setFeedback(null);
+      } finally {
+        setLoadingDeck(false);
+      }
+    },
+    [availableDecks]
+  );
 
-  // 4 Seçenek Üret
-  const options = useMemo(() => {
-    const correct = activeCard.meaning;
-    const others = safeCards
-      .filter((c) => c.meaning !== correct)
-      .map((c) => c.meaning);
-
-    const shuffledOthers = [...others].sort(() => 0.5 - Math.random()).slice(0, 3);
-    return [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
-  }, [currentRound, safeCards, activeCard]);
-
-  // 1. Sınıftaki Diğer 29 Öğrencinin Canlı Saldırı Akışı (Simülatör)
   useEffect(() => {
-    if (isVictory || isPaused || bossHp <= 0) return;
+    let cancelled = false;
+    (async () => {
+      const list = await fetchDecksList();
+      if (cancelled) return;
+      setAvailableDecks(list);
 
-    const interval = setInterval(() => {
-      // Rastgele bir sınıf arkadaşı darbe vurur
-      const mate = CLASSMATE_NAMES[Math.floor(Math.random() * CLASSMATE_NAMES.length)];
-      const isCrit = Math.random() > 0.75;
-      const dmg = isCrit ? Math.floor(Math.random() * 80) + 120 : Math.floor(Math.random() * 50) + 50;
+      const urlDeckId =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("deckId")?.trim() || null
+          : null;
+      const storedDeckId = getActiveDeckId();
+      const targetId = urlDeckId || storedDeckId || "";
 
-      // Canı azalt
-      setBossHp((prev) => {
-        const next = Math.max(0, prev - dmg);
-        if (next === 0 && !isVictory) {
-          handleVictory();
+      if (Array.isArray(cards) && cards.length >= 4 && !urlDeckId) {
+        setDeckCards(cards);
+        const matched = targetId ? list.find((d) => d.id === targetId) : null;
+        if (matched) {
+          setSelectedDeckId(matched.id);
+          setActiveDeckTitle(deckTitle || matched.title);
+        } else if (deckTitle) {
+          setActiveDeckTitle(deckTitle);
         }
-        return next;
-      });
+        setLoadingDeck(false);
+        return;
+      }
 
-      // Canlı Akışa Ekle
-      setLiveHits((prev) => [
-        {
-          id: `hit-${Date.now()}-${Math.random()}`,
-          studentName: mate.name,
-          avatar: mate.avatar,
-          damage: dmg,
-          isCrit: isCrit,
-          timestamp: Date.now(),
-        },
-        ...prev.slice(0, 5),
-      ]);
-    }, 1800);
+      if (targetId) {
+        await loadDeckById(targetId, list);
+      } else {
+        setDeckCards([]);
+        setLoadingDeck(false);
+      }
+    })();
 
-    return () => clearInterval(interval);
-  }, [isVictory, isPaused, bossHp]);
-
-  // Uçan Hasar Sayısı Tetikle
-  const triggerDamage = (text: string, isCrit: boolean, sender?: string) => {
-    const newIndicator: DamageIndicator = {
-      id: `dmg-${Date.now()}-${Math.random()}`,
-      text,
-      isCrit,
-      sender,
+    return () => {
+      cancelled = true;
     };
-    setDamageIndicators((prev) => [...prev, newIndicator]);
-    setTimeout(() => {
-      setDamageIndicators((prev) => prev.filter((d) => d.id !== newIndicator.id));
-    }, 1200);
-  };
-
-  // Oyuncunun Soruya Yanıt Vermesi
-  const handleAnswer = (choice: string, index: number) => {
-    if (feedback !== null || answeredIndex !== null || isVictory || isPaused) return;
-
-    setAnsweredIndex(index);
-    const isCorrect = choice === activeCard.meaning;
-
-    if (isCorrect) {
-      // DOĞRU CEVAP: KRİTİK / NORMAL HASAR
-      const nextCombo = combo + 1;
-      setCombo(nextCombo);
-      setMaxCombo((prev) => Math.max(prev, nextCombo));
-      setFeedback("correct");
-
-      const isCrit = nextCombo >= 3 || Math.random() > 0.7;
-      const damage = isCrit ? 220 + nextCombo * 30 : 120 + nextCombo * 15;
-
-      setPlayerDamageDealt((prev) => prev + damage);
-
-      // Canavara hasar ver
-      setBossHp((prev) => {
-        const next = Math.max(0, prev - damage);
-        if (next <= 0) {
-          handleVictory();
-        }
-        return next;
-      });
-
-      // Ses & Animasyon
-      if (soundEnabled) {
-        playSoundEffect(isCrit ? "crit" : "hit");
-      }
-
-      setBossState("hit");
-      setTimeout(() => setBossState("idle"), 400);
-
-      triggerDamage(
-        isCrit
-          ? `${t("lb_you", "Sen")}: -${damage} ${t("game_coop_crit", "KRİTİK! 💥")}`
-          : `${t("lb_you", "Sen")}: -${damage} ${t("game_coop_dmg", "HASAR! 🗡️")}`,
-        isCrit
-      );
-
-      // Sıradaki Soru
-      setTimeout(() => {
-        setFeedback(null);
-        setAnsweredIndex(null);
-        setCurrentRound((prev) => prev + 1);
-      }, 700);
-    } else {
-      // YANLIŞ CEVAP: EJDERHA KARŞI SALDIRISI!
-      setFeedback("wrong");
-      setCombo(0);
-
-      if (activeCard) {
-        saveArenaMistake({
-          word: activeCard.word,
-          meaning: activeCard.meaning,
-          phonetic: activeCard.phonetic,
-          gameType: "coop_boss_raid",
-        });
-      }
-
-      if (soundEnabled) {
-        playSoundEffect("boss_attack");
-      }
-
-      setBossState("attack");
-      setTimeout(() => setBossState("idle"), 500);
-
-      triggerDamage(t("game_boss_missed", "ISKALANDI! 🔥"), false);
-
-      // Can Kaybı ve Yeniden Canlanma (Respawn)
-      setPlayerLives((prevLives) => {
-        const next = prevLives - 1;
-        if (next <= 0) {
-          // CAN TÜKENDİ! Sıfır Eleme Kurtarma Odası Devreye Girer
-          setTimeout(() => {
-            setIsRespawnOpen(true);
-          }, 600);
-          return 0;
-        }
-        return next;
-      });
-
-      // Sıradaki Soru
-      setTimeout(() => {
-        setFeedback(null);
-        setAnsweredIndex(null);
-        setCurrentRound((prev) => prev + 1);
-      }, 900);
-    }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Zafer Durumu
-  const handleVictory = () => {
+  const handleVictory = useCallback(() => {
+    if (victoryTriggeredRef.current) return;
+    victoryTriggeredRef.current = true;
     setIsVictory(true);
     setBossHp(0);
     if (soundEnabled) {
@@ -353,16 +292,213 @@ export default function CoopBossArena({
     if (onAwardGold) {
       onAwardGold(250);
     }
+  }, [soundEnabled, onAwardXP, onAwardGold, t]);
+
+  // Gerçek Oyuncu Saldırıları İçin Ortak Supabase Realtime Kanalı (game-room-${roomCode})
+  useEffect(() => {
+    if (!roomCode) return;
+    const normalized = normalizePinCode(roomCode, "GAM");
+    if (!normalized) return;
+
+    const channelName = `game-room-${normalized.toUpperCase()}-boss`;
+    const channel = supabase.channel(channelName, {
+      config: { broadcast: { self: false } },
+    });
+    realtimeChannelRef.current = channel;
+
+    channel
+      .on("broadcast", { event: "boss_attack" }, ({ payload }: { payload: any }) => {
+        if (!payload || typeof payload.damage !== "number") return;
+        if (payload.userId && payload.userId === currentUserId) return;
+
+        const evt: RealAttackEvent = {
+          id: String(payload.id || `hit-${Date.now()}-${Math.random()}`),
+          userId: String(payload.userId || "remote"),
+          studentName: String(payload.studentName || "Oyuncu"),
+          avatar: String(payload.avatar || "🦊"),
+          damage: Number(payload.damage) || 0,
+          isCrit: Boolean(payload.isCrit),
+          word: payload.word ? String(payload.word) : undefined,
+          timestamp: Number(payload.timestamp) || Date.now(),
+        };
+
+        setBossHp((prev) => {
+          const next = Math.max(0, prev - evt.damage);
+          if (next <= 0) {
+            handleVictory();
+          }
+          return next;
+        });
+
+        setAttackFeed((prev) => [evt, ...prev].slice(0, 12));
+        setBossState("hit");
+        setTimeout(() => setBossState("idle"), 300);
+      })
+      .subscribe();
+
+    return () => {
+      realtimeChannelRef.current = null;
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  }, [roomCode, currentUserId, handleVictory]);
+
+  // Geçerli kartlar (4+ kart yoksa soru gösterilmez, deste seçici gösterilir)
+  const validCards = useMemo(
+    () => deckCards.filter((c) => c?.word?.trim() && c?.meaning?.trim()),
+    [deckCards]
+  );
+  const hasEnoughCards = validCards.length >= 4;
+  const activeCard = hasEnoughCards
+    ? validCards[currentRound % validCards.length]
+    : null;
+
+  // 4 Seçenek Üret
+  const options = useMemo(() => {
+    if (!activeCard) return [];
+    const correct = activeCard.meaning;
+    const others = validCards
+      .filter((c) => c.meaning !== correct)
+      .map((c) => c.meaning);
+
+    const shuffledOthers = [...others].sort(() => 0.5 - Math.random()).slice(0, 3);
+    return [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
+  }, [currentRound, validCards, activeCard]);
+
+  // Uçan Hasar Sayısı Tetikle
+  const triggerDamage = (text: string, isCrit: boolean, sender?: string) => {
+    const newIndicator: DamageIndicator = {
+      id: `dmg-${Date.now()}-${Math.random()}`,
+      text,
+      isCrit,
+      sender,
+    };
+    setDamageIndicators((prev) => [...prev, newIndicator]);
+    setTimeout(() => {
+      setDamageIndicators((prev) => prev.filter((d) => d.id !== newIndicator.id));
+    }, 1200);
+  };
+
+  // Oyuncunun Soruya Yanıt Vermesi
+  const handleAnswer = (choice: string, index: number) => {
+    if (!activeCard || feedback !== null || answeredIndex !== null || isVictory || isPaused) return;
+
+    setAnsweredIndex(index);
+    const isCorrect = choice === activeCard.meaning;
+
+    if (isCorrect) {
+      const nextCombo = combo + 1;
+      setCombo(nextCombo);
+      setMaxCombo((prev) => Math.max(prev, nextCombo));
+      setFeedback("correct");
+
+      const isCrit = nextCombo >= 3 || Math.random() > 0.7;
+      const damage = isCrit ? 220 + nextCombo * 30 : 120 + nextCombo * 15;
+
+      setPlayerDamageDealt((prev) => prev + damage);
+
+      setBossHp((prev) => {
+        const next = Math.max(0, prev - damage);
+        if (next <= 0) {
+          handleVictory();
+        }
+        return next;
+      });
+
+      const realAttack: RealAttackEvent = {
+        id: `hit-${Date.now()}-${Math.random()}`,
+        userId: currentUserId,
+        studentName: currentUserName,
+        avatar: currentUserAvatar,
+        damage,
+        isCrit,
+        word: activeCard.word,
+        timestamp: Date.now(),
+      };
+
+      setAttackFeed((prev) => [realAttack, ...prev].slice(0, 12));
+
+      // Odadaki diğer gerçek oyunculara & host'a anında yayınla
+      if (realtimeChannelRef.current) {
+        realtimeChannelRef.current
+          .send({
+            type: "broadcast",
+            event: "boss_attack",
+            payload: realAttack,
+          })
+          .catch(() => {});
+      }
+
+      if (soundEnabled) {
+        playSoundEffect(isCrit ? "crit" : "hit");
+      }
+
+      setBossState("hit");
+      setTimeout(() => setBossState("idle"), 400);
+
+      triggerDamage(
+        isCrit
+          ? `${currentUserName}: -${damage} ${t("game_coop_crit", "KRİTİK! 💥")}`
+          : `${currentUserName}: -${damage} ${t("game_coop_dmg", "HASAR! 🗡️")}`,
+        isCrit
+      );
+
+      setTimeout(() => {
+        setFeedback(null);
+        setAnsweredIndex(null);
+        setCurrentRound((prev) => prev + 1);
+      }, 700);
+    } else {
+      setFeedback("wrong");
+      setCombo(0);
+
+      saveArenaMistake({
+        word: activeCard.word,
+        meaning: activeCard.meaning,
+        phonetic: activeCard.phonetic,
+        gameType: "coop_boss_raid",
+      });
+
+      if (soundEnabled) {
+        playSoundEffect("boss_attack");
+      }
+
+      setBossState("attack");
+      setTimeout(() => setBossState("idle"), 500);
+
+      triggerDamage(t("game_boss_missed", "ISKALANDI! 🔥"), false);
+
+      setPlayerLives((prevLives) => {
+        const next = prevLives - 1;
+        if (next <= 0) {
+          setTimeout(() => {
+            setIsRespawnOpen(true);
+          }, 600);
+          return 0;
+        }
+        return next;
+      });
+
+      setTimeout(() => {
+        setFeedback(null);
+        setAnsweredIndex(null);
+        setCurrentRound((prev) => prev + 1);
+      }, 900);
+    }
   };
 
   const hpPercent = Math.max(0, Math.round((bossHp / MAX_BOSS_HP) * 100));
+  const displayDeckName =
+    activeDeckTitle ||
+    availableDecks.find((d) => d.id === selectedDeckId)?.title ||
+    t("games_no_deck_selected", "Seçili Deste Yok");
 
   // ZAFER EKRANI & SINIF HATA RÖNTGENİ
   if (isVictory) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col bg-[#0B0F19] text-slate-100 p-4 sm:p-6 overflow-y-auto">
         <div className="max-w-4xl mx-auto w-full space-y-6 py-6 animate-in fade-in duration-300">
-          {/* Üst Zafer Başlığı */}
           <div className="p-6 rounded-3xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border-2 border-amber-400 text-center space-y-2 shadow-2xl relative overflow-hidden">
             <span className="text-4xl sm:text-5xl block animate-bounce">🏆 🐉</span>
             <h2 className="text-2xl sm:text-4xl font-black text-amber-300 tracking-tight">
@@ -396,18 +532,16 @@ export default function CoopBossArena({
             </div>
           </div>
 
-          {/* Sınıf Kelime Röntgeni Analiz Kartı */}
           <PostGameWeakWords className={className} isHost={isHost} />
 
-          {/* Sınıf Podyum Modalı */}
           {showPodium && (
             <ClassroomPodiumModal
               isOpen={showPodium}
               onClose={() => setShowPodium(false)}
               sessionId={`coop-boss-${Date.now()}`}
               gameTitle={t("game_coop_podium_title", "🐉 Sınıfça Ortak Boss Baskını")}
-              currentUserRank={2}
-              currentUserName={t("lb_you", "Sen")}
+              currentUserRank={1}
+              currentUserName={currentUserName}
             />
           )}
         </div>
@@ -417,20 +551,30 @@ export default function CoopBossArena({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0B0F19] text-slate-100 overflow-y-auto">
-      {/* 1. ÜST ŞERİT: MOD BİLGİSİ, CAN BARI VE DONDURMA KONTROLLERİ */}
-      <header className="w-full bg-slate-950/80 border-b border-slate-800 px-4 py-3 sticky top-0 z-20 backdrop-blur-md">
+      {/* 1. ÜST ŞERİT: MOD BİLGİSİ, AKTİF DESTE ROZETİ, CAN BARI VE KONTROLLER */}
+      <header
+        data-theme-preserve="dark"
+        className="w-full bg-slate-950/90 border-b border-slate-800 px-4 py-3 sticky top-0 z-20 backdrop-blur-md"
+      >
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0">
               <Swords className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-black text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-sm sm:text-base font-black text-white truncate">
                   {t("game_coop_title", "🐉 Sınıfça Ortak Boss Baskını (Co-op Raid)")}
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  {className}
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                  {roomCode || className}
+                </span>
+                {/* AKTİF DESTE ROZETİ */}
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/40 flex items-center gap-1 shrink-0">
+                  <BookOpen className="w-3 h-3 text-indigo-300" />
+                  <span>
+                    📚 Deste: {displayDeckName} ({validCards.length} kelime)
+                  </span>
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -439,9 +583,7 @@ export default function CoopBossArena({
             </div>
           </div>
 
-          {/* Sağ: Canların, Vurulan Hasar, Çıkış */}
-          <div className="flex items-center gap-3">
-            {/* Oyuncunun Canları */}
+          <div className="flex items-center gap-3 shrink-0">
             <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
               <span className="text-[10px] text-slate-400 font-bold mr-1">{t("game_coop_lives", "Canın:")}</span>
               {[1, 2, 3].map((heart) => (
@@ -456,7 +598,6 @@ export default function CoopBossArena({
               ))}
             </div>
 
-            {/* Oyuncunun Vurduğu Toplam Hasar */}
             <div className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 hidden sm:flex items-center gap-1.5">
               <Flame className="w-3.5 h-3.5 text-amber-400" />
               <span className="text-xs font-mono font-black text-amber-300">
@@ -464,7 +605,6 @@ export default function CoopBossArena({
               </span>
             </div>
 
-            {/* Ses */}
             <button
               type="button"
               onClick={() => setSoundEnabled(!soundEnabled)}
@@ -473,7 +613,6 @@ export default function CoopBossArena({
               {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
 
-            {/* Çıkış */}
             <button
               type="button"
               onClick={onClose}
@@ -485,7 +624,6 @@ export default function CoopBossArena({
         </div>
       </header>
 
-      {/* DONDURMA (PAUSE) BİLDİRİMİ */}
       {isPaused && (
         <div className="w-full bg-amber-500/90 text-slate-950 px-4 py-2 text-center text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-lg animate-pulse">
           <Pause className="w-4 h-4" />
@@ -493,13 +631,14 @@ export default function CoopBossArena({
         </div>
       )}
 
-      {/* 2. ORTA SAHNE: DEV EJDERHA & CANLI SALDIRI AKIŞI */}
+      {/* 2. ORTA SAHNE: DEV EJDERHA & GERÇEK SALDIRI AKIŞI */}
       <main className="max-w-6xl mx-auto w-full p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 flex-1 items-start">
-        {/* SOL: BOSS ARENASI VE SORU KARTI */}
         <section className="space-y-5">
           {/* BOSS SAHNESİ KARTI */}
-          <div className="relative rounded-3xl bg-gradient-to-b from-slate-900 via-rose-950/20 to-slate-950 border-2 border-slate-800 p-6 flex flex-col items-center justify-center min-h-[300px] sm:min-h-[340px] overflow-hidden shadow-2xl">
-            {/* Ortak Can Barı (Top) */}
+          <div
+            data-theme-preserve="dark"
+            className="relative rounded-3xl bg-gradient-to-b from-slate-900 via-rose-950/20 to-slate-950 border-2 border-slate-800 p-6 flex flex-col items-center justify-center min-h-[280px] sm:min-h-[320px] overflow-hidden shadow-2xl"
+          >
             <div className="w-full max-w-lg space-y-1.5 mb-4 z-10">
               <div className="flex items-center justify-between text-xs font-bold font-mono">
                 <span className="text-rose-400 flex items-center gap-1.5">
@@ -511,7 +650,6 @@ export default function CoopBossArena({
                 </span>
               </div>
 
-              {/* Pürüzsüz Dinamik Lav Can Barı */}
               <div className="w-full h-4 rounded-full bg-slate-950 border border-rose-900/60 overflow-hidden shadow-inner relative">
                 <div
                   className="h-full bg-gradient-to-r from-red-600 via-rose-500 to-amber-500 transition-all duration-500 rounded-full"
@@ -520,10 +658,9 @@ export default function CoopBossArena({
               </div>
             </div>
 
-            {/* Boss Görseli & Animasyonu */}
             <div className="relative my-2">
               <div
-                className={`w-44 h-44 sm:w-56 sm:h-56 rounded-3xl flex items-center justify-center transition-transform duration-300 select-none ${
+                className={`w-40 h-40 sm:w-52 sm:h-52 rounded-3xl flex items-center justify-center transition-transform duration-300 select-none ${
                   bossState === "hit"
                     ? "scale-90 rotate-3 filter brightness-150 animate-shake"
                     : bossState === "attack"
@@ -536,14 +673,12 @@ export default function CoopBossArena({
                   alt="Ignis Dragon Boss"
                   className="w-full h-full object-contain filter drop-shadow-[0_10px_20px_rgba(0,0,0,0.8)]"
                   onError={(e) => {
-                    // Fallback illüstrasyon
                     (e.target as any).style.display = "none";
                   }}
                 />
                 <span className="text-7xl sm:text-8xl drop-shadow-2xl">🐉</span>
               </div>
 
-              {/* Uçan Hasar Sayıları */}
               {damageIndicators.map((dmg) => (
                 <div
                   key={dmg.id}
@@ -559,66 +694,146 @@ export default function CoopBossArena({
             </div>
           </div>
 
-          {/* OYUNCUNUN SORU & SALDIRI PANELİ */}
+          {/* OYUNCUNUN SORU & SALDIRI PANELİ (VEYA AÇIK DESTE SEÇİCİ UYARISI) */}
           <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{t("game_coop_answer_prompt", "Doğru Cevapla ve Ejderhaya Hasar Vur!")}</span>
-              </span>
-
-              {combo > 1 && (
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-pulse">
-                  🔥 {combo}x {t("game_combo_word", "Kombo")}
+            {loadingDeck ? (
+              <div className="py-10 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+                <span className="text-xs font-bold">
+                  {t("games_loading_deck", "Aktif kelime destesi yükleniyor...")}
                 </span>
-              )}
-            </div>
+              </div>
+            ) : !hasEnoughCards || !activeCard ? (
+              <div className="py-6 px-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-center space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center mx-auto">
+                  <AlertCircle className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                    {t("games_pick_deck_prompt", "Çalışmak için bir kelime destesi seçin")}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                    {t(
+                      "games_pick_deck_min_words",
+                      "Bu oyun modu için seçili destede en az 4 kelime bulunmalıdır. Aşağıdan hemen bir deste seçebilirsiniz."
+                    )}
+                  </p>
+                </div>
 
-            {/* Soru Kelimesi */}
-            <div className="text-center py-2">
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
-                {activeCard.word}
-              </h3>
-              {activeCard.phonetic && (
-                <p className="text-xs text-slate-600 dark:text-slate-300 font-mono mt-0.5">{activeCard.phonetic}</p>
-              )}
-            </div>
-
-            {/* 4 Şık */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {options.map((opt, idx) => {
-                const isSelected = answeredIndex === idx;
-                const isCorrect = opt === activeCard.meaning;
-
-                let btnStyle = "bg-slate-50 hover:bg-indigo-50 dark:bg-slate-950/80 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200";
-
-                if (feedback !== null) {
-                  if (isCorrect) {
-                    btnStyle = "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 font-black shadow-md shadow-emerald-500/20";
-                  } else if (isSelected) {
-                    btnStyle = "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300";
-                  }
-                }
-
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={feedback !== null || isPaused}
-                    onClick={() => handleAnswer(opt, idx)}
-                    className={`p-3.5 sm:p-4 rounded-2xl border text-xs sm:text-sm font-semibold text-left transition-all cursor-pointer active:scale-98 ${btnStyle}`}
+                {availableDecks.length > 0 ? (
+                  <div className="max-w-sm mx-auto">
+                    <select
+                      value={selectedDeckId}
+                      onChange={(e) => {
+                        if (e.target.value) loadDeckById(e.target.value);
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 cursor-pointer"
+                    >
+                      <option value="">
+                        {t("games_select_deck_option", "— Kelime Destesi Seçin —")}
+                      </option>
+                      {availableDecks.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.title} {typeof d.card_count === "number" ? `(${d.card_count} kelime)` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <Link
+                    href="/"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
                   >
-                    <span className="text-slate-600 dark:text-slate-400 font-mono mr-2">{idx + 1}.</span>
-                    <span>{opt}</span>
-                  </button>
-                );
-              })}
-            </div>
+                    <BookOpen className="w-4 h-4" />
+                    <span>{t("games_go_word_pool", "Kelime Havuzuna Git & Deste Oluştur")}</span>
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{t("game_coop_answer_prompt", "Doğru Cevapla ve Ejderhaya Hasar Vur!")}</span>
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    {availableDecks.length > 1 && (
+                      <select
+                        value={selectedDeckId}
+                        onChange={(e) => {
+                          if (e.target.value) loadDeckById(e.target.value);
+                        }}
+                        aria-label="Aktif Deste"
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-slate-200 outline-none cursor-pointer max-w-[180px]"
+                      >
+                        {availableDecks.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            📚 {d.title}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {combo > 1 && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-pulse">
+                        🔥 {combo}x {t("game_combo_word", "Kombo")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-center py-2">
+                  <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
+                    {activeCard.word}
+                  </h3>
+                  {activeCard.phonetic && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 font-mono mt-0.5">{activeCard.phonetic}</p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {options.map((opt, idx) => {
+                    const isSelected = answeredIndex === idx;
+                    const isCorrect = opt === activeCard.meaning;
+
+                    let btnStyle =
+                      "bg-slate-50 hover:bg-indigo-50 dark:bg-slate-950/80 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200";
+
+                    if (feedback !== null) {
+                      if (isCorrect) {
+                        btnStyle =
+                          "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 font-black shadow-md shadow-emerald-500/20";
+                      } else if (isSelected) {
+                        btnStyle =
+                          "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300";
+                      }
+                    }
+
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        disabled={feedback !== null || isPaused}
+                        onClick={() => handleAnswer(opt, idx)}
+                        className={`p-3.5 sm:p-4 rounded-2xl border text-xs sm:text-sm font-semibold text-left transition-all cursor-pointer active:scale-98 ${btnStyle}`}
+                      >
+                        <span className="text-slate-600 dark:text-slate-400 font-mono mr-2">{idx + 1}.</span>
+                        <span>{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         </section>
 
-        {/* SAĞ: CANLI SINIF SALDIRI AKIŞI (LIVE RAID FEED) */}
-        <aside className="p-4 sm:p-5 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4">
+        {/* SAĞ: CANLI SINIF SALDIRI AKIŞI (YALNIZCA GERÇEK OYUNCULAR) */}
+        <aside
+          data-theme-preserve="dark"
+          className="p-4 sm:p-5 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4"
+        >
           <div className="flex items-center justify-between pb-2 border-b border-slate-800">
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-indigo-400" />
@@ -629,9 +844,8 @@ export default function CoopBossArena({
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           </div>
 
-          {/* Akan Vuruşlar Listesi */}
           <div className="space-y-2.5">
-            {liveHits.map((hit) => (
+            {attackFeed.map((hit) => (
               <div
                 key={hit.id}
                 className={`p-2.5 rounded-2xl border flex items-center justify-between text-xs transition-all animate-in slide-in-from-top-2 duration-200 ${
@@ -640,13 +854,13 @@ export default function CoopBossArena({
                     : "bg-slate-950/70 border-slate-800/80 text-slate-300"
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-base">{hit.avatar}</span>
-                  <span className="font-bold">{hit.studentName}</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-base shrink-0">{hit.avatar}</span>
+                  <span className="font-bold truncate">{hit.studentName}</span>
                 </div>
 
                 <span
-                  className={`font-mono font-black ${
+                  className={`font-mono font-black shrink-0 ${
                     hit.isCrit ? "text-amber-300" : "text-rose-400"
                   }`}
                 >
@@ -655,29 +869,34 @@ export default function CoopBossArena({
               </div>
             ))}
 
-            {liveHits.length === 0 && (
-              <p className="text-xs text-slate-500 text-center py-6">
-                {t("game_coop_mates_ready", "Sınıf arkadaşların hazırlanıyor...")}
-              </p>
+            {attackFeed.length === 0 && (
+              <div className="py-8 px-3 rounded-2xl bg-slate-950/60 border border-dashed border-slate-800 text-center space-y-1.5">
+                <Swords className="w-5 h-5 text-slate-500 mx-auto" />
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {t(
+                    "game_coop_feed_empty",
+                    "Henüz saldırı yok — bağlı oyuncular doğru cevap verdikçe hasar akışı burada görünecek."
+                  )}
+                </p>
+              </div>
             )}
           </div>
 
           <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
             <span className="font-bold text-white block">{t("game_coop_solidarity_t", "🤝 Sınıf Dayanışması")}</span>
             <p className="leading-snug">
-              {t("game_coop_solidarity_d", "Zayıf öğrenci dahi vurduğu 50-100 hasarla takıma katkı sağlar; kimse oyun dışı kalmaz.")}
+              {t("game_coop_solidarity_d", "Bağlı tüm gerçek oyuncuların doğru cevapları tek ortak boss barına anlık olarak işlenir.")}
             </p>
           </div>
         </aside>
       </main>
 
-      {/* SIFIR ELEME / KURTARMA ODASI MODALI (RESPAWN ENGINE) */}
       <RespawnModal
         isOpen={isRespawnOpen}
-        cards={safeCards}
+        cards={validCards}
         onRespawn={() => {
           setIsRespawnOpen(false);
-          setPlayerLives(1); // 1 Canla savaşa geri döner
+          setPlayerLives(1);
         }}
         onGiveUp={() => {
           setIsRespawnOpen(false);
@@ -687,4 +906,3 @@ export default function CoopBossArena({
     </div>
   );
 }
-

@@ -39,6 +39,14 @@ import { useProfile } from "../../context/ProfileContext";
 import { useGameRoomRealtime } from "../../hooks/useGameRoomRealtime";
 import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
 import { generateGamePin } from "../../utils/pinCodes";
+import {
+  DeckItem,
+  GameWordPair,
+  fetchDecksList,
+  getActiveDeckCards,
+  getActiveDeckId,
+  setActiveDeckId,
+} from "../../utils/activeDeckStore";
 
 export type HostGameMode = "coop_boss" | "gold_raid" | "speed_recall";
 
@@ -79,6 +87,33 @@ function HostConsoleContent() {
   const [backendStudents, setBackendStudents] = useState<ConnectedStudent[]>([]);
   const [showPodium, setShowPodium] = useState<boolean>(false);
   const [showWeakWords, setShowWeakWords] = useState<boolean>(false);
+  const [hostDecks, setHostDecks] = useState<DeckItem[]>([]);
+  const [selectedDeckId, setSelectedDeckId] = useState<string>("");
+  const [activeDeckTitle, setActiveDeckTitle] = useState<string>("");
+  const [activeDeckCards, setActiveDeckCards] = useState<GameWordPair[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const decks = await fetchDecksList();
+      if (cancelled) return;
+      setHostDecks(decks);
+      const urlDeckId = searchParams.get("deckId")?.trim() || null;
+      const targetId = urlDeckId || getActiveDeckId() || decks[0]?.id || "";
+      if (targetId) {
+        setSelectedDeckId(targetId);
+        const found = decks.find((d) => d.id === targetId);
+        if (found) setActiveDeckTitle(found.title);
+        const loaded = await getActiveDeckCards(targetId, false);
+        if (!cancelled) {
+          setActiveDeckCards(Array.isArray(loaded) ? loaded : []);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
 
   const hostId = user?.id || userProfile?.id || fallbackHostId;
   const hostName =
@@ -321,14 +356,15 @@ function HostConsoleContent() {
     } catch {}
   };
 
+  const deckQuery = selectedDeckId ? `&deckId=${encodeURIComponent(selectedDeckId)}` : "";
   const joinUrl = classPin
-    ? `${origin}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}`
+    ? `${origin}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}${deckQuery}`
     : `${origin}/games`;
 
   // Davet Linkini Kopyala
   const handleCopyInviteLink = () => {
     if (!classPin) return;
-    const url = `${getJoinBaseUrl()}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}`;
+    const url = `${getJoinBaseUrl()}/games?join=${encodeURIComponent(classPin)}&mode=${encodeURIComponent(selectedMode)}${deckQuery}`;
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
@@ -457,9 +493,10 @@ function HostConsoleContent() {
         {/* CANLI CO-OP ARENA GÖVDESİ */}
         <div className="flex-1">
           <CoopBossArena
-            cards={[]}
-            deckTitle={t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
+            cards={activeDeckCards}
+            deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
             className={className}
+            roomCode={classPin}
             isHost={true}
             isPaused={isPaused}
             onClose={handleEndGame}

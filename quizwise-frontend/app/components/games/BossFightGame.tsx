@@ -12,7 +12,17 @@ import {
   Volume2,
   VolumeX,
   Sparkles,
+  BookOpen,
+  AlertCircle,
 } from "lucide-react";
+import {
+  DeckItem,
+  GameWordPair,
+  fetchDecksList,
+  getActiveDeckCards,
+  getActiveDeckId,
+  setActiveDeckId,
+} from "../../utils/activeDeckStore";
 import GameOverScreen from "./GameOverScreen";
 import ClassroomPodiumModal from "./ClassroomPodiumModal";
 import MysteryChestModal, { MysteryReward } from "./MysteryChestModal";
@@ -149,24 +159,82 @@ export default function BossFightGame({
   const [mysteryBuffCount, setMysteryBuffCount] = useState(0);
   const [sessionMistakes, setSessionMistakes] = useState<GameMistakeItem[]>([]);
 
-  // Aktif soru kartı
-  const activeCard = cards[currentRound % cards.length] || {
-    word: "mitigate",
-    meaning: "Hafifletmek, etkisini azaltmak",
-    phonetic: "/ˈmɪt.ɪ.ɡeɪt/",
+  // Aktif deste kartları (asla sessizce sahte kelime yedeğine düşmez)
+  const [availableDecks, setAvailableDecks] = useState<DeckItem[]>([]);
+  const [selectedDeckId, setSelectedDeckId] = useState<string>("");
+  const [activeDeckName, setActiveDeckName] = useState<string>(deckTitle || "");
+  const [deckCards, setDeckCards] = useState<GameWordPair[]>(() =>
+    Array.isArray(cards) && cards.length >= 4 ? cards : []
+  );
+
+  const loadDeckById = async (targetId: string, listSnapshot?: DeckItem[]) => {
+    if (!targetId) return;
+    setSelectedDeckId(targetId);
+    setActiveDeckId(targetId);
+    const list = listSnapshot || availableDecks;
+    const found = list.find((d) => d.id === targetId);
+    if (found?.title) setActiveDeckName(found.title);
+    const loaded = await getActiveDeckCards(targetId, false);
+    setDeckCards(Array.isArray(loaded) ? loaded : []);
+    setCurrentRound(0);
+    setAnsweredIndex(null);
+    setFeedback(null);
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const list = await fetchDecksList();
+      if (cancelled) return;
+      setAvailableDecks(list);
+
+      const urlDeckId =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("deckId")?.trim() || null
+          : null;
+      const targetId = urlDeckId || getActiveDeckId() || "";
+
+      if (Array.isArray(cards) && cards.length >= 4 && !urlDeckId) {
+        setDeckCards(cards);
+        const found = targetId ? list.find((d) => d.id === targetId) : null;
+        if (found) {
+          setSelectedDeckId(found.id);
+          setActiveDeckName(deckTitle || found.title);
+        }
+        return;
+      }
+
+      if (targetId) {
+        await loadDeckById(targetId, list);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const validCards = useMemo(
+    () => deckCards.filter((c) => c?.word?.trim() && c?.meaning?.trim()),
+    [deckCards]
+  );
+
+  // Aktif soru kartı
+  const activeCard =
+    validCards.length >= 4 ? validCards[currentRound % validCards.length] : null;
 
   // 4 seçenek (1 doğru, 3 çeldirici)
   const options = useMemo(() => {
+    if (!activeCard) return [];
     const correct = activeCard.meaning;
-    const others = cards
+    const others = validCards
       .filter((c) => c.meaning !== correct)
       .map((c) => c.meaning);
 
     const shuffledOthers = [...others].sort(() => 0.5 - Math.random()).slice(0, 3);
     const all = [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
     return all;
-  }, [currentRound, cards, activeCard.meaning]);
+  }, [currentRound, validCards, activeCard]);
 
   // Uçan Hasar Sayısı Tetikleyici (Floating Damage Numbers)
   const triggerDamage = (text: string, isCrit: boolean) => {
@@ -179,7 +247,7 @@ export default function BossFightGame({
 
   // Cevap Verme İşlemi
   const handleAnswer = (optionText: string, index: number) => {
-    if (feedback !== null || bossHp <= 0 || playerLives <= 0) return;
+    if (!activeCard || feedback !== null || bossHp <= 0 || playerLives <= 0) return;
     setAnsweredIndex(index);
 
     const isCorrect = optionText === activeCard.meaning;
@@ -474,6 +542,14 @@ export default function BossFightGame({
         </button>
 
         <div className="flex items-center space-x-2">
+          {/* Aktif Deste Rozeti */}
+          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-[11px] font-bold text-indigo-200">
+            <BookOpen className="w-3.5 h-3.5 text-indigo-300" />
+            <span>
+              📚 Deste: {activeDeckName || resolvedDeckTitle || t("games_no_deck_selected", "Seçili Deste Yok")} ({validCards.length})
+            </span>
+          </span>
+
           {/* Oyuncu Canları (❤️) */}
           <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono font-bold text-rose-400">
             <span>{"❤️".repeat(Math.max(0, playerLives)) || "💔"}</span>
@@ -680,73 +756,105 @@ export default function BossFightGame({
       {/* 3. ALT SALDIRI PANELİ: KELİME SORUSU VE 4 SEÇENEK                           */}
       {/* ========================================================================= */}
       <footer className="w-full max-w-2xl mx-auto px-3 sm:px-4 pb-4 sm:pb-6 space-y-2.5 shrink-0">
-        {/* Hedef Kelime (Yüksek Kontrastlı Koyu Saldırı Kartı) */}
-        <div
-          data-theme-preserve="dark"
-          style={{ backgroundColor: "#0f172a", color: "#ffffff" }}
-          className="text-center py-2.5 px-4 sm:py-4 sm:px-6 rounded-3xl bg-slate-900 border-2 border-amber-500/40 backdrop-blur-md shadow-[0_0_25px_rgba(0,0,0,0.85)] ring-1 ring-amber-500/30"
-        >
-          <span className="inline-block text-[10px] sm:text-[11px] uppercase font-black tracking-widest text-amber-400 font-mono bg-slate-950 px-3 py-0.5 rounded-full border border-amber-500/40 shadow-sm">
-            {t("game_boss_attack_word", "⚔️ SALDIRI KELİMESİ")}
-          </span>
-          <div className="flex items-center justify-center gap-2.5 mt-1">
-            <h3
-              style={{ color: "#ffffff" }}
-              className="text-2xl sm:text-4xl font-extrabold !text-white tracking-wide drop-shadow-[0_2px_12px_rgba(255,255,255,0.35)]"
-            >
-              {activeCard.word}
-            </h3>
-            {activeCard.phonetic && (
-              <span className="text-[11px] sm:text-xs text-indigo-200 font-mono font-bold bg-indigo-950/90 px-2 py-0.5 rounded-lg border border-indigo-500/40 shadow-sm">
-                {activeCard.phonetic}
-              </span>
+        {!activeCard ? (
+          <div className="p-5 rounded-3xl bg-slate-900 border border-amber-500/40 text-center space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-black text-white">
+              {t("games_pick_deck_prompt", "Çalışmak için bir kelime destesi seçin")}
+            </p>
+            <p className="text-xs text-slate-300">
+              {t("games_pick_deck_min_words", "Bu oyun modu için seçili destede en az 4 kelime bulunmalıdır.")}
+            </p>
+            {availableDecks.length > 0 && (
+              <select
+                value={selectedDeckId}
+                onChange={(e) => {
+                  if (e.target.value) loadDeckById(e.target.value);
+                }}
+                className="w-full max-w-xs mx-auto block px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white outline-none focus:border-indigo-400 cursor-pointer"
+              >
+                <option value="">{t("games_select_deck_option", "— Kelime Destesi Seçin —")}</option>
+                {availableDecks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title} {typeof d.card_count === "number" ? `(${d.card_count} kelime)` : ""}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
-        </div>
+        ) : (
+          <>
+            {/* Hedef Kelime (Yüksek Kontrastlı Koyu Saldırı Kartı) */}
+            <div
+              data-theme-preserve="dark"
+              style={{ backgroundColor: "#0f172a", color: "#ffffff" }}
+              className="text-center py-2.5 px-4 sm:py-4 sm:px-6 rounded-3xl bg-slate-900 border-2 border-amber-500/40 backdrop-blur-md shadow-[0_0_25px_rgba(0,0,0,0.85)] ring-1 ring-amber-500/30"
+            >
+              <span className="inline-block text-[10px] sm:text-[11px] uppercase font-black tracking-widest text-amber-400 font-mono bg-slate-950 px-3 py-0.5 rounded-full border border-amber-500/40 shadow-sm">
+                {t("game_boss_attack_word", "⚔️ SALDIRI KELİMESİ")}
+              </span>
+              <div className="flex items-center justify-center gap-2.5 mt-1">
+                <h3
+                  style={{ color: "#ffffff" }}
+                  className="text-2xl sm:text-4xl font-extrabold !text-white tracking-wide drop-shadow-[0_2px_12px_rgba(255,255,255,0.35)]"
+                >
+                  {activeCard.word}
+                </h3>
+                {activeCard.phonetic && (
+                  <span className="text-[11px] sm:text-xs text-indigo-200 font-mono font-bold bg-indigo-950/90 px-2 py-0.5 rounded-lg border border-indigo-500/40 shadow-sm">
+                    {activeCard.phonetic}
+                  </span>
+                )}
+              </div>
+            </div>
 
-        {/* 4 Şık (Mobilde 2x2 Izgara - 4 şık aynı anda ekrana sığar) */}
-        <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-          {options.map((option, idx) => {
-            const isSelected = answeredIndex === idx;
-            const isCorrectOption = option === activeCard.meaning;
+            {/* 4 Şık (Mobilde 2x2 Izgara - 4 şık aynı anda ekrana sığar) */}
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+              {options.map((option, idx) => {
+                const isSelected = answeredIndex === idx;
+                const isCorrectOption = option === activeCard.meaning;
 
-            let btnStyle =
-              "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-slate-800/80 shadow-md";
+                let btnStyle =
+                  "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-slate-800/80 shadow-md";
 
-            if (feedback !== null) {
-              if (isCorrectOption) {
-                btnStyle =
-                  "bg-emerald-100 dark:bg-emerald-600/30 border-emerald-500 text-emerald-950 dark:text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.4)] ring-1 ring-emerald-400";
-              } else if (isSelected && !isCorrectOption) {
-                btnStyle =
-                  "bg-rose-100 dark:bg-rose-600/30 border-rose-500 text-rose-950 dark:text-rose-200 shadow-[0_0_15px_rgba(244,63,94,0.4)] ring-1 ring-rose-400 animate-shake";
-              } else {
-                btnStyle = "bg-slate-100 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-500 opacity-40";
-              }
-            }
+                if (feedback !== null) {
+                  if (isCorrectOption) {
+                    btnStyle =
+                      "bg-emerald-100 dark:bg-emerald-600/30 border-emerald-500 text-emerald-950 dark:text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.4)] ring-1 ring-emerald-400";
+                  } else if (isSelected && !isCorrectOption) {
+                    btnStyle =
+                      "bg-rose-100 dark:bg-rose-600/30 border-rose-500 text-rose-950 dark:text-rose-200 shadow-[0_0_15px_rgba(244,63,94,0.4)] ring-1 ring-rose-400 animate-shake";
+                  } else {
+                    btnStyle = "bg-slate-100 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-500 opacity-40";
+                  }
+                }
 
-            return (
-              <button
-                key={idx}
-                type="button"
-                disabled={feedback !== null}
-                onClick={() => handleAnswer(option, idx)}
-                className={`p-2.5 sm:py-3.5 sm:px-4 rounded-2xl border text-xs sm:text-sm font-bold text-left transition-all active:scale-95 flex items-center gap-2 min-h-[52px] cursor-pointer ${btnStyle}`}
-              >
-                <span className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-950/90 text-amber-800 dark:text-amber-300 border border-slate-300 dark:border-slate-700 shrink-0 font-bold">
-                  [{idx + 1}]
-                </span>
-                <span className="line-clamp-2 leading-tight">{option}</span>
-              </button>
-            );
-          })}
-        </div>
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={feedback !== null}
+                    onClick={() => handleAnswer(option, idx)}
+                    className={`p-2.5 sm:py-3.5 sm:px-4 rounded-2xl border text-xs sm:text-sm font-bold text-left transition-all active:scale-95 flex items-center gap-2 min-h-[52px] cursor-pointer ${btnStyle}`}
+                  >
+                    <span className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-950/90 text-amber-800 dark:text-amber-300 border border-slate-300 dark:border-slate-700 shrink-0 font-bold">
+                      [{idx + 1}]
+                    </span>
+                    <span className="line-clamp-2 leading-tight">{option}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </footer>
 
       {/* Sıfır Eleme Kurtarma Odası (Respawn Modal) */}
       <RespawnModal
         isOpen={isRespawnOpen}
-        cards={cards}
+        cards={validCards}
         onRespawn={() => {
           setIsRespawnOpen(false);
           setHasRespawned(true);
