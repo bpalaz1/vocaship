@@ -61,8 +61,10 @@ const VALID_GAME_MODES: GameMode[] = [
 ];
 
 function normalizeGameMode(raw?: string | null): GameMode {
-  const lower = String(raw || "").trim().toLowerCase() as GameMode;
-  if (VALID_GAME_MODES.includes(lower)) return lower;
+  const lower = String(raw || "").trim().toLowerCase();
+  if (lower === "gold_quest") return "gold_raid";
+  if (lower === "boss_raid") return "coop_boss";
+  if (VALID_GAME_MODES.includes(lower as GameMode)) return lower as GameMode;
   return "coop_boss";
 }
 

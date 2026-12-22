@@ -1245,11 +1245,13 @@ export default function GamesPage() {
         />
       )}
 
-      {/* 6. HARF AVI (WordScrambleGame) */}
+      {/* 6. HARF AVI (WordScrambleGame - Canlı Oda + Solo Destekli) */}
       {activeGame === "word_scramble" && (
         <WordScrambleGame
           cards={effectiveGameCards}
           deckTitle={effectiveDeckTitle || t("game_scramble_full_title")}
+          roomCode={activeLiveRoomCode || undefined}
+          initialPlayers={liveRoomPlayers}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
             setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));

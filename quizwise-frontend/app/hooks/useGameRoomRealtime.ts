@@ -256,9 +256,23 @@ export function useGameRoomRealtime({
       .on("broadcast", { event: "start_game" }, ({ payload }: { payload: any }) => {
         if (!active || role !== "player") return;
         const cards = sanitizeSharedCards(payload?.deckCards);
+        const resolvedMode = String(payload?.gameMode || payload?.mode || "coop_boss");
         if (onStartGameRef.current) {
           onStartGameRef.current({
-            mode: String(payload?.mode || "coop_boss"),
+            mode: resolvedMode,
+            durationGoal: payload?.durationGoal ? String(payload.durationGoal) : undefined,
+            deckTitle: payload?.deckTitle ? String(payload.deckTitle) : undefined,
+            deckCards: cards.length > 0 ? cards : undefined,
+          });
+        }
+      })
+      .on("broadcast", { event: "game-start" }, ({ payload }: { payload: any }) => {
+        if (!active || role !== "player") return;
+        const cards = sanitizeSharedCards(payload?.deckCards);
+        const resolvedMode = String(payload?.gameMode || payload?.mode || "coop_boss");
+        if (onStartGameRef.current) {
+          onStartGameRef.current({
+            mode: resolvedMode,
             durationGoal: payload?.durationGoal ? String(payload.durationGoal) : undefined,
             deckTitle: payload?.deckTitle ? String(payload.deckTitle) : undefined,
             deckCards: cards.length > 0 ? cards : undefined,
@@ -418,17 +432,26 @@ export function useGameRoomRealtime({
       const channel = channelRef.current;
       if (!channel) return;
       try {
-        await channel.send({
-          type: "broadcast",
-          event: "start_game",
-          payload: {
-            mode: launchMode,
-            durationGoal: launchDuration,
-            deckTitle: launchDeckTitle || latestMetaRef.current.deckTitle || "",
-            deckCards: sanitizeSharedCards(launchDeckCards || latestMetaRef.current.deckCards),
-            startedAt: new Date().toISOString(),
-          },
-        });
+        const startPayload = {
+          mode: launchMode,
+          gameMode: launchMode,
+          durationGoal: launchDuration,
+          deckTitle: launchDeckTitle || latestMetaRef.current.deckTitle || "",
+          deckCards: sanitizeSharedCards(launchDeckCards || latestMetaRef.current.deckCards),
+          startedAt: new Date().toISOString(),
+        };
+        await Promise.all([
+          channel.send({
+            type: "broadcast",
+            event: "start_game",
+            payload: startPayload,
+          }),
+          channel.send({
+            type: "broadcast",
+            event: "game-start",
+            payload: startPayload,
+          }),
+        ]);
       } catch {}
     },
     []

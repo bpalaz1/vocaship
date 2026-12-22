@@ -30,8 +30,12 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import CoopBossArena from "../../components/games/CoopBossArena";
+import BossFightGame from "../../components/games/BossFightGame";
 import GoldQuestGame from "../../components/games/GoldQuestGame";
 import SpeedRecallGame from "../../components/games/SpeedRecallGame";
+import WordScrambleGame from "../../components/games/WordScrambleGame";
+import MatchGame from "../../components/games/MatchGame";
+import GravityGame from "../../components/games/GravityGame";
 import PostGameWeakWords from "../../components/games/PostGameWeakWords";
 import ClassroomPodiumModal, { PodiumParticipant } from "../../components/games/ClassroomPodiumModal";
 import { API_BASE } from "../../config";
@@ -51,7 +55,39 @@ import {
   toFlashcardItems,
 } from "../../utils/activeDeckStore";
 
-export type HostGameMode = "coop_boss" | "gold_raid" | "speed_recall";
+export type HostGameMode =
+  | "coop_boss"
+  | "boss_fight"
+  | "gold_raid"
+  | "speed_recall"
+  | "word_scramble"
+  | "match"
+  | "gravity";
+
+function resolveModeFromQuery(raw?: string | null): HostGameMode | null {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (!clean) return null;
+  switch (clean) {
+    case "coop_boss":
+    case "boss_raid":
+      return "coop_boss";
+    case "boss_fight":
+      return "boss_fight";
+    case "gold_raid":
+    case "gold_quest":
+      return "gold_raid";
+    case "speed_recall":
+      return "speed_recall";
+    case "word_scramble":
+      return "word_scramble";
+    case "match":
+      return "match";
+    case "gravity":
+      return "gravity";
+    default:
+      return null;
+  }
+}
 
 interface ConnectedStudent {
   id: string;
@@ -88,10 +124,15 @@ function HostConsoleContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const initialMode = (searchParams.get("game") as HostGameMode) || "coop_boss";
+  const rawUrlMode = searchParams.get("game") || searchParams.get("mode");
+  const initialMode: HostGameMode = resolveModeFromQuery(rawUrlMode) || "coop_boss";
 
-  // Oyun Ayarları
+  // Tek doğru oyun modu kaynağı (URL ?game= / ?mode= ile senkron)
   const [selectedMode, setSelectedMode] = useState<HostGameMode>(initialMode);
+  const [unsupportedUrlMode, setUnsupportedUrlMode] = useState<string | null>(
+    rawUrlMode && !resolveModeFromQuery(rawUrlMode) ? rawUrlMode : null
+  );
+  const activeGameMode: HostGameMode = selectedMode;
   const [durationGoal, setDurationGoal] = useState<string>("boss_barrage"); // '3m' | '5m' | 'boss_barrage'
   const [className, setClassName] = useState<string>(() => t("brd_host_default_room", "Sosyal Oyun Odası"));
   const [classPin, setClassPin] = useState<string>("");
@@ -232,9 +273,16 @@ function HostConsoleContent() {
     } catch {}
   }, []);
 
-  // Her yeni lobi açılışında veya URL ?game= parametresi değiştiğinde sıfırdan benzersiz oda kodu üret
+  // Her yeni lobi açılışında veya URL ?game= / ?mode= parametresi değiştiğinde tek doğru oyun modunu senkronize et
   useEffect(() => {
-    const modeFromUrl = (searchParams.get("game") as HostGameMode) || "coop_boss";
+    const rawParam = searchParams.get("game") || searchParams.get("mode");
+    const resolved = resolveModeFromQuery(rawParam);
+    if (rawParam && !resolved) {
+      setUnsupportedUrlMode(rawParam);
+      return;
+    }
+    setUnsupportedUrlMode(null);
+    const modeFromUrl: HostGameMode = resolved || "coop_boss";
     setSelectedMode(modeFromUrl);
     createFreshRoom(modeFromUrl, durationGoal);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -376,9 +424,10 @@ function HostConsoleContent() {
     createFreshRoom(selectedMode, durationGoal);
   };
 
-  // Oyun Modu Değiştir (eski oda kodunu devralmadan temiz oda kodu oluştur)
+  // Oyun Modu Değiştir (URL ?game= ve oda kodunu tek kaynaktan senkronize et)
   const handleSelectMode = (nextMode: HostGameMode) => {
-    if (nextMode === selectedMode) return;
+    if (nextMode === activeGameMode) return;
+    setUnsupportedUrlMode(null);
     setSelectedMode(nextMode);
     createFreshRoom(nextMode, durationGoal);
   };
@@ -388,13 +437,14 @@ function HostConsoleContent() {
     setGameStatus("lobby");
     setShowWeakWords(false);
     setShowPodium(false);
-    createFreshRoom(selectedMode, durationGoal);
+    createFreshRoom(activeGameMode, durationGoal);
   };
 
-  // Oyunu Başlat (Supabase Realtime anlık yayın + Host destesi + Backend DB güncelleme)
+  // Oyunu Başlat (Broadcast payload'ı ile Host'un açtığı oyun birebir aynı activeGameMode değişkeninden beslenir)
   const handleStartGame = async () => {
+    const modeToLaunch: HostGameMode = activeGameMode;
     try {
-      await broadcastStartGame(selectedMode, durationGoal, activeDeckTitle, sharedDeckCards);
+      await broadcastStartGame(modeToLaunch, durationGoal, activeDeckTitle, sharedDeckCards);
     } catch {}
     setGameStatus("running");
     setIsPaused(false);
@@ -580,53 +630,116 @@ function HostConsoleContent() {
           </div>
         </div>
 
-        {/* CANLI OYUN GÖVDESİ (SEÇİLİ OYUN MODUNA GÖRE) */}
+        {/* CANLI OYUN GÖVDESİ (TEK DOĞRU activeGameMode EŞLEMESİ — SESSİZ FALLBACK YOK) */}
         <div className="flex-1">
-          {selectedMode === "gold_raid" ? (
-            <div className="p-2 sm:p-4">
-              <GoldQuestGame
-                cards={toFlashcardItems(activeDeckCards)}
-                deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
-                roomCode={classPin}
-                isHost={true}
-                isSoloMode={false}
-                initialPlayers={[
-                  { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
-                  ...students.map((s) => ({ ...s, isHost: false })),
-                ]}
-                onStandingsChange={setFinalStandings}
-                onClose={handleEndGame}
-              />
-            </div>
-          ) : selectedMode === "speed_recall" ? (
-            <SpeedRecallGame
-              cards={activeDeckCards}
-              deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
-              roomCode={classPin}
-              isHost={true}
-              initialPlayers={[
-                { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
-                ...students.map((s) => ({ ...s, isHost: false })),
-              ]}
-              onStandingsChange={setFinalStandings}
-              onClose={handleEndGame}
-            />
-          ) : (
-            <CoopBossArena
-              cards={activeDeckCards}
-              deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
-              className={className}
-              roomCode={classPin}
-              initialPlayers={[
-                { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
-                ...students.map((s) => ({ ...s, isHost: false })),
-              ]}
-              isHost={true}
-              isPaused={isPaused}
-              onStandingsChange={setFinalStandings}
-              onClose={handleEndGame}
-            />
-          )}
+          {(() => {
+            const roomParticipants = [
+              { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
+              ...students.map((s) => ({ ...s, isHost: false })),
+            ];
+            const deckTitleResolved = activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri");
+
+            switch (activeGameMode) {
+              case "word_scramble":
+                return (
+                  <WordScrambleGame
+                    cards={activeDeckCards}
+                    deckTitle={deckTitleResolved}
+                    roomCode={classPin}
+                    isHost={true}
+                    initialPlayers={roomParticipants}
+                    onStandingsChange={setFinalStandings}
+                    onClose={handleEndGame}
+                  />
+                );
+              case "gold_raid":
+                return (
+                  <div className="p-2 sm:p-4">
+                    <GoldQuestGame
+                      cards={toFlashcardItems(activeDeckCards)}
+                      deckTitle={deckTitleResolved}
+                      roomCode={classPin}
+                      isHost={true}
+                      isSoloMode={false}
+                      initialPlayers={roomParticipants}
+                      onStandingsChange={setFinalStandings}
+                      onClose={handleEndGame}
+                    />
+                  </div>
+                );
+              case "speed_recall":
+                return (
+                  <SpeedRecallGame
+                    cards={activeDeckCards}
+                    deckTitle={deckTitleResolved}
+                    roomCode={classPin}
+                    isHost={true}
+                    initialPlayers={roomParticipants}
+                    onStandingsChange={setFinalStandings}
+                    onClose={handleEndGame}
+                  />
+                );
+              case "match":
+                return (
+                  <MatchGame
+                    cards={activeDeckCards}
+                    deckTitle={deckTitleResolved}
+                    onClose={handleEndGame}
+                  />
+                );
+              case "gravity":
+                return (
+                  <GravityGame
+                    cards={activeDeckCards}
+                    deckTitle={deckTitleResolved}
+                    onClose={handleEndGame}
+                  />
+                );
+              case "boss_fight":
+                return (
+                  <BossFightGame
+                    cards={activeDeckCards}
+                    deckTitle={deckTitleResolved}
+                    onClose={handleEndGame}
+                  />
+                );
+              case "coop_boss":
+                return (
+                  <CoopBossArena
+                    cards={activeDeckCards}
+                    deckTitle={deckTitleResolved}
+                    className={className}
+                    roomCode={classPin}
+                    initialPlayers={roomParticipants}
+                    isHost={true}
+                    isPaused={isPaused}
+                    onStandingsChange={setFinalStandings}
+                    onClose={handleEndGame}
+                  />
+                );
+              default:
+                return (
+                  <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center space-y-4">
+                    <AlertTriangle className="w-10 h-10 text-amber-400" />
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-black text-white">
+                        Desteklenmeyen Oyun Modu
+                      </h2>
+                      <p className="text-xs text-slate-400 font-mono">
+                        activeGameMode: {String(activeGameMode)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setGameStatus("lobby")}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Lobiye Dön
+                    </button>
+                  </div>
+                );
+            }
+          })()}
         </div>
       </div>
     );
@@ -788,28 +901,33 @@ function HostConsoleContent() {
 
         {/* SAĞ SÜTUN (8 KOLON): MOD, SÜRE, OYUNCULAR & BAŞLAT */}
         <section className="lg:col-span-8 flex flex-col gap-3 lg:h-full lg:min-h-0">
-          {/* A) OYUN MODU SEÇİMİ */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-2.5 shadow-lg shrink-0">
-            <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Flame className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-              <span>{t("brd_host_step1", "1. Canlı Oyun Modunu Seç")}</span>
-            </h2>
+          {/* A) OYUN MODU SEÇİMİ (TÜM CANLI MODLAR — TEK DOĞRU activeGameMode) */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 space-y-2 shadow-lg shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Flame className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                <span>{t("brd_host_step1", "1. Canlı Oyun Modunu Seç")}</span>
+              </h2>
+              {unsupportedUrlMode && (
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300">
+                  ⚠️ Geçersiz mod: {unsupportedUrlMode}
+                </span>
+              )}
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 {
                   id: "coop_boss" as HostGameMode,
                   emoji: "🐉",
                   title: t("brd_host_m1_t", "Ortak Boss Baskını"),
-                  desc: t("brd_host_m1_d", "Tüm oyuncular tek 10.000 HP ejderhayı devirir; herkes takıma katkı sağlar."),
-                  tag: t("brd_host_m1_tag", "Co-op Raid (Tavsiye)"),
+                  tag: t("brd_host_m1_tag", "Co-op Raid"),
                   tagColor: "text-rose-600 dark:text-rose-400",
                 },
                 {
                   id: "gold_raid" as HostGameMode,
                   emoji: "🏴‍☠️",
                   title: t("brd_host_m2_t", "Hazine Avı & Sandık"),
-                  desc: t("brd_host_m2_d", "Sandık açma, 2x altın çarpanı ve arkadaşlarından altın yağmalama mücadelesi."),
                   tag: t("brd_host_m2_tag", "Hazine Avı"),
                   tagColor: "text-amber-600 dark:text-amber-400",
                 },
@@ -817,46 +935,59 @@ function HostConsoleContent() {
                   id: "speed_recall" as HostGameMode,
                   emoji: "⚡",
                   title: t("brd_host_m3_t", "5s Hızlı Kombo"),
-                  desc: t("brd_host_m3_d", "5 saniyelik seri refleks turlarıyla anlık hız ve dikkat yarışı."),
                   tag: t("brd_host_m3_tag", "Seri Refleks"),
                   tagColor: "text-sky-600 dark:text-sky-400",
                 },
+                {
+                  id: "word_scramble" as HostGameMode,
+                  emoji: "🔤",
+                  title: t("game_scramble_full_title", "Harf Avı (Word Scramble)"),
+                  tag: "Word Scramble",
+                  tagColor: "text-emerald-600 dark:text-emerald-400",
+                },
+                {
+                  id: "match" as HostGameMode,
+                  emoji: "🃏",
+                  title: t("game_match_title", "Kart Eşleştirme"),
+                  tag: "Card Match",
+                  tagColor: "text-indigo-600 dark:text-indigo-400",
+                },
+                {
+                  id: "gravity" as HostGameMode,
+                  emoji: "🚀",
+                  title: t("game_gravity_title", "Yerçekimi Savunması"),
+                  tag: "Gravity",
+                  tagColor: "text-orange-600 dark:text-orange-400",
+                },
               ].map((m) => {
-                const isSelected = selectedMode === m.id;
+                const isSelected =
+                  activeGameMode === m.id ||
+                  (m.id === "coop_boss" && activeGameMode === "boss_fight");
                 return (
                   <button
                     key={m.id}
                     type="button"
                     data-theme-preserve={isSelected ? "dark" : undefined}
                     onClick={() => handleSelectMode(m.id)}
-                    className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                    className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
                       isSelected
                         ? "bg-gradient-to-br from-indigo-600 to-violet-600 border-indigo-400 text-white shadow-lg ring-2 ring-indigo-400/50"
                         : "bg-slate-50 border-slate-300 hover:border-indigo-400 text-slate-900 dark:bg-slate-800/90 dark:border-slate-700 dark:hover:border-indigo-400 dark:text-slate-100"
                     }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-lg leading-none">{m.emoji}</span>
-                        <h3
-                          className={`text-xs sm:text-sm font-bold leading-tight ${
-                            isSelected ? "text-white" : "text-slate-900 dark:text-white"
-                          }`}
-                        >
-                          {m.title}
-                        </h3>
-                      </div>
-                      <p
-                        className={`text-xs leading-snug line-clamp-2 ${
-                          isSelected ? "text-indigo-100" : "text-slate-600 dark:text-slate-300"
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-base leading-none shrink-0">{m.emoji}</span>
+                      <h3
+                        className={`text-xs font-bold leading-tight truncate ${
+                          isSelected ? "text-white" : "text-slate-900 dark:text-white"
                         }`}
                       >
-                        {m.desc}
-                      </p>
+                        {m.title}
+                      </h3>
                     </div>
                     <span
-                      className={`mt-2 text-[10px] font-extrabold uppercase tracking-wider ${
-                        isSelected ? "text-white" : m.tagColor
+                      className={`mt-1.5 text-[10px] font-extrabold uppercase tracking-wider ${
+                        isSelected ? "text-indigo-100" : m.tagColor
                       }`}
                     >
                       {m.tag}
