@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import CoopBossArena from "../../components/games/CoopBossArena";
+import GoldQuestGame from "../../components/games/GoldQuestGame";
+import SpeedRecallGame from "../../components/games/SpeedRecallGame";
 import PostGameWeakWords from "../../components/games/PostGameWeakWords";
 import ClassroomPodiumModal, { PodiumParticipant } from "../../components/games/ClassroomPodiumModal";
 import { API_BASE } from "../../config";
@@ -46,6 +48,7 @@ import {
   getActiveDeckCards,
   getActiveDeckId,
   setActiveDeckId,
+  toFlashcardItems,
 } from "../../utils/activeDeckStore";
 
 export type HostGameMode = "coop_boss" | "gold_raid" | "speed_recall";
@@ -577,22 +580,53 @@ function HostConsoleContent() {
           </div>
         </div>
 
-        {/* CANLI CO-OP ARENA GÖVDESİ */}
+        {/* CANLI OYUN GÖVDESİ (SEÇİLİ OYUN MODUNA GÖRE) */}
         <div className="flex-1">
-          <CoopBossArena
-            cards={activeDeckCards}
-            deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
-            className={className}
-            roomCode={classPin}
-            initialPlayers={[
-              { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
-              ...students.map((s) => ({ ...s, isHost: false })),
-            ]}
-            isHost={true}
-            isPaused={isPaused}
-            onStandingsChange={setFinalStandings}
-            onClose={handleEndGame}
-          />
+          {selectedMode === "gold_raid" ? (
+            <div className="p-2 sm:p-4">
+              <GoldQuestGame
+                cards={toFlashcardItems(activeDeckCards)}
+                deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
+                roomCode={classPin}
+                isHost={true}
+                isSoloMode={false}
+                initialPlayers={[
+                  { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
+                  ...students.map((s) => ({ ...s, isHost: false })),
+                ]}
+                onStandingsChange={setFinalStandings}
+                onClose={handleEndGame}
+              />
+            </div>
+          ) : selectedMode === "speed_recall" ? (
+            <SpeedRecallGame
+              cards={activeDeckCards}
+              deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
+              roomCode={classPin}
+              isHost={true}
+              initialPlayers={[
+                { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
+                ...students.map((s) => ({ ...s, isHost: false })),
+              ]}
+              onStandingsChange={setFinalStandings}
+              onClose={handleEndGame}
+            />
+          ) : (
+            <CoopBossArena
+              cards={activeDeckCards}
+              deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
+              className={className}
+              roomCode={classPin}
+              initialPlayers={[
+                { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
+                ...students.map((s) => ({ ...s, isHost: false })),
+              ]}
+              isHost={true}
+              isPaused={isPaused}
+              onStandingsChange={setFinalStandings}
+              onClose={handleEndGame}
+            />
+          )}
         </div>
       </div>
     );

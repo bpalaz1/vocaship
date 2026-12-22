@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import confetti from "canvas-confetti";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   Trophy,
   Sparkles,
@@ -20,7 +21,9 @@ import {
   HelpCircle
 } from "lucide-react";
 import { API_BASE } from "../../config";
+import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
 import {
   calculateWordReward,
@@ -31,8 +34,12 @@ import {
 import { GameMistakeItem } from "./GameOverSummary";
 import StreakMilestoneBar from "./StreakMilestoneBar";
 import MysteryChestModal, { MysteryReward } from "./MysteryChestModal";
+import EndOfMatchChestModal from "./EndOfMatchChestModal";
+import ClassroomPodiumModal, { PodiumParticipant } from "./ClassroomPodiumModal";
 import { getEquippedMuseumBuff } from "../../data/museumItems";
 import { playArenaSound } from "../../utils/soundEffects";
+import { supabase } from "../../utils/supabaseClient";
+import { normalizePinCode } from "../../utils/pinCodes";
 
 export interface FlashcardItem {
   id: string;
@@ -48,6 +55,10 @@ export interface GoldQuestGameProps {
   deckTitle?: string;
   userName?: string;
   isSoloMode?: boolean;
+  roomCode?: string;
+  isHost?: boolean;
+  initialPlayers?: Array<{ id: string; name: string; avatarUrl?: string; isHost?: boolean }>;
+  onStandingsChange?: (standings: PodiumParticipant[]) => void;
   onClose: () => void;
   onAwardXP?: (amount: number, label: string) => void;
 }
@@ -100,17 +111,67 @@ export default function GoldQuestGame({
   deckTitle,
   userName,
   isSoloMode = true,
+  roomCode,
+  isHost = false,
+  initialPlayers = [],
+  onStandingsChange,
   onClose,
   onAwardXP
 }: GoldQuestGameProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { user } = useAuth();
+  const { userProfile } = useProfile();
   const resolvedDeckTitle = deckTitle || t("game_default_deck", "Kelime Destesi");
-  const resolvedUserName = userName || t("lb_you", "Sen");
+  const normalizedRoomCode = useMemo(
+    () => (roomCode ? normalizePinCode(roomCode, "GAM").trim().toUpperCase() : ""),
+    [roomCode]
+  );
+  const isLiveRoom = Boolean(normalizedRoomCode);
+  const effectiveSoloMode = !isLiveRoom && isSoloMode;
+  const currentUserName =
+    userName ||
+    userProfile?.full_name ||
+    userProfile?.username ||
+    user?.fullName ||
+    user?.username ||
+    t("lb_you", "Sen");
+  const currentUserId =
+    (user?.id || userProfile?.id || "").trim() || currentUserName.trim().toLowerCase();
+  const currentUserAvatarUrl = String(userProfile?.avatar_url || "").trim();
+  const resolvedUserName = currentUserName;
+
   // Aktif kelimeler havuzu
   const pool = useMemo(() => {
     const valid = cards && cards.length >= 2 ? cards : FALLBACK_WORDS;
     return valid;
   }, [cards]);
+
+  const deckSignature = useMemo(
+    () => pool.map((c) => `${c.id || ""}:${(c.word || "").trim().toLowerCase()}`).join("|"),
+    [pool]
+  );
+
+  // Canlı odada her kelime yalnızca 1 kez çıkar (oyun başında 1 kez karıştırılır)
+  const [questionQueue, setQuestionQueue] = useState<FlashcardItem[]>(() => pool);
+  const [livePhase, setLivePhase] = useState<"playing" | "chest" | "podium">("playing");
+  const [liveScore, setLiveScore] = useState(0);
+  const [roomScoresMap, setRoomScoresMap] = useState<
+    Record<string, Omit<PodiumParticipant, "rank">>
+  >(() => {
+    const seed: Record<string, Omit<PodiumParticipant, "rank">> = {};
+    for (const p of initialPlayers || []) {
+      if (!p?.id) continue;
+      seed[p.id] = {
+        id: p.id,
+        name: p.name || "Oyuncu",
+        avatarUrl: p.avatarUrl || "",
+        score: 0,
+        isHost: Boolean(p.isHost),
+      };
+    }
+    return seed;
+  });
+  const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
 
   const equippedBuff = useMemo(() => getEquippedMuseumBuff(), []);
   const initialTimerSeconds = equippedBuff?.type === "extra_time" ? 182 : 180;
@@ -119,7 +180,7 @@ export default function GoldQuestGame({
   const [soundEnabled, setSoundEnabled] = useState(true);
 
   // Oyun Durumları
-  const [phase, setPhase] = useState<GamePhase>("START");
+  const [phase, setPhase] = useState<GamePhase>(isLiveRoom ? "QUESTION" : "START");
   const [timeLeft, setTimeLeft] = useState(initialTimerSeconds); // 3 dakika (+2s buff varsa 182s)
   const [isMysteryOpen, setIsMysteryOpen] = useState(false);
   const [mysteryBuff, setMysteryBuff] = useState(1.0);
@@ -237,9 +298,8 @@ export default function GoldQuestGame({
     }
   };
 
-  // Soru Üretici
-  const generateQuestion = (idx: number): Question => {
-    const card = pool[idx % pool.length];
+  // Soru Üretici (Canlı odada tekrarsız questionQueue kullanır, solo modda pool)
+  const buildQuestionFromCard = (card: FlashcardItem): Question => {
     const wordLower = (card.word || "").trim().toLowerCase();
 
     // Fallback sözlük
@@ -275,26 +335,30 @@ export default function GoldQuestGame({
     }
     const correctMeaning = rawMeaning;
 
-    // Diğer kartlardan yanlış şıklar üret
-    const otherCards = pool.filter((c) => c.id !== card.id);
-    const shuffledOthers = [...otherCards].sort(() => 0.5 - Math.random()).slice(0, 3);
+    // Diğer kartlardan benzersiz yanlış şıklar üret
+    const otherCards = pool.filter((c) => c.id !== card.id && (c.word || "").trim().toLowerCase() !== wordLower);
+    const shuffledOthers = [...otherCards].sort(() => 0.5 - Math.random());
 
-    // Eğer havuzda az kelime varsa alternatif dolgular
-    const wrongOptions = shuffledOthers
-      .map((c) => {
-        const cLower = (c.word || "").trim().toLowerCase();
-        let m = (c.meanings?.[0]?.translation || c.meanings?.[0]?.definition || "").trim();
-        if (!m || m.toLowerCase() === cLower) {
-          m = quickDict[cLower] || m;
-        }
-        return m;
-      })
-      .filter((t) => t && t.toLowerCase() !== correctMeaning.toLowerCase() && t.toLowerCase() !== wordLower);
+    const wrongOptions: string[] = [];
+    const seen = new Set<string>([correctMeaning.toLowerCase(), wordLower]);
+    for (const c of shuffledOthers) {
+      if (wrongOptions.length >= 3) break;
+      const cLower = (c.word || "").trim().toLowerCase();
+      let m = (c.meanings?.[0]?.translation || c.meanings?.[0]?.definition || "").trim();
+      if (!m || m.toLowerCase() === cLower) {
+        m = quickDict[cLower] || m;
+      }
+      if (m && !seen.has(m.toLowerCase())) {
+        seen.add(m.toLowerCase());
+        wrongOptions.push(m);
+      }
+    }
 
     while (wrongOptions.length < 3) {
       const genericDummies = ["Hazine", "Pusula", "Yolculuk", "Ada", "Kaptan", "Harita", "Elma", "Zafer", "Macera"];
       const dummy = genericDummies[Math.floor(Math.random() * genericDummies.length)];
-      if (!wrongOptions.includes(dummy) && dummy.toLowerCase() !== correctMeaning.toLowerCase() && dummy.toLowerCase() !== wordLower) {
+      if (!seen.has(dummy.toLowerCase())) {
+        seen.add(dummy.toLowerCase());
         wrongOptions.push(dummy);
       }
     }
@@ -311,6 +375,159 @@ export default function GoldQuestGame({
       options
     };
   };
+
+  const generateQuestion = (idx: number, queueOverride?: FlashcardItem[]): Question => {
+    const source = isLiveRoom ? (queueOverride || questionQueue) : pool;
+    const card = isLiveRoom
+      ? source[Math.min(idx, Math.max(0, source.length - 1))]
+      : source[idx % Math.max(1, source.length)];
+    return buildQuestionFromCard(card || FALLBACK_WORDS[0]);
+  };
+
+  // Canlı odada oyun başında kelime kuyruğunu 1 kez karıştır ve doğrudan ilk soruyu başlat
+  useEffect(() => {
+    if (!isLiveRoom) return;
+    const shuffled = [...pool];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    setQuestionQueue(shuffled);
+    setQuestionIndex(0);
+    setSelectedOptionIdx(null);
+    setLivePhase("playing");
+    setPhase("QUESTION");
+    setCurrentQuestion(buildQuestionFromCard(shuffled[0] || FALLBACK_WORDS[0]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLiveRoom, deckSignature]);
+
+  // Canlı odada kullanıcı skoru ve Realtime puan senkronizasyonu
+  useEffect(() => {
+    if (!isLiveRoom || !currentUserId) return;
+    setRoomScoresMap((prev) => ({
+      ...prev,
+      [currentUserId]: {
+        id: currentUserId,
+        name: currentUserName,
+        avatarUrl: currentUserAvatarUrl,
+        score: Math.max(prev[currentUserId]?.score || 0, liveScore),
+        isHost: Boolean(isHost || prev[currentUserId]?.isHost),
+        isCurrentUser: true,
+      },
+    }));
+  }, [isLiveRoom, currentUserId, currentUserName, currentUserAvatarUrl, isHost, liveScore]);
+
+  useEffect(() => {
+    if (!isLiveRoom || !normalizedRoomCode || !currentUserId) return;
+    const channel = supabase.channel(`game-room-${normalizedRoomCode}`, {
+      config: { broadcast: { self: false } },
+    });
+    realtimeChannelRef.current = channel;
+
+    const handleIncomingScore = (payload: any) => {
+      if (!payload) return;
+      const pk = String(
+        payload.playerKey || payload.userId || (payload.name ? String(payload.name).trim().toLowerCase() : "")
+      ).trim();
+      if (!pk) return;
+      const total = Number(payload.totalScore ?? payload.totalDamage ?? payload.damage ?? 0);
+      setRoomScoresMap((prev) => ({
+        ...prev,
+        [pk]: {
+          id: pk,
+          name: String(payload.name || prev[pk]?.name || "Oyuncu"),
+          avatarUrl: String(payload.avatarUrl || prev[pk]?.avatarUrl || ""),
+          score: Math.max(prev[pk]?.score || 0, total),
+          isHost: Boolean(payload.isHost || prev[pk]?.isHost),
+          isCurrentUser: pk === currentUserId,
+        },
+      }));
+    };
+
+    channel
+      .on("broadcast", { event: "player-score" }, ({ payload }: { payload: any }) =>
+        handleIncomingScore(payload)
+      )
+      .on("broadcast", { event: "player-attack" }, ({ payload }: { payload: any }) =>
+        handleIncomingScore(payload)
+      )
+      .subscribe();
+
+    return () => {
+      realtimeChannelRef.current = null;
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  }, [isLiveRoom, normalizedRoomCode, currentUserId]);
+
+  useEffect(() => {
+    if (!isLiveRoom || !normalizedRoomCode || livePhase !== "playing") return;
+    let cancelled = false;
+    const syncFromBackend = async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(normalizedRoomCode)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const remotePlayers = Array.isArray(data?.players) ? data.players : [];
+        const scores = Array.isArray(data?.scores) ? data.scores : [];
+        setRoomScoresMap((prev) => {
+          const next = { ...prev };
+          for (const p of remotePlayers) {
+            const pid = String(p?.id || "").trim();
+            if (!pid) continue;
+            next[pid] = {
+              id: pid,
+              name: String(p?.name || next[pid]?.name || "Oyuncu"),
+              avatarUrl: String(p?.avatar_url || next[pid]?.avatarUrl || ""),
+              score: Math.max(next[pid]?.score || 0, Number(p?.score || 0)),
+              isHost: Boolean(p?.is_host || next[pid]?.isHost),
+              isCurrentUser: pid === currentUserId,
+            };
+          }
+          for (const s of scores) {
+            const pk = String(s?.player_key || s?.id || "").trim();
+            if (!pk) continue;
+            const total = Number(s?.total_score ?? s?.total_damage ?? s?.score ?? 0);
+            next[pk] = {
+              id: pk,
+              name: String(s?.name || next[pk]?.name || "Oyuncu"),
+              avatarUrl: String(s?.avatar_url || next[pk]?.avatarUrl || ""),
+              score: Math.max(next[pk]?.score || 0, total),
+              isHost: Boolean(s?.is_host || next[pk]?.isHost),
+              isCurrentUser: pk === currentUserId,
+            };
+          }
+          return next;
+        });
+      } catch {}
+    };
+    syncFromBackend();
+    const interval = setInterval(syncFromBackend, 3500);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isLiveRoom, normalizedRoomCode, currentUserId, livePhase]);
+
+  const livePodiumParticipants: PodiumParticipant[] = useMemo(() => {
+    return Object.values(roomScoresMap)
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+      .map((p, idx) => ({
+        ...p,
+        rank: idx + 1,
+        isCurrentUser: p.id === currentUserId,
+      }));
+  }, [roomScoresMap, currentUserId]);
+
+  useEffect(() => {
+    if (isLiveRoom && onStandingsChange) {
+      onStandingsChange(livePodiumParticipants);
+    }
+  }, [isLiveRoom, livePodiumParticipants, onStandingsChange]);
 
   // Rastgele Sandık Ödülleri Üretici (Pedagojik Kural: Kesinlikle Bomba/Tuzak Yok)
   const rollChestRewards = (): ChestReward[] => {
@@ -402,9 +619,9 @@ export default function GoldQuestGame({
     return () => clearInterval(timer);
   }, [phase]);
 
-  // Canlı Sınıf Arkadaşları Simülasyonu (Yalnızca Çok Oyunculu Modda Aktif)
+  // Canlı Sınıf Arkadaşları Simülasyonu (Canlı odada ve solo modda KESİNLİKLE kapalı)
   useEffect(() => {
-    if (isSoloMode || phase === "START" || phase === "GAME_OVER") return;
+    if (isLiveRoom || effectiveSoloMode || phase === "START" || phase === "GAME_OVER") return;
 
     const botInterval = setInterval(() => {
       // Rastgele bir bot seç
@@ -453,6 +670,84 @@ export default function GoldQuestGame({
     setSelectedOptionIdx(optionIdx);
 
     const isCorrect = currentQuestion.options[optionIdx].isCorrect;
+
+    // CANLI YARIŞMA MODU: Sıfır ara popup/sandık/çalma, her doğru cevaptan anlık puan, her kelime 1 kez
+    if (isLiveRoom) {
+      const targetWord = currentQuestion.card?.word || currentQuestion.prompt;
+      if (isCorrect) {
+        const nextCorrect = stats.correct + 1;
+        const nextStreak = streak + 1;
+        setStats((s) => ({ ...s, correct: nextCorrect }));
+        setStreak(nextStreak);
+        setMaxStreak((prev) => Math.max(prev, nextStreak));
+        playSound("correct");
+
+        const reward = calculateWordReward({
+          word: targetWord,
+          streak: nextStreak,
+          isCorrect: true,
+          isFinalQuestion: questionIndex + 1 >= questionQueue.length,
+        });
+        const pointsEarned = Math.max(50, reward.totalXP);
+        const nextTotalScore = liveScore + pointsEarned;
+        setLiveScore(nextTotalScore);
+        setStats((s) => ({ ...s, goldEarned: s.goldEarned + pointsEarned }));
+
+        if (realtimeChannelRef.current) {
+          realtimeChannelRef.current
+            .send({
+              type: "broadcast",
+              event: "player-score",
+              payload: {
+                playerKey: currentUserId,
+                name: currentUserName,
+                avatarUrl: currentUserAvatarUrl || null,
+                isHost,
+                damage: pointsEarned,
+                totalDamage: nextTotalScore,
+                totalScore: nextTotalScore,
+                correctCount: nextCorrect,
+                timestamp: Date.now(),
+              },
+            })
+            .catch(() => {});
+        }
+        fetch(
+          `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(normalizedRoomCode)}/attack`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              player_key: currentUserId,
+              name: currentUserName,
+              avatar_url: currentUserAvatarUrl || null,
+              is_host: isHost,
+              damage: pointsEarned,
+              total_damage: nextTotalScore,
+              total_score: nextTotalScore,
+              correct_count: nextCorrect,
+            }),
+          }
+        ).catch(() => {});
+      } else {
+        playSound("wrong");
+        setStreak(0);
+        setStats((s) => ({ ...s, wrong: s.wrong + 1 }));
+        const correctOpt = currentQuestion.options.find((o) => o.isCorrect);
+        if (currentQuestion.card) {
+          saveArenaMistake({
+            word: currentQuestion.card.word,
+            meaning: correctOpt ? correctOpt.text : undefined,
+            gameType: "gold_quest",
+          });
+        }
+      }
+
+      setTimeout(() => {
+        nextQuestion();
+      }, isCorrect ? 650 : 800);
+      return;
+    }
 
     if (isCorrect) {
       const nextCorrect = stats.correct + 1;
@@ -553,6 +848,11 @@ export default function GoldQuestGame({
   // Sıradaki Soru
   const nextQuestion = () => {
     const nextIdx = questionIndex + 1;
+    if (isLiveRoom && nextIdx >= questionQueue.length) {
+      setLivePhase("chest");
+      setPhase("GAME_OVER");
+      return;
+    }
     setQuestionIndex(nextIdx);
     setCurrentQuestion(generateQuestion(nextIdx));
     setSelectedOptionIdx(null);
@@ -648,6 +948,11 @@ export default function GoldQuestGame({
 
   // Oyunu Bitir & Şampiyonluk Podyumu
   const finishGame = () => {
+    if (isLiveRoom) {
+      setLivePhase("chest");
+      setPhase("GAME_OVER");
+      return;
+    }
     setPhase("GAME_OVER");
     playSound("gameover");
 
@@ -718,21 +1023,35 @@ export default function GoldQuestGame({
 
   return (
     <div className="w-full max-w-5xl mx-auto rounded-3xl bg-white dark:bg-slate-950 border border-amber-300 dark:border-amber-500/30 shadow-2xl overflow-hidden flex flex-col relative text-slate-900 dark:text-slate-100 min-h-[640px]">
-      {/* Üst Bilgi Barı: Altın Sayacı, Geri Sayım Sayacı, Ses & Kapat Butonları */}
+      {/* Üst Bilgi Barı: Altın/Puan Sayacı, İlerleme, Geri Sayım Sayacı, Ses & Kapat Butonları */}
       <header
         data-theme-preserve="dark"
         className="px-5 py-3.5 bg-gradient-to-r from-slate-900 via-amber-950/40 to-slate-900 border-b border-amber-500/20 flex items-center justify-between gap-3 flex-wrap text-white"
       >
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-black text-sm sm:text-base shadow-inner">
-            <Coins className="w-5 h-5 text-amber-400 animate-bounce" />
-            <span className="font-mono tracking-tight">{t("badge_gold_stat", "{amount} ALTIN", { amount: userGold.toLocaleString() })}</span>
-          </div>
+          {isLiveRoom ? (
+            <>
+              <div className="px-3.5 py-1.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 font-mono font-black text-xs sm:text-sm">
+                {language === "tr" ? "Soru" : "Question"} {Math.min(questionIndex + 1, questionQueue.length)} / {questionQueue.length}
+              </div>
+              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-black text-sm sm:text-base shadow-inner">
+                <Coins className="w-5 h-5 text-amber-400" />
+                <span className="font-mono tracking-tight">{liveScore.toLocaleString()} {t("game_points_unit", "Puan")}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-black text-sm sm:text-base shadow-inner">
+                <Coins className="w-5 h-5 text-amber-400 animate-bounce" />
+                <span className="font-mono tracking-tight">{t("badge_gold_stat", "{amount} ALTIN", { amount: userGold.toLocaleString() })}</span>
+              </div>
 
-          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs font-bold text-slate-300">
-            <Crown className="w-3.5 h-3.5 text-amber-400" />
-            <span>{t("badge_rank_stat", "{rank}. Sıra", { rank: userRank })}</span>
-          </div>
+              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs font-bold text-slate-300">
+                <Crown className="w-3.5 h-3.5 text-amber-400" />
+                <span>{t("badge_rank_stat", "{rank}. Sıra", { rank: userRank })}</span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* 3 Dakika Geri Sayım Sayacı */}
@@ -811,13 +1130,15 @@ export default function GoldQuestGame({
           {/* 2. SORU AŞAMASI */}
           {(phase === "QUESTION" || phase === "FEEDBACK_WRONG") && currentQuestion && (
             <div className="w-full max-w-xl space-y-4 animate-in fade-in duration-200">
-              {/* 5 Kademeli Seri Çubuğu (0/5 -> 5/5) */}
-              <StreakMilestoneBar streak={streak} />
+              {/* 5 Kademeli Seri Çubuğu (Yalnızca Solo Modda) */}
+              {!isLiveRoom && <StreakMilestoneBar streak={streak} />}
 
               {/* Soru Başlığı */}
               <div className="text-center space-y-2 p-6 rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 shadow-xl relative overflow-hidden">
                 <span className="inline-block text-[11px] font-bold tracking-wider uppercase text-amber-800 bg-amber-100 border-amber-300 dark:text-amber-400 dark:bg-amber-400/10 px-3 py-1 rounded-full border dark:border-amber-400/20">
-                  {t("game_word_num", "Kelime #{n}", { n: questionIndex + 1 })}
+                  {isLiveRoom
+                    ? `${language === "tr" ? "Soru" : "Question"} ${Math.min(questionIndex + 1, questionQueue.length)} / ${questionQueue.length}`
+                    : t("game_word_num", "Kelime #{n}", { n: questionIndex + 1 })}
                 </span>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-wide pt-1">
                   {currentQuestion.prompt}
@@ -832,8 +1153,9 @@ export default function GoldQuestGame({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {currentQuestion.options.map((opt, optIdx) => {
                   const isSelected = selectedOptionIdx === optIdx;
-                  const isWrongFeedback = phase === "FEEDBACK_WRONG" && isSelected && !opt.isCorrect;
-                  const isCorrectFeedback = phase === "FEEDBACK_WRONG" && opt.isCorrect;
+                  const showFeedback = phase === "FEEDBACK_WRONG" || (isLiveRoom && selectedOptionIdx !== null);
+                  const isWrongFeedback = showFeedback && isSelected && !opt.isCorrect;
+                  const isCorrectFeedback = showFeedback && opt.isCorrect;
 
                   let style =
                     "bg-white dark:bg-slate-900/90 border-slate-300 dark:border-slate-800 hover:border-amber-500 text-slate-900 dark:text-slate-200";
@@ -850,7 +1172,7 @@ export default function GoldQuestGame({
 
                   return (
                     <button
-                      key={optIdx}
+                      key={`${questionIndex}-${optIdx}-${opt.text}`}
                       disabled={selectedOptionIdx !== null}
                       onClick={() => handleAnswer(optIdx)}
                       className={`p-4 rounded-2xl border text-xs sm:text-sm sm:text-base font-bold transition-all text-left flex items-center justify-between gap-3 shadow-md ${style}`}
@@ -993,8 +1315,8 @@ export default function GoldQuestGame({
             </div>
           )}
 
-          {/* 6. OYUN SONU ŞAMPİYONLUK PODYUMU (GAME_OVER) */}
-          {phase === "GAME_OVER" && (
+          {/* 6. OYUN SONU ŞAMPİYONLUK PODYUMU (Yalnızca Solo Modda) */}
+          {!isLiveRoom && phase === "GAME_OVER" && (
             <div className="w-full max-w-lg text-center space-y-6 animate-in fade-in zoom-in-90 duration-500">
               <div className="space-y-1">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 border-amber-300 dark:text-amber-400 dark:bg-amber-400/10 px-3 py-1 rounded-full border dark:border-amber-400/20">
@@ -1154,9 +1476,75 @@ export default function GoldQuestGame({
           )}
         </div>
 
-        {/* SAĞ: Solo Modda Kişisel Seri/Altın/Rekor Paneli, Çok Oyunculu Modda Canlı Sıralama */}
+        {/* SAĞ: Canlı Odada Gerçek Live Leaderboard, Solo Modda Kişisel Seri/Altın/Rekor Paneli */}
         <aside className="p-5 bg-white dark:bg-slate-900/90 border-t lg:border-t-0 lg:border-l border-slate-300 dark:border-slate-800/80 flex flex-col justify-between space-y-4">
-          {isSoloMode ? (
+          {isLiveRoom ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>{t("label_live_leaderboard", "CANLI SIRALAMA")}</span>
+                </h4>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              </div>
+
+              <div className="space-y-2">
+                {livePodiumParticipants.map((player) => {
+                  const initial = (player.name || "O").trim().charAt(0).toUpperCase();
+                  return (
+                    <div
+                      key={player.id}
+                      className={`p-2.5 rounded-xl border transition-all duration-300 flex items-center justify-between gap-2 ${
+                        player.isCurrentUser
+                          ? "bg-amber-100 border-amber-400 text-amber-950 dark:bg-amber-500/15 dark:border-amber-500/40 dark:text-amber-200 shadow-md ring-1 ring-amber-400/40"
+                          : "bg-slate-50 border-slate-200 text-slate-800 dark:bg-slate-950/60 dark:border-slate-800/80 dark:text-slate-300"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-5 h-5 rounded-lg flex items-center justify-center text-[10px] font-black font-mono shrink-0 ${
+                            player.rank === 1
+                              ? "bg-yellow-400 text-slate-950"
+                              : player.rank === 2
+                              ? "bg-slate-300 text-slate-950"
+                              : player.rank === 3
+                              ? "bg-amber-700 text-white"
+                              : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400"
+                          }`}
+                        >
+                          {player.rank}
+                        </span>
+                        {player.avatarUrl ? (
+                          <img
+                            src={player.avatarUrl}
+                            alt={player.name}
+                            className="w-6 h-6 rounded-full object-cover border border-slate-300 dark:border-slate-700 shrink-0"
+                          />
+                        ) : (
+                          <span className="w-6 h-6 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 flex items-center justify-center text-[10px] font-black shrink-0">
+                            {initial}
+                          </span>
+                        )}
+                        <span className={`text-xs font-bold truncate ${player.isCurrentUser ? "text-amber-800 dark:text-amber-300" : "text-slate-900 dark:text-slate-200"}`}>
+                          {player.name}
+                        </span>
+                        {player.isHost && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[9px] font-black text-amber-700 dark:text-amber-300 shrink-0 inline-flex items-center gap-0.5">
+                            <Crown className="w-2.5 h-2.5" />
+                            Host
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 font-mono text-xs font-black text-amber-700 dark:text-amber-400 shrink-0">
+                        <span>{player.score}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : effectiveSoloMode ? (
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
@@ -1281,45 +1669,81 @@ export default function GoldQuestGame({
             </div>
           )}
 
-          {/* Canlı Olay Akışı (Ticker) */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1">
-              <Flame className="w-3 h-3 text-orange-500 dark:text-orange-400" />
-              <span>{t("game_gq_feed_hdr", "Oyun Akışı")}</span>
-            </span>
-            <div className="space-y-1 min-h-[60px] text-[11px] text-slate-600 dark:text-slate-400">
-              {activityFeed.length === 0 ? (
-                <p className="text-slate-500 italic text-[10px]">{t("game_gq_feed_empty", "Oyun başladığında olaylar burada akacak...")}</p>
-              ) : (
-                activityFeed.slice(0, 3).map((item, idx) => (
-                  <div key={idx} className="truncate animate-in fade-in slide-in-from-bottom-1 duration-200 text-slate-700 dark:text-slate-300">
-                    {item}
-                  </div>
-                ))
-              )}
+          {/* Canlı Olay Akışı (Yalnızca Solo Modda) */}
+          {!isLiveRoom && (
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                <Flame className="w-3 h-3 text-orange-500 dark:text-orange-400" />
+                <span>{t("game_gq_feed_hdr", "Oyun Akışı")}</span>
+              </span>
+              <div className="space-y-1 min-h-[60px] text-[11px] text-slate-600 dark:text-slate-400">
+                {activityFeed.length === 0 ? (
+                  <p className="text-slate-500 italic text-[10px]">{t("game_gq_feed_empty", "Oyun başladığında olaylar burada akacak...")}</p>
+                ) : (
+                  activityFeed.slice(0, 3).map((item, idx) => (
+                    <div key={idx} className="truncate animate-in fade-in slide-in-from-bottom-1 duration-200 text-slate-700 dark:text-slate-300">
+                      {item}
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </aside>
       </div>
-      {/* 5'li Seri Sonu "Al veya Değiştir" 3 Gizemli Sandık Modalı */}
-      <MysteryChestModal
-        isOpen={isMysteryOpen}
-        streak={streak}
-        onClose={() => {
-          setIsMysteryOpen(false);
-          nextQuestion();
-        }}
-        onClaimReward={(reward: MysteryReward) => {
-          if (reward.goldAmount) {
-            updateUserGold(reward.goldAmount);
-            setStats((s) => ({ ...s, goldEarned: s.goldEarned + (reward.goldAmount || 0) }));
+
+      {/* Canlı Odada Maç Sonu: Önce Tek Sandık Açılışı -> Sonra Podyum */}
+      {isLiveRoom && phase === "GAME_OVER" && livePhase === "chest" && (
+        <EndOfMatchChestModal
+          isOpen={true}
+          sessionId={normalizedRoomCode}
+          gameTitle={t("treasure_hunt_title", "Hazine & Altın Avı")}
+          rank={livePodiumParticipants.find((p) => p.id === currentUserId)?.rank || 1}
+          score={liveScore}
+          correctCount={stats.correct}
+          totalQuestions={questionQueue.length}
+          userId={currentUserId}
+          onContinueToPodium={() => setLivePhase("podium")}
+        />
+      )}
+
+      {isLiveRoom && phase === "GAME_OVER" && livePhase === "podium" && (
+        <ClassroomPodiumModal
+          isOpen={true}
+          onClose={onClose}
+          sessionId={normalizedRoomCode}
+          roomCode={normalizedRoomCode}
+          gameTitle={t("treasure_hunt_title", "Hazine & Altın Avı")}
+          currentUserRank={
+            livePodiumParticipants.find((p) => p.id === currentUserId)?.rank || 1
           }
-          if (reward.multiplier) {
-            setMysteryBuff(reward.multiplier);
-            setMysteryBuffCount(reward.buffQuestions || 3);
-          }
-        }}
-      />
+          currentUserId={currentUserId}
+          currentUserName={currentUserName}
+          participants={livePodiumParticipants}
+        />
+      )}
+
+      {/* 5'li Seri Sonu "Al veya Değiştir" 3 Gizemli Sandık Modalı (Yalnızca Solo Modda) */}
+      {!isLiveRoom && (
+        <MysteryChestModal
+          isOpen={isMysteryOpen}
+          streak={streak}
+          onClose={() => {
+            setIsMysteryOpen(false);
+            nextQuestion();
+          }}
+          onClaimReward={(reward: MysteryReward) => {
+            if (reward.goldAmount) {
+              updateUserGold(reward.goldAmount);
+              setStats((s) => ({ ...s, goldEarned: s.goldEarned + (reward.goldAmount || 0) }));
+            }
+            if (reward.multiplier) {
+              setMysteryBuff(reward.multiplier);
+              setMysteryBuffCount(reward.buffQuestions || 3);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

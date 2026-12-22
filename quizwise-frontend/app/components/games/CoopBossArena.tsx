@@ -23,6 +23,7 @@ import {
 import RespawnModal from "./RespawnModal";
 import PostGameWeakWords from "./PostGameWeakWords";
 import ClassroomPodiumModal, { PodiumParticipant } from "./ClassroomPodiumModal";
+import EndOfMatchChestModal from "./EndOfMatchChestModal";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
 import { API_BASE } from "../../config";
 import { useAuth } from "../../context/AuthContext";
@@ -216,6 +217,7 @@ export default function CoopBossArena({
   const stableSessionId = normalizedRoomCode || soloSessionIdRef.current;
 
   // Canlı odada Host dışındaki oyuncular desteyi değiştiremez; yalnızca Host'un destesiyle yarışır
+  const isLiveRoom = Boolean(normalizedRoomCode);
   const isRoomGuest = Boolean(roomCode && !isHost);
 
   const normalizeIncomingCards = useCallback(
@@ -281,6 +283,7 @@ export default function CoopBossArena({
 
   // Oyuncu Durumu
   const [playerDamageDealt, setPlayerDamageDealt] = useState(0);
+  const [playerCorrectCount, setPlayerCorrectCount] = useState(0);
   const [playerLives, setPlayerLives] = useState(3);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
@@ -288,8 +291,9 @@ export default function CoopBossArena({
   const [answeredIndex, setAnsweredIndex] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<"correct" | "wrong" | null>(null);
 
-  // Modal Durumları
+  // Modal & Maç Sonu Faz Durumları (Canlı odada: playing -> chest -> podium)
   const [isVictory, setIsVictory] = useState(false);
+  const [livePhase, setLivePhase] = useState<"playing" | "chest" | "podium">("playing");
   const [showPodium, setShowPodium] = useState(false);
   const [isRespawnOpen, setIsRespawnOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -544,30 +548,37 @@ export default function CoopBossArena({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Zafer Durumu
+  // Zafer / Maç Sonu Durumu
   const handleVictory = useCallback(() => {
     if (victoryTriggeredRef.current) return;
     victoryTriggeredRef.current = true;
-    setIsVictory(true);
-    setBossHp(0);
+    setBossHp((prev) => (isLiveRoom ? prev : 0));
+    if (isLiveRoom) {
+      setLivePhase("chest");
+    } else {
+      setIsVictory(true);
+      setBossHp(0);
+    }
     if (soundEnabled) {
       playSoundEffect("victory");
     }
-    try {
-      confetti({
-        particleCount: 150,
-        spread: 100,
-        origin: { y: 0.5 },
-      });
-    } catch {}
+    if (!isLiveRoom) {
+      try {
+        confetti({
+          particleCount: 150,
+          spread: 100,
+          origin: { y: 0.5 },
+        });
+      } catch {}
 
-    if (onAwardXP) {
-      onAwardXP(400, t("game_coop_win_xp", "Sınıfça Boss Baskını Zaferi"));
+      if (onAwardXP) {
+        onAwardXP(400, t("game_coop_win_xp", "Sınıfça Boss Baskını Zaferi"));
+      }
+      if (onAwardGold) {
+        onAwardGold(250);
+      }
     }
-    if (onAwardGold) {
-      onAwardGold(250);
-    }
-  }, [soundEnabled, onAwardXP, onAwardGold, t]);
+  }, [isLiveRoom, soundEnabled, onAwardXP, onAwardGold, t]);
 
   const latestDeckRef = useRef<{ title: string; cards: GameWordPair[] }>({
     title: activeDeckTitle,
@@ -886,14 +897,39 @@ export default function CoopBossArena({
     }
   }, [podiumParticipants, onStandingsChange]);
 
-  // Geçerli kartlar
+  // Geçerli kartlar & Oyun başında 1 kez karıştırılan tekrarsız soru kuyruğu (questionQueue)
   const validCards = useMemo(
     () => deckCards.filter((c) => c?.word?.trim() && c?.meaning?.trim()),
     [deckCards]
   );
-  const hasEnoughCards = validCards.length >= 4;
+  const deckSignature = useMemo(
+    () => validCards.map((c) => `${c.word.trim().toLowerCase()}:${c.meaning.trim().toLowerCase()}`).join("|"),
+    [validCards]
+  );
+  const [questionQueue, setQuestionQueue] = useState<GameWordPair[]>([]);
+
+  useEffect(() => {
+    if (validCards.length === 0) {
+      setQuestionQueue([]);
+      return;
+    }
+    const shuffled = [...validCards];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    setQuestionQueue(shuffled);
+    setCurrentRound(0);
+    setAnsweredIndex(null);
+    setFeedback(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckSignature]);
+
+  const hasEnoughCards = validCards.length >= 4 && questionQueue.length >= 4;
   const activeCard = hasEnoughCards
-    ? validCards[currentRound % validCards.length]
+    ? isLiveRoom
+      ? questionQueue[currentRound] || null
+      : questionQueue[currentRound % questionQueue.length] || null
     : null;
 
   // 4 Benzersiz Seçenek Üret (aynı anlamları tekilleştir ve jenerik placeholder çeldiricileri ele)
@@ -943,9 +979,33 @@ export default function CoopBossArena({
     }, 1200);
   };
 
-  // Oyuncunun Soruya Yanıt Vermesi
+  // Oyuncunun Soruya Yanıt Vermesi (Canlı odada tekrarsız +1 ilerleme, ara popup / respawn yok)
+  const advanceAfterAnswer = (delayMs: number) => {
+    setTimeout(() => {
+      setFeedback(null);
+      setAnsweredIndex(null);
+      setCurrentRound((prev) => {
+        const nextIdx = prev + 1;
+        if (isLiveRoom && nextIdx >= questionQueue.length) {
+          setLivePhase("chest");
+          return prev;
+        }
+        return nextIdx;
+      });
+    }, delayMs);
+  };
+
   const handleAnswer = (choice: string, index: number) => {
-    if (!activeCard || feedback !== null || answeredIndex !== null || isVictory || isPaused) return;
+    if (
+      !activeCard ||
+      feedback !== null ||
+      answeredIndex !== null ||
+      isVictory ||
+      livePhase !== "playing" ||
+      isPaused
+    ) {
+      return;
+    }
 
     setAnsweredIndex(index);
     const isCorrect = choice.trim() === activeCard.meaning.trim();
@@ -964,6 +1024,7 @@ export default function CoopBossArena({
       const nextCorrectCount = (prevMine?.correctCount || 0) + 1;
 
       setPlayerDamageDealt(nextTotalDamage);
+      setPlayerCorrectCount(nextCorrectCount);
 
       setBossHp((prev) => {
         const next = Math.max(0, prev - damage);
@@ -1048,11 +1109,7 @@ export default function CoopBossArena({
         isCrit
       );
 
-      setTimeout(() => {
-        setFeedback(null);
-        setAnsweredIndex(null);
-        setCurrentRound((prev) => prev + 1);
-      }, 700);
+      advanceAfterAnswer(650);
     } else {
       setFeedback("wrong");
       setCombo(0);
@@ -1069,26 +1126,25 @@ export default function CoopBossArena({
       }
 
       setBossState("attack");
-      setTimeout(() => setBossState("idle"), 500);
+      setTimeout(() => setBossState("idle"), 450);
 
       triggerDamage(t("game_boss_missed", "ISKALANDI! 🔥"), false);
 
-      setPlayerLives((prevLives) => {
-        const next = prevLives - 1;
-        if (next <= 0) {
-          setTimeout(() => {
-            setIsRespawnOpen(true);
-          }, 600);
-          return 0;
-        }
-        return next;
-      });
+      // Canlı odada yanlış cevapta eleme veya Respawn ara ekranı açılmaz; 0 puanla sıradaki kelimeye geçilir
+      if (!isLiveRoom) {
+        setPlayerLives((prevLives) => {
+          const next = prevLives - 1;
+          if (next <= 0) {
+            setTimeout(() => {
+              setIsRespawnOpen(true);
+            }, 600);
+            return 0;
+          }
+          return next;
+        });
+      }
 
-      setTimeout(() => {
-        setFeedback(null);
-        setAnsweredIndex(null);
-        setCurrentRound((prev) => prev + 1);
-      }, 900);
+      advanceAfterAnswer(700);
     }
   };
 
@@ -1102,7 +1158,40 @@ export default function CoopBossArena({
     language === "tr" ? "Canlı Sıralama" : "Live Leaderboard"
   );
 
-  // ZAFER EKRANI & SINIF HATA RÖNTGENİ
+  // CANLI ODA MAÇ SONU AKIŞI: 1) ÖNCE SANDIK (phase="chest") -> 2) SONRA PODYUM (phase="podium")
+  if (isLiveRoom && livePhase === "chest") {
+    return (
+      <EndOfMatchChestModal
+        isOpen={true}
+        sessionId={stableSessionId}
+        gameTitle={t("game_coop_podium_title", "🐉 Sınıfça Ortak Boss Baskını")}
+        rank={currentUserRank}
+        score={playerDamageDealt}
+        correctCount={playerCorrectCount}
+        totalQuestions={questionQueue.length}
+        userId={currentUserId}
+        onContinueToPodium={() => setLivePhase("podium")}
+      />
+    );
+  }
+
+  if (isLiveRoom && livePhase === "podium") {
+    return (
+      <ClassroomPodiumModal
+        isOpen={true}
+        onClose={onClose}
+        sessionId={stableSessionId}
+        roomCode={normalizedRoomCode || undefined}
+        gameTitle={t("game_coop_podium_title", "🐉 Sınıfça Ortak Boss Baskını")}
+        currentUserRank={currentUserRank}
+        currentUserId={currentUserId}
+        currentUserName={currentUserName}
+        participants={podiumParticipants}
+      />
+    );
+  }
+
+  // SOLO ZAFER EKRANI & SINIF HATA RÖNTGENİ
   if (isVictory) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col bg-[#0B0F19] text-slate-100 p-4 sm:p-6 overflow-y-auto">
@@ -1200,19 +1289,29 @@ export default function CoopBossArena({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
-              <span className="text-[10px] text-slate-400 font-bold mr-1">{t("game_coop_lives", "Canın:")}</span>
-              {[1, 2, 3].map((heart) => (
-                <Heart
-                  key={heart}
-                  className={`w-4 h-4 transition-all ${
-                    playerLives >= heart
-                      ? "text-rose-500 fill-rose-500"
-                      : "text-slate-700"
-                  }`}
-                />
-              ))}
-            </div>
+            {/* İlerleme Sayacı: Soru X / Y */}
+            {questionQueue.length > 0 && (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-black text-indigo-300">
+                {language === "tr" ? "Soru" : "Q"} {Math.min(currentRound + 1, questionQueue.length)} / {questionQueue.length}
+              </div>
+            )}
+
+            {/* Yalnızca Solo modda canlar gösterilir; canlı odada eleme/canlanma yoktur */}
+            {!isLiveRoom && (
+              <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
+                <span className="text-[10px] text-slate-400 font-bold mr-1">{t("game_coop_lives", "Canın:")}</span>
+                {[1, 2, 3].map((heart) => (
+                  <Heart
+                    key={heart}
+                    className={`w-4 h-4 transition-all ${
+                      playerLives >= heart
+                        ? "text-rose-500 fill-rose-500"
+                        : "text-slate-700"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
 
             <div className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 hidden sm:flex items-center gap-1.5">
               <Flame className="w-3.5 h-3.5 text-amber-400" />
@@ -1566,18 +1665,20 @@ export default function CoopBossArena({
         </aside>
       </main>
 
-      <RespawnModal
-        isOpen={isRespawnOpen}
-        cards={validCards}
-        onRespawn={() => {
-          setIsRespawnOpen(false);
-          setPlayerLives(1);
-        }}
-        onGiveUp={() => {
-          setIsRespawnOpen(false);
-          onClose();
-        }}
-      />
+      {!isLiveRoom && (
+        <RespawnModal
+          isOpen={isRespawnOpen}
+          cards={validCards}
+          onRespawn={() => {
+            setIsRespawnOpen(false);
+            setPlayerLives(1);
+          }}
+          onGiveUp={() => {
+            setIsRespawnOpen(false);
+            onClose();
+          }}
+        />
+      )}
     </div>
   );
 }

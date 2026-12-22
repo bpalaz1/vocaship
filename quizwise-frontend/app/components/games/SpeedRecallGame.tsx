@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import confetti from "canvas-confetti";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { Zap, Clock, X, Trophy, Flame, Check, AlertCircle, Volume2, VolumeX } from "lucide-react";
+import { Zap, Clock, X, Trophy, Flame, Check, AlertCircle, Volume2, VolumeX, Crown } from "lucide-react";
 import GameOverScreen from "./GameOverScreen";
 import ClassroomPodiumModal, { PodiumParticipant } from "./ClassroomPodiumModal";
+import EndOfMatchChestModal from "./EndOfMatchChestModal";
 import MysteryChestModal, { MysteryReward } from "./MysteryChestModal";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
 import {
@@ -29,6 +30,7 @@ export interface SpeedRecallGameProps {
   roomCode?: string;
   isHost?: boolean;
   initialPlayers?: Array<{ id: string; name: string; avatarUrl?: string; isHost?: boolean }>;
+  onStandingsChange?: (standings: PodiumParticipant[]) => void;
   onClose: () => void;
   onAwardXP?: (xp: number, label: string) => void;
   timeLimit?: number;
@@ -40,11 +42,12 @@ export default function SpeedRecallGame({
   roomCode,
   isHost = false,
   initialPlayers = [],
+  onStandingsChange,
   onClose,
   onAwardXP,
   timeLimit = 6,
 }: SpeedRecallGameProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user } = useAuth();
   const { userProfile } = useProfile();
   const resolvedDeckTitle = deckTitle || t("game_default_deck", "Genel Deste");
@@ -52,6 +55,8 @@ export default function SpeedRecallGame({
     () => (roomCode ? normalizePinCode(roomCode, "GAM").trim().toUpperCase() : ""),
     [roomCode]
   );
+  const isLiveRoom = Boolean(normalizedRoomCode);
+  const [livePhase, setLivePhase] = useState<"playing" | "chest" | "podium">("playing");
   const soloSessionIdRef = useRef<string>(`SPEED-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
   const stableSessionId = normalizedRoomCode || soloSessionIdRef.current;
 
@@ -164,6 +169,59 @@ export default function SpeedRecallGame({
     };
   }, [normalizedRoomCode, currentUserId]);
 
+  // Backend yedek skor/oyuncu senkronu (canlı odada kaçırılan yayın olursa tamamlar)
+  useEffect(() => {
+    if (!normalizedRoomCode || gameOver) return;
+    let cancelled = false;
+    const syncFromBackend = async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(normalizedRoomCode)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const players = Array.isArray(data?.players) ? data.players : [];
+        const scores = Array.isArray(data?.scores) ? data.scores : [];
+        setRoomScoresMap((prev) => {
+          const next = { ...prev };
+          for (const p of players) {
+            const pid = String(p?.id || "").trim();
+            if (!pid) continue;
+            next[pid] = {
+              id: pid,
+              name: String(p?.name || next[pid]?.name || "Oyuncu"),
+              avatarUrl: String(p?.avatar_url || next[pid]?.avatarUrl || ""),
+              score: Math.max(next[pid]?.score || 0, Number(p?.score || 0)),
+              isHost: Boolean(p?.is_host || next[pid]?.isHost),
+              isCurrentUser: pid === currentUserId,
+            };
+          }
+          for (const s of scores) {
+            const pk = String(s?.player_key || s?.id || "").trim();
+            if (!pk) continue;
+            const total = Number(s?.total_score ?? s?.total_damage ?? s?.score ?? 0);
+            next[pk] = {
+              id: pk,
+              name: String(s?.name || next[pk]?.name || "Oyuncu"),
+              avatarUrl: String(s?.avatar_url || next[pk]?.avatarUrl || ""),
+              score: Math.max(next[pk]?.score || 0, total),
+              isHost: Boolean(s?.is_host || next[pk]?.isHost),
+              isCurrentUser: pk === currentUserId,
+            };
+          }
+          return next;
+        });
+      } catch {}
+    };
+    syncFromBackend();
+    const interval = setInterval(syncFromBackend, 3500);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [normalizedRoomCode, currentUserId, gameOver]);
+
   const podiumParticipants: PodiumParticipant[] = useMemo(() => {
     return Object.values(roomScoresMap)
       .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
@@ -174,24 +232,60 @@ export default function SpeedRecallGame({
       }));
   }, [roomScoresMap, currentUserId]);
 
-  const totalRounds = Math.min(10, Math.max(5, cards.length));
-  const activeCard = cards[currentRound % cards.length] || {
-    word: "mitigate",
-    meaning: "Hafifletmek, etkisini azaltmak",
-  };
+  useEffect(() => {
+    if (onStandingsChange) {
+      onStandingsChange(podiumParticipants);
+    }
+  }, [podiumParticipants, onStandingsChange]);
 
-  // 4 seçenek oluştur (1 doğru, 3 çeldirici)
+  // Oyun başında 1 kez karıştırılan tekrarsız kelime kuyruğu
+  const validCards = useMemo(
+    () => (cards || []).filter((c) => c?.word?.trim() && c?.meaning?.trim()),
+    [cards]
+  );
+  const deckSignature = useMemo(
+    () => validCards.map((c) => `${c.word.trim().toLowerCase()}:${c.meaning.trim().toLowerCase()}`).join("|"),
+    [validCards]
+  );
+  const [questionQueue, setQuestionQueue] = useState<Array<{ word: string; meaning: string }>>([]);
+
+  useEffect(() => {
+    const base = validCards.length > 0 ? validCards : cards;
+    const shuffled = [...base];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    setQuestionQueue(shuffled);
+    setCurrentRound(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckSignature]);
+
+  const totalRounds = isLiveRoom
+    ? Math.max(1, questionQueue.length)
+    : Math.min(10, Math.max(5, questionQueue.length || cards.length));
+  const activeCard =
+    (isLiveRoom
+      ? questionQueue[currentRound]
+      : questionQueue[currentRound % Math.max(1, questionQueue.length)]) ||
+    cards[currentRound % Math.max(1, cards.length)] || {
+      word: "Ready",
+      meaning: "Hazır",
+    };
+
+  // 4 benzersiz seçenek oluştur (1 doğru, 3 benzersiz çeldirici)
   const options = useMemo(() => {
-    const correct = activeCard.meaning;
-    const others = cards
-      .filter((c) => c.meaning !== correct)
-      .map((c) => c.meaning);
-
-    // Çeldiricileri karıştır ve 3 tanesini al
-    const shuffledOthers = [...others].sort(() => 0.5 - Math.random()).slice(0, 3);
-    const all = [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
-    return all;
-  }, [currentRound, cards]);
+    const correct = activeCard.meaning.trim();
+    const uniqueOthers = Array.from(
+      new Set(
+        (validCards.length > 0 ? validCards : cards)
+          .map((c) => (c.meaning || "").trim())
+          .filter((m) => m && m.toLowerCase() !== correct.toLowerCase())
+      )
+    );
+    const shuffledOthers = [...uniqueOthers].sort(() => 0.5 - Math.random()).slice(0, 3);
+    return [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
+  }, [currentRound, validCards, cards, activeCard.meaning]);
 
   // Dinamik saniye zamanlayıcı
   useEffect(() => {
@@ -237,20 +331,6 @@ export default function SpeedRecallGame({
     }, 900);
   };
 
-  // Klavye Kısayolları (1-2-3-4)
-  useEffect(() => {
-    if (isAnswered || gameOver || isMysteryOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const idx = ["1", "2", "3", "4"].indexOf(e.key);
-      if (idx !== -1 && options[idx]) {
-        e.preventDefault();
-        handleSelectOption(options[idx]);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isAnswered, gameOver, isMysteryOpen, options]);
-
   const handleSelectOption = (opt: string) => {
     if (isAnswered) return;
     if (countdownRef.current) clearInterval(countdownRef.current);
@@ -258,7 +338,7 @@ export default function SpeedRecallGame({
     setSelectedOption(opt);
     setIsAnswered(true);
 
-    const isCorrect = opt === activeCard.meaning;
+    const isCorrect = opt.trim().toLowerCase() === activeCard.meaning.trim().toLowerCase();
     if (isCorrect) {
       const nextCombo = combo + 1;
       setCombo(nextCombo);
@@ -330,13 +410,16 @@ export default function SpeedRecallGame({
         ).catch(() => {});
       }
 
-      if (nextCombo >= 3) {
-        confetti({ particleCount: 25, spread: 40 });
-      }
+      // Canlı yarışmada arada hiçbir konfeti / gizemli sandık popup'ı açılmaz
+      if (!isLiveRoom) {
+        if (nextCombo >= 3) {
+          confetti({ particleCount: 25, spread: 40 });
+        }
 
-      // Her 3 doğru seride 3 Gizemli Sandık Aç
-      if (shouldTriggerMysteryChest(nextCombo)) {
-        setTimeout(() => setIsMysteryOpen(true), 400);
+        // Her 3 doğru seride 3 Gizemli Sandık Aç (yalnızca Solo modda)
+        if (shouldTriggerMysteryChest(nextCombo)) {
+          setTimeout(() => setIsMysteryOpen(true), 400);
+        }
       }
     } else {
       setCombo(0);
@@ -379,6 +462,9 @@ export default function SpeedRecallGame({
     setIsAnswered(false);
 
     if (currentRound + 1 >= totalRounds) {
+      if (isLiveRoom) {
+        setLivePhase("chest");
+      }
       setGameOver(true);
     } else {
       setCurrentRound((r) => r + 1);
@@ -388,6 +474,7 @@ export default function SpeedRecallGame({
   const resetGame = () => {
     soloSessionIdRef.current = `SPEED-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     setShowPodium(false);
+    setLivePhase("playing");
     setCurrentRound(0);
     setScore(0);
     setCombo(0);
@@ -401,21 +488,28 @@ export default function SpeedRecallGame({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#dce3ec] text-slate-900 dark:bg-slate-950 dark:text-slate-100 p-4 sm:p-6 overflow-y-auto">
-      {/* 1. Üst Bar: Zamanlayıcı, Skor, Kombo, Çıkış */}
-      <div className="max-w-2xl mx-auto w-full flex items-center justify-between pb-4 border-b border-slate-300 dark:border-slate-800">
-        <div className="flex items-center space-x-3">
-          <div className="p-2 rounded-xl bg-purple-100 text-purple-700 border border-purple-300 dark:bg-purple-600/20 dark:text-purple-400 dark:border-purple-500/30">
+      {/* 1. Üst Bar: Zamanlayıcı, İlerleme, Skor, Kombo, Çıkış */}
+      <div className={`${isLiveRoom ? "max-w-5xl" : "max-w-2xl"} mx-auto w-full flex items-center justify-between gap-2 pb-4 border-b border-slate-300 dark:border-slate-800`}>
+        <div className="flex items-center space-x-3 min-w-0">
+          <div className="p-2 rounded-xl bg-purple-100 text-purple-700 border border-purple-300 dark:bg-purple-600/20 dark:text-purple-400 dark:border-purple-500/30 shrink-0">
             <Zap className="w-5 h-5" />
           </div>
-          <div>
-            <h2 className="text-base font-black text-slate-900 dark:text-white">{t("game_speed_recall_hdr", "{s}s Hızlı Kombo (Speed Recall)", { s: roundTimeLimit })}</h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">{resolvedDeckTitle}</p>
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-slate-900 dark:text-white truncate">{t("game_speed_recall_hdr", "{s}s Hızlı Kombo (Speed Recall)", { s: roundTimeLimit })}</h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-medium truncate">{resolvedDeckTitle}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Canlı Oda Soru Sayacı */}
+          {isLiveRoom && (
+            <div className="px-3 py-1.5 rounded-xl bg-indigo-100 dark:bg-indigo-500/15 border border-indigo-300 dark:border-indigo-500/30 text-xs font-mono font-black text-indigo-800 dark:text-indigo-300">
+              {language === "tr" ? "Soru" : "Question"} {Math.min(currentRound + 1, totalRounds)} / {totalRounds}
+            </div>
+          )}
+
           {/* Kombo Sayacı */}
-          {combo > 1 && (
+          {!isLiveRoom && combo > 1 && (
             <div className="flex items-center gap-1 bg-amber-100 border border-amber-300 text-amber-800 dark:bg-amber-500/15 dark:border-amber-500/30 px-2.5 py-1 rounded-xl dark:text-amber-300 font-bold text-xs animate-bounce">
               <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>{t("game_combo_x", "{n}x Kombo!", { n: combo })}</span>
@@ -450,81 +544,189 @@ export default function SpeedRecallGame({
         </div>
       </div>
 
-      {/* 5 Kademeli Seri Çubuğu (0/5 -> 5/5) */}
-      <div className="max-w-2xl mx-auto w-full pt-3">
-        <StreakMilestoneBar streak={combo} />
-      </div>
+      {/* 5 Kademeli Seri Çubuğu (Yalnızca Solo Modda) */}
+      {!isLiveRoom && (
+        <div className="max-w-2xl mx-auto w-full pt-3">
+          <StreakMilestoneBar streak={combo} />
+        </div>
+      )}
 
-      {/* 2. Merkez Oyun Kartı */}
-      <div className="max-w-2xl mx-auto w-full flex-1 flex flex-col justify-center py-6 space-y-6">
-        {/* 5 Saniyelik Nabız Çemberi */}
-        <div className="flex items-center justify-between px-2">
-          <span className="text-xs font-mono text-slate-600 dark:text-slate-400 font-semibold">
-            {t("game_round_of", "Tur {cur} / {total}", { cur: currentRound + 1, total: totalRounds })}
-          </span>
+      {/* 2. Merkez Oyun Alanı (+ Canlı Odada Sağ Canlı Liderlik Tablosu) */}
+      <div className={`${isLiveRoom ? "max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 items-center" : "max-w-2xl flex flex-col justify-center"} mx-auto w-full flex-1 py-6`}>
+        <div className={`${isLiveRoom ? "lg:col-span-8" : "w-full"} space-y-6`}>
+          {/* Soru Sayacı & Nabız Çemberi */}
+          <div className="flex items-center justify-between px-2">
+            <span className="text-xs font-mono text-slate-600 dark:text-slate-400 font-semibold">
+              {isLiveRoom
+                ? `${language === "tr" ? "Soru" : "Question"} ${Math.min(currentRound + 1, totalRounds)} / ${totalRounds}`
+                : t("game_round_of", "Tur {cur} / {total}", { cur: currentRound + 1, total: totalRounds })}
+            </span>
 
-          <div
-            className={`w-12 h-12 rounded-full border-2 flex items-center justify-center font-black font-mono text-lg transition-all ${
-              timer <= 2
-                ? "border-rose-500 text-rose-700 dark:text-rose-400 bg-rose-100 dark:bg-rose-500/10 animate-ping"
-                : "border-purple-500 text-purple-800 dark:text-purple-300 bg-purple-100 dark:bg-purple-500/10"
-            }`}
-          >
-            {timer}
+            <div
+              className={`w-12 h-12 rounded-full border-2 flex items-center justify-center font-black font-mono text-lg transition-all ${
+                timer <= 2
+                  ? "border-rose-500 text-rose-700 dark:text-rose-400 bg-rose-100 dark:bg-rose-500/10 animate-ping"
+                  : "border-purple-500 text-purple-800 dark:text-purple-300 bg-purple-100 dark:bg-purple-500/10"
+              }`}
+            >
+              {timer}
+            </div>
+          </div>
+
+          {/* Hedef Kelime Kartı */}
+          <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-300 dark:border-indigo-500/30 shadow-2xl text-center space-y-2">
+            <span className="text-[10px] uppercase font-bold tracking-widest text-indigo-700 dark:text-indigo-400">
+              {t("game_target_word_lbl", "Hedef Kelime:")}
+            </span>
+            <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
+              {activeCard.word}
+            </h3>
+          </div>
+
+          {/* 4 Çoktan Seçmeli Seçenek */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {options.map((opt, i) => {
+              const isCorrect = opt.trim().toLowerCase() === activeCard.meaning.trim().toLowerCase();
+              const isSelected = selectedOption === opt;
+
+              let btnStyle = "bg-white dark:bg-slate-900/90 border-slate-300 dark:border-slate-800 hover:border-indigo-500 text-slate-900 dark:text-slate-200";
+
+              if (isAnswered) {
+                if (isCorrect) {
+                  btnStyle = "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 ring-2 ring-emerald-500/40";
+                } else if (isSelected) {
+                  btnStyle = "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300 ring-2 ring-rose-500/40";
+                } else {
+                  btnStyle = "bg-slate-100 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-500 opacity-40";
+                }
+              }
+
+              return (
+                <button
+                  key={`${currentRound}-${i}-${opt}`}
+                  type="button"
+                  disabled={isAnswered}
+                  onClick={() => handleSelectOption(opt)}
+                  className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold text-left transition-all duration-200 cursor-pointer shadow-md flex items-center justify-between gap-2 ${btnStyle}`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-950/90 text-indigo-700 dark:text-indigo-300 border border-slate-300 dark:border-slate-700 shrink-0 font-bold">
+                      [{i + 1}]
+                    </span>
+                    <span className="truncate">{opt}</span>
+                  </div>
+                  {isAnswered && isCorrect && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Hedef Kelime Kartı */}
-        <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-300 dark:border-indigo-500/30 shadow-2xl text-center space-y-2">
-          <span className="text-[10px] uppercase font-bold tracking-widest text-indigo-700 dark:text-indigo-400">
-            {t("game_target_word_lbl", "Hedef Kelime:")}
-          </span>
-          <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white font-mono tracking-wide">
-            {activeCard.word}
-          </h3>
-        </div>
+        {/* Canlı Liderlik Tablosu (Yalnızca Canlı Odada) */}
+        {isLiveRoom && (
+          <aside className="lg:col-span-4 rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 p-4 shadow-xl space-y-3 self-stretch flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                  {t("label_live_leaderboard", "Canlı Sıralama")}
+                </h4>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                {podiumParticipants.length}
+              </span>
+            </div>
 
-        {/* 4 Çoktan Seçmeli Seçenek */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {options.map((opt, i) => {
-            const isCorrect = opt === activeCard.meaning;
-            const isSelected = selectedOption === opt;
-
-            let btnStyle = "bg-white dark:bg-slate-900/90 border-slate-300 dark:border-slate-800 hover:border-indigo-500 text-slate-900 dark:text-slate-200";
-
-            if (isAnswered) {
-              if (isCorrect) {
-                btnStyle = "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-300 ring-2 ring-emerald-500/40";
-              } else if (isSelected) {
-                btnStyle = "bg-rose-100 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-300 ring-2 ring-rose-500/40";
-              } else {
-                btnStyle = "bg-slate-100 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-500 opacity-40";
-              }
-            }
-
-            return (
-              <button
-                key={i}
-                type="button"
-                disabled={isAnswered}
-                onClick={() => handleSelectOption(opt)}
-                className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold text-left transition-all duration-200 cursor-pointer shadow-md flex items-center justify-between gap-2 ${btnStyle}`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-950/90 text-indigo-700 dark:text-indigo-300 border border-slate-300 dark:border-slate-700 shrink-0 font-bold">
-                    [{i + 1}]
-                  </span>
-                  <span className="truncate">{opt}</span>
-                </div>
-                {isAnswered && isCorrect && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
+            <div className="space-y-2 flex-1 overflow-y-auto max-h-[360px]">
+              {podiumParticipants.map((p) => {
+                const initial = (p.name || "O").trim().charAt(0).toUpperCase();
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition ${
+                      p.isCurrentUser
+                        ? "bg-indigo-50 dark:bg-indigo-500/15 border-indigo-400/60"
+                        : "bg-slate-50 dark:bg-slate-950/70 border-slate-200 dark:border-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-5 h-5 rounded-lg flex items-center justify-center text-[10px] font-black font-mono shrink-0 ${
+                          p.rank === 1
+                            ? "bg-amber-400 text-slate-950"
+                            : p.rank === 2
+                            ? "bg-slate-300 text-slate-950"
+                            : p.rank === 3
+                            ? "bg-amber-700 text-white"
+                            : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        {p.rank}
+                      </span>
+                      {p.avatarUrl ? (
+                        <img
+                          src={p.avatarUrl}
+                          alt={p.name}
+                          className="w-6 h-6 rounded-full object-cover border border-slate-300 dark:border-slate-700 shrink-0"
+                        />
+                      ) : (
+                        <span className="w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 flex items-center justify-center text-[10px] font-black shrink-0">
+                          {initial}
+                        </span>
+                      )}
+                      <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {p.name}
+                      </span>
+                      {p.isHost && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[9px] font-black text-amber-600 dark:text-amber-300 shrink-0 inline-flex items-center gap-0.5">
+                          <Crown className="w-2.5 h-2.5" />
+                          Host
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono text-xs font-black text-amber-700 dark:text-amber-400 shrink-0">
+                      {p.score}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
+        )}
       </div>
 
-      {/* 3. Oyun Sonu Ekranı (5 Saniyelik Hata Telafisi + Tek Seferlik Podyum) */}
-      {gameOver && (
+      {/* 3. Canlı Odada Maç Sonu: Önce Sandık -> Sonra Podyum; Solo Modda GameOverScreen */}
+      {gameOver && isLiveRoom && livePhase === "chest" && (
+        <EndOfMatchChestModal
+          isOpen={true}
+          sessionId={stableSessionId}
+          gameTitle={t("game_speed_over_title", "⚡ Hızlı Kombo")}
+          rank={podiumParticipants.find((p) => p.id === currentUserId)?.rank || 1}
+          score={score}
+          correctCount={correctCount}
+          totalQuestions={totalRounds}
+          userId={currentUserId}
+          onContinueToPodium={() => setLivePhase("podium")}
+        />
+      )}
+
+      {gameOver && isLiveRoom && livePhase === "podium" && (
+        <ClassroomPodiumModal
+          isOpen={true}
+          onClose={onClose}
+          sessionId={stableSessionId}
+          roomCode={normalizedRoomCode || undefined}
+          gameTitle={t("game_speed_over_title", "⚡ Hızlı Kombo")}
+          currentUserRank={
+            podiumParticipants.find((p) => p.id === currentUserId)?.rank || 1
+          }
+          currentUserId={currentUserId}
+          currentUserName={currentUserName}
+          participants={podiumParticipants}
+        />
+      )}
+
+      {gameOver && !isLiveRoom && (
         <>
           <GameOverScreen
             gameTitle={t("game_speed_over_title", "⚡ Hızlı Kombo")}
@@ -557,18 +759,20 @@ export default function SpeedRecallGame({
         </>
       )}
 
-      {/* 4. 3 Kapalı Gizemli Sandık Modalı (Pedagojik Kayıpsız) */}
-      <MysteryChestModal
-        isOpen={isMysteryOpen}
-        streak={combo}
-        onClose={() => setIsMysteryOpen(false)}
-        onClaimReward={(reward: MysteryReward) => {
-          if (reward.multiplier) {
-            setMysteryBuff(reward.multiplier);
-            setMysteryBuffCount(reward.buffQuestions || 3);
-          }
-        }}
-      />
+      {/* 4. 3 Kapalı Gizemli Sandık Modalı (Yalnızca Solo Modda) */}
+      {!isLiveRoom && (
+        <MysteryChestModal
+          isOpen={isMysteryOpen}
+          streak={combo}
+          onClose={() => setIsMysteryOpen(false)}
+          onClaimReward={(reward: MysteryReward) => {
+            if (reward.multiplier) {
+              setMysteryBuff(reward.multiplier);
+              setMysteryBuffCount(reward.buffQuestions || 3);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

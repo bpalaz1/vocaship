@@ -1189,13 +1189,15 @@ export default function GamesPage() {
         />
       )}
 
-      {/* 2. HAZİNE AVI: ALTIN BASKINI (GoldQuestGame) */}
+      {/* 2. HAZİNE AVI: ALTIN BASKINI (GoldQuestGame - Canlı Oda + Solo Destekli) */}
       {activeGame === "gold_raid" && (
         <div className="fixed inset-0 z-50 bg-[#dce3ec] dark:bg-slate-950 overflow-y-auto p-2 sm:p-4">
           <GoldQuestGame
             cards={goldQuestCards}
             deckTitle={effectiveDeckTitle || t("game_treasure_full_title")}
-            isSoloMode={true}
+            roomCode={activeLiveRoomCode || undefined}
+            initialPlayers={liveRoomPlayers}
+            isSoloMode={!activeLiveRoomCode}
             onClose={handleExitGame}
             onAwardXP={(amount) => {
               setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));
