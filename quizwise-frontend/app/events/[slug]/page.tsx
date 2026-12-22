@@ -1991,7 +1991,7 @@ export default function EventRoomPage() {
   const params = useParams();
   const slug = String(params?.slug || "").trim();
 
-  const { user, isGuest, openRegistrationGate } = useAuth();
+  const { user, isGuest, openRegistrationGate, openProUpgradeModal, handleQuotaErrorResponse, refreshQuotaProfile } = useAuth();
   const { userProfile } = useProfile();
   const { t, language } = useLanguage();
   const { isDark } = useAppTheme();
@@ -2368,15 +2368,36 @@ export default function EventRoomPage() {
         );
         if (regRes.status === 403) {
           const errBody = await regRes.json().catch(() => ({}));
+          if (handleQuotaErrorResponse(403, errBody)) {
+            const qMsg =
+              (typeof errBody?.detail === "object" && errBody.detail?.message) ||
+              t(
+                "events_monthly_quota_exhausted_msg",
+                "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
+              );
+            setJoinError(String(qMsg));
+            void refreshQuotaProfile();
+            return;
+          }
           setBannedMessage(
             String(
-              errBody?.detail ||
+              (typeof errBody?.detail === "string" ? errBody.detail : errBody?.detail?.message) ||
                 t(
                   "ev_room_banned_desc",
                   "Bu etkinlikten organizatör tarafından çıkarıldınız ve tekrar katılamazsınız."
                 )
             )
           );
+          return;
+        }
+        if (regRes.status === 429) {
+          const errBody = await regRes.json().catch(() => ({}));
+          const capMsg =
+            (typeof errBody?.detail === "object" && errBody.detail?.message) ||
+            (typeof errBody?.detail === "string" && errBody.detail) ||
+            t("events_room_listener_cap_full", "Bu odanın dinleyici kapasitesi doldu.");
+          setJoinError(String(capMsg));
+          await loadEventDetails();
           return;
         }
         if (regRes.ok) {
@@ -2410,15 +2431,36 @@ export default function EventRoomPage() {
 
       if (lkRes.status === 403) {
         const errBody = await lkRes.json().catch(() => ({}));
+        if (handleQuotaErrorResponse(403, errBody)) {
+          const qMsg =
+            (typeof errBody?.detail === "object" && errBody.detail?.message) ||
+            t(
+              "events_monthly_quota_exhausted_msg",
+              "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
+            );
+          setJoinError(String(qMsg));
+          void refreshQuotaProfile();
+          return;
+        }
         setBannedMessage(
           String(
-            errBody?.detail ||
+            (typeof errBody?.detail === "string" ? errBody.detail : errBody?.detail?.message) ||
               t(
                 "ev_room_banned_desc",
                 "Bu etkinlikten organizatör tarafından çıkarıldınız ve tekrar katılamazsınız."
               )
           )
         );
+        return;
+      }
+      if (lkRes.status === 429) {
+        const errBody = await lkRes.json().catch(() => ({}));
+        const capMsg =
+          (typeof errBody?.detail === "object" && errBody.detail?.message) ||
+          (typeof errBody?.detail === "string" && errBody.detail) ||
+          t("events_room_listener_cap_full", "Bu odanın dinleyici kapasitesi doldu.");
+        setJoinError(String(capMsg));
+        await loadEventDetails();
         return;
       }
       if (!lkRes.ok) {
@@ -2451,6 +2493,7 @@ export default function EventRoomPage() {
         );
       }
       setInRoom(true);
+      void refreshQuotaProfile();
     } catch {
       setJoinError(t("ev_room_server_err", "Sunucuya bağlanırken bir hata oluştu. Lütfen tekrar deneyin."));
     } finally {

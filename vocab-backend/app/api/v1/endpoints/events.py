@@ -25,6 +25,7 @@ from app.schemas.events import (
     canonicalize_topic_tag,
 )
 from app.services.payment_service import calculate_split
+from app.services.quota_service import check_and_consume_monthly_club_quota
 from app.services.event_service import (
     enrich_and_rank_events,
     fetch_bulk_event_attendee_stats,
@@ -47,6 +48,7 @@ _ACTIVE_EVENT_STATUSES = ("draft_invite_only", "public_listed", "scheduled", "li
 _PUBLIC_SHOWCASE_STATUSES = ("public_listed", "scheduled", "live")
 _CLOSED_EVENT_STATUSES = ("expired", "completed", "cancelled", "no_show")
 _MAX_ACTIVE_EVENTS_PER_HOST = 3
+_DEFAULT_MAX_LISTENERS = 30
 _EVENT_MAX_PRICE_LIMITS: Dict[str, float] = {
     "TRY": 7500.0,
     "USD": 250.0,
@@ -801,6 +803,14 @@ def discover_events(
             item["in_calendar"] = False
             item["is_favorite"] = False
 
+    for item in all_enriched:
+        max_spk = max(1, int(item.get("max_participants") or 12))
+        max_lst = max(1, int(item.get("max_listeners") or _DEFAULT_MAX_LISTENERS))
+        cur_spk = int(item.get("speaker_count") or 0)
+        cur_lst = int(item.get("listener_count") or 0)
+        item["max_listeners"] = max_lst
+        item["is_room_full"] = bool(cur_spk >= max_spk and cur_lst >= max_lst)
+
     pre_filtered_ids = {str(ev.get("id") or "").strip() for ev in pre_filtered}
     ranked = [item for item in all_enriched if str(item.get("id") or "").strip() in pre_filtered_ids]
 
@@ -1148,6 +1158,11 @@ def get_event_by_invite_slug(
     )
 
     age_v, topic_v, tags_v = _normalize_event_age_and_tags(event_row)
+    max_listeners = max(1, int(event_row.get("max_listeners") or _DEFAULT_MAX_LISTENERS))
+    is_room_full = bool(
+        stats["speaker_count"] >= max_participants
+        and stats["listener_count"] >= max_listeners
+    )
     return {
         **event_row,
         "age_group": age_v,
@@ -1157,10 +1172,12 @@ def get_event_by_invite_slug(
         "host_name": host_info.get("full_name"),
         "host_username": host_info.get("username"),
         "host_rating": host_info.get("avg_host_rating", 0.0),
+        "max_listeners": max_listeners,
         "speaker_count": stats["speaker_count"],
         "listener_count": stats["listener_count"],
         "total_attendees": stats["total_attendees"],
         "spots_remaining": max(0, max_participants - stats["speaker_count"]),
+        "is_room_full": is_room_full,
         "linked_class": linked_class,
         "linked_class_title": linked_class.get("name") if linked_class else None,
         "linked_class_slug": linked_class.get("invite_slug") if linked_class else None,
@@ -1233,10 +1250,26 @@ def register_for_event(
 
     existing_att = _get_user_event_attendee(db, event_id, payload.user_id)
     already_registered = existing_att is not None
+    max_listeners = max(1, int(event_row.get("max_listeners") or _DEFAULT_MAX_LISTENERS))
     if already_registered:
         assigned_role = str(existing_att.get("role") or "speaker")
     else:
-        assigned_role = "speaker" if stats_before["speaker_count"] < max_participants else "listener"
+        if stats_before["speaker_count"] < max_participants:
+            assigned_role = "speaker"
+        else:
+            if stats_before["listener_count"] >= max_listeners:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail={
+                        "error": "ROOM_CAPACITY_FULL",
+                        "message": "Bu odanın dinleyici kapasitesi doldu.",
+                    },
+                )
+            assigned_role = "listener"
+
+        # Ücretsiz kullanıcılar için aylık 1 ücretsiz kulüp katılım kotasını doğrula ve tüket (host/kayıtlı hariç)
+        check_and_consume_monthly_club_quota(db, payload.user_id, event_id, increment=True)
+
         initial_pay_status = (
             "free"
             if event_price <= 0.0
@@ -1732,9 +1765,23 @@ def create_event_livekit_token(
                     pass
         else:
             stats_before = fetch_event_attendee_stats(db, event_id)
-            effective_role = (
-                "speaker" if stats_before["speaker_count"] < max_participants else "listener"
-            )
+            max_listeners = max(1, int(event_row.get("max_listeners") or _DEFAULT_MAX_LISTENERS))
+            if stats_before["speaker_count"] < max_participants:
+                effective_role = "speaker"
+            else:
+                if stats_before["listener_count"] >= max_listeners:
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail={
+                            "error": "ROOM_CAPACITY_FULL",
+                            "message": "Bu odanın dinleyici kapasitesi doldu.",
+                        },
+                    )
+                effective_role = "listener"
+
+            # Yeni katılımcı için aylık ücretsiz kulüp kotasını doğrula ve tüket (host ve mevcut kayıtlılar muaf)
+            check_and_consume_monthly_club_quota(db, payload.user_id, event_id, increment=True)
+
             attendee_record = {
                 "id": str(uuid.uuid4()),
                 "event_id": event_id,

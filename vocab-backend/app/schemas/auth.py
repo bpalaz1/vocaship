@@ -45,6 +45,12 @@ class UserResponse(BaseModel):
     role: Union[Literal["user", "admin"], str] = "user"
     is_pro: bool = False
     plan_tier: str = "free"
+    tier: str = "free"
+    daily_ai_stories_used: int = 0
+    daily_custom_texts_used: int = 0
+    daily_speaking_sessions_used: int = 0
+    monthly_clubs_joined: int = 0
+    monthly_clubs_limit: Optional[int] = 1
     email_verified: bool = True
     subscription_status: Optional[str] = None
     trial_ends_at: Optional[str] = None
@@ -72,6 +78,12 @@ class AuthResponse(BaseModel):
     is_pro: bool = False
     is_educator: bool = False
     plan_tier: str = "free"
+    tier: str = "free"
+    daily_ai_stories_used: int = 0
+    daily_custom_texts_used: int = 0
+    daily_speaking_sessions_used: int = 0
+    monthly_clubs_joined: int = 0
+    monthly_clubs_limit: Optional[int] = 1
     email_verified: bool = True
     requires_email_verification: bool = False
     verification_sent: bool = False

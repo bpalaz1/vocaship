@@ -13,7 +13,11 @@ from supabase_auth.errors import AuthApiError
 from app.core.config import settings
 from app.core.database import get_db, get_supabase_client
 from app.core.local_db import LocalDatabaseClient
-from app.services.quota_service import evaluate_user_trial_and_plan, compute_trial_days_left
+from app.services.quota_service import (
+    evaluate_user_trial_and_plan,
+    compute_trial_days_left,
+    get_user_quota_summary,
+)
 from app.services.email_service import send_verification_email, send_password_reset_email
 from app.schemas.auth import (
     RegisterRequest,
@@ -606,6 +610,7 @@ def login_user(payload: LoginRequest) -> AuthResponse:
     if final_trial_days_left is None and final_sub_status:
         final_trial_days_left = compute_trial_days_left(final_sub_status, final_trial_ends_at)
     final_plan_tier = "pro" if final_is_pro else "free"
+    quota_info = get_user_quota_summary({**user_row, "id": final_user_id, "is_pro": final_is_pro, "plan_tier": final_plan_tier, "role": final_role})
 
     token = create_access_token(
         user_id=final_user_id,
@@ -624,6 +629,12 @@ def login_user(payload: LoginRequest) -> AuthResponse:
         role=final_role,
         is_pro=final_is_pro,
         plan_tier=final_plan_tier,
+        tier=quota_info["tier"],
+        daily_ai_stories_used=quota_info["daily_ai_stories_used"],
+        daily_custom_texts_used=quota_info["daily_custom_texts_used"],
+        daily_speaking_sessions_used=quota_info["daily_speaking_sessions_used"],
+        monthly_clubs_joined=quota_info["monthly_clubs_joined"],
+        monthly_clubs_limit=quota_info["monthly_clubs_limit"],
         subscription_status=final_sub_status,
         trial_ends_at=final_trial_ends_at,
         trial_days_left=final_trial_days_left,
@@ -639,6 +650,12 @@ def login_user(payload: LoginRequest) -> AuthResponse:
         is_pro=final_is_pro,
         is_educator=final_is_educator,
         plan_tier=final_plan_tier,
+        tier=quota_info["tier"],
+        daily_ai_stories_used=quota_info["daily_ai_stories_used"],
+        daily_custom_texts_used=quota_info["daily_custom_texts_used"],
+        daily_speaking_sessions_used=quota_info["daily_speaking_sessions_used"],
+        monthly_clubs_joined=quota_info["monthly_clubs_joined"],
+        monthly_clubs_limit=quota_info["monthly_clubs_limit"],
         subscription_status=final_sub_status,
         trial_ends_at=final_trial_ends_at,
         trial_days_left=final_trial_days_left,
@@ -945,6 +962,7 @@ def get_user_profile(current_user: Dict[str, Any] = Depends(get_current_user)) -
         final_trial_days_left = compute_trial_days_left(final_sub_status, final_trial_ends_at)
     final_is_pro = bool(user_row.get("is_pro", current_user.get("is_pro", False))) or str(user_row.get("role") or current_user.get("role") or "") == "admin"
     p_tier = "pro" if final_is_pro else "free"
+    quota_info = get_user_quota_summary({**user_row, "id": user_id, "is_pro": final_is_pro, "plan_tier": p_tier, "role": user_row.get("role") or current_user.get("role") or "user"})
     from app.services.gamification_service import get_user_leaderboard_opt_in
     final_opt_in = get_user_leaderboard_opt_in(user_row, user_id)
     return UserResponse(
@@ -955,6 +973,12 @@ def get_user_profile(current_user: Dict[str, Any] = Depends(get_current_user)) -
         role=str(user_row.get("role") or current_user.get("role") or "user"),
         is_pro=final_is_pro,
         plan_tier=p_tier,
+        tier=quota_info["tier"],
+        daily_ai_stories_used=quota_info["daily_ai_stories_used"],
+        daily_custom_texts_used=quota_info["daily_custom_texts_used"],
+        daily_speaking_sessions_used=quota_info["daily_speaking_sessions_used"],
+        monthly_clubs_joined=quota_info["monthly_clubs_joined"],
+        monthly_clubs_limit=quota_info["monthly_clubs_limit"],
         subscription_status=final_sub_status,
         trial_ends_at=final_trial_ends_at,
         trial_days_left=final_trial_days_left,

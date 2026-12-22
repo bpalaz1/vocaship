@@ -407,11 +407,22 @@ function ManagedClubCard({
 }
 
 export default function EventsDiscoverPage() {
-  const { user, isGuest, openRegistrationGate } = useAuth();
+  const { user, tier, isGuest, openRegistrationGate, openProUpgradeModal, refreshQuotaProfile } = useAuth();
   const { userProfile } = useProfile();
   const { t, language } = useLanguage();
   const { isDark } = useAppTheme();
   const currentUserId = String(user?.id || userProfile?.id || "").trim();
+
+  useEffect(() => {
+    if (user && !isGuest) {
+      void refreshQuotaProfile();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, isGuest]);
+
+  const monthlyClubsLimit = user?.monthlyClubsLimit ?? 1;
+  const monthlyClubsUsed = Math.max(0, Number(user?.monthlyClubsJoined ?? 0));
+  const monthlyClubsRemaining = Math.max(0, monthlyClubsLimit - monthlyClubsUsed);
 
   const clubTypeOptions: Array<{ value: "all" | "speaking" | "reading" | "writing"; label: string }> = [
     { value: "all", label: t("events_filter_all", "Tümü") },
@@ -837,6 +848,40 @@ export default function EventsDiscoverPage() {
                 <Clock className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                 <span>{userTimeZone}</span>
               </span>
+
+              {user && tier === "free" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (monthlyClubsRemaining <= 0) {
+                      openProUpgradeModal(
+                        t(
+                          "events_monthly_quota_exhausted_msg",
+                          "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
+                        )
+                      );
+                    }
+                  }}
+                  title={t(
+                    "events_monthly_quota_tooltip",
+                    "Ücretsiz planda ayda 1 ücretsiz kulübe katılabilirsiniz. PRO ile sınırsızdır."
+                  )}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${
+                    monthlyClubsRemaining > 0
+                      ? isDark
+                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                        : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                      : isDark
+                      ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300 cursor-pointer"
+                      : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900 cursor-pointer"
+                  }`}
+                >
+                  <span>
+                    🎟️ {t("events_monthly_free_club_badge", "Aylık Ücretsiz Kulüp")}:{" "}
+                    {monthlyClubsRemaining} / {monthlyClubsLimit}
+                  </span>
+                </button>
+              )}
             </div>
 
             <p className={`text-xs sm:text-sm max-w-2xl ${isDark ? "text-slate-400" : "text-slate-600"}`}>

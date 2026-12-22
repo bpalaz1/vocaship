@@ -145,9 +145,14 @@ export default function EventCard({
   const effectiveTimezone = getEffectiveTimezone(userProfile?.country_code);
   const localClock = formatLocalEventClock(event.scheduled_at, language, effectiveTimezone);
   const maxSpeakers = Math.max(1, Number(event.max_participants || 12));
+  const maxListeners = Math.max(1, Number(event.max_listeners ?? 30));
   const speakers = liveSpeakerCount;
+  const listeners = Math.max(0, Number(event.listener_count || 0));
   const fillPercent = Math.min(100, Math.round((speakers / maxSpeakers) * 100));
   const isSpeakerFull = speakers >= maxSpeakers;
+  const isRoomFull = Boolean(
+    event.is_room_full || (isSpeakerFull && listeners >= maxListeners)
+  );
   const ratingVal = Number(event.host_rating || 0);
   const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language, effectiveTimezone);
   const priceLabel = hasActiveTicketOrRegistration
@@ -586,7 +591,18 @@ export default function EventCard({
               </span>
             </span>
 
-            {isSpeakerFull && (
+            {isRoomFull ? (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                  isDark
+                    ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                    : "bg-rose-100 border-rose-300 text-rose-800"
+                }`}
+              >
+                <Lock className="w-3 h-3" />
+                <span>{t("events_room_full_btn", "Oda Dolu")}</span>
+              </span>
+            ) : isSpeakerFull ? (
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
                   isDark
@@ -597,7 +613,7 @@ export default function EventCard({
                 <Headphones className="w-3 h-3" />
                 <span>🎧 {t("events_listener_mode_open", "Dinleyici Modu Açık")}</span>
               </span>
-            )}
+            ) : null}
           </div>
 
           <div
@@ -620,7 +636,20 @@ export default function EventCard({
         }`}
       >
         <div className="flex items-center gap-2">
-          {!isClosed && countdown.isLocked ? (
+          {!isClosed && !isEventHost && !hasActiveTicketOrRegistration && isRoomFull ? (
+            <button
+              type="button"
+              disabled
+              className={`flex-1 py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-not-allowed opacity-80 ${
+                isDark
+                  ? "bg-rose-950/40 border-rose-500/40 text-rose-300"
+                  : "bg-rose-100 border-rose-300 text-rose-700"
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>{t("events_room_full_btn", "Oda Dolu")}</span>
+            </button>
+          ) : !isClosed && countdown.isLocked ? (
             hasActiveTicketOrRegistration ? (
               <Link
                 href={detailHref}

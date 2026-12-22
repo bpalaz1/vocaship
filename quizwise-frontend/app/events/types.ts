@@ -54,8 +54,10 @@ export interface EventItem {
   duration_minutes: number;
   is_recurring?: boolean;
   max_participants: number;
+  max_listeners?: number;
   speaker_count: number;
   listener_count: number;
+  is_room_full?: boolean;
   invite_slug: string;
   discussion_prompts?: string[];
   reading_text?: string | null;
@@ -165,8 +167,14 @@ export function normalizeEventItem(raw: any): EventItem {
     duration_minutes: Number(raw?.duration_minutes ?? 45),
     is_recurring: Boolean(raw?.is_recurring),
     max_participants: Number(raw?.max_participants ?? 12),
+    max_listeners: Number(raw?.max_listeners ?? 30),
     speaker_count: Number(raw?.speaker_count ?? 0),
     listener_count: Number(raw?.listener_count ?? 0),
+    is_room_full:
+      typeof raw?.is_room_full === "boolean"
+        ? raw.is_room_full
+        : Number(raw?.speaker_count ?? 0) >= Number(raw?.max_participants ?? 12) &&
+          Number(raw?.listener_count ?? 0) >= Number(raw?.max_listeners ?? 30),
     invite_slug: String(raw?.invite_slug || ""),
     discussion_prompts: Array.isArray(raw?.discussion_prompts) ? raw.discussion_prompts : [],
     reading_text: raw?.reading_text ?? null,

@@ -6,6 +6,7 @@ import { sanitizeUsername } from "../utils/avatarHelper";
 import { clearLegacySharedCaches } from "../utils/userStorage";
 
 export type PlanTier = "free" | "pro";
+export type UserTier = "guest" | "free" | "pro";
 
 function normalizePlanTier(raw?: unknown, isPro?: boolean, role?: unknown): PlanTier {
   if (isPro || String(role || "").toLowerCase() === "admin") return "pro";
@@ -22,6 +23,12 @@ export interface AuthUser {
   isPro: boolean;
   isEducator: boolean;
   planTier: PlanTier;
+  tier: UserTier;
+  dailyAiStoriesUsed?: number;
+  dailyCustomTextsUsed?: number;
+  dailySpeakingSessionsUsed?: number;
+  monthlyClubsJoined?: number;
+  monthlyClubsLimit?: number | null;
   emailVerified?: boolean;
   subscriptionStatus?: string | null;
   trialEndsAt?: string | null;
@@ -40,6 +47,7 @@ export interface RegisterResult {
 export interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
+  tier: UserTier;
   isLoading: boolean;
   isAuthReady: boolean;
   hasEntered: boolean;
@@ -48,6 +56,12 @@ export interface AuthContextType {
   setGateReason: (reason: string | null) => void;
   enterGuestMode: () => void;
   openRegistrationGate: (reason?: string) => void;
+  isProUpgradeModalOpen: boolean;
+  proUpgradeReason: string | null;
+  openProUpgradeModal: (reason?: string) => void;
+  closeProUpgradeModal: () => void;
+  refreshQuotaProfile: () => Promise<void>;
+  handleQuotaErrorResponse: (httpStatus: number, body: any) => boolean;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
   authModalTab: "login" | "register";
@@ -108,6 +122,7 @@ function getAuthEndpoint(
     | "forgot-password"
     | "reset-password"
     | "upgrade-pro"
+    | "me"
 ): string {
   const cleaned = (
     API_BASE ||
@@ -131,6 +146,87 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
   const [isWelcomeModalOpen, setIsWelcomeModalOpen] = useState<boolean>(false);
+  const [isProUpgradeModalOpen, setIsProUpgradeModalOpen] = useState<boolean>(false);
+  const [proUpgradeReason, setProUpgradeReason] = useState<string | null>(null);
+
+  const tier: UserTier = !user ? "guest" : user.isPro || user.planTier === "pro" ? "pro" : "free";
+
+  const openProUpgradeModal = (reason?: string) => {
+    setProUpgradeReason(
+      reason ||
+        "Bu özellik veya ek kota için VocaShip PRO üyeliğine geçin."
+    );
+    setIsProUpgradeModalOpen(true);
+  };
+
+  const closeProUpgradeModal = () => {
+    setIsProUpgradeModalOpen(false);
+    setProUpgradeReason(null);
+  };
+
+  const handleQuotaErrorResponse = (httpStatus: number, body: any): boolean => {
+    if (httpStatus !== 403) return false;
+    const detail = body?.detail;
+    const errCode =
+      (typeof detail === "object" && (detail?.error || detail?.detail)) ||
+      (typeof body?.error === "string" && body.error) ||
+      (typeof detail === "string" ? detail : "");
+    if (
+      errCode === "MONTHLY_CLUB_QUOTA_EXCEEDED" ||
+      errCode === "QUOTA_EXCEEDED" ||
+      errCode === "PRO_REQUIRED"
+    ) {
+      const msg =
+        (typeof detail === "object" && detail?.message) ||
+        (typeof body?.message === "string" && body.message) ||
+        "Bu ayki ücretsiz kullanım hakkınızı doldurdunuz. Sınırsız erişim için PRO'ya geçin.";
+      openProUpgradeModal(String(msg));
+      return true;
+    }
+    return false;
+  };
+
+  const refreshQuotaProfile = async () => {
+    const activeToken = getAuthToken();
+    if (!activeToken) return;
+    try {
+      const res = await fetch(getAuthEndpoint("me"), {
+        method: "GET",
+        headers: { Authorization: `Bearer ${activeToken}` },
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setUser((prev) => {
+        if (!prev) return prev;
+        const nextPlan = normalizePlanTier(data.plan_tier ?? data.tier, Boolean(data.is_pro), data.role);
+        const updated: AuthUser = {
+          ...prev,
+          isPro: nextPlan === "pro",
+          planTier: nextPlan,
+          tier: nextPlan,
+          dailyAiStoriesUsed: Number(data.daily_ai_stories_used ?? prev.dailyAiStoriesUsed ?? 0),
+          dailyCustomTextsUsed: Number(data.daily_custom_texts_used ?? prev.dailyCustomTextsUsed ?? 0),
+          dailySpeakingSessionsUsed: Number(
+            data.daily_speaking_sessions_used ?? prev.dailySpeakingSessionsUsed ?? 0
+          ),
+          monthlyClubsJoined: Number(data.monthly_clubs_joined ?? prev.monthlyClubsJoined ?? 0),
+          monthlyClubsLimit:
+            nextPlan === "pro"
+              ? null
+              : typeof data.monthly_clubs_limit === "number"
+              ? data.monthly_clubs_limit
+              : 1,
+          subscriptionStatus: data.subscription_status ?? prev.subscriptionStatus ?? null,
+        };
+        try {
+          localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(updated));
+          localStorage.setItem("vocaship_plan_tier", nextPlan);
+        } catch {}
+        return updated;
+      });
+    } catch {}
+  };
 
   const openAuthModal = (tab: "login" | "register" = "login") => {
     setGateReason(null);
@@ -183,14 +279,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (savedToken && savedUserRaw) {
         const parsedUser = JSON.parse(savedUserRaw) as AuthUser;
         if (parsedUser && parsedUser.id && parsedUser.username) {
-          const tier = normalizePlanTier(parsedUser.planTier, parsedUser.isPro, parsedUser.role);
-          const normalizedUser: AuthUser = { ...parsedUser, planTier: tier, isPro: tier === "pro" };
+          const resolvedPlan = normalizePlanTier(parsedUser.planTier, parsedUser.isPro, parsedUser.role);
+          const normalizedUser: AuthUser = {
+            ...parsedUser,
+            planTier: resolvedPlan,
+            tier: resolvedPlan,
+            isPro: resolvedPlan === "pro",
+            dailyAiStoriesUsed: Number(parsedUser.dailyAiStoriesUsed ?? 0),
+            dailyCustomTextsUsed: Number(parsedUser.dailyCustomTextsUsed ?? 0),
+            dailySpeakingSessionsUsed: Number(parsedUser.dailySpeakingSessionsUsed ?? 0),
+            monthlyClubsJoined: Number(parsedUser.monthlyClubsJoined ?? 0),
+            monthlyClubsLimit: resolvedPlan === "pro" ? null : (parsedUser.monthlyClubsLimit ?? 1),
+          };
           setToken(savedToken);
           setUser(normalizedUser);
           setIsGuest(false);
           setHasEntered(true);
           localStorage.setItem(ENTERED_STORAGE_KEY, "true");
           restored = true;
+          void refreshQuotaProfile();
         }
       }
 
@@ -232,6 +339,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           isPro: true,
           isEducator: true,
           planTier: "pro",
+          tier: "pro",
+          monthlyClubsLimit: null,
           subscriptionStatus: "active",
           trialDaysLeft: null,
         };
@@ -277,8 +386,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fallbackUsername = "",
     fallbackEmail?: string
   ): AuthUser => {
-    const tier = normalizePlanTier(
-      data.plan_tier,
+    const planTierVal = normalizePlanTier(
+      data.plan_tier ?? data.tier,
       Boolean(data.is_pro ?? data.isPro),
       data.role
     );
@@ -294,9 +403,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       fullName: safeFullName,
       email: safeEmail,
       role: String(data.role || "user"),
-      isPro: tier === "pro" || Boolean(data.is_pro ?? data.isPro ?? false),
+      isPro: planTierVal === "pro" || Boolean(data.is_pro ?? data.isPro ?? false),
       isEducator: Boolean(data.is_educator ?? data.isEducator ?? false),
-      planTier: tier,
+      planTier: planTierVal,
+      tier: planTierVal,
+      dailyAiStoriesUsed: Number(
+        data.daily_ai_stories_used ?? data.user?.daily_ai_stories_used ?? 0
+      ),
+      dailyCustomTextsUsed: Number(
+        data.daily_custom_texts_used ?? data.user?.daily_custom_texts_used ?? 0
+      ),
+      dailySpeakingSessionsUsed: Number(
+        data.daily_speaking_sessions_used ?? data.user?.daily_speaking_sessions_used ?? 0
+      ),
+      monthlyClubsJoined: Number(
+        data.monthly_clubs_joined ?? data.user?.monthly_clubs_joined ?? 0
+      ),
+      monthlyClubsLimit:
+        planTierVal === "pro"
+          ? null
+          : typeof (data.monthly_clubs_limit ?? data.user?.monthly_clubs_limit) === "number"
+          ? data.monthly_clubs_limit ?? data.user?.monthly_clubs_limit
+          : 1,
       emailVerified: Boolean(data.email_verified ?? data.user?.email_verified ?? true),
       subscriptionStatus:
         data.subscription_status ?? data.user?.subscription_status ?? null,
@@ -468,7 +596,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const upgradeToPro = async (): Promise<AuthUser> => {
     const baseUser: AuthUser = user
-      ? { ...user, isPro: true, isEducator: true, planTier: "pro" }
+      ? { ...user, isPro: true, isEducator: true, planTier: "pro", tier: "pro", monthlyClubsLimit: null }
       : {
           id: `pro-${Date.now()}`,
           username: "pro_egitmen",
@@ -477,6 +605,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           isPro: true,
           isEducator: true,
           planTier: "pro",
+          tier: "pro",
+          monthlyClubsLimit: null,
         };
 
     try {
@@ -500,6 +630,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           isPro: true,
           isEducator: true,
           planTier: "pro",
+          tier: "pro",
+          monthlyClubsLimit: null,
           subscriptionStatus: "active",
         };
         const newToken = String(data.token || token || "pro-test-token");
@@ -547,6 +679,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         token,
+        tier,
         isLoading,
         isAuthReady,
         hasEntered,
@@ -555,6 +688,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setGateReason,
         enterGuestMode,
         openRegistrationGate,
+        isProUpgradeModalOpen,
+        proUpgradeReason,
+        openProUpgradeModal,
+        closeProUpgradeModal,
+        refreshQuotaProfile,
+        handleQuotaErrorResponse,
         isAuthModalOpen,
         setIsAuthModalOpen,
         authModalTab,

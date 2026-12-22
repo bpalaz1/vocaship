@@ -16,41 +16,81 @@ logger = logging.getLogger("vocaship.quota")
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "vorego-super-secret-jwt-key-2026")
 JWT_ALGORITHM = "HS256"
 
+MAX_DAILY_AI_STORIES = 1
 MAX_DAILY_CUSTOM_TEXTS = 1
 MAX_DAILY_SPEAKING_SESSIONS = 1
 MAX_FLASHCARD_POOL = 50
+MAX_MONTHLY_FREE_CLUBS = 1
+MAX_PRO_ACTIVE_HOSTED_CLUBS = 3
 
 PLAN_LIMITS: Dict[str, Dict[str, Any]] = {
-    "free": {
-        "max_daily_texts": 1,
-        "max_daily_speaking": 1,
-        "max_flashcards": 50,
+    "guest": {
+        "max_daily_ai_stories": 0,
+        "max_daily_texts": 0,
+        "max_daily_speaking": 0,
+        "max_flashcards": 0,
+        "max_monthly_clubs": 0,
+        "max_active_hosted_clubs": 0,
         "allow_classroom": False,
+        "allow_clubs": False,
+    },
+    "free": {
+        "max_daily_ai_stories": MAX_DAILY_AI_STORIES,
+        "max_daily_texts": MAX_DAILY_CUSTOM_TEXTS,
+        "max_daily_speaking": MAX_DAILY_SPEAKING_SESSIONS,
+        "max_flashcards": MAX_FLASHCARD_POOL,
+        "max_monthly_clubs": MAX_MONTHLY_FREE_CLUBS,
+        "max_active_hosted_clubs": 0,
+        "allow_classroom": False,
+        "allow_clubs": True,
     },
     "pro": {
+        "max_daily_ai_stories": 999999,
         "max_daily_texts": 999999,
         "max_daily_speaking": 999999,
         "max_flashcards": 999999,
+        "max_monthly_clubs": 999999,
+        "max_active_hosted_clubs": MAX_PRO_ACTIVE_HOSTED_CLUBS,
         "allow_classroom": True,
+        "allow_clubs": True,
     },
 }
 
 _local_quota_db = LocalDatabaseClient()
+# DB şemasında monthly_clubs_joined / last_club_quota_reset sütunları eksikse güvenli bellek yedek deposu
+_MONTHLY_CLUB_QUOTA_FALLBACK: Dict[str, Dict[str, Any]] = {}
+_MONTHLY_CLUB_EVENT_CONSUMED: Dict[str, set] = {}
 
 
 class QuotaExceededException(HTTPException):
     def __init__(
         self,
-        quota_type: Literal["text", "speaking", "flashcards"],
+        quota_type: Literal["text", "ai_story", "speaking", "flashcards", "club_join"],
         tier: str = "free",
         limit: int = 1,
     ):
         payload = {
             "detail": "QUOTA_EXCEEDED",
+            "error": "QUOTA_EXCEEDED",
             "quota_type": quota_type,
             "plan_tier": tier,
             "limit": limit,
             "message": f"{tier.upper()} planınızdaki günlük kullanım sınırına ulaştınız ({limit}). PRO üyeliğe geçerek sınırsız erişebilirsiniz.",
+        }
+        super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=payload)
+        self.payload = payload
+
+
+class MonthlyClubQuotaExceededException(HTTPException):
+    def __init__(self, used: int = 1, limit: int = MAX_MONTHLY_FREE_CLUBS):
+        payload = {
+            "error": "MONTHLY_CLUB_QUOTA_EXCEEDED",
+            "detail": "MONTHLY_CLUB_QUOTA_EXCEEDED",
+            "quota_type": "club_join",
+            "plan_tier": "free",
+            "monthly_clubs_joined": used,
+            "monthly_clubs_limit": limit,
+            "message": f"Bu ayki ücretsiz kulüp hakkınızı ({used}/{limit}) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin.",
         }
         super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=payload)
         self.payload = payload
@@ -239,6 +279,214 @@ def evaluate_user_trial_and_plan(user_row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _current_year_month(today_date: Optional[date] = None) -> str:
+    d = today_date or date.today()
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def _extract_year_month(raw_value: Any) -> str:
+    if not raw_value:
+        return ""
+    s = str(raw_value).strip()
+    if len(s) >= 7 and s[4] == "-":
+        return s[:7]
+    dt = _parse_utc_datetime(s)
+    if dt:
+        return f"{dt.year:04d}-{dt.month:02d}"
+    return ""
+
+
+def reset_monthly_club_quota_if_needed(user_row: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Aylık kulüp katılım sayacını kontrol eder:
+    - last_club_quota_reset ay/yıl değeri bugünün ay/yılından eskiyse monthly_clubs_joined = 0 yapar.
+    - DB sütunu eksikse bellek yedek haritası ile tutarlı kalır.
+    """
+    if not user_row:
+        return user_row
+
+    today_obj = date.today()
+    today_iso = today_obj.isoformat()
+    curr_ym = _current_year_month(today_obj)
+    user_id = str(user_row.get("id") or "").strip()
+
+    fallback_entry = _MONTHLY_CLUB_QUOTA_FALLBACK.get(user_id.lower()) if user_id else None
+    raw_last = user_row.get("last_club_quota_reset") or (fallback_entry or {}).get("last_club_quota_reset")
+    last_ym = _extract_year_month(raw_last)
+
+    db_used = user_row.get("monthly_clubs_joined")
+    fb_used = (fallback_entry or {}).get("monthly_clubs_joined")
+    resolved_used = max(
+        int(db_used or 0) if db_used is not None else 0,
+        int(fb_used or 0) if fb_used is not None else 0,
+    )
+
+    if not last_ym or last_ym < curr_ym:
+        updates = {
+            "monthly_clubs_joined": 0,
+            "last_club_quota_reset": today_iso,
+        }
+        if user_id:
+            _MONTHLY_CLUB_QUOTA_FALLBACK[user_id.lower()] = {
+                "monthly_clubs_joined": 0,
+                "last_club_quota_reset": today_iso,
+            }
+            _MONTHLY_CLUB_EVENT_CONSUMED.pop(user_id.lower(), None)
+            _update_user_fields(user_id, updates)
+        return {**user_row, **updates}
+
+    if user_id:
+        _MONTHLY_CLUB_QUOTA_FALLBACK[user_id.lower()] = {
+            "monthly_clubs_joined": resolved_used,
+            "last_club_quota_reset": str(raw_last or today_iso),
+        }
+    return {
+        **user_row,
+        "monthly_clubs_joined": resolved_used,
+        "last_club_quota_reset": str(raw_last or today_iso),
+    }
+
+
+def resolve_user_tier(user_row: Optional[Dict[str, Any]]) -> Literal["guest", "free", "pro"]:
+    """Merkezi 3 katmanlı üyelik çözümleyicisi: guest | free | pro."""
+    if not user_row or not str(user_row.get("id") or "").strip():
+        return "guest"
+    evaluated = evaluate_user_trial_and_plan(user_row)
+    if str(evaluated.get("role") or "").lower().strip() == "admin":
+        return "pro"
+    sub_status = str(evaluated.get("subscription_status") or "").lower().strip()
+    if sub_status == "expired":
+        return "free"
+    if sub_status in ("trial", "active") or bool(evaluated.get("is_pro")):
+        return "pro"
+    if str(evaluated.get("plan_tier") or "").lower().strip() == "pro":
+        return "pro"
+    return "free"
+
+
+def get_user_quota_summary(user_row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Kullanıcının güncel 3 katmanlı (guest/free/pro) kota ve sayaç özetini döndürür."""
+    if not user_row or not str(user_row.get("id") or "").strip():
+        return {
+            "tier": "guest",
+            "daily_ai_stories_used": 0,
+            "daily_custom_texts_used": 0,
+            "daily_speaking_sessions_used": 0,
+            "monthly_clubs_joined": 0,
+            "monthly_clubs_limit": 0,
+        }
+    row = evaluate_user_trial_and_plan(user_row)
+    row = reset_daily_quota_if_needed(row)
+    row = reset_monthly_club_quota_if_needed(row)
+    tier = resolve_user_tier(row)
+    return {
+        "tier": tier,
+        "daily_ai_stories_used": int(row.get("daily_ai_stories_used") or 0),
+        "daily_custom_texts_used": int(row.get("daily_custom_texts_used") or 0),
+        "daily_speaking_sessions_used": int(row.get("daily_speaking_sessions_used") or 0),
+        "monthly_clubs_joined": int(row.get("monthly_clubs_joined") or 0),
+        "monthly_clubs_limit": None if tier == "pro" else MAX_MONTHLY_FREE_CLUBS,
+    }
+
+
+def _lookup_user_row_by_id(db: Any, user_id: str) -> Optional[Dict[str, Any]]:
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        return None
+    try:
+        res = db.table("users").select("*").eq("id", clean_uid).limit(1).execute()
+        if res.data:
+            return res.data[0]
+    except Exception:
+        pass
+    try:
+        l_res = _local_quota_db.table("users").select("*").eq("id", clean_uid).limit(1).execute()
+        if l_res.data:
+            return l_res.data[0]
+    except Exception:
+        pass
+    return None
+
+
+def check_and_consume_monthly_club_quota(
+    db: Any,
+    user_id: str,
+    event_id: str,
+    increment: bool = True,
+) -> Dict[str, Any]:
+    """
+    Ücretsiz kullanıcılar için aylık 1 ücretsiz kulüp katılım kotasını kontrol eder ve tüketir.
+    - PRO / admin kullanıcılar sınırsızdır.
+    - Aynı (user_id, event_id) çifti için mükerrer düşüm yapmaz (idempotent).
+    - Ücretsiz kullanıcı monthly_clubs_joined >= 1 ise HTTP 403 MONTHLY_CLUB_QUOTA_EXCEEDED fırlatır.
+    """
+    clean_uid = str(user_id or "").strip()
+    clean_eid = str(event_id or "").strip()
+    if not clean_uid:
+        raise MonthlyClubQuotaExceededException(used=0, limit=0)
+
+    user_row = _lookup_user_row_by_id(db, clean_uid) or {"id": clean_uid, "is_pro": False, "plan_tier": "free"}
+    user_row = evaluate_user_trial_and_plan(user_row)
+    user_row = reset_monthly_club_quota_if_needed(user_row)
+    tier = resolve_user_tier(user_row)
+
+    if tier == "pro":
+        return {
+            "tier": "pro",
+            "monthly_clubs_joined": int(user_row.get("monthly_clubs_joined") or 0),
+            "monthly_clubs_limit": None,
+            "remaining": None,
+        }
+
+    uid_key = clean_uid.lower()
+    consumed_events = _MONTHLY_CLUB_EVENT_CONSUMED.setdefault(uid_key, set())
+    used = int(user_row.get("monthly_clubs_joined") or 0)
+
+    # Aynı kulüp için daha önce bu ay kota düşüldüyse tekrar düşme
+    if clean_eid and clean_eid in consumed_events:
+        return {
+            "tier": "free",
+            "monthly_clubs_joined": used,
+            "monthly_clubs_limit": MAX_MONTHLY_FREE_CLUBS,
+            "remaining": max(0, MAX_MONTHLY_FREE_CLUBS - used),
+        }
+
+    if used >= MAX_MONTHLY_FREE_CLUBS:
+        record_telemetry(
+            event_type="MONTHLY_CLUB_QUOTA_EXCEEDED",
+            severity="warning",
+            message=f"Ücretsiz kullanıcı aylık kulüp kotasını aştı ({used}/{MAX_MONTHLY_FREE_CLUBS})",
+            user_id=clean_uid,
+            path=f"/api/v1/events/{clean_eid}/join",
+        )
+        raise MonthlyClubQuotaExceededException(used=used, limit=MAX_MONTHLY_FREE_CLUBS)
+
+    if increment:
+        next_used = used + 1
+        today_iso = date.today().isoformat()
+        _MONTHLY_CLUB_QUOTA_FALLBACK[uid_key] = {
+            "monthly_clubs_joined": next_used,
+            "last_club_quota_reset": today_iso,
+        }
+        if clean_eid:
+            consumed_events.add(clean_eid)
+        _update_user_fields(
+            clean_uid,
+            {
+                "monthly_clubs_joined": next_used,
+                "last_club_quota_reset": today_iso,
+            },
+        )
+        used = next_used
+
+    return {
+        "tier": "free",
+        "monthly_clubs_joined": used,
+        "monthly_clubs_limit": MAX_MONTHLY_FREE_CLUBS,
+        "remaining": max(0, MAX_MONTHLY_FREE_CLUBS - used),
+    }
+
+
 def reset_daily_quota_if_needed(user_row: Dict[str, Any]) -> Dict[str, Any]:
     """
     Eğer last_quota_reset_date < CURRENT_DATE ise daily_custom_texts_used = 0,
@@ -310,21 +558,23 @@ def is_user_pro_or_admin(request: Request, user_row: Optional[Dict[str, Any]] = 
 
 def check_and_consume_quota(
     request: Request,
-    quota_type: Literal["text", "speaking", "flashcards"],
+    quota_type: Literal["text", "ai_story", "speaking", "flashcards", "club_join"],
     increment: bool = True,
 ) -> None:
     """
-    Kullanıcının günlük kotasını plan_tier ('free', 'pro') bazında kontrol eder:
-    - free: 1 AI hikaye/metin, 1 Speaking seansı, maks. 50 kart
-    - pro: Sınırsız (aktif abonelik, admin veya süresi dolmamış 30 günlük deneme)
+    Kullanıcının günlük/aylık kotasını 3 katmanlı plan_tier ('guest', 'free', 'pro') bazında kontrol eder:
+    - guest: AI hikaye/metin kapalı, speaking önizleme, kulüp/sınıf kapalı
+    - free: Günde 1 AI hikaye, günde 1 serbest metin, günde 1 Speaking seansı, maks. 50 kart, ayda 1 ücretsiz kulüp
+    - pro: Günlük AI / speaking / kelime / kulüp katılım limitleri sınırsız
     """
     user_row = get_user_record_from_request(request)
     if not user_row:
-        # Oturum açmamış / anonim isteklerde mevcut akışı bozma
+        # Oturum açmamış / anonim isteklerde mevcut önizleme akışını bozma
         return
 
     user_row = evaluate_user_trial_and_plan(user_row)
     user_row = reset_daily_quota_if_needed(user_row)
+    user_row = reset_monthly_club_quota_if_needed(user_row)
     tier = get_user_plan_tier(request, user_row)
 
     if tier == "pro" or str(user_row.get("role")) == "admin":
@@ -333,7 +583,23 @@ def check_and_consume_quota(
     limits = PLAN_LIMITS.get(tier, PLAN_LIMITS["free"])
     user_id = str(user_row.get("id") or "")
 
-    if quota_type == "text":
+    if quota_type == "ai_story":
+        used = int(user_row.get("daily_ai_stories_used") or 0)
+        max_limit = limits["max_daily_ai_stories"]
+        if used >= max_limit:
+            record_telemetry(
+                event_type="QUOTA_EXCEEDED",
+                severity="warning",
+                message=f"Kullanıcı günlük AI hikaye kotasını aştı ({used}/{max_limit}, tier={tier})",
+                user_id=user_id,
+                path=str(request.url.path),
+                country_code=request.headers.get("x-vercel-ip-country"),
+            )
+            raise QuotaExceededException("ai_story", tier=tier, limit=max_limit)
+        if increment and user_id:
+            _update_user_fields(user_id, {"daily_ai_stories_used": used + 1})
+
+    elif quota_type == "text":
         used = int(user_row.get("daily_custom_texts_used") or 0)
         max_limit = limits["max_daily_texts"]
         if used >= max_limit:
@@ -348,6 +614,22 @@ def check_and_consume_quota(
             raise QuotaExceededException("text", tier=tier, limit=max_limit)
         if increment and user_id:
             _update_user_fields(user_id, {"daily_custom_texts_used": used + 1})
+
+    elif quota_type == "club_join":
+        used = int(user_row.get("monthly_clubs_joined") or 0)
+        max_limit = limits["max_monthly_clubs"]
+        if used >= max_limit:
+            raise MonthlyClubQuotaExceededException(used=used, limit=max_limit)
+        if increment and user_id:
+            today_iso = date.today().isoformat()
+            _MONTHLY_CLUB_QUOTA_FALLBACK[user_id.lower()] = {
+                "monthly_clubs_joined": used + 1,
+                "last_club_quota_reset": today_iso,
+            }
+            _update_user_fields(
+                user_id,
+                {"monthly_clubs_joined": used + 1, "last_club_quota_reset": today_iso},
+            )
 
     elif quota_type == "speaking":
         used = int(user_row.get("daily_speaking_sessions_used") or 0)

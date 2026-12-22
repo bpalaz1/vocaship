@@ -62,6 +62,9 @@ export default function Navbar() {
     setIsAuthModalOpen,
     authModalTab,
     openAuthModal,
+    isProUpgradeModalOpen,
+    proUpgradeReason,
+    closeProUpgradeModal,
   } = useAuth();
   const {
     userProfile,
@@ -455,7 +458,7 @@ export default function Navbar() {
                           <p className="text-[11px] text-slate-400 truncate font-mono">
                             {currentUsername.replace(/^@+/, "")}
                           </p>
-                          {isPaidPro ? (
+                          {isPro ? (
                             <p className="text-[11px] font-bold text-amber-300 mt-0.5">
                               👑 VocaShip PRO
                             </p>
@@ -577,7 +580,7 @@ export default function Navbar() {
             </div>
 
             <div className="pt-2 border-t border-slate-800 space-y-1.5">
-              {user && !isPaidPro && (
+              {user && !isPro && (
                 <button
                   type="button"
                   onClick={() => {
@@ -586,12 +589,7 @@ export default function Navbar() {
                   }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <span>
-                    👑{" "}
-                    {isTrialActive
-                      ? t("nav_upgrade_permanent", "Kalıcı PRO'ya Geç")
-                      : t("nav_upgrade_pro", "PRO'ya Yükselt")}
-                  </span>
+                  <span>👑 {t("nav_upgrade_pro", "PRO'ya Yükselt")}</span>
                 </button>
               )}
 
@@ -648,22 +646,13 @@ export default function Navbar() {
       />
 
       <CheckoutModal
-        isOpen={isProCheckoutOpen}
-        onClose={() => setIsProCheckoutOpen(false)}
+        isOpen={isProCheckoutOpen || isProUpgradeModalOpen}
+        onClose={() => {
+          setIsProCheckoutOpen(false);
+          closeProUpgradeModal();
+        }}
         mode="pro_plan"
-        reasonMessage={
-          isTrialExpired
-            ? t(
-                "nav_trial_expired_msg",
-                "30 günlük ücretsiz PRO deneme süreniz sona erdi. Sınırsız erişime devam etmek için PRO planınızı seçin."
-              )
-            : isTrialActive
-            ? t(
-                "nav_trial_active_msg",
-                "Ücretsiz PRO denemeniz devam ediyor. Dilediğiniz zaman kesintisiz PRO aboneliğe geçebilirsiniz."
-              )
-            : undefined
-        }
+        reasonMessage={proUpgradeReason || undefined}
       />
 
       <WalletTopUpModal
