@@ -56,6 +56,11 @@ _EVENT_MAX_PRICE_LIMITS: Dict[str, float] = {
 }
 
 
+def _is_paid_sessions_enabled() -> bool:
+    """Lansman şalteri: PAID_SESSIONS_ENABLED=true olmadıkça tüm yeni kulüpler ücretsiz açılır."""
+    return os.getenv("PAID_SESSIONS_ENABLED", "false").strip().lower() in ("true", "1", "yes", "on")
+
+
 def _validate_event_price_aml(
     price: float,
     currency: str,
@@ -425,11 +430,14 @@ async def create_event(
             detail="Kulüp süresi en az 15 dakika olmalıdır.",
         )
 
-    validated_price = _validate_event_price_aml(
-        price=payload.price,
-        currency=payload.currency,
-        is_paid=payload.is_paid,
-    )
+    if _is_paid_sessions_enabled():
+        validated_price = _validate_event_price_aml(
+            price=payload.price,
+            currency=payload.currency,
+            is_paid=payload.is_paid,
+        )
+    else:
+        validated_price = 0.0
 
     # Aynı organizatörün aktif (draft_invite_only, public_listed, live) etkinlik kotasını kontrol et (maks. 3)
     try:

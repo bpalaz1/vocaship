@@ -11,7 +11,7 @@ from typing import Optional, Dict, Any, Literal
 from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, status
 from supabase import Client
-from app.core.database import get_db
+from app.core.database import get_db, get_write_db
 from app.core.local_db import LocalDatabaseClient
 from app.schemas.classroom import PayoutProfileUpsert, CheckoutRequest, WebhookPaymentRequest
 from app.services import payment_service, marketplace_payment_service
@@ -866,6 +866,54 @@ def _verify_paddle_signature(raw_body: bytes, signature_header: str, secret: str
     return any(hmac.compare_digest(expected, sig) for sig in signatures)
 
 
+def _compute_paddle_pro_expires_at(
+    db: Optional[Client],
+    user_id: Optional[str],
+    tx_or_event_data: Dict[str, Any],
+) -> str:
+    """
+    Paddle işlem/abonelik verisinden aylık (+30 gün) veya yıllık (+365 gün)
+    pro_expires_at bitiş tarihini hesaplar; mevcut ileri tarihli abonelik varsa üzerine ekler.
+    """
+    custom_data = tx_or_event_data.get("custom_data") or {}
+    period = str(custom_data.get("plan_period") or "").strip().lower()
+    if period not in ("monthly", "yearly"):
+        # Items içindeki billing_cycle.interval bilgisini kontrol et
+        items = tx_or_event_data.get("items") or []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            price_obj = item.get("price") or {}
+            bc = price_obj.get("billing_cycle") or {}
+            interval = str(bc.get("interval") or "").strip().lower()
+            if interval == "year":
+                period = "yearly"
+                break
+            if interval == "month":
+                period = "monthly"
+                break
+    add_days = 365 if period == "yearly" else 30
+
+    now_utc = datetime.now(timezone.utc)
+    base_dt = now_utc
+    if user_id and db is not None:
+        try:
+            u_res = db.table("users").select("pro_expires_at").eq("id", user_id).limit(1).execute()
+            if u_res.data and len(u_res.data) > 0:
+                raw_exp = str(u_res.data[0].get("pro_expires_at") or "").strip()
+                if raw_exp:
+                    if raw_exp.endswith("Z"):
+                        raw_exp = raw_exp[:-1] + "+00:00"
+                    existing_dt = datetime.fromisoformat(raw_exp)
+                    if existing_dt.tzinfo is None:
+                        existing_dt = existing_dt.replace(tzinfo=timezone.utc)
+                    if existing_dt > now_utc:
+                        base_dt = existing_dt
+        except Exception:
+            pass
+    return (base_dt + timedelta(days=add_days)).isoformat()
+
+
 def _update_user_subscription(
     db: Optional[Client],
     updates: Dict[str, Any],
@@ -878,25 +926,41 @@ def _update_user_subscription(
     def _apply(client: Any, label: str) -> None:
         if not client:
             return
-        try:
-            q = client.table("users").update(updates)
-            if user_id:
-                q.eq("id", user_id).execute()
-            elif subscription_id:
-                q.eq("lemon_subscription_id", subscription_id).execute()
-        except Exception as exc:
-            print(f"[{label} Paddle Update Warning]: {exc}")
-            # Fallback if optional columns don't exist yet on remote Supabase
-            safe_updates = {k: v for k, v in updates.items() if k in ("is_pro", "is_educator", "plan_tier", "subscription_status")}
-            if safe_updates:
-                try:
-                    q2 = client.table("users").update(safe_updates)
-                    if user_id:
-                        q2.eq("id", user_id).execute()
-                except Exception:
-                    pass
+        candidate = dict(updates)
+        for _ in range(6):
+            if not candidate:
+                return
+            try:
+                q = client.table("users").update(candidate)
+                if user_id:
+                    q.eq("id", user_id).execute()
+                elif subscription_id:
+                    q.eq("lemon_subscription_id", subscription_id).execute()
+                return
+            except Exception as exc:
+                err_str = str(exc)
+                print(f"[{label} Paddle Update Warning]: {err_str}")
+                # Eksik sütun varsa yalnızca o sütunu düşüp tekrar dene (pro_expires_at vb. korunur)
+                removed_col = None
+                for col in list(candidate.keys()):
+                    if f"'{col}'" in err_str or f'"{col}"' in err_str:
+                        removed_col = col
+                        break
+                if removed_col:
+                    candidate.pop(removed_col, None)
+                    continue
+                safe_updates = {
+                    k: v
+                    for k, v in candidate.items()
+                    if k in ("is_pro", "is_educator", "plan_tier", "subscription_status", "pro_expires_at")
+                }
+                if safe_updates and safe_updates != candidate:
+                    candidate = safe_updates
+                    continue
+                return
 
-    _apply(db, "PrimaryDB")
+    write_db = get_write_db() or db
+    _apply(write_db, "PrimaryDB")
     _apply(_local_payment_db, "LocalDB")
 
 
@@ -1069,12 +1133,14 @@ def confirm_paddle_client_endpoint(
     target_user_id = tx_custom_user_id or user_id
     customer_id = tx_data.get("customer_id")
     subscription_id = tx_data.get("subscription_id") or transaction_id
+    pro_expires_at = _compute_paddle_pro_expires_at(db, target_user_id, tx_data)
 
     updates: Dict[str, Any] = {
         "is_pro": True,
         "is_educator": True,
         "plan_tier": "pro",
         "subscription_status": "active",
+        "pro_expires_at": pro_expires_at,
         "lemon_customer_id": customer_id,
         "lemon_subscription_id": subscription_id,
     }
@@ -1094,6 +1160,7 @@ def confirm_paddle_client_endpoint(
         "plan_tier": "pro",
         "is_pro": True,
         "subscription_status": "active",
+        "pro_expires_at": pro_expires_at,
         "customer_id": customer_id,
         "subscription_id": subscription_id,
     }
@@ -1106,7 +1173,7 @@ async def paddle_webhook_endpoint(
 ):
     """
     Paddle Billing webhook olaylarını Paddle-Signature (HMAC-SHA256) ile doğrular
-    ve users tablosundaki abonelik durumunu günceller.
+    ve hem Supabase hem local_db users tablosundaki abonelik durumunu senkronize eder.
     """
     raw_body = await request.body()
     webhook_secret = (os.getenv("PADDLE_WEBHOOK_SECRET") or "").strip()
@@ -1126,37 +1193,69 @@ async def paddle_webhook_endpoint(
 
     try:
         event = json.loads(raw_body.decode("utf-8"))
-    except Exception:
-        raise HTTPException(status_code=400, detail="Geçersiz JSON webhook gövdesi.")
+    except Exception as parse_exc:
+        print(f"[Paddle Webhook] JSON parse hatası: {parse_exc}")
+        raise HTTPException(status_code=400, detail=f"Geçersiz JSON webhook gövdesi: {parse_exc}")
 
     event_type = str(event.get("event_type") or "").strip()
     data = event.get("data") or {}
     custom_data = data.get("custom_data") or {}
+    tx_kind = str(custom_data.get("tx_kind") or "").strip().lower()
     user_id = str(custom_data.get("user_id") or "").strip() or None
     customer_id = data.get("customer_id")
     subscription_id = data.get("subscription_id") or data.get("id")
+    pro_expires_at: Optional[str] = None
 
-    if event_type in ("transaction.completed", "subscription.activated"):
-        updates: Dict[str, Any] = {
-            "is_pro": True,
-            "is_educator": True,
-            "plan_tier": "pro",
-            "subscription_status": "active",
-            "lemon_customer_id": customer_id,
-            "lemon_subscription_id": subscription_id,
-        }
-        _update_user_subscription(
-            db=db,
-            updates=updates,
-            user_id=user_id,
-            subscription_id=subscription_id,
-        )
-    elif event_type == "subscription.canceled":
-        _update_user_subscription(
-            db=db,
-            updates={"subscription_status": "canceled"},
-            user_id=user_id,
-            subscription_id=subscription_id,
+    try:
+        if event_type in ("transaction.completed", "subscription.activated"):
+            # Cüzdan bakiye yükleme webhook'unu PRO abonelik olarak işaretleme
+            if tx_kind != "wallet_topup":
+                pro_expires_at = _compute_paddle_pro_expires_at(db, user_id, data)
+                updates: Dict[str, Any] = {
+                    "is_pro": True,
+                    "is_educator": True,
+                    "plan_tier": "pro",
+                    "subscription_status": "active",
+                    "pro_expires_at": pro_expires_at,
+                    "lemon_customer_id": customer_id,
+                    "lemon_subscription_id": subscription_id,
+                }
+                _update_user_subscription(
+                    db=db,
+                    updates=updates,
+                    user_id=user_id,
+                    subscription_id=subscription_id,
+                )
+        elif event_type == "subscription.canceled":
+            _update_user_subscription(
+                db=db,
+                updates={"subscription_status": "canceled"},
+                user_id=user_id,
+                subscription_id=subscription_id,
+            )
+        elif event_type.startswith("adjustment.") or event_type == "adjustment":
+            adj_action = str(data.get("action") or "").strip().lower()
+            adj_status = str(data.get("status") or "").strip().lower()
+            if adj_action in ("refund", "chargeback", "credit") and adj_status in ("approved", "completed", ""):
+                now_iso = datetime.now(timezone.utc).isoformat()
+                _update_user_subscription(
+                    db=db,
+                    updates={
+                        "is_pro": False,
+                        "plan_tier": "free",
+                        "subscription_status": "refunded",
+                        "pro_expires_at": now_iso,
+                    },
+                    user_id=user_id,
+                    subscription_id=subscription_id,
+                )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"[Paddle Webhook] İşleme hatası (event_type={event_type}, user_id={user_id}): {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Paddle webhook işleme hatası ({event_type}): {exc}",
         )
 
     return {
@@ -1165,6 +1264,7 @@ async def paddle_webhook_endpoint(
         "user_id": user_id,
         "customer_id": customer_id,
         "subscription_id": subscription_id,
+        "pro_expires_at": pro_expires_at,
     }
 
 

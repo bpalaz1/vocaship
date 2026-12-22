@@ -226,15 +226,30 @@ async def create_class(
         if not payload.name.strip():
             raise HTTPException(status_code=400, detail="Sınıf adı zorunludur.")
 
-        try:
-            validate_aml_pricing_limits(
-                billing_model=payload.billing_model,
-                currency=payload.currency,
-                price=payload.price,
-                monthly_price=payload.monthly_price,
-            )
-        except ValueError as aml_err:
-            raise HTTPException(status_code=422, detail=str(aml_err))
+        paid_sessions_enabled = os.getenv("PAID_SESSIONS_ENABLED", "false").strip().lower() in (
+            "true",
+            "1",
+            "yes",
+            "on",
+        )
+        effective_price = float(payload.price or 0.0) if paid_sessions_enabled else 0.0
+        effective_monthly_price = (
+            float(payload.monthly_price or 0.0) if paid_sessions_enabled else 0.0
+        )
+        effective_billing_model = (
+            payload.billing_model if paid_sessions_enabled else "free"
+        )
+
+        if paid_sessions_enabled:
+            try:
+                validate_aml_pricing_limits(
+                    billing_model=effective_billing_model,
+                    currency=payload.currency,
+                    price=effective_price,
+                    monthly_price=effective_monthly_price,
+                )
+            except ValueError as aml_err:
+                raise HTTPException(status_code=422, detail=str(aml_err))
 
         if payload.visibility == "public":
             is_safe = await classroom_service.moderate_public_class_content(
@@ -259,11 +274,11 @@ async def create_class(
             result = classroom_service.create_faz2_class(
                 teacher_id=teacher_id_clean,
                 name=payload.name,
-                price=payload.price,
-                monthly_price=payload.monthly_price,
+                price=effective_price,
+                monthly_price=effective_monthly_price,
                 currency=payload.currency,
                 billing_type=payload.billing_type,
-                billing_model=payload.billing_model,
+                billing_model=effective_billing_model,
                 schedule_mode=payload.schedule_mode,
                 schedule_type=payload.schedule_type,
                 scheduled_dates_utc=payload.scheduled_dates_utc,

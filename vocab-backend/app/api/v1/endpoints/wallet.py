@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from app.core.database import get_db
+from app.core.database import get_db, get_write_db
 from app.services import payment_service
 from app.services.classroom_service import IN_MEMORY_SESSION_ATTENDEES
 from app.services.event_service import fetch_event_attendee_stats
@@ -1336,25 +1336,37 @@ def _parse_iso_dt(raw: Any) -> Optional[datetime]:
 
 
 def _update_user_pro_fields_safe(db: Any, user_id: str, updates: Dict[str, Any]) -> None:
-    if db is None or not user_id:
+    if not user_id:
         return
-    candidate = dict(updates)
-    for _ in range(6):
-        if not candidate:
+
+    def _apply_to(client: Any, label: str) -> None:
+        if client is None:
             return
-        try:
-            db.table("users").update(candidate).eq("id", user_id).execute()
-            return
-        except Exception as exc:
-            err_text = str(exc)
-            m = re.search(r"Could not find the '([^']+)' column", err_text)
-            if not m:
-                m = re.search(r'column "([^"]+)" of relation "[^"]+" does not exist', err_text)
-            if m and m.group(1) in candidate:
-                candidate.pop(m.group(1), None)
-                continue
-            logger.warning(f"[Wallet Purchase Pro] Users update warning for {user_id}: {exc}")
-            return
+        candidate = dict(updates)
+        for _ in range(6):
+            if not candidate:
+                return
+            try:
+                client.table("users").update(candidate).eq("id", user_id).execute()
+                return
+            except Exception as exc:
+                err_text = str(exc)
+                m = re.search(r"Could not find the '([^']+)' column", err_text)
+                if not m:
+                    m = re.search(r'column "([^"]+)" of relation "[^"]+" does not exist', err_text)
+                if m and m.group(1) in candidate:
+                    candidate.pop(m.group(1), None)
+                    continue
+                logger.warning(f"[Wallet Purchase Pro:{label}] Users update warning for {user_id}: {exc}")
+                return
+
+    write_db = get_write_db() or db
+    _apply_to(write_db, "PrimaryDB")
+    try:
+        from app.core.local_db import LocalDatabaseClient
+        _apply_to(LocalDatabaseClient(), "LocalDB")
+    except Exception:
+        pass
 
 
 @router.post("/purchase-pro", status_code=status.HTTP_200_OK)

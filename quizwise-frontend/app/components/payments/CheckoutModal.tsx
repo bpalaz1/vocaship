@@ -272,6 +272,8 @@ export default function CheckoutModal({
               isPro: true,
               isEducator: true,
               planTier: "pro",
+              tier: "pro",
+              monthlyClubsLimit: null,
               subscriptionStatus: "active",
               trialDaysLeft: null,
             })
@@ -529,82 +531,82 @@ export default function CheckoutModal({
 
         {mode === "class_ticket" && classInfo ? (
           <>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800 pr-8">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 pr-8">
               <div className="flex items-center gap-2">
-                <Ticket className="w-5 h-5 text-amber-400" />
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-300 font-mono">
+                <Ticket className="w-5 h-5 text-amber-500 dark:text-amber-400" />
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 font-mono">
                   {t("pay_ticket_hdr", "Bilet & Ödeme Ekranı")}
                 </span>
               </div>
               {classInfo.inviteSlug && (
-                <span className="text-[11px] text-slate-400 font-mono">
+                <span className="text-[11px] text-slate-600 dark:text-slate-400 font-mono">
                   {classInfo.inviteSlug}
                 </span>
               )}
             </div>
 
             <div>
-              <h2 className="text-xl font-black text-white">
+              <h2 className="text-xl font-black text-slate-900 dark:text-white">
                 {classInfo.className}
               </h2>
-              <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-indigo-400" />
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span>
                   {t("cls_teacher_lbl", "Eğitmen:")} {classInfo.teacherName || t("pay_default_teacher", "VocaShip Eğitmeni")}
                 </span>
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+            <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-slate-600 dark:text-slate-400">
                   {t("pay_ticket_amount_lbl", "Ders Bilet Tutarı:")}
                 </span>
-                <span className="text-2xl font-black text-emerald-400 font-mono">
+                <span className="text-2xl font-black text-emerald-700 dark:text-emerald-400 font-mono">
                   {classInfo.price} {classInfo.currency}
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                <span className="text-slate-400">{t("pay_billing_freq", "Ödeme Sıklığı:")}</span>
-                <span className="font-bold text-slate-200">
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-xs">
+                <span className="text-slate-600 dark:text-slate-400">{t("pay_billing_freq", "Ödeme Sıklığı:")}</span>
+                <span className="font-bold text-slate-900 dark:text-slate-200">
                   {classInfo.billingType === "monthly"
                     ? t("cls_cm_monthly_sub", "Aylık Düzenli Abonelik")
                     : t("cls_cm_one_time", "Tek Seferlik Bilet")}
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                <span className="text-slate-400">{t("pay_rev_split", "Hakediş Bölüşümü:")}</span>
-                <span className="text-indigo-300 font-mono text-[11px]">
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-xs">
+                <span className="text-slate-600 dark:text-slate-400">{t("pay_rev_split", "Hakediş Bölüşümü:")}</span>
+                <span className="text-indigo-700 dark:text-indigo-300 font-mono text-[11px]">
                   {t("cls_teacher_default", "Eğitmen")}: %88 ({(classInfo.price * 0.88).toFixed(2)}{" "}
                   {classInfo.currency}) • Platform: %12
                 </span>
               </div>
 
               {classInfo.sessionSummary && (
-                <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                  <span className="text-slate-400">{t("pay_session_time", "Oturum Zamanı:")}</span>
-                  <span className="font-bold text-indigo-300">
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-xs">
+                  <span className="text-slate-600 dark:text-slate-400">{t("pay_session_time", "Oturum Zamanı:")}</span>
+                  <span className="font-bold text-indigo-700 dark:text-indigo-300">
                     {classInfo.sessionSummary}
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="space-y-1.5 text-xs text-slate-300">
+            <div className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>
                   {t("pay_feat1", "Akıllı tahtada canlı interaktif anlatım ve çizim katılımı")}
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{t("pay_feat2", "Ders materyallerine ve notlara anında erişim")}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{t("pay_feat3", "256-bit SSL korumalı geçici ödeme oturumu")}</span>
               </div>
             </div>

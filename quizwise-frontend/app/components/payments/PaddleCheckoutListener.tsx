@@ -206,6 +206,8 @@ export default function PaddleCheckoutListener() {
               isPro: true,
               isEducator: true,
               planTier: "pro",
+              tier: "pro",
+              monthlyClubsLimit: null,
               subscriptionStatus: "active",
               trialDaysLeft: null,
             })
