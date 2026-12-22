@@ -28,6 +28,7 @@ export interface RealtimeHostState {
   durationGoal: string;
   roomName: string;
   status: "lobby" | "running" | "ended";
+  deckId?: string;
   deckTitle?: string;
   deckCards?: SharedRoomDeckCard[];
 }
@@ -42,6 +43,7 @@ interface UseGameRoomRealtimeOptions {
   durationGoal?: string;
   roomName?: string;
   status?: "lobby" | "running" | "ended";
+  deckId?: string;
   deckTitle?: string;
   deckCards?: SharedRoomDeckCard[];
   enabled?: boolean;
@@ -49,6 +51,7 @@ interface UseGameRoomRealtimeOptions {
   onStartGame?: (payload: {
     mode: string;
     durationGoal?: string;
+    deckId?: string;
     deckTitle?: string;
     deckCards?: SharedRoomDeckCard[];
   }) => void;
@@ -85,6 +88,7 @@ export function useGameRoomRealtime({
   durationGoal = "boss_barrage",
   roomName = "Sosyal Oyun Odası",
   status = "lobby",
+  deckId = "",
   deckTitle = "",
   deckCards = [],
   enabled = true,
@@ -105,6 +109,7 @@ export function useGameRoomRealtime({
     durationGoal,
     roomName,
     status,
+    deckId,
     deckTitle,
     deckCards,
   });
@@ -119,6 +124,7 @@ export function useGameRoomRealtime({
     durationGoal,
     roomName,
     status,
+    deckId,
     deckTitle,
     deckCards,
   };
@@ -241,6 +247,9 @@ export function useGameRoomRealtime({
       .on("broadcast", { event: "room-init" }, ({ payload }: { payload: any }) => {
         handleRoomInitPayload(payload);
       })
+      .on("broadcast", { event: "deck-changed" }, ({ payload }: { payload: any }) => {
+        handleRoomInitPayload(payload);
+      })
       .on("broadcast", { event: "room_state" }, ({ payload }: { payload: any }) => {
         handleRoomInitPayload(payload);
       })
@@ -271,6 +280,7 @@ export function useGameRoomRealtime({
               durationGoal: meta.durationGoal,
               roomName: meta.roomName,
               status: meta.status,
+              deckId: meta.deckId,
               deckTitle: meta.deckTitle,
               deckCards: sharedCards,
             },
@@ -358,11 +368,32 @@ export function useGameRoomRealtime({
             durationGoal,
             roomName,
             status,
+            deckId,
             deckTitle,
             deckCards: sharedCards,
           },
         })
         .catch(() => {});
+
+      if (deckId || deckTitle) {
+        channel
+          .send({
+            type: "broadcast",
+            event: "deck-changed",
+            payload: {
+              hostId: userId,
+              hostName: userName,
+              mode,
+              durationGoal,
+              roomName,
+              status,
+              deckId,
+              deckTitle,
+              deckCards: sharedCards,
+            },
+          })
+          .catch(() => {});
+      }
     } else {
       channel
         .track({
@@ -375,7 +406,7 @@ export function useGameRoomRealtime({
         })
         .catch(() => {});
     }
-  }, [isSubscribed, role, userId, userName, avatarUrl, mode, durationGoal, roomName, status, deckTitle, deckCards]);
+  }, [isSubscribed, role, userId, userName, avatarUrl, mode, durationGoal, roomName, status, deckId, deckTitle, deckCards]);
 
   const broadcastStartGame = useCallback(
     async (

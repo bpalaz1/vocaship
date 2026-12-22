@@ -258,6 +258,9 @@ export default function GamesPage() {
     title: string;
     cards: GameWordPair[];
   } | null>(null);
+  const [liveRoomPlayers, setLiveRoomPlayers] = useState<
+    Array<{ id: string; name: string; avatarUrl?: string }>
+  >([]);
   const [guestPlayerId, setGuestPlayerId] = useState<string>("guest-player");
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isClassLeaderboardOpen, setIsClassLeaderboardOpen] = useState(false);
@@ -558,6 +561,7 @@ export default function GamesPage() {
     setActiveGame(null);
     setActiveLiveRoomCode(null);
     setLiveRoomDeck(null);
+    setLiveRoomPlayers([]);
     fetchUserProfile();
   };
 
@@ -884,8 +888,9 @@ export default function GamesPage() {
             t("games_explorer_fallback", "Misafir Oyuncu")
           }
           playerAvatarUrl={profileData?.avatar_url || ""}
-          onLaunchGame={({ mode, deckTitle, deckCards }) => {
+          onLaunchGame={({ mode, deckTitle, deckCards, players }) => {
             setActiveLiveRoomCode(joinedLiveRoom.roomCode);
+            setLiveRoomPlayers(Array.isArray(players) ? players : []);
             if (Array.isArray(deckCards) && deckCards.length >= 4) {
               setLiveRoomDeck({
                 title: deckTitle || t("games_default_pool"),
@@ -1182,6 +1187,7 @@ export default function GamesPage() {
           cards={effectiveGameCards}
           deckTitle={effectiveDeckTitle || t("games_default_pool")}
           roomCode={activeLiveRoomCode || undefined}
+          initialPlayers={liveRoomPlayers}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
             setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));

@@ -112,6 +112,26 @@ function HostConsoleContent() {
   const [selectedDeckId, setSelectedDeckId] = useState<string>("");
   const [activeDeckTitle, setActiveDeckTitle] = useState<string>("");
   const [activeDeckCards, setActiveDeckCards] = useState<GameWordPair[]>([]);
+  const [loadingHostDeck, setLoadingHostDeck] = useState<boolean>(false);
+
+  const handleSelectHostDeck = React.useCallback(
+    async (nextDeckId: string, decksSnapshot?: DeckItem[]) => {
+      if (!nextDeckId) return;
+      setLoadingHostDeck(true);
+      setSelectedDeckId(nextDeckId);
+      setActiveDeckId(nextDeckId);
+      const list = decksSnapshot || hostDecks;
+      const found = list.find((d) => d.id === nextDeckId);
+      if (found) setActiveDeckTitle(found.title);
+      try {
+        const loaded = await getActiveDeckCards(nextDeckId, false);
+        setActiveDeckCards(Array.isArray(loaded) ? loaded : []);
+      } finally {
+        setLoadingHostDeck(false);
+      }
+    },
+    [hostDecks]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -224,6 +244,7 @@ function HostConsoleContent() {
     durationGoal,
     roomName: className,
     status: gameStatus,
+    deckId: selectedDeckId,
     deckTitle: activeDeckTitle,
     deckCards: sharedDeckCards,
     enabled: pinReady && Boolean(classPin),
@@ -529,6 +550,7 @@ function HostConsoleContent() {
             deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
             className={className}
             roomCode={classPin}
+            initialPlayers={students}
             isHost={true}
             isPaused={isPaused}
             onClose={handleEndGame}
@@ -619,14 +641,48 @@ function HostConsoleContent() {
             </div>
           </div>
 
-          {/* DENGELİ QR KODU (160px) */}
-          <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-lg flex flex-col items-center justify-center shrink-0">
-            <div className="w-40 h-40 flex items-center justify-center">
-              <QRCodeSVG value={joinUrl} size={160} level="H" includeMargin={false} />
+          {/* DENGELİ QR KODU (148px) */}
+          <div className="p-2.5 rounded-2xl bg-white border border-slate-200 shadow-lg flex flex-col items-center justify-center shrink-0">
+            <div className="w-36 h-36 flex items-center justify-center">
+              <QRCodeSVG value={joinUrl} size={144} level="H" includeMargin={false} />
             </div>
-            <span className="text-[10px] font-black font-mono text-slate-900 mt-1.5">
+            <span className="text-[10px] font-black font-mono text-slate-900 mt-1">
               {t("brd_host_scan_join", "Kamerayla Tara ve Katıl")}
             </span>
+          </div>
+
+          {/* HOST DESTE SEÇİCİSİ (SADECE OYUN KURUCU BELİRLER) */}
+          <div className="w-full text-left space-y-1 shrink-0">
+            <label
+              htmlFor="host-study-deck-select"
+              className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300 flex items-center justify-between gap-1.5"
+            >
+              <span className="flex items-center gap-1">
+                <BookOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>{t("game_host_deck_label", "Çalışılacak Kelime Destesi")}</span>
+              </span>
+              <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-300">
+                {loadingHostDeck ? "..." : `${sharedDeckCards.length} kelime`}
+              </span>
+            </label>
+            <select
+              id="host-study-deck-select"
+              value={selectedDeckId}
+              onChange={(e) => {
+                if (e.target.value) handleSelectHostDeck(e.target.value);
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              {hostDecks.length === 0 ? (
+                <option value="">{t("games_no_deck_selected", "Deste bulunamadı")}</option>
+              ) : (
+                hostDecks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    📚 {d.title} {typeof d.card_count === "number" ? `(${d.card_count})` : ""}
+                  </option>
+                ))
+              )}
+            </select>
           </div>
 
           {/* DAVET LİNKİNİ KOPYALA & HAZIR OYUNCULAR */}

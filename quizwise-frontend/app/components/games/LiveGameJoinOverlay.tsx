@@ -36,6 +36,7 @@ export interface LiveGameLaunchPayload {
   mode: GameMode;
   deckTitle?: string;
   deckCards?: SharedRoomDeckCard[];
+  players?: Array<{ id: string; name: string; avatarUrl?: string }>;
 }
 
 export interface LiveGameJoinOverlayProps {
@@ -157,6 +158,8 @@ export default function LiveGameJoinOverlay({
     []
   );
 
+  const playersRef = useRef<LobbyPlayer[]>([]);
+
   const triggerLaunch = useCallback(
     (
       modeRaw?: string | null,
@@ -171,6 +174,11 @@ export default function LiveGameJoinOverlay({
         deckTitle: deckTitleOverride || sharedDeckRef.current.title || undefined,
         deckCards:
           cleanOverride.length > 0 ? cleanOverride : sharedDeckRef.current.cards,
+        players: playersRef.current.map((p) => ({
+          id: p.id,
+          name: p.name,
+          avatarUrl: p.avatarUrl || "",
+        })),
       });
     },
     [onLaunchGame, selectedMode]
@@ -247,6 +255,7 @@ export default function LiveGameJoinOverlay({
     }
     return Array.from(map.values());
   }, [backendPlayers, presencePlayers, playerId, displayName, playerAvatarUrl, lookupStatus]);
+  playersRef.current = players;
 
   const modeMeta = useMemo(() => {
     switch (selectedMode) {
