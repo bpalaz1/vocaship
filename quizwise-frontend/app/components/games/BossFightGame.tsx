@@ -223,17 +223,35 @@ export default function BossFightGame({
   const activeCard =
     validCards.length >= 4 ? validCards[currentRound % validCards.length] : null;
 
-  // 4 seçenek (1 doğru, 3 çeldirici)
+  // 4 benzersiz seçenek (1 doğru, 3 benzersiz ve placeholder olmayan çeldirici)
   const options = useMemo(() => {
     if (!activeCard) return [];
-    const correct = activeCard.meaning;
-    const others = validCards
-      .filter((c) => c.meaning !== correct)
-      .map((c) => c.meaning);
+    const correct = activeCard.meaning.trim();
+    const correctKey = correct.toLowerCase();
+    const isPlaceholderMeaning = (text: string) => {
+      const norm = text.trim().toLowerCase();
+      return (
+        norm === "konuşma bağlamından çıkarılan kelime" ||
+        norm === "konusma baglamindan cikarilan kelime" ||
+        norm.includes("bağlamından çıkarılan kelime") ||
+        norm.includes("extracted from speaking")
+      );
+    };
 
-    const shuffledOthers = [...others].sort(() => 0.5 - Math.random()).slice(0, 3);
-    const all = [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
-    return all;
+    const uniqueOthersMap = new Map<string, string>();
+    for (const c of validCards) {
+      const m = (c.meaning || "").trim();
+      const key = m.toLowerCase();
+      if (!m || key === correctKey || isPlaceholderMeaning(m)) continue;
+      if (!uniqueOthersMap.has(key)) {
+        uniqueOthersMap.set(key, m);
+      }
+    }
+
+    const shuffledOthers = Array.from(uniqueOthersMap.values())
+      .sort(() => 0.5 - Math.random())
+      .slice(0, 3);
+    return [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
   }, [currentRound, validCards, activeCard]);
 
   // Uçan Hasar Sayısı Tetikleyici (Floating Damage Numbers)
@@ -250,7 +268,7 @@ export default function BossFightGame({
     if (!activeCard || feedback !== null || bossHp <= 0 || playerLives <= 0) return;
     setAnsweredIndex(index);
 
-    const isCorrect = optionText === activeCard.meaning;
+    const isCorrect = optionText.trim() === activeCard.meaning.trim();
 
     if (isCorrect) {
       // DOĞRU CEVAP (5-Card Streak Engine)
@@ -814,7 +832,7 @@ export default function BossFightGame({
             <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
               {options.map((option, idx) => {
                 const isSelected = answeredIndex === idx;
-                const isCorrectOption = option === activeCard.meaning;
+                const isCorrectOption = option.trim() === activeCard.meaning.trim();
 
                 let btnStyle =
                   "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-slate-800/80 shadow-md";

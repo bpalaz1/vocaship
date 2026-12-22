@@ -23,11 +23,13 @@ import RespawnModal from "./RespawnModal";
 import PostGameWeakWords from "./PostGameWeakWords";
 import ClassroomPodiumModal from "./ClassroomPodiumModal";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
+import { API_BASE } from "../../config";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useProfile } from "../../context/ProfileContext";
 import { supabase } from "../../utils/supabaseClient";
 import { normalizePinCode } from "../../utils/pinCodes";
+import { sanitizeSharedCards, SharedRoomDeckCard } from "../../hooks/useGameRoomRealtime";
 import {
   DeckItem,
   GameWordPair,
@@ -38,7 +40,7 @@ import {
 } from "../../utils/activeDeckStore";
 
 export interface CoopBossArenaProps {
-  cards: Array<{ word: string; meaning: string; phonetic?: string }>;
+  cards: Array<{ id?: string; word: string; meaning: string; translation?: string; phonetic?: string }>;
   deckTitle?: string;
   className?: string;
   roomCode?: string;
@@ -60,11 +62,40 @@ interface RealAttackEvent {
   id: string;
   userId: string;
   studentName: string;
-  avatar: string;
+  avatarUrl?: string;
   damage: number;
   isCrit: boolean;
   word?: string;
   timestamp: number;
+}
+
+function PlayerAvatarBadge({
+  avatarUrl,
+  name,
+}: {
+  avatarUrl?: string;
+  name: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const cleanUrl = (avatarUrl || "").trim();
+  const initial = (name || "U").trim().charAt(0).toUpperCase() || "U";
+
+  if (cleanUrl && !imgFailed) {
+    return (
+      <img
+        src={cleanUrl}
+        alt={name}
+        onError={() => setImgFailed(true)}
+        className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-700 bg-slate-800"
+      />
+    );
+  }
+
+  return (
+    <span className="w-7 h-7 rounded-full bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 font-black text-xs flex items-center justify-center shrink-0 uppercase">
+      {initial}
+    </span>
+  );
 }
 
 const MAX_BOSS_HP = 10000;
@@ -166,18 +197,51 @@ export default function CoopBossArena({
     user?.fullName ||
     user?.username ||
     t("lb_you", "Sen");
-  const currentUserAvatar = "🦊";
+  const currentUserAvatarUrl = String(userProfile?.avatar_url || "").trim();
+
+  // Canlı odada misafir/katılımcı oyuncu her zaman Host'un paylaştığı desteyi kullanır
+  const isRoomGuest = Boolean(roomCode && !isHost);
+
+  const normalizeIncomingCards = useCallback(
+    (
+      raw?: Array<{ id?: string; word?: string; meaning?: string; translation?: string; phonetic?: string }> | null
+    ): GameWordPair[] => {
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .map((c, idx) => ({
+          id: c.id || `room-card-${idx}`,
+          word: String(c.word || "").trim(),
+          meaning: String(c.meaning || c.translation || "").trim(),
+          phonetic: c.phonetic ? String(c.phonetic).trim() : undefined,
+        }))
+        .filter((c) => c.word && c.meaning);
+    },
+    []
+  );
 
   // Aktif Deste & Gerçek Kelime Seti Durumu (ASLA sahte 'mitigate' yedeğine düşmez)
   const [availableDecks, setAvailableDecks] = useState<DeckItem[]>([]);
   const [selectedDeckId, setSelectedDeckId] = useState<string>("");
   const [activeDeckTitle, setActiveDeckTitle] = useState<string>(deckTitle || "");
-  const [deckCards, setDeckCards] = useState<GameWordPair[]>(() =>
-    Array.isArray(cards) && cards.length >= 4 ? cards : []
-  );
-  const [loadingDeck, setLoadingDeck] = useState<boolean>(
-    !(Array.isArray(cards) && cards.length >= 4)
-  );
+  const [deckCards, setDeckCards] = useState<GameWordPair[]>(() => {
+    const initial = Array.isArray(cards)
+      ? cards
+          .map((c, idx) => ({
+            id: c.id || `init-card-${idx}`,
+            word: String(c.word || "").trim(),
+            meaning: String(c.meaning || c.translation || "").trim(),
+            phonetic: c.phonetic ? String(c.phonetic).trim() : undefined,
+          }))
+          .filter((c) => c.word && c.meaning)
+      : [];
+    return initial.length >= 4 ? initial : [];
+  });
+  const [loadingDeck, setLoadingDeck] = useState<boolean>(() => {
+    const validCount = Array.isArray(cards)
+      ? cards.filter((c) => c?.word?.trim() && (c?.meaning?.trim() || c?.translation?.trim())).length
+      : 0;
+    return validCount < 4;
+  });
 
   // Canavar & Gerçek Saldırı Akışı Durumu (Başlangıçta tamamen boş, sıfır sahte karakter)
   const [bossHp, setBossHp] = useState<number>(MAX_BOSS_HP);
@@ -231,6 +295,34 @@ export default function CoopBossArena({
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // 1. Canlı odadaki katılımcı: önce Host'un paylaştığı prop kartlarını veya oda DB'sini kullan
+      if (isRoomGuest && roomCode) {
+        const propCards = normalizeIncomingCards(cards);
+        if (propCards.length >= 4) {
+          setDeckCards(propCards);
+          if (deckTitle) setActiveDeckTitle(deckTitle);
+          setLoadingDeck(false);
+          return;
+        }
+        try {
+          const normCode = normalizePinCode(roomCode, "GAM");
+          const res = await fetch(
+            `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(normCode)}`,
+            { cache: "no-store" }
+          );
+          if (!cancelled && res.ok) {
+            const data = await res.json();
+            const hostCards = normalizeIncomingCards(data?.deck_cards);
+            if (hostCards.length >= 4) {
+              setDeckCards(hostCards);
+              if (data?.deck_title) setActiveDeckTitle(String(data.deck_title));
+              setLoadingDeck(false);
+              return;
+            }
+          }
+        } catch {}
+      }
+
       const list = await fetchDecksList();
       if (cancelled) return;
       setAvailableDecks(list);
@@ -242,8 +334,9 @@ export default function CoopBossArena({
       const storedDeckId = getActiveDeckId();
       const targetId = urlDeckId || storedDeckId || "";
 
-      if (Array.isArray(cards) && cards.length >= 4 && !urlDeckId) {
-        setDeckCards(cards);
+      const propCards = normalizeIncomingCards(cards);
+      if (propCards.length >= 4 && !urlDeckId) {
+        setDeckCards(propCards);
         const matched = targetId ? list.find((d) => d.id === targetId) : null;
         if (matched) {
           setSelectedDeckId(matched.id);
@@ -255,10 +348,9 @@ export default function CoopBossArena({
         return;
       }
 
-      if (targetId) {
+      if (targetId && !isRoomGuest) {
         await loadDeckById(targetId, list);
       } else {
-        setDeckCards([]);
         setLoadingDeck(false);
       }
     })();
@@ -294,7 +386,13 @@ export default function CoopBossArena({
     }
   }, [soundEnabled, onAwardXP, onAwardGold, t]);
 
-  // Gerçek Oyuncu Saldırıları İçin Ortak Supabase Realtime Kanalı (game-room-${roomCode})
+  const latestDeckRef = useRef<{ title: string; cards: GameWordPair[] }>({
+    title: activeDeckTitle,
+    cards: deckCards,
+  });
+  latestDeckRef.current = { title: activeDeckTitle, cards: deckCards };
+
+  // Gerçek Oyuncu Saldırıları & Host Deste Paylaşımı İçin Ortak Supabase Realtime Kanalı
   useEffect(() => {
     if (!roomCode) return;
     const normalized = normalizePinCode(roomCode, "GAM");
@@ -315,7 +413,7 @@ export default function CoopBossArena({
           id: String(payload.id || `hit-${Date.now()}-${Math.random()}`),
           userId: String(payload.userId || "remote"),
           studentName: String(payload.studentName || "Oyuncu"),
-          avatar: String(payload.avatar || "🦊"),
+          avatarUrl: typeof payload.avatarUrl === "string" ? payload.avatarUrl : "",
           damage: Number(payload.damage) || 0,
           isCrit: Boolean(payload.isCrit),
           word: payload.word ? String(payload.word) : undefined,
@@ -334,7 +432,58 @@ export default function CoopBossArena({
         setBossState("hit");
         setTimeout(() => setBossState("idle"), 300);
       })
-      .subscribe();
+      .on("broadcast", { event: "room-init" }, ({ payload }: { payload: any }) => {
+        if (isHost || !payload) return;
+        const incoming = normalizeIncomingCards(payload.deckCards);
+        if (incoming.length >= 4) {
+          setDeckCards(incoming);
+          if (payload.deckTitle) setActiveDeckTitle(String(payload.deckTitle));
+          setLoadingDeck(false);
+        }
+      })
+      .on("broadcast", { event: "request_deck" }, () => {
+        if (!isHost) return;
+        const shared: SharedRoomDeckCard[] = sanitizeSharedCards(latestDeckRef.current.cards);
+        if (shared.length >= 4) {
+          channel
+            .send({
+              type: "broadcast",
+              event: "room-init",
+              payload: {
+                deckTitle: latestDeckRef.current.title,
+                deckCards: shared,
+              },
+            })
+            .catch(() => {});
+        }
+      })
+      .subscribe((subStatus: string) => {
+        if (subStatus === "SUBSCRIBED") {
+          if (isHost) {
+            const shared = sanitizeSharedCards(latestDeckRef.current.cards);
+            if (shared.length >= 4) {
+              channel
+                .send({
+                  type: "broadcast",
+                  event: "room-init",
+                  payload: {
+                    deckTitle: latestDeckRef.current.title,
+                    deckCards: shared,
+                  },
+                })
+                .catch(() => {});
+            }
+          } else {
+            channel
+              .send({
+                type: "broadcast",
+                event: "request_deck",
+                payload: { userId: currentUserId },
+              })
+              .catch(() => {});
+          }
+        }
+      });
 
     return () => {
       realtimeChannelRef.current = null;
@@ -342,7 +491,7 @@ export default function CoopBossArena({
         supabase.removeChannel(channel);
       } catch {}
     };
-  }, [roomCode, currentUserId, handleVictory]);
+  }, [roomCode, currentUserId, isHost, handleVictory, normalizeIncomingCards]);
 
   // Geçerli kartlar (4+ kart yoksa soru gösterilmez, deste seçici gösterilir)
   const validCards = useMemo(
@@ -354,15 +503,36 @@ export default function CoopBossArena({
     ? validCards[currentRound % validCards.length]
     : null;
 
-  // 4 Seçenek Üret
+  // 4 Benzersiz Seçenek Üret (aynı anlamları tekilleştir ve jenerik placeholder çeldiricileri ele)
   const options = useMemo(() => {
     if (!activeCard) return [];
-    const correct = activeCard.meaning;
-    const others = validCards
-      .filter((c) => c.meaning !== correct)
-      .map((c) => c.meaning);
+    const correct = activeCard.meaning.trim();
+    const correctKey = correct.toLowerCase();
 
-    const shuffledOthers = [...others].sort(() => 0.5 - Math.random()).slice(0, 3);
+    const isPlaceholderMeaning = (text: string) => {
+      const norm = text.trim().toLowerCase();
+      return (
+        norm === "konuşma bağlamından çıkarılan kelime" ||
+        norm === "konusma baglamindan cikarilan kelime" ||
+        norm.includes("bağlamından çıkarılan kelime") ||
+        norm.includes("extracted from speaking") ||
+        norm === "anlam yok" ||
+        norm === "no meaning"
+      );
+    };
+
+    const uniqueOthersMap = new Map<string, string>();
+    for (const c of validCards) {
+      const m = (c.meaning || "").trim();
+      const key = m.toLowerCase();
+      if (!m || key === correctKey || isPlaceholderMeaning(m)) continue;
+      if (!uniqueOthersMap.has(key)) {
+        uniqueOthersMap.set(key, m);
+      }
+    }
+
+    const uniqueOthers = Array.from(uniqueOthersMap.values());
+    const shuffledOthers = [...uniqueOthers].sort(() => 0.5 - Math.random()).slice(0, 3);
     return [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
   }, [currentRound, validCards, activeCard]);
 
@@ -385,7 +555,7 @@ export default function CoopBossArena({
     if (!activeCard || feedback !== null || answeredIndex !== null || isVictory || isPaused) return;
 
     setAnsweredIndex(index);
-    const isCorrect = choice === activeCard.meaning;
+    const isCorrect = choice.trim() === activeCard.meaning.trim();
 
     if (isCorrect) {
       const nextCombo = combo + 1;
@@ -410,7 +580,7 @@ export default function CoopBossArena({
         id: `hit-${Date.now()}-${Math.random()}`,
         userId: currentUserId,
         studentName: currentUserName,
-        avatar: currentUserAvatar,
+        avatarUrl: currentUserAvatarUrl,
         damage,
         isCrit,
         word: activeCard.word,
@@ -758,7 +928,7 @@ export default function CoopBossArena({
                   </span>
 
                   <div className="flex items-center gap-2">
-                    {availableDecks.length > 1 && (
+                    {!isRoomGuest && availableDecks.length > 1 && (
                       <select
                         value={selectedDeckId}
                         onChange={(e) => {
@@ -795,7 +965,7 @@ export default function CoopBossArena({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {options.map((opt, idx) => {
                     const isSelected = answeredIndex === idx;
-                    const isCorrect = opt === activeCard.meaning;
+                    const isCorrect = opt.trim() === activeCard.meaning.trim();
 
                     let btnStyle =
                       "bg-slate-50 hover:bg-indigo-50 dark:bg-slate-950/80 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200";
@@ -812,7 +982,7 @@ export default function CoopBossArena({
 
                     return (
                       <button
-                        key={opt}
+                        key={`${idx}-${opt}`}
                         type="button"
                         disabled={feedback !== null || isPaused}
                         onClick={() => handleAnswer(opt, idx)}
@@ -854,9 +1024,9 @@ export default function CoopBossArena({
                     : "bg-slate-950/70 border-slate-800/80 text-slate-300"
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-base shrink-0">{hit.avatar}</span>
-                  <span className="font-bold truncate">{hit.studentName}</span>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <PlayerAvatarBadge avatarUrl={hit.avatarUrl} name={hit.studentName} />
+                  <span className="font-bold text-white truncate">{hit.studentName}</span>
                 </div>
 
                 <span

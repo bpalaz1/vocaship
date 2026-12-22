@@ -5,10 +5,18 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "../utils/supabaseClient";
 import { normalizePinCode } from "../utils/pinCodes";
 
+export interface SharedRoomDeckCard {
+  id: string;
+  word: string;
+  translation: string;
+  meaning?: string;
+  phonetic?: string;
+}
+
 export interface RealtimeRoomPlayer {
   id: string;
   name: string;
-  avatar: string;
+  avatarUrl?: string;
   status: "ready" | "in_game";
   joinedAt?: string;
 }
@@ -20,6 +28,8 @@ export interface RealtimeHostState {
   durationGoal: string;
   roomName: string;
   status: "lobby" | "running" | "ended";
+  deckTitle?: string;
+  deckCards?: SharedRoomDeckCard[];
 }
 
 interface UseGameRoomRealtimeOptions {
@@ -27,14 +37,42 @@ interface UseGameRoomRealtimeOptions {
   role: "host" | "player";
   userId: string;
   userName: string;
-  avatar?: string;
+  avatarUrl?: string;
   mode?: string;
   durationGoal?: string;
   roomName?: string;
   status?: "lobby" | "running" | "ended";
+  deckTitle?: string;
+  deckCards?: SharedRoomDeckCard[];
   enabled?: boolean;
   onRoomState?: (state: Partial<RealtimeHostState>) => void;
-  onStartGame?: (payload: { mode: string; durationGoal?: string }) => void;
+  onStartGame?: (payload: {
+    mode: string;
+    durationGoal?: string;
+    deckTitle?: string;
+    deckCards?: SharedRoomDeckCard[];
+  }) => void;
+}
+
+export function sanitizeSharedCards(
+  raw?: Array<{ id?: string; word?: string; translation?: string; meaning?: string; phonetic?: string }> | null
+): SharedRoomDeckCard[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SharedRoomDeckCard[] = [];
+  for (let i = 0; i < raw.length && out.length < 120; i++) {
+    const c = raw[i];
+    const word = String(c?.word || "").trim();
+    const translation = String(c?.translation || c?.meaning || "").trim();
+    if (!word || !translation) continue;
+    out.push({
+      id: String(c?.id || `card-${i}`),
+      word,
+      translation,
+      meaning: translation,
+      phonetic: c?.phonetic ? String(c.phonetic).trim() : undefined,
+    });
+  }
+  return out;
 }
 
 export function useGameRoomRealtime({
@@ -42,11 +80,13 @@ export function useGameRoomRealtime({
   role,
   userId,
   userName,
-  avatar = "🦊",
+  avatarUrl = "",
   mode = "coop_boss",
   durationGoal = "boss_barrage",
   roomName = "Sosyal Oyun Odası",
   status = "lobby",
+  deckTitle = "",
+  deckCards = [],
   enabled = true,
   onRoomState,
   onStartGame,
@@ -57,26 +97,30 @@ export function useGameRoomRealtime({
   const [hostPresence, setHostPresence] = useState<RealtimeHostState | null>(null);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const latestHostMetaRef = useRef({
+  const latestMetaRef = useRef({
     userId,
     userName,
-    avatar,
+    avatarUrl,
     mode,
     durationGoal,
     roomName,
     status,
+    deckTitle,
+    deckCards,
   });
   const onRoomStateRef = useRef(onRoomState);
   const onStartGameRef = useRef(onStartGame);
 
-  latestHostMetaRef.current = {
+  latestMetaRef.current = {
     userId,
     userName,
-    avatar,
+    avatarUrl,
     mode,
     durationGoal,
     roomName,
     status,
+    deckTitle,
+    deckCards,
   };
   onRoomStateRef.current = onRoomState;
   onStartGameRef.current = onStartGame;
@@ -102,13 +146,14 @@ export function useGameRoomRealtime({
                 entry.status === "running" || entry.status === "ended"
                   ? entry.status
                   : "lobby",
+              deckTitle: entry.deckTitle ? String(entry.deckTitle) : undefined,
             };
           } else if (entry.role === "player" && entry.id) {
             const pid = String(entry.id);
             playersMap.set(pid, {
               id: pid,
               name: String(entry.name || "Oyuncu"),
-              avatar: String(entry.avatar || "🦊"),
+              avatarUrl: typeof entry.avatarUrl === "string" ? entry.avatarUrl : "",
               status: entry.status === "in_game" ? "in_game" : "ready",
               joinedAt: entry.joinedAt ? String(entry.joinedAt) : undefined,
             });
@@ -117,10 +162,16 @@ export function useGameRoomRealtime({
       });
 
       setPresencePlayers(Array.from(playersMap.values()));
-      setHostPresence(detectedHost);
-
-      if (detectedHost && onRoomStateRef.current) {
-        onRoomStateRef.current(detectedHost);
+      if (detectedHost) {
+        setHostPresence((prev) => ({
+          ...detectedHost!,
+          deckCards: prev?.deckCards,
+        }));
+        if (onRoomStateRef.current) {
+          onRoomStateRef.current(detectedHost);
+        }
+      } else {
+        setHostPresence(null);
       }
     } catch {
       // Presence parse hatasını sessizce yut
@@ -142,6 +193,38 @@ export function useGameRoomRealtime({
     });
     channelRef.current = channel;
 
+    const handleRoomInitPayload = (payload: any) => {
+      if (!active || !payload || role !== "player") return;
+      const cards = sanitizeSharedCards(payload.deckCards);
+      setHostPresence((prev) => ({
+        hostId: String(payload.hostId || prev?.hostId || ""),
+        hostName: String(payload.hostName || prev?.hostName || "Host"),
+        mode: String(payload.mode || prev?.mode || "coop_boss"),
+        durationGoal: String(payload.durationGoal || prev?.durationGoal || "boss_barrage"),
+        roomName: String(payload.roomName || prev?.roomName || "Sosyal Oyun Odası"),
+        status:
+          payload.status === "running" || payload.status === "ended"
+            ? payload.status
+            : "lobby",
+        deckTitle: payload.deckTitle ? String(payload.deckTitle) : prev?.deckTitle,
+        deckCards: cards.length > 0 ? cards : prev?.deckCards,
+      }));
+      if (onRoomStateRef.current) {
+        onRoomStateRef.current({
+          ...payload,
+          deckCards: cards.length > 0 ? cards : undefined,
+        });
+      }
+      if (payload.status === "running" && onStartGameRef.current) {
+        onStartGameRef.current({
+          mode: String(payload.mode || "coop_boss"),
+          durationGoal: payload.durationGoal ? String(payload.durationGoal) : undefined,
+          deckTitle: payload.deckTitle ? String(payload.deckTitle) : undefined,
+          deckCards: cards.length > 0 ? cards : undefined,
+        });
+      }
+    };
+
     channel
       .on("presence", { event: "sync" }, () => {
         if (!active) return;
@@ -155,47 +238,32 @@ export function useGameRoomRealtime({
         if (!active) return;
         syncFromPresence(channel);
       })
+      .on("broadcast", { event: "room-init" }, ({ payload }: { payload: any }) => {
+        handleRoomInitPayload(payload);
+      })
       .on("broadcast", { event: "room_state" }, ({ payload }: { payload: any }) => {
-        if (!active || !payload) return;
-        if (role === "player") {
-          setHostPresence((prev) => ({
-            hostId: String(payload.hostId || prev?.hostId || ""),
-            hostName: String(payload.hostName || prev?.hostName || "Host"),
-            mode: String(payload.mode || prev?.mode || "coop_boss"),
-            durationGoal: String(payload.durationGoal || prev?.durationGoal || "boss_barrage"),
-            roomName: String(payload.roomName || prev?.roomName || "Sosyal Oyun Odası"),
-            status:
-              payload.status === "running" || payload.status === "ended"
-                ? payload.status
-                : "lobby",
-          }));
-          if (onRoomStateRef.current) {
-            onRoomStateRef.current(payload);
-          }
-          if (payload.status === "running" && onStartGameRef.current) {
-            onStartGameRef.current({
-              mode: String(payload.mode || "coop_boss"),
-              durationGoal: payload.durationGoal ? String(payload.durationGoal) : undefined,
-            });
-          }
-        }
+        handleRoomInitPayload(payload);
       })
       .on("broadcast", { event: "start_game" }, ({ payload }: { payload: any }) => {
         if (!active || role !== "player") return;
+        const cards = sanitizeSharedCards(payload?.deckCards);
         if (onStartGameRef.current) {
           onStartGameRef.current({
             mode: String(payload?.mode || "coop_boss"),
             durationGoal: payload?.durationGoal ? String(payload.durationGoal) : undefined,
+            deckTitle: payload?.deckTitle ? String(payload.deckTitle) : undefined,
+            deckCards: cards.length > 0 ? cards : undefined,
           });
         }
       })
       .on("broadcast", { event: "request_state" }, () => {
         if (!active || role !== "host") return;
-        const meta = latestHostMetaRef.current;
+        const meta = latestMetaRef.current;
+        const sharedCards = sanitizeSharedCards(meta.deckCards);
         channel
           .send({
             type: "broadcast",
-            event: "room_state",
+            event: "room-init",
             payload: {
               hostId: meta.userId,
               hostName: meta.userName,
@@ -203,6 +271,8 @@ export function useGameRoomRealtime({
               durationGoal: meta.durationGoal,
               roomName: meta.roomName,
               status: meta.status,
+              deckTitle: meta.deckTitle,
+              deckCards: sharedCards,
             },
           })
           .catch(() => {});
@@ -211,7 +281,7 @@ export function useGameRoomRealtime({
         if (!active) return;
         if (subStatus === "SUBSCRIBED") {
           setIsSubscribed(true);
-          const meta = latestHostMetaRef.current;
+          const meta = latestMetaRef.current;
           try {
             if (role === "host") {
               await channel.track({
@@ -222,13 +292,14 @@ export function useGameRoomRealtime({
                 durationGoal: meta.durationGoal,
                 roomName: meta.roomName,
                 status: meta.status,
+                deckTitle: meta.deckTitle,
                 updatedAt: new Date().toISOString(),
               });
             } else {
               await channel.track({
                 id: meta.userId,
                 name: meta.userName,
-                avatar: meta.avatar || "🦊",
+                avatarUrl: meta.avatarUrl || "",
                 role: "player",
                 status: "ready",
                 joinedAt: new Date().toISOString(),
@@ -255,12 +326,13 @@ export function useGameRoomRealtime({
     };
   }, [enabled, normalizedCode, role, userId, syncFromPresence]);
 
-  // Host ayarları veya oyuncu adı değiştiğinde presence + broadcast güncelle
+  // Host ayarları/destesi veya oyuncu profili değiştiğinde presence + room-init broadcast güncelle
   useEffect(() => {
     const channel = channelRef.current;
     if (!channel || !isSubscribed) return;
 
     if (role === "host") {
+      const sharedCards = sanitizeSharedCards(deckCards);
       channel
         .track({
           id: userId,
@@ -270,6 +342,7 @@ export function useGameRoomRealtime({
           durationGoal,
           roomName,
           status,
+          deckTitle,
           updatedAt: new Date().toISOString(),
         })
         .catch(() => {});
@@ -277,7 +350,7 @@ export function useGameRoomRealtime({
       channel
         .send({
           type: "broadcast",
-          event: "room_state",
+          event: "room-init",
           payload: {
             hostId: userId,
             hostName: userName,
@@ -285,6 +358,8 @@ export function useGameRoomRealtime({
             durationGoal,
             roomName,
             status,
+            deckTitle,
+            deckCards: sharedCards,
           },
         })
         .catch(() => {});
@@ -293,17 +368,22 @@ export function useGameRoomRealtime({
         .track({
           id: userId,
           name: userName,
-          avatar: avatar || "🦊",
+          avatarUrl: avatarUrl || "",
           role: "player",
           status: "ready",
           updatedAt: new Date().toISOString(),
         })
         .catch(() => {});
     }
-  }, [isSubscribed, role, userId, userName, avatar, mode, durationGoal, roomName, status]);
+  }, [isSubscribed, role, userId, userName, avatarUrl, mode, durationGoal, roomName, status, deckTitle, deckCards]);
 
   const broadcastStartGame = useCallback(
-    async (launchMode: string, launchDuration?: string) => {
+    async (
+      launchMode: string,
+      launchDuration?: string,
+      launchDeckTitle?: string,
+      launchDeckCards?: SharedRoomDeckCard[]
+    ) => {
       const channel = channelRef.current;
       if (!channel) return;
       try {
@@ -313,6 +393,8 @@ export function useGameRoomRealtime({
           payload: {
             mode: launchMode,
             durationGoal: launchDuration,
+            deckTitle: launchDeckTitle || latestMetaRef.current.deckTitle || "",
+            deckCards: sanitizeSharedCards(launchDeckCards || latestMetaRef.current.deckCards),
             startedAt: new Date().toISOString(),
           },
         });

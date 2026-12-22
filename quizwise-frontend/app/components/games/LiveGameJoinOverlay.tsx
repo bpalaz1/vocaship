@@ -13,18 +13,29 @@ import {
   Edit3,
   AlertTriangle,
   RefreshCw,
+  BookOpen,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
-import { useGameRoomRealtime } from "../../hooks/useGameRoomRealtime";
+import {
+  useGameRoomRealtime,
+  sanitizeSharedCards,
+  SharedRoomDeckCard,
+} from "../../hooks/useGameRoomRealtime";
 import { normalizePinCode } from "../../utils/pinCodes";
 import type { GameMode } from "../../games/page";
 
 interface LobbyPlayer {
   id: string;
   name: string;
-  avatar: string;
+  avatarUrl?: string;
   status?: string;
+}
+
+export interface LiveGameLaunchPayload {
+  mode: GameMode;
+  deckTitle?: string;
+  deckCards?: SharedRoomDeckCard[];
 }
 
 export interface LiveGameJoinOverlayProps {
@@ -32,8 +43,8 @@ export interface LiveGameJoinOverlayProps {
   initialMode?: string | null;
   playerId: string;
   playerName: string;
-  playerAvatar?: string;
-  onLaunchGame: (mode: GameMode) => void;
+  playerAvatarUrl?: string;
+  onLaunchGame: (payload: LiveGameLaunchPayload) => void;
   onLeaveRoom: () => void;
   onSwitchCode?: (newCode: string) => void;
 }
@@ -54,12 +65,44 @@ function normalizeGameMode(raw?: string | null): GameMode {
   return "coop_boss";
 }
 
+function AvatarCircle({
+  avatarUrl,
+  name,
+  sizeClass = "w-7 h-7 text-xs",
+}: {
+  avatarUrl?: string;
+  name: string;
+  sizeClass?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const cleanUrl = (avatarUrl || "").trim();
+  const initial = (name || "U").trim().charAt(0).toUpperCase() || "U";
+
+  if (cleanUrl && !failed) {
+    return (
+      <img
+        src={cleanUrl}
+        alt={name}
+        onError={() => setFailed(true)}
+        className={`${sizeClass} rounded-full object-cover shrink-0 border border-slate-700 bg-slate-800`}
+      />
+    );
+  }
+  return (
+    <span
+      className={`${sizeClass} rounded-full bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 font-black flex items-center justify-center shrink-0 uppercase`}
+    >
+      {initial}
+    </span>
+  );
+}
+
 export default function LiveGameJoinOverlay({
   roomCode,
   initialMode,
   playerId,
   playerName,
-  playerAvatar = "🦊",
+  playerAvatarUrl = "",
   onLaunchGame,
   onLeaveRoom,
   onSwitchCode,
@@ -76,6 +119,8 @@ export default function LiveGameJoinOverlay({
   const [roomName, setRoomName] = useState<string>(
     t("brd_host_default_room", "Sosyal Oyun Odası")
   );
+  const [sharedDeckTitle, setSharedDeckTitle] = useState<string>("");
+  const [sharedDeckCards, setSharedDeckCards] = useState<SharedRoomDeckCard[]>([]);
   const [backendPlayers, setBackendPlayers] = useState<LobbyPlayer[]>([]);
   const [lookupStatus, setLookupStatus] = useState<"checking" | "connected" | "not_found">("checking");
   const [notFoundDetail, setNotFoundDetail] = useState<string>("");
@@ -87,6 +132,11 @@ export default function LiveGameJoinOverlay({
   const launchedRef = useRef<boolean>(false);
   const backendFoundRef = useRef<boolean>(false);
   const hostOnlineRef = useRef<boolean>(false);
+  const sharedDeckRef = useRef<{ title: string; cards: SharedRoomDeckCard[] }>({
+    title: "",
+    cards: [],
+  });
+  sharedDeckRef.current = { title: sharedDeckTitle, cards: sharedDeckCards };
 
   useEffect(() => {
     if (playerName && !isEditingName) {
@@ -94,22 +144,45 @@ export default function LiveGameJoinOverlay({
     }
   }, [playerName, isEditingName]);
 
+  const applySharedDeck = useCallback(
+    (title?: string | null, cards?: SharedRoomDeckCard[] | null) => {
+      if (title && title.trim()) {
+        setSharedDeckTitle(title.trim());
+      }
+      const clean = sanitizeSharedCards(cards);
+      if (clean.length > 0) {
+        setSharedDeckCards(clean);
+      }
+    },
+    []
+  );
+
   const triggerLaunch = useCallback(
-    (modeRaw?: string | null) => {
+    (
+      modeRaw?: string | null,
+      deckTitleOverride?: string,
+      deckCardsOverride?: SharedRoomDeckCard[]
+    ) => {
       if (launchedRef.current) return;
       launchedRef.current = true;
-      onLaunchGame(normalizeGameMode(modeRaw || selectedMode));
+      const cleanOverride = sanitizeSharedCards(deckCardsOverride);
+      onLaunchGame({
+        mode: normalizeGameMode(modeRaw || selectedMode),
+        deckTitle: deckTitleOverride || sharedDeckRef.current.title || undefined,
+        deckCards:
+          cleanOverride.length > 0 ? cleanOverride : sharedDeckRef.current.cards,
+      });
     },
     [onLaunchGame, selectedMode]
   );
 
-  // Ortak Supabase Realtime kanalı (game-room-${roomCode}) — Presence + Broadcast
+  // Ortak Supabase Realtime kanalı (game-room-${roomCode}) — Presence + room-init Broadcast
   const { isSubscribed, presencePlayers, hostPresence } = useGameRoomRealtime({
     roomCode: normalizedCode,
     role: "player",
     userId: playerId,
     userName: displayName.trim() || "Oyuncu",
-    avatar: playerAvatar || "🦊",
+    avatarUrl: playerAvatarUrl,
     enabled: Boolean(normalizedCode && playerId),
     onRoomState: (state) => {
       hostOnlineRef.current = true;
@@ -120,12 +193,14 @@ export default function LiveGameJoinOverlay({
       if (state.roomName) {
         setRoomName(String(state.roomName));
       }
+      applySharedDeck(state.deckTitle, state.deckCards);
       if (state.status === "running") {
-        triggerLaunch(state.mode);
+        triggerLaunch(state.mode, state.deckTitle, state.deckCards);
       }
     },
     onStartGame: (payload) => {
-      triggerLaunch(payload.mode);
+      applySharedDeck(payload.deckTitle, payload.deckCards);
+      triggerLaunch(payload.mode, payload.deckTitle, payload.deckCards);
     },
   });
 
@@ -139,11 +214,12 @@ export default function LiveGameJoinOverlay({
       if (hostPresence.roomName) {
         setRoomName(hostPresence.roomName);
       }
+      applySharedDeck(hostPresence.deckTitle, hostPresence.deckCards);
       if (hostPresence.status === "running") {
-        triggerLaunch(hostPresence.mode);
+        triggerLaunch(hostPresence.mode, hostPresence.deckTitle, hostPresence.deckCards);
       }
     }
-  }, [hostPresence, triggerLaunch]);
+  }, [hostPresence, applySharedDeck, triggerLaunch]);
 
   // Backend DB + Supabase Realtime oyuncularını benzersiz olarak birleştir
   const players: LobbyPlayer[] = useMemo(() => {
@@ -156,7 +232,7 @@ export default function LiveGameJoinOverlay({
         map.set(p.id, {
           id: p.id,
           name: p.name,
-          avatar: p.avatar || "🦊",
+          avatarUrl: p.avatarUrl || "",
           status: p.status,
         });
       }
@@ -165,12 +241,12 @@ export default function LiveGameJoinOverlay({
       map.set(playerId, {
         id: playerId,
         name: displayName.trim() || "Oyuncu",
-        avatar: playerAvatar || "🦊",
+        avatarUrl: playerAvatarUrl,
         status: "ready",
       });
     }
     return Array.from(map.values());
-  }, [backendPlayers, presencePlayers, playerId, displayName, playerAvatar, lookupStatus]);
+  }, [backendPlayers, presencePlayers, playerId, displayName, playerAvatarUrl, lookupStatus]);
 
   const modeMeta = useMemo(() => {
     switch (selectedMode) {
@@ -242,7 +318,7 @@ export default function LiveGameJoinOverlay({
     }
   }, [selectedMode, t]);
 
-  // 1. Mevcut odayı backend'den çek ve kullanıcıyı kendi kimliğiyle kaydet
+  // 1. Mevcut odayı backend'den çek, Host destesini al ve kullanıcıyı gerçek avatar_url ile kaydet
   const joinExistingRoom = useCallback(
     async (nameToUse: string) => {
       let foundInBackend = false;
@@ -257,7 +333,7 @@ export default function LiveGameJoinOverlay({
             body: JSON.stringify({
               player_id: playerId,
               name: nameToUse.trim() || "Oyuncu",
-              avatar: playerAvatar || "🦊",
+              avatar_url: playerAvatarUrl,
               mode: selectedMode,
             }),
           }
@@ -274,11 +350,19 @@ export default function LiveGameJoinOverlay({
           if (data?.room_name) {
             setRoomName(String(data.room_name));
           }
+          applySharedDeck(data?.deck_title, data?.deck_cards);
           if (Array.isArray(data?.players)) {
-            setBackendPlayers(data.players);
+            setBackendPlayers(
+              data.players.map((p: any) => ({
+                id: String(p.id),
+                name: String(p.name || "Oyuncu"),
+                avatarUrl: typeof p.avatar_url === "string" ? p.avatar_url : "",
+                status: p.status,
+              }))
+            );
           }
           if (data?.status === "running") {
-            triggerLaunch(data.mode);
+            triggerLaunch(data.mode, data?.deck_title, data?.deck_cards);
           }
         } else if (res.status === 404) {
           const errBody = await res.json().catch(() => ({}));
@@ -295,7 +379,7 @@ export default function LiveGameJoinOverlay({
       }
       return foundInBackend;
     },
-    [normalizedCode, playerId, playerAvatar, selectedMode, triggerLaunch, t]
+    [normalizedCode, playerId, playerAvatarUrl, selectedMode, applySharedDeck, triggerLaunch, t]
   );
 
   useEffect(() => {
@@ -309,7 +393,6 @@ export default function LiveGameJoinOverlay({
       const found = await joinExistingRoom(displayName);
       if (cancelled || found || hostOnlineRef.current) return;
 
-      // Supabase Realtime presence'ın host'u bulması için kısa bekleme (2.4s)
       setTimeout(() => {
         if (cancelled) return;
         if (!backendFoundRef.current && !hostOnlineRef.current) {
@@ -347,18 +430,26 @@ export default function LiveGameJoinOverlay({
           if (data.room_name) {
             setRoomName(String(data.room_name));
           }
+          applySharedDeck(data?.deck_title, data?.deck_cards);
           if (Array.isArray(data.players)) {
-            setBackendPlayers(data.players);
+            setBackendPlayers(
+              data.players.map((p: any) => ({
+                id: String(p.id),
+                name: String(p.name || "Oyuncu"),
+                avatarUrl: typeof p.avatar_url === "string" ? p.avatar_url : "",
+                status: p.status,
+              }))
+            );
           }
           if (data.status === "running") {
-            triggerLaunch(data.mode);
+            triggerLaunch(data.mode, data?.deck_title, data?.deck_cards);
           }
         }
       } catch {}
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [normalizedCode, lookupStatus, triggerLaunch]);
+  }, [normalizedCode, lookupStatus, applySharedDeck, triggerLaunch]);
 
   const handleLeave = async () => {
     try {
@@ -443,7 +534,7 @@ export default function LiveGameJoinOverlay({
                   type="text"
                   value={manualCodeInput}
                   onChange={(e) => setManualCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Örn: GAM-8M4X"
+                  placeholder="Örn: GAM-7K9W"
                   className="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono font-bold text-white uppercase tracking-wider text-center outline-none focus:border-indigo-400"
                 />
                 <button
@@ -516,12 +607,24 @@ export default function LiveGameJoinOverlay({
                 {modeMeta.title}
               </h1>
               <p className="text-xs text-white/90 leading-snug">{modeMeta.desc}</p>
+              {sharedDeckTitle && sharedDeckCards.length > 0 && (
+                <div className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-white/95">
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    📚 Deste: {sharedDeckTitle} ({sharedDeckCards.length} kelime)
+                  </span>
+                </div>
+              )}
             </div>
 
-            {/* Oyuncu Kimliği Kartı */}
+            {/* Oyuncu Kimliği Kartı (Gerçek Avatar / Baş Harf Rozeti) */}
             <div className="rounded-2xl bg-slate-950 border border-slate-800 p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-2xl shrink-0">{playerAvatar}</span>
+                <AvatarCircle
+                  avatarUrl={playerAvatarUrl}
+                  name={displayName}
+                  sizeClass="w-9 h-9 text-sm"
+                />
                 {isEditingName ? (
                   <form onSubmit={handleSaveName} className="flex items-center gap-2 flex-1">
                     <input
@@ -587,7 +690,11 @@ export default function LiveGameJoinOverlay({
                         : "bg-slate-900 border-slate-800 text-slate-300"
                     }`}
                   >
-                    <span>{p.avatar || "🦊"}</span>
+                    <AvatarCircle
+                      avatarUrl={p.avatarUrl}
+                      name={p.name}
+                      sizeClass="w-5 h-5 text-[10px]"
+                    />
                     <span className="truncate max-w-[120px]">{p.name}</span>
                   </span>
                 ))}

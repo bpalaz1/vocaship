@@ -254,6 +254,10 @@ export default function GamesPage() {
     mode?: string | null;
   } | null>(null);
   const [activeLiveRoomCode, setActiveLiveRoomCode] = useState<string | null>(null);
+  const [liveRoomDeck, setLiveRoomDeck] = useState<{
+    title: string;
+    cards: GameWordPair[];
+  } | null>(null);
   const [guestPlayerId, setGuestPlayerId] = useState<string>("guest-player");
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isClassLeaderboardOpen, setIsClassLeaderboardOpen] = useState(false);
@@ -552,13 +556,24 @@ export default function GamesPage() {
   // Oyundan Çıkış
   const handleExitGame = () => {
     setActiveGame(null);
+    setActiveLiveRoomCode(null);
+    setLiveRoomDeck(null);
     fetchUserProfile();
   };
 
+  const effectiveGameCards =
+    activeLiveRoomCode && liveRoomDeck && liveRoomDeck.cards.length >= 4
+      ? liveRoomDeck.cards
+      : activeCards;
+  const effectiveDeckTitle =
+    activeLiveRoomCode && liveRoomDeck?.title
+      ? liveRoomDeck.title
+      : activeDeck?.title;
+
   // GoldQuest için Flashcard formatı
   const goldQuestCards = useMemo(() => {
-    return toFlashcardItems(activeCards);
-  }, [activeCards]);
+    return toFlashcardItems(effectiveGameCards);
+  }, [effectiveGameCards]);
 
   const isGrandmaster = learnedWordsCount >= 1000 || savedGrandmaster;
 
@@ -868,14 +883,29 @@ export default function GamesPage() {
             user?.username ||
             t("games_explorer_fallback", "Misafir Oyuncu")
           }
-          playerAvatar="🦊"
-          onLaunchGame={(mode) => {
+          playerAvatarUrl={profileData?.avatar_url || ""}
+          onLaunchGame={({ mode, deckTitle, deckCards }) => {
             setActiveLiveRoomCode(joinedLiveRoom.roomCode);
+            if (Array.isArray(deckCards) && deckCards.length >= 4) {
+              setLiveRoomDeck({
+                title: deckTitle || t("games_default_pool"),
+                cards: deckCards.map((c, idx) => ({
+                  id: c.id || `shared-${idx}`,
+                  word: c.word,
+                  meaning: c.meaning || c.translation,
+                  phonetic: c.phonetic,
+                })),
+              });
+            } else {
+              setLiveRoomDeck(null);
+            }
             setJoinedLiveRoom(null);
             setActiveGame(mode);
           }}
           onLeaveRoom={() => {
             setJoinedLiveRoom(null);
+            setActiveLiveRoomCode(null);
+            setLiveRoomDeck(null);
             router.replace("/games");
           }}
           onSwitchCode={(newCode) => {
@@ -1067,8 +1097,8 @@ export default function GamesPage() {
       {/* 1. EJDERHA BASKINI (BossFightGame) */}
       {activeGame === "boss_fight" && (
         <BossFightGame
-          cards={activeCards}
-          deckTitle={activeDeck?.title || t("game_boss_title")}
+          cards={effectiveGameCards}
+          deckTitle={effectiveDeckTitle || t("game_boss_title")}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
             setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));
@@ -1084,7 +1114,7 @@ export default function GamesPage() {
         <div className="fixed inset-0 z-50 bg-[#dce3ec] dark:bg-slate-950 overflow-y-auto p-2 sm:p-4">
           <GoldQuestGame
             cards={goldQuestCards}
-            deckTitle={activeDeck?.title || t("game_treasure_full_title")}
+            deckTitle={effectiveDeckTitle || t("game_treasure_full_title")}
             isSoloMode={true}
             onClose={handleExitGame}
             onAwardXP={(amount) => {
@@ -1097,8 +1127,8 @@ export default function GamesPage() {
       {/* 3. KART EŞLEŞTİRME (MatchGame) */}
       {activeGame === "match" && (
         <MatchGame
-          cards={activeCards}
-          deckTitle={activeDeck?.title}
+          cards={effectiveGameCards}
+          deckTitle={effectiveDeckTitle}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
             setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));
@@ -1109,8 +1139,8 @@ export default function GamesPage() {
       {/* 4. YERÇEKİMİ SAVUNMASI (GravityGame) */}
       {activeGame === "gravity" && (
         <GravityGame
-          cards={activeCards}
-          deckTitle={activeDeck?.title}
+          cards={effectiveGameCards}
+          deckTitle={effectiveDeckTitle}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
             setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));
@@ -1121,8 +1151,8 @@ export default function GamesPage() {
       {/* 5. HIZLI KOMBO (SpeedRecallGame - Dinamik Süre) */}
       {activeGame === "speed_recall" && (
         <SpeedRecallGame
-          cards={activeCards}
-          deckTitle={activeDeck?.title}
+          cards={effectiveGameCards}
+          deckTitle={effectiveDeckTitle}
           timeLimit={speedRecallTimeLimit}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
@@ -1134,8 +1164,8 @@ export default function GamesPage() {
       {/* 6. HARF AVI (WordScrambleGame) */}
       {activeGame === "word_scramble" && (
         <WordScrambleGame
-          cards={activeCards}
-          deckTitle={activeDeck?.title || t("game_scramble_full_title")}
+          cards={effectiveGameCards}
+          deckTitle={effectiveDeckTitle || t("game_scramble_full_title")}
           onClose={handleExitGame}
           onAwardXP={(amount) => {
             setUserProfile((prev) => ({ ...prev, xp: prev.xp + amount }));
@@ -1149,8 +1179,8 @@ export default function GamesPage() {
       {/* 7. SINIFÇA ORTAK BOSS BASKINI (CoopBossArena) */}
       {activeGame === "coop_boss" && (
         <CoopBossArena
-          cards={activeCards}
-          deckTitle={activeDeck?.title || t("games_default_pool")}
+          cards={effectiveGameCards}
+          deckTitle={effectiveDeckTitle || t("games_default_pool")}
           roomCode={activeLiveRoomCode || undefined}
           onClose={handleExitGame}
           onAwardXP={(amount) => {

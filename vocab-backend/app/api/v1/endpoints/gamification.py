@@ -192,26 +192,15 @@ class LiveLobbySyncRequest(BaseModel):
     duration_goal: str = "boss_barrage"
     room_name: str = "Sosyal Oyun Odası"
     status: str = "lobby"  # "lobby" | "running" | "ended"
-
-
-def _lobby_code_exists(code: str) -> bool:
-    if code in LIVE_GAME_LOBBIES:
-        return True
-    return _load_lobby_from_db(code) is not None
-
-
-def generate_game_pin() -> str:
-    """
-    Kriptografik olarak güvenli (secrets.choice) ve aktif odalarla çakışmayan
-    benzersiz GAM-XXXX oda kodu üretir.
-    """
-    return generate_pin_code("GAM", length=4, exists_fn=_lobby_code_exists)
+    deck_title: Optional[str] = None
+    deck_cards: Optional[List[Dict[str, Any]]] = None
 
 
 class LiveLobbyJoinRequest(BaseModel):
     player_id: str
     name: str
-    avatar: str = "🦊"
+    avatar: str = ""
+    avatar_url: Optional[str] = None
     mode: Optional[str] = None
 
 
@@ -315,6 +304,43 @@ def _resolve_existing_lobby(room_code: str) -> Optional[Dict[str, Any]]:
     return mem_lobby
 
 
+def _lobby_code_exists(code: str) -> bool:
+    if code in LIVE_GAME_LOBBIES:
+        return True
+    return _load_lobby_from_db(code) is not None
+
+
+def generate_game_pin() -> str:
+    """
+    Kriptografik olarak güvenli (secrets.choice) ve aktif odalarla çakışmayan
+    benzersiz GAM-XXXX oda kodu üretir.
+    """
+    return generate_pin_code("GAM", length=4, exists_fn=_lobby_code_exists)
+
+
+def _sanitize_deck_cards(raw_cards: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    sanitized: List[Dict[str, Any]] = []
+    for idx, c in enumerate(raw_cards or []):
+        if not isinstance(c, dict):
+            continue
+        word = str(c.get("word") or "").strip()
+        translation = str(c.get("translation") or c.get("meaning") or "").strip()
+        if not word or not translation:
+            continue
+        sanitized.append(
+            {
+                "id": str(c.get("id") or f"card-{idx}"),
+                "word": word,
+                "translation": translation,
+                "meaning": translation,
+                "phonetic": str(c.get("phonetic") or "").strip() or None,
+            }
+        )
+        if len(sanitized) >= 120:
+            break
+    return sanitized
+
+
 @router.post("/lobby/create", status_code=status.HTTP_200_OK)
 async def create_live_lobby(payload: LiveLobbySyncRequest):
     """Her yeni oyun lobisi veya yenileme için benzersiz, çakışmasız GAM-XXXX oda kodu üretir ve kaydeder."""
@@ -328,6 +354,8 @@ async def create_live_lobby(payload: LiveLobbySyncRequest):
         "duration_goal": payload.duration_goal or "boss_barrage",
         "room_name": payload.room_name or "Sosyal Oyun Odası",
         "status": "lobby",
+        "deck_title": payload.deck_title or "",
+        "deck_cards": _sanitize_deck_cards(payload.deck_cards),
         "players": [],
         "created_at": now_iso,
         "updated_at": now_iso,
@@ -340,7 +368,7 @@ async def create_live_lobby(payload: LiveLobbySyncRequest):
 @router.post("/lobby", status_code=status.HTTP_200_OK)
 @router.post("/lobby/sync", status_code=status.HTTP_200_OK)
 async def sync_live_lobby(payload: LiveLobbySyncRequest):
-    """Oda kurucusu (Host) canlı oyun odasını oluşturur veya mod/durum bilgilerini merkezi DB'ye senkronize eder."""
+    """Oda kurucusu (Host) canlı oyun odasını oluşturur veya mod/deste/durum bilgilerini merkezi DB'ye senkronize eder."""
     code = (
         normalize_pin_code(payload.room_code, default_prefix="GAM")
         if payload.room_code and payload.room_code.strip()
@@ -357,6 +385,8 @@ async def sync_live_lobby(payload: LiveLobbySyncRequest):
         "duration_goal": payload.duration_goal or "boss_barrage",
         "room_name": payload.room_name or "Sosyal Oyun Odası",
         "status": "lobby",
+        "deck_title": "",
+        "deck_cards": [],
         "players": [],
         "created_at": now_iso,
         "updated_at": now_iso,
@@ -370,6 +400,12 @@ async def sync_live_lobby(payload: LiveLobbySyncRequest):
     lobby["duration_goal"] = payload.duration_goal or lobby.get("duration_goal") or "boss_barrage"
     if payload.room_name:
         lobby["room_name"] = payload.room_name
+    if payload.deck_title is not None and payload.deck_title.strip():
+        lobby["deck_title"] = payload.deck_title.strip()
+    if payload.deck_cards is not None:
+        cleaned_cards = _sanitize_deck_cards(payload.deck_cards)
+        if cleaned_cards:
+            lobby["deck_cards"] = cleaned_cards
     if payload.status in ("lobby", "running", "ended"):
         lobby["status"] = payload.status
     lobby["updated_at"] = now_iso
@@ -412,13 +448,13 @@ async def join_live_lobby(room_code: str, payload: LiveLobbyJoinRequest):
     now_iso = datetime.now(timezone.utc).isoformat()
     pid = str(payload.player_id or "").strip() or f"guest-{int(datetime.now(timezone.utc).timestamp())}"
     pname = str(payload.name or "").strip()[:32] or "Oyuncu"
-    pavatar = str(payload.avatar or "🦊").strip()[:8] or "🦊"
+    pavatar_url = str(payload.avatar_url or "").strip()
 
     players: List[Dict[str, Any]] = list(lobby.get("players") or [])
     existing_player = next((p for p in players if str(p.get("id")) == pid), None)
     if existing_player:
         existing_player["name"] = pname
-        existing_player["avatar"] = pavatar
+        existing_player["avatar_url"] = pavatar_url
         existing_player["status"] = "in_game" if lobby.get("status") == "running" else "ready"
         existing_player["last_seen"] = now_iso
     else:
@@ -426,7 +462,7 @@ async def join_live_lobby(room_code: str, payload: LiveLobbyJoinRequest):
             {
                 "id": pid,
                 "name": pname,
-                "avatar": pavatar,
+                "avatar_url": pavatar_url,
                 "status": "in_game" if lobby.get("status") == "running" else "ready",
                 "joined_at": now_iso,
                 "last_seen": now_iso,

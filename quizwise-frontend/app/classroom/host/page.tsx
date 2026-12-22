@@ -36,7 +36,7 @@ import { API_BASE } from "../../config";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { useProfile } from "../../context/ProfileContext";
-import { useGameRoomRealtime } from "../../hooks/useGameRoomRealtime";
+import { useGameRoomRealtime, sanitizeSharedCards } from "../../hooks/useGameRoomRealtime";
 import { getInitialJoinBaseUrl, getJoinBaseUrl } from "../../utils/joinBaseUrl";
 import { generateGamePin } from "../../utils/pinCodes";
 import {
@@ -53,8 +53,29 @@ export type HostGameMode = "coop_boss" | "gold_raid" | "speed_recall";
 interface ConnectedStudent {
   id: string;
   name: string;
-  avatar: string;
+  avatarUrl?: string;
   status: "ready" | "in_game";
+}
+
+function LobbyAvatarBadge({ avatarUrl, name }: { avatarUrl?: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const url = (avatarUrl || "").trim();
+  const initial = (name || "U").trim().charAt(0).toUpperCase() || "U";
+  if (url && !failed) {
+    return (
+      <img
+        src={url}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="w-6 h-6 rounded-full object-cover shrink-0 border border-slate-700"
+      />
+    );
+  }
+  return (
+    <span className="w-6 h-6 rounded-full bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 font-black text-[11px] flex items-center justify-center shrink-0 uppercase">
+      {initial}
+    </span>
+  );
 }
 
 function HostConsoleContent() {
@@ -123,6 +144,11 @@ function HostConsoleContent() {
     user?.username ||
     "Host";
 
+  const sharedDeckCards = React.useMemo(
+    () => sanitizeSharedCards(activeDeckCards),
+    [activeDeckCards]
+  );
+
   // Eski oturumlardan kod devralmadan her yeni lobi/mod/yenileme için benzersiz GAM-XXXX oda kodu üret
   const createFreshRoom = React.useCallback(
     async (modeOverride?: HostGameMode, durationOverride?: string) => {
@@ -148,6 +174,8 @@ function HostConsoleContent() {
             duration_goal: durationToUse,
             room_name: className,
             status: "lobby",
+            deck_title: activeDeckTitle,
+            deck_cards: sharedDeckCards,
           }),
         });
         if (res.ok && seq === roomCreationSeqRef.current) {
@@ -160,7 +188,7 @@ function HostConsoleContent() {
         // Backend erişilemezse localPin (crypto.getRandomValues) ile Supabase Realtime üzerinden devam et
       }
     },
-    [selectedMode, durationGoal, hostId, hostName, className]
+    [selectedMode, durationGoal, hostId, hostName, className, activeDeckTitle, sharedDeckCards]
   );
 
   useEffect(() => {
@@ -186,7 +214,7 @@ function HostConsoleContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
-  // Ortak Supabase Realtime kanalı (game-room-${roomCode}) — Presence + Broadcast
+  // Ortak Supabase Realtime kanalı (game-room-${roomCode}) — Presence + Broadcast (Host destesi dahil)
   const { presencePlayers, broadcastStartGame } = useGameRoomRealtime({
     roomCode: classPin,
     role: "host",
@@ -196,6 +224,8 @@ function HostConsoleContent() {
     durationGoal,
     roomName: className,
     status: gameStatus,
+    deckTitle: activeDeckTitle,
+    deckCards: sharedDeckCards,
     enabled: pinReady && Boolean(classPin),
   });
 
@@ -212,7 +242,7 @@ function HostConsoleContent() {
         map.set(p.id, {
           id: p.id,
           name: p.name,
-          avatar: p.avatar || "🦊",
+          avatarUrl: p.avatarUrl || "",
           status: p.status === "in_game" ? "in_game" : "ready",
         });
       }
@@ -220,7 +250,7 @@ function HostConsoleContent() {
     return Array.from(map.values());
   }, [backendStudents, presencePlayers, hostId]);
 
-  // Host oda durumunu (kod, host_id, mod, süre, status) merkezi backend/Supabase DB'ye senkronize et
+  // Host oda durumunu (kod, host_id, mod, süre, deste, status) merkezi backend/Supabase DB'ye senkronize et
   useEffect(() => {
     if (!pinReady || !classPin) return;
     let cancelled = false;
@@ -237,6 +267,8 @@ function HostConsoleContent() {
             duration_goal: durationGoal,
             room_name: className,
             status: gameStatus,
+            deck_title: activeDeckTitle,
+            deck_cards: sharedDeckCards,
           }),
         });
         if (!cancelled && res.ok) {
@@ -246,7 +278,7 @@ function HostConsoleContent() {
               data.players.map((p: any) => ({
                 id: String(p.id),
                 name: String(p.name || "Oyuncu"),
-                avatar: String(p.avatar || "🦊"),
+                avatarUrl: typeof p.avatar_url === "string" ? p.avatar_url : "",
                 status: p.status === "in_game" ? "in_game" : "ready",
               }))
             );
@@ -258,7 +290,7 @@ function HostConsoleContent() {
     return () => {
       cancelled = true;
     };
-  }, [pinReady, classPin, hostId, hostName, selectedMode, durationGoal, className, gameStatus]);
+  }, [pinReady, classPin, hostId, hostName, selectedMode, durationGoal, className, gameStatus, activeDeckTitle, sharedDeckCards]);
 
   // Telefondan/QR'dan bağlanan oyuncuları backend'den de periyodik kontrol et (3sn yedek senkron)
   useEffect(() => {
@@ -277,7 +309,7 @@ function HostConsoleContent() {
               data.players.map((p: any) => ({
                 id: String(p.id),
                 name: String(p.name || "Oyuncu"),
-                avatar: String(p.avatar || "🦊"),
+                avatarUrl: typeof p.avatar_url === "string" ? p.avatar_url : "",
                 status: p.status === "in_game" ? "in_game" : "ready",
               }))
             );
@@ -331,11 +363,11 @@ function HostConsoleContent() {
     createFreshRoom(selectedMode, durationGoal);
   };
 
-  // Oyunu Başlat (Supabase Realtime anlık yayın + Backend DB güncelleme)
+  // Oyunu Başlat (Supabase Realtime anlık yayın + Host destesi + Backend DB güncelleme)
   const handleStartGame = () => {
     setGameStatus("running");
     setIsPaused(false);
-    broadcastStartGame(selectedMode, durationGoal);
+    broadcastStartGame(selectedMode, durationGoal, activeDeckTitle, sharedDeckCards);
     try {
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.5 } });
     } catch {}
@@ -796,7 +828,7 @@ function HostConsoleContent() {
                     key={st.id}
                     className="p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-2 text-xs animate-in fade-in duration-300"
                   >
-                    <span className="text-base">{st.avatar}</span>
+                    <LobbyAvatarBadge avatarUrl={st.avatarUrl} name={st.name} />
                     <span className="font-bold text-slate-900 dark:text-white truncate max-w-[90px]">
                       {st.name}
                     </span>
