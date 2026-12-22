@@ -7,6 +7,7 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=2, description="Kullanıcı adı (Rumuz - non-unique)")
     email: EmailStr = Field(..., description="Kullanıcının geçerli e-posta adresi (UNIQUE)")
     password: str = Field(..., min_length=3, description="Kullanıcı şifresi (en az 3 karakter)")
+    ref_code: Optional[str] = Field(None, description="Opsiyonel davet / referans kodu")
 
 
 class VerifyEmailRequest(BaseModel):

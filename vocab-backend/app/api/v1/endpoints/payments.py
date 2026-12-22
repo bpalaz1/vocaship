@@ -866,6 +866,40 @@ def _verify_paddle_signature(raw_body: bytes, signature_header: str, secret: str
     return any(hmac.compare_digest(expected, sig) for sig in signatures)
 
 
+def _extract_paddle_plan_and_amount(tx_or_event_data: Dict[str, Any]) -> tuple[str, float, str]:
+    custom_data = tx_or_event_data.get("custom_data") or {}
+    period = str(custom_data.get("plan_period") or "").strip().lower()
+    if period not in ("monthly", "yearly"):
+        for item in (tx_or_event_data.get("items") or []):
+            if not isinstance(item, dict):
+                continue
+            bc = (item.get("price") or {}).get("billing_cycle") or {}
+            interval = str(bc.get("interval") or "").strip().lower()
+            if interval == "year":
+                period = "yearly"
+                break
+            if interval == "month":
+                period = "monthly"
+                break
+    if period not in ("monthly", "yearly"):
+        period = "monthly"
+
+    details_totals = (tx_or_event_data.get("details") or {}).get("totals") or {}
+    currency = str(
+        tx_or_event_data.get("currency_code")
+        or details_totals.get("currency_code")
+        or "USD"
+    ).strip().upper()
+    raw_minor = details_totals.get("total") or details_totals.get("grand_total")
+    gross_amount = 0.0
+    if raw_minor is not None:
+        try:
+            gross_amount = round(float(raw_minor) / 100.0, 2)
+        except Exception:
+            gross_amount = 0.0
+    return period, gross_amount, currency
+
+
 def _compute_paddle_pro_expires_at(
     db: Optional[Client],
     user_id: Optional[str],
@@ -1151,6 +1185,21 @@ def confirm_paddle_client_endpoint(
         subscription_id=subscription_id,
     )
 
+    # İlk PRO ödemesinde davet eden varsa tek seferlik komisyonu 14 gün kilitli olarak işle
+    try:
+        from app.api.v1.endpoints.referrals import credit_referral_on_first_pro_payment
+        ref_period, ref_gross, ref_currency = _extract_paddle_plan_and_amount(tx_data)
+        credit_referral_on_first_pro_payment(
+            referred_user_id=target_user_id,
+            plan_period=ref_period,
+            gross_amount=ref_gross,
+            currency=ref_currency,
+            transaction_id=transaction_id,
+            db=db,
+        )
+    except Exception as ref_exc:
+        print(f"[Paddle Confirm] Referral credit notice: {ref_exc}")
+
     return {
         "success": True,
         "environment": env,
@@ -1226,6 +1275,20 @@ async def paddle_webhook_endpoint(
                     user_id=user_id,
                     subscription_id=subscription_id,
                 )
+                if user_id:
+                    try:
+                        from app.api.v1.endpoints.referrals import credit_referral_on_first_pro_payment
+                        ref_period, ref_gross, ref_currency = _extract_paddle_plan_and_amount(data)
+                        credit_referral_on_first_pro_payment(
+                            referred_user_id=user_id,
+                            plan_period=ref_period,
+                            gross_amount=ref_gross,
+                            currency=ref_currency,
+                            transaction_id=str(data.get("id") or subscription_id or ""),
+                            db=db,
+                        )
+                    except Exception as ref_exc:
+                        print(f"[Paddle Webhook] Referral credit notice: {ref_exc}")
         elif event_type == "subscription.canceled":
             _update_user_subscription(
                 db=db,
@@ -1249,6 +1312,15 @@ async def paddle_webhook_endpoint(
                     user_id=user_id,
                     subscription_id=subscription_id,
                 )
+                try:
+                    from app.api.v1.endpoints.referrals import cancel_referral_on_refund
+                    cancel_referral_on_refund(
+                        referred_user_id=user_id,
+                        transaction_id=str(data.get("transaction_id") or ""),
+                        db=db,
+                    )
+                except Exception as ref_cancel_exc:
+                    print(f"[Paddle Webhook] Referral refund cancel notice: {ref_cancel_exc}")
     except HTTPException:
         raise
     except Exception as exc:

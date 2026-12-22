@@ -9,6 +9,7 @@ import PaddleCheckoutListener from "./components/payments/PaddleCheckoutListener
 import TelemetryGeoPing from "./components/TelemetryGeoPing";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import SessionRemindersProvider from "./components/shared/SessionRemindersProvider";
+import ReferralCaptureProvider from "./components/shared/ReferralCaptureProvider";
 import { LanguageProvider } from "./context/LanguageContext";
 import { ExperienceProvider } from "./context/ExperienceContext";
 import { PersonaProvider } from "./context/PersonaContext";
@@ -107,6 +108,9 @@ export default function RootLayout({
 
                       {/* Global Floating XP Bildirimi */}
                       <FloatingXP />
+
+                      {/* Global ?ref=KOD Referans Yakalayıcı */}
+                      <ReferralCaptureProvider />
 
                       {/* Global Oturum Hatırlatıcıları (15 dk öncesi & başlangıç anı) */}
                       <SessionRemindersProvider />

@@ -488,6 +488,15 @@ export default function Navbar() {
                         </Link>
                       )}
 
+                      {/* 🎁 Davet Et & Kazan (Referans Programı) */}
+                      <Link
+                        href="/referrals"
+                        onClick={() => setIsUserDropdownOpen(false)}
+                        className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 hover:text-emerald-200 transition flex items-center gap-2.5 cursor-pointer text-left"
+                      >
+                        <span>🎁 {t("nav_referrals", "Davet Et & Kazan")}</span>
+                      </Link>
+
                       {/* 👤 Profil & Hesap Ayarları */}
                       <button
                         type="button"

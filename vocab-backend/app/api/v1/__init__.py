@@ -25,12 +25,14 @@ from app.api.v1.endpoints.wallet import router as wallet_router
 from app.api.v1.endpoints.writing import router as writing_router
 from app.api.v1.endpoints.admin import router as admin_router
 from app.api.v1.endpoints.events import router as events_router
+from app.api.v1.endpoints.referrals import router as referrals_router
 
 router = APIRouter()
 
 router.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 router.include_router(payments_router, prefix="/payments", tags=["Payments & Payouts"])
 router.include_router(wallet_router, prefix="/wallet", tags=["Prepaid Wallet"])
+router.include_router(referrals_router, prefix="/referrals", tags=["Referrals & Commissions"])
 router.include_router(admin_router, prefix="/admin", tags=["Admin & Telemetry"])
 
 router.include_router(ai_router, prefix="/ai", tags=["AI Flashcards"])

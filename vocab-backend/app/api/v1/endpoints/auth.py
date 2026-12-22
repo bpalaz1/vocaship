@@ -368,6 +368,23 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
         )
 
     final_id = str(inserted_row.get("id") or user_id)
+
+    # Yeni kullanıcıya benzersiz referans kodu oluştur ve opsiyonel ref_code geldiyse pending referans kaydı aç
+    try:
+        from app.api.v1.endpoints.referrals import (
+            attach_referral_on_register,
+            ensure_user_referral_code,
+        )
+        ensure_user_referral_code(final_id, db=supabase_client)
+        if payload.ref_code and payload.ref_code.strip():
+            attach_referral_on_register(
+                new_user_id=final_id,
+                new_user_display_name=clean_full_name or normalized_username,
+                ref_code=payload.ref_code,
+                db=supabase_client,
+            )
+    except Exception as ref_exc:
+        logger.debug(f"[Auth Register] Referral hook notice for {final_id}: {ref_exc}")
     final_role = str(inserted_row.get("role") or "user")
     final_is_pro = bool(inserted_row.get("is_pro", False))
 

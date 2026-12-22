@@ -476,6 +476,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     email: string
   ): Promise<RegisterResult> => {
     const cleanEmail = email.trim().toLowerCase();
+    let storedRefCode: string | undefined;
+    try {
+      const rawRef = (localStorage.getItem("vocaship_ref_code") || "").trim().toUpperCase();
+      if (rawRef) storedRefCode = rawRef;
+    } catch {}
+
     const res = await fetch(getAuthEndpoint("register"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -484,6 +490,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         username: username.trim(),
         email: cleanEmail,
         password,
+        ...(storedRefCode ? { ref_code: storedRefCode } : {}),
       }),
     });
 
@@ -493,6 +500,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         data?.detail || "Kayıt işlemi sırasında bir hata oluştu. Lütfen tekrar deneyin."
       );
     }
+
+    // Başarılı kayıt sonrası saklanan referans kodunu temizle
+    try {
+      localStorage.removeItem("vocaship_ref_code");
+    } catch {}
 
     if (data.requires_email_verification || !data.token) {
       return {

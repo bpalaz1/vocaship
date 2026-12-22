@@ -1451,6 +1451,20 @@ def purchase_pro_with_wallet(
         },
     )
 
+    # İlk PRO ödemesinde davet eden varsa tek seferlik komisyonu 14 gün kilitli olarak işle
+    try:
+        from app.api.v1.endpoints.referrals import credit_referral_on_first_pro_payment
+        credit_referral_on_first_pro_payment(
+            referred_user_id=clean_uid,
+            plan_period=plan_period,
+            gross_amount=amount,
+            currency=currency,
+            transaction_id=ref_id,
+            db=active_db,
+        )
+    except Exception as ref_exc:
+        logger.debug(f"[Wallet Purchase Pro] Referral credit notice for {clean_uid}: {ref_exc}")
+
     return {
         "success": True,
         "user_id": clean_uid,
