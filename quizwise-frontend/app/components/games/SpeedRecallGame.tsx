@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import confetti from "canvas-confetti";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Zap, Clock, X, Trophy, Flame, Check, AlertCircle, Volume2, VolumeX } from "lucide-react";
 import GameOverScreen from "./GameOverScreen";
+import ClassroomPodiumModal, { PodiumParticipant } from "./ClassroomPodiumModal";
 import MysteryChestModal, { MysteryReward } from "./MysteryChestModal";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
 import {
@@ -14,11 +16,19 @@ import { GameMistakeItem } from "./GameOverSummary";
 import StreakMilestoneBar from "./StreakMilestoneBar";
 import { getEquippedMuseumBuff } from "../../data/museumItems";
 import { playArenaSound } from "../../utils/soundEffects";
+import { API_BASE } from "../../config";
+import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
+import { useProfile } from "../../context/ProfileContext";
+import { supabase } from "../../utils/supabaseClient";
+import { normalizePinCode } from "../../utils/pinCodes";
 
 export interface SpeedRecallGameProps {
   cards: Array<{ word: string; meaning: string }>;
   deckTitle?: string;
+  roomCode?: string;
+  isHost?: boolean;
+  initialPlayers?: Array<{ id: string; name: string; avatarUrl?: string; isHost?: boolean }>;
   onClose: () => void;
   onAwardXP?: (xp: number, label: string) => void;
   timeLimit?: number;
@@ -27,12 +37,52 @@ export interface SpeedRecallGameProps {
 export default function SpeedRecallGame({
   cards,
   deckTitle,
+  roomCode,
+  isHost = false,
+  initialPlayers = [],
   onClose,
   onAwardXP,
   timeLimit = 6,
 }: SpeedRecallGameProps) {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const { userProfile } = useProfile();
   const resolvedDeckTitle = deckTitle || t("game_default_deck", "Genel Deste");
+  const normalizedRoomCode = useMemo(
+    () => (roomCode ? normalizePinCode(roomCode, "GAM").trim().toUpperCase() : ""),
+    [roomCode]
+  );
+  const soloSessionIdRef = useRef<string>(`SPEED-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
+  const stableSessionId = normalizedRoomCode || soloSessionIdRef.current;
+
+  const currentUserName =
+    userProfile?.full_name ||
+    userProfile?.username ||
+    user?.fullName ||
+    user?.username ||
+    t("lb_you", "Sen");
+  const currentUserId =
+    (user?.id || userProfile?.id || "").trim() || currentUserName.trim().toLowerCase();
+  const currentUserAvatarUrl = String(userProfile?.avatar_url || "").trim();
+
+  const [showPodium, setShowPodium] = useState(false);
+  const [roomScoresMap, setRoomScoresMap] = useState<
+    Record<string, Omit<PodiumParticipant, "rank">>
+  >(() => {
+    const seed: Record<string, Omit<PodiumParticipant, "rank">> = {};
+    for (const p of initialPlayers || []) {
+      if (!p?.id) continue;
+      seed[p.id] = {
+        id: p.id,
+        name: p.name || "Oyuncu",
+        avatarUrl: p.avatarUrl || "",
+        score: 0,
+        isHost: Boolean(p.isHost),
+      };
+    }
+    return seed;
+  });
+  const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
   const equippedBuff = useMemo(() => getEquippedMuseumBuff(), []);
   const roundTimeLimit = Math.max(3, timeLimit) + (equippedBuff?.type === "extra_time" ? 2 : 0);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -53,6 +103,76 @@ export default function SpeedRecallGame({
   const [sessionMistakes, setSessionMistakes] = useState<GameMistakeItem[]>([]);
 
   const countdownRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Ortak canlı oda Realtime puan senkronizasyonu (game-room-${roomCode})
+  useEffect(() => {
+    if (!currentUserId) return;
+    setRoomScoresMap((prev) => ({
+      ...prev,
+      [currentUserId]: {
+        id: currentUserId,
+        name: currentUserName,
+        avatarUrl: currentUserAvatarUrl,
+        score: Math.max(prev[currentUserId]?.score || 0, score),
+        isHost: Boolean(isHost || prev[currentUserId]?.isHost),
+        isCurrentUser: true,
+      },
+    }));
+  }, [currentUserId, currentUserName, currentUserAvatarUrl, isHost, score]);
+
+  useEffect(() => {
+    if (!normalizedRoomCode || !currentUserId) return;
+    const channel = supabase.channel(`game-room-${normalizedRoomCode}`, {
+      config: { broadcast: { self: false } },
+    });
+    realtimeChannelRef.current = channel;
+
+    const handleIncomingScore = (payload: any) => {
+      if (!payload) return;
+      const pk = String(
+        payload.playerKey || payload.userId || (payload.name ? String(payload.name).trim().toLowerCase() : "")
+      ).trim();
+      if (!pk) return;
+      const total = Number(payload.totalScore ?? payload.totalDamage ?? payload.damage ?? 0);
+      setRoomScoresMap((prev) => ({
+        ...prev,
+        [pk]: {
+          id: pk,
+          name: String(payload.name || prev[pk]?.name || "Oyuncu"),
+          avatarUrl: String(payload.avatarUrl || prev[pk]?.avatarUrl || ""),
+          score: Math.max(prev[pk]?.score || 0, total),
+          isHost: Boolean(payload.isHost || prev[pk]?.isHost),
+          isCurrentUser: pk === currentUserId,
+        },
+      }));
+    };
+
+    channel
+      .on("broadcast", { event: "player-score" }, ({ payload }: { payload: any }) =>
+        handleIncomingScore(payload)
+      )
+      .on("broadcast", { event: "player-attack" }, ({ payload }: { payload: any }) =>
+        handleIncomingScore(payload)
+      )
+      .subscribe();
+
+    return () => {
+      realtimeChannelRef.current = null;
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  }, [normalizedRoomCode, currentUserId]);
+
+  const podiumParticipants: PodiumParticipant[] = useMemo(() => {
+    return Object.values(roomScoresMap)
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+      .map((p, idx) => ({
+        ...p,
+        rank: idx + 1,
+        isCurrentUser: p.id === currentUserId,
+      }));
+  }, [roomScoresMap, currentUserId]);
 
   const totalRounds = Math.min(10, Math.max(5, cards.length));
   const activeCard = cards[currentRound % cards.length] || {
@@ -166,7 +286,49 @@ export default function SpeedRecallGame({
         if (nextC <= 0) setMysteryBuff(1.0);
       }
 
-      setScore((s) => s + reward.totalXP);
+      const nextScore = score + reward.totalXP;
+      const nextCorrect = correctCount + 1;
+      setScore(nextScore);
+
+      // Canlı odadaysa güncel toplam puanı Realtime + Backend üzerinden yayınla
+      if (normalizedRoomCode) {
+        if (realtimeChannelRef.current) {
+          realtimeChannelRef.current
+            .send({
+              type: "broadcast",
+              event: "player-score",
+              payload: {
+                playerKey: currentUserId,
+                name: currentUserName,
+                avatarUrl: currentUserAvatarUrl || null,
+                isHost,
+                damage: reward.totalXP,
+                totalDamage: nextScore,
+                totalScore: nextScore,
+                correctCount: nextCorrect,
+                timestamp: Date.now(),
+              },
+            })
+            .catch(() => {});
+        }
+        fetch(
+          `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(normalizedRoomCode)}/attack`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              player_key: currentUserId,
+              name: currentUserName,
+              avatar_url: currentUserAvatarUrl || null,
+              is_host: isHost,
+              damage: reward.totalXP,
+              total_damage: nextScore,
+              total_score: nextScore,
+              correct_count: nextCorrect,
+            }),
+          }
+        ).catch(() => {});
+      }
 
       if (nextCombo >= 3) {
         confetti({ particleCount: 25, spread: 40 });
@@ -224,6 +386,8 @@ export default function SpeedRecallGame({
   };
 
   const resetGame = () => {
+    soloSessionIdRef.current = `SPEED-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    setShowPodium(false);
     setCurrentRound(0);
     setScore(0);
     setCombo(0);
@@ -359,20 +523,38 @@ export default function SpeedRecallGame({
         </div>
       </div>
 
-      {/* 3. Oyun Sonu Ekranı (5 Saniyelik Hata Telafisi ile) */}
+      {/* 3. Oyun Sonu Ekranı (5 Saniyelik Hata Telafisi + Tek Seferlik Podyum) */}
       {gameOver && (
-        <GameOverScreen
-          gameTitle={t("game_speed_over_title", "⚡ Hızlı Kombo")}
-          deckTitle={resolvedDeckTitle}
-          score={score}
-          accuracyPercent={Math.round((correctCount / totalRounds) * 100)}
-          awardedXP={Math.max(40, score)}
-          awardedGold={Math.max(15, Math.round(score * 0.35))}
-          streakCount={maxCombo}
-          mistakes={sessionMistakes}
-          onPlayAgain={resetGame}
-          onBackToArena={onClose}
-        />
+        <>
+          <GameOverScreen
+            gameTitle={t("game_speed_over_title", "⚡ Hızlı Kombo")}
+            deckTitle={resolvedDeckTitle}
+            score={score}
+            accuracyPercent={Math.round((correctCount / totalRounds) * 100)}
+            awardedXP={Math.max(40, score)}
+            awardedGold={Math.max(15, Math.round(score * 0.35))}
+            streakCount={maxCombo}
+            mistakes={sessionMistakes}
+            onPlayAgain={resetGame}
+            onBackToArena={onClose}
+            onViewPodium={() => setShowPodium(true)}
+          />
+          {showPodium && (
+            <ClassroomPodiumModal
+              isOpen={showPodium}
+              onClose={() => setShowPodium(false)}
+              sessionId={stableSessionId}
+              roomCode={normalizedRoomCode || undefined}
+              gameTitle={t("game_speed_over_title", "⚡ Hızlı Kombo")}
+              currentUserRank={
+                podiumParticipants.find((p) => p.id === currentUserId)?.rank || 1
+              }
+              currentUserId={currentUserId}
+              currentUserName={currentUserName}
+              participants={podiumParticipants}
+            />
+          )}
+        </>
       )}
 
       {/* 4. 3 Kapalı Gizemli Sandık Modalı (Pedagojik Kayıpsız) */}

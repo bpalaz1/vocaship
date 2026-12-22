@@ -158,6 +158,9 @@ export default function BossFightGame({
   const [mysteryBuff, setMysteryBuff] = useState(1.0);
   const [mysteryBuffCount, setMysteryBuffCount] = useState(0);
   const [sessionMistakes, setSessionMistakes] = useState<GameMistakeItem[]>([]);
+  const bossSessionIdRef = React.useRef<string>(
+    `BOSS-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+  );
 
   // Aktif deste kartları (asla sessizce sahte kelime yedeğine düşmez)
   const [availableDecks, setAvailableDecks] = useState<DeckItem[]>([]);
@@ -431,6 +434,8 @@ export default function BossFightGame({
     setPlayerLives(3);
     setHasRespawned(false);
     setSessionMistakes([]);
+    setShowPodium(false);
+    bossSessionIdRef.current = `BOSS-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
   };
 
   // Klavye Kısayolları (1-2-3-4)
@@ -471,11 +476,8 @@ export default function BossFightGame({
         {showPodium && (
           <ClassroomPodiumModal
             isOpen={showPodium}
-            onClose={() => {
-              setShowPodium(false);
-              onClose();
-            }}
-            sessionId={`boss-${Date.now()}`}
+            onClose={() => setShowPodium(false)}
+            sessionId={bossSessionIdRef.current}
             gameTitle={t("game_boss_podium_title", "🐉 Ejderha Baskını (Boss Fight)")}
             currentUserRank={1}
             currentUserName={t("game_boss_hunter_you", "Sen (Ejderha Avcısı)")}

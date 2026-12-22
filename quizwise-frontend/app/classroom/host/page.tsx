@@ -31,7 +31,7 @@ import {
 import confetti from "canvas-confetti";
 import CoopBossArena from "../../components/games/CoopBossArena";
 import PostGameWeakWords from "../../components/games/PostGameWeakWords";
-import ClassroomPodiumModal from "../../components/games/ClassroomPodiumModal";
+import ClassroomPodiumModal, { PodiumParticipant } from "../../components/games/ClassroomPodiumModal";
 import { API_BASE } from "../../config";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext";
@@ -106,6 +106,7 @@ function HostConsoleContent() {
 
   // Gerçek katılımcı listesi (Backend DB + Supabase Realtime Presence birleşimi)
   const [backendStudents, setBackendStudents] = useState<ConnectedStudent[]>([]);
+  const [finalStandings, setFinalStandings] = useState<PodiumParticipant[]>([]);
   const [showPodium, setShowPodium] = useState<boolean>(false);
   const [showWeakWords, setShowWeakWords] = useState<boolean>(false);
   const [hostDecks, setHostDecks] = useState<DeckItem[]>([]);
@@ -163,6 +164,7 @@ function HostConsoleContent() {
     user?.fullName ||
     user?.username ||
     "Host";
+  const hostAvatarUrl = String(userProfile?.avatar_url || "").trim();
 
   const sharedDeckCards = React.useMemo(
     () => sanitizeSharedCards(activeDeckCards),
@@ -190,6 +192,7 @@ function HostConsoleContent() {
           body: JSON.stringify({
             host_id: hostId,
             host_name: hostName,
+            host_avatar_url: hostAvatarUrl,
             mode: modeToUse,
             duration_goal: durationToUse,
             room_name: className,
@@ -208,7 +211,7 @@ function HostConsoleContent() {
         // Backend erişilemezse localPin (crypto.getRandomValues) ile Supabase Realtime üzerinden devam et
       }
     },
-    [selectedMode, durationGoal, hostId, hostName, className, activeDeckTitle, sharedDeckCards]
+    [selectedMode, durationGoal, hostId, hostName, hostAvatarUrl, className, activeDeckTitle, sharedDeckCards]
   );
 
   useEffect(() => {
@@ -247,7 +250,7 @@ function HostConsoleContent() {
     deckId: selectedDeckId,
     deckTitle: activeDeckTitle,
     deckCards: sharedDeckCards,
-    enabled: pinReady && Boolean(classPin),
+    enabled: pinReady && Boolean(classPin) && gameStatus === "lobby",
   });
 
   // Backend DB ve Supabase Realtime Presence oyuncularını tekil olarak birleştir
@@ -284,6 +287,7 @@ function HostConsoleContent() {
             room_code: classPin,
             host_id: hostId,
             host_name: hostName,
+            host_avatar_url: hostAvatarUrl,
             mode: selectedMode,
             duration_goal: durationGoal,
             room_name: className,
@@ -311,7 +315,7 @@ function HostConsoleContent() {
     return () => {
       cancelled = true;
     };
-  }, [pinReady, classPin, hostId, hostName, selectedMode, durationGoal, className, gameStatus, activeDeckTitle, sharedDeckCards]);
+  }, [pinReady, classPin, hostId, hostName, hostAvatarUrl, selectedMode, durationGoal, className, gameStatus, activeDeckTitle, sharedDeckCards]);
 
   // Telefondan/QR'dan bağlanan oyuncuları backend'den de periyodik kontrol et (3sn yedek senkron)
   useEffect(() => {
@@ -385,10 +389,12 @@ function HostConsoleContent() {
   };
 
   // Oyunu Başlat (Supabase Realtime anlık yayın + Host destesi + Backend DB güncelleme)
-  const handleStartGame = () => {
+  const handleStartGame = async () => {
+    try {
+      await broadcastStartGame(selectedMode, durationGoal, activeDeckTitle, sharedDeckCards);
+    } catch {}
     setGameStatus("running");
     setIsPaused(false);
-    broadcastStartGame(selectedMode, durationGoal, activeDeckTitle, sharedDeckCards);
     try {
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.5 } });
     } catch {}
@@ -469,15 +475,43 @@ function HostConsoleContent() {
           {/* Oyun Odası Kelime Röntgeni Analiz Kartı */}
           <PostGameWeakWords className={className} isHost={true} />
 
-          {/* Oyun Odası Podyum Modalı */}
+          {/* Oyun Odası Podyum Modalı (Tek Seferlik Ödül Kilidi + Host Dahil Tüm Oyuncular) */}
           {showPodium && (
             <ClassroomPodiumModal
               isOpen={showPodium}
               onClose={() => setShowPodium(false)}
-              sessionId={`host-${Date.now()}`}
+              sessionId={classPin || "HOST-SESSION"}
+              roomCode={classPin || undefined}
               gameTitle={t("brd_host_match_title", "Canlı Oyun Odası Karşılaşması")}
-              currentUserRank={1}
-              currentUserName={t("brd_host_champs", "Oyun Odası Şampiyonları")}
+              currentUserRank={
+                finalStandings.find((p) => p.id === hostId)?.rank || 1
+              }
+              currentUserId={hostId}
+              currentUserName={hostName}
+              participants={
+                finalStandings.length > 0
+                  ? finalStandings
+                  : [
+                      {
+                        id: hostId,
+                        name: hostName,
+                        avatarUrl: hostAvatarUrl,
+                        score: 0,
+                        rank: 1,
+                        isHost: true,
+                        isCurrentUser: true,
+                      },
+                      ...students.map((st, idx) => ({
+                        id: st.id,
+                        name: st.name,
+                        avatarUrl: st.avatarUrl,
+                        score: 0,
+                        rank: idx + 2,
+                        isHost: false,
+                        isCurrentUser: false,
+                      })),
+                    ]
+              }
             />
           )}
         </div>
@@ -550,9 +584,13 @@ function HostConsoleContent() {
             deckTitle={activeDeckTitle || t("brd_host_deck_title", "Oyun Odası Kelimeleri")}
             className={className}
             roomCode={classPin}
-            initialPlayers={students}
+            initialPlayers={[
+              { id: hostId, name: hostName, avatarUrl: hostAvatarUrl, isHost: true },
+              ...students.map((s) => ({ ...s, isHost: false })),
+            ]}
             isHost={true}
             isPaused={isPaused}
+            onStandingsChange={setFinalStandings}
             onClose={handleEndGame}
           />
         </div>

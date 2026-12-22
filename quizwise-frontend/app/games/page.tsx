@@ -1153,11 +1153,13 @@ export default function GamesPage() {
         />
       )}
 
-      {/* 5. HIZLI KOMBO (SpeedRecallGame - Dinamik Süre) */}
+      {/* 5. HIZLI KOMBO (SpeedRecallGame - Dinamik Süre + Canlı Oda Puan Senkronu) */}
       {activeGame === "speed_recall" && (
         <SpeedRecallGame
           cards={effectiveGameCards}
           deckTitle={effectiveDeckTitle}
+          roomCode={activeLiveRoomCode || undefined}
+          initialPlayers={liveRoomPlayers}
           timeLimit={speedRecallTimeLimit}
           onClose={handleExitGame}
           onAwardXP={(amount) => {

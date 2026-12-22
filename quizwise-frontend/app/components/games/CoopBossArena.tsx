@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import RespawnModal from "./RespawnModal";
 import PostGameWeakWords from "./PostGameWeakWords";
-import ClassroomPodiumModal from "./ClassroomPodiumModal";
+import ClassroomPodiumModal, { PodiumParticipant } from "./ClassroomPodiumModal";
 import { saveArenaMistake } from "../../utils/arenaMistakes";
 import { API_BASE } from "../../config";
 import { useAuth } from "../../context/AuthContext";
@@ -45,12 +45,13 @@ export interface CoopBossArenaProps {
   deckTitle?: string;
   className?: string;
   roomCode?: string;
-  initialPlayers?: Array<{ id: string; name: string; avatarUrl?: string }>;
+  initialPlayers?: Array<{ id: string; name: string; avatarUrl?: string; isHost?: boolean }>;
   isHost?: boolean;
   isPaused?: boolean;
   onClose: () => void;
   onAwardXP?: (amount: number, label?: string) => void;
   onAwardGold?: (amount: number) => void;
+  onStandingsChange?: (standings: PodiumParticipant[]) => void;
 }
 
 interface DamageIndicator {
@@ -64,6 +65,7 @@ interface PlayerScoreEntry {
   userId: string;
   name: string;
   avatarUrl?: string;
+  isHost?: boolean;
   totalDamage: number;
   correctCount: number;
 }
@@ -172,13 +174,14 @@ export default function CoopBossArena({
   onClose,
   onAwardXP,
   onAwardGold,
+  onStandingsChange,
 }: CoopBossArenaProps) {
   const { t, language } = useLanguage();
   const { user } = useAuth();
   const { userProfile } = useProfile();
 
   // Gerçek Kullanıcı Kimliği
-  const [fallbackPlayerId, setFallbackPlayerId] = useState<string>("player-local");
+  const [fallbackPlayerId, setFallbackPlayerId] = useState<string>("");
   useEffect(() => {
     try {
       let gid = sessionStorage.getItem("vocaship_guest_player_id");
@@ -187,17 +190,30 @@ export default function CoopBossArena({
         sessionStorage.setItem("vocaship_guest_player_id", gid);
       }
       setFallbackPlayerId(gid);
-    } catch {}
+    } catch {
+      setFallbackPlayerId(`player-${Math.random().toString(36).slice(2, 8)}`);
+    }
   }, []);
 
-  const currentUserId = user?.id || userProfile?.id || fallbackPlayerId;
   const currentUserName =
     userProfile?.full_name ||
     userProfile?.username ||
     user?.fullName ||
     user?.username ||
     t("lb_you", "Sen");
+  const normalizedPlayerKey =
+    (user?.id || userProfile?.id || "").trim() ||
+    (currentUserName && currentUserName !== t("lb_you", "Sen")
+      ? currentUserName.trim().toLowerCase()
+      : fallbackPlayerId);
+  const currentUserId = normalizedPlayerKey;
   const currentUserAvatarUrl = String(userProfile?.avatar_url || "").trim();
+  const normalizedRoomCode = useMemo(
+    () => (roomCode ? normalizePinCode(roomCode, "GAM").trim().toUpperCase() : ""),
+    [roomCode]
+  );
+  const soloSessionIdRef = useRef<string>(`COOP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
+  const stableSessionId = normalizedRoomCode || soloSessionIdRef.current;
 
   // Canlı odada Host dışındaki oyuncular desteyi değiştiremez; yalnızca Host'un destesiyle yarışır
   const isRoomGuest = Boolean(roomCode && !isHost);
@@ -255,6 +271,7 @@ export default function CoopBossArena({
         userId: p.id,
         name: p.name || "Oyuncu",
         avatarUrl: p.avatarUrl || "",
+        isHost: Boolean(p.isHost),
         totalDamage: 0,
         correctCount: 0,
       };
@@ -280,51 +297,91 @@ export default function CoopBossArena({
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
   const victoryTriggeredRef = useRef<boolean>(false);
 
-  // Aktif kullanıcıyı liderlik tablosuna 0 pts ile ekle (mevcut puanını koruyarak)
-  const ensurePlayerInTotals = useCallback(
-    (uid: string, name: string, avatarUrl?: string) => {
-      if (!uid) return;
+  // Aktif veya gelen oyuncuyu puan/isim çakışması olmadan liderlik tablosuna işle
+  const upsertPlayerScore = useCallback(
+    (
+      rawKey: string,
+      name: string,
+      avatarUrl?: string | null,
+      damageDelta = 0,
+      incomingTotal?: number,
+      incomingCorrect?: number,
+      isHostFlag?: boolean
+    ) => {
+      const cleanName = String(name || "").trim() || "Oyuncu";
+      const cleanKey = String(rawKey || "").trim() || cleanName.toLowerCase();
+      if (!cleanKey) return;
+
       setPlayerTotals((prev) => {
-        const existing = prev[uid];
-        if (existing) {
-          if (
-            existing.name === name &&
-            (existing.avatarUrl || "") === (avatarUrl || existing.avatarUrl || "")
-          ) {
-            return prev;
+        const nextMap = { ...prev };
+        let targetKey = cleanKey;
+
+        // Aynı isimle daha önce 0 puanlı geçici/farklı key kaydı varsa tek satırda birleştir
+        if (!nextMap[targetKey]) {
+          const lowerName = cleanName.toLowerCase();
+          const sameNameZeroKey = Object.keys(nextMap).find(
+            (k) =>
+              nextMap[k].name.trim().toLowerCase() === lowerName &&
+              nextMap[k].totalDamage === 0
+          );
+          if (sameNameZeroKey && sameNameZeroKey !== targetKey) {
+            const carriedAvatar = nextMap[sameNameZeroKey].avatarUrl;
+            const carriedHost = nextMap[sameNameZeroKey].isHost;
+            delete nextMap[sameNameZeroKey];
+            nextMap[targetKey] = {
+              userId: targetKey,
+              name: cleanName,
+              avatarUrl: (avatarUrl || carriedAvatar || "").trim(),
+              isHost: Boolean(isHostFlag || carriedHost),
+              totalDamage: 0,
+              correctCount: 0,
+            };
           }
-          return {
-            ...prev,
-            [uid]: {
-              ...existing,
-              name: name || existing.name,
-              avatarUrl: avatarUrl || existing.avatarUrl || "",
-            },
-          };
         }
-        return {
-          ...prev,
-          [uid]: {
-            userId: uid,
-            name: name || "Oyuncu",
-            avatarUrl: avatarUrl || "",
-            totalDamage: 0,
-            correctCount: 0,
-          },
+
+        const existing = nextMap[targetKey];
+        const prevTotal = existing?.totalDamage || 0;
+        const prevCorrect = existing?.correctCount || 0;
+        const computedTotal = Math.max(
+          prevTotal + Math.max(0, damageDelta),
+          typeof incomingTotal === "number" ? incomingTotal : 0
+        );
+        const computedCorrect = Math.max(
+          prevCorrect + (damageDelta > 0 ? 1 : 0),
+          typeof incomingCorrect === "number" ? incomingCorrect : 0
+        );
+
+        nextMap[targetKey] = {
+          userId: targetKey,
+          name: cleanName || existing?.name || "Oyuncu",
+          avatarUrl: String(avatarUrl || existing?.avatarUrl || "").trim(),
+          isHost: Boolean(isHostFlag || existing?.isHost),
+          totalDamage: computedTotal,
+          correctCount: computedCorrect,
         };
+        return nextMap;
       });
     },
     []
   );
 
+  const ensurePlayerInTotals = useCallback(
+    (uid: string, name: string, avatarUrl?: string, isHostFlag?: boolean) => {
+      if (!uid) return;
+      upsertPlayerScore(uid, name, avatarUrl, 0, undefined, undefined, isHostFlag);
+    },
+    [upsertPlayerScore]
+  );
+
   useEffect(() => {
-    ensurePlayerInTotals(currentUserId, currentUserName, currentUserAvatarUrl);
-  }, [currentUserId, currentUserName, currentUserAvatarUrl, ensurePlayerInTotals]);
+    if (!currentUserId) return;
+    ensurePlayerInTotals(currentUserId, currentUserName, currentUserAvatarUrl, isHost);
+  }, [currentUserId, currentUserName, currentUserAvatarUrl, isHost, ensurePlayerInTotals]);
 
   useEffect(() => {
     for (const p of initialPlayers || []) {
       if (p?.id) {
-        ensurePlayerInTotals(p.id, p.name || "Oyuncu", p.avatarUrl || "");
+        ensurePlayerInTotals(p.id, p.name || "Oyuncu", p.avatarUrl || "", Boolean(p.isHost));
       }
     }
   }, [initialPlayers, ensurePlayerInTotals]);
@@ -397,16 +454,33 @@ export default function CoopBossArena({
           );
           if (!cancelled && res.ok) {
             const data = await res.json();
+            const hostIdFromDb = String(data?.host_id || "").trim();
+            if (hostIdFromDb) {
+              ensurePlayerInTotals(
+                hostIdFromDb,
+                String(data?.host_name || "Host"),
+                typeof data?.host_avatar_url === "string" ? data.host_avatar_url : "",
+                true
+              );
+            }
             if (Array.isArray(data?.players)) {
               for (const p of data.players) {
-                if (p?.id) {
-                  ensurePlayerInTotals(
-                    String(p.id),
+                const pk = String(p?.id || p?.player_key || "").trim();
+                if (pk) {
+                  upsertPlayerScore(
+                    pk,
                     String(p.name || "Oyuncu"),
-                    typeof p.avatar_url === "string" ? p.avatar_url : ""
+                    typeof p.avatar_url === "string" ? p.avatar_url : "",
+                    0,
+                    typeof p.total_damage === "number" ? p.total_damage : undefined,
+                    typeof p.correct_count === "number" ? p.correct_count : undefined,
+                    Boolean(p.is_host) || (hostIdFromDb !== "" && pk === hostIdFromDb)
                   );
                 }
               }
+            }
+            if (typeof data?.boss_hp === "number") {
+              setBossHp((prev) => Math.min(prev, Math.max(0, data.boss_hp)));
             }
             if (isRoomGuest) {
               const hostCards = normalizeIncomingCards(data?.deck_cards);
@@ -512,16 +586,14 @@ export default function CoopBossArena({
     avatarUrl: currentUserAvatarUrl,
   };
 
-  // Gerçek Oyuncu Saldırıları, Presence (0 pts katılımcılar) & Host Deste Paylaşımı İçin Supabase Realtime
+  // Tek ve Ortak Supabase Realtime Kanalı (game-room-${roomCode}) — player-attack + presence + room-init
   useEffect(() => {
-    if (!roomCode) return;
-    const normalized = normalizePinCode(roomCode, "GAM");
-    if (!normalized) return;
+    if (!normalizedRoomCode || !currentUserId) return;
 
-    const channelName = `game-room-${normalized.toUpperCase()}-boss`;
+    const channelName = `game-room-${normalizedRoomCode}`;
     const channel = supabase.channel(channelName, {
       config: {
-        presence: { key: currentUserId },
+        presence: { key: `${isHost ? "host" : "player"}:${currentUserId}` },
         broadcast: { self: false },
       },
     });
@@ -533,11 +605,20 @@ export default function CoopBossArena({
         Object.values(state || {}).forEach((entries) => {
           if (!Array.isArray(entries)) return;
           for (const entry of entries) {
-            if (!entry?.userId) continue;
-            ensurePlayerInTotals(
-              String(entry.userId),
+            const pk = String(entry?.playerKey || entry?.userId || entry?.id || "").trim();
+            if (!pk) continue;
+            upsertPlayerScore(
+              pk,
               String(entry.name || "Oyuncu"),
-              typeof entry.avatarUrl === "string" ? entry.avatarUrl : ""
+              typeof entry.avatarUrl === "string" ? entry.avatarUrl : "",
+              0,
+              typeof entry.totalScore === "number"
+                ? entry.totalScore
+                : typeof entry.totalDamage === "number"
+                ? entry.totalDamage
+                : undefined,
+              undefined,
+              entry.role === "host" || Boolean(entry.isHost)
             );
           }
         });
@@ -557,22 +638,36 @@ export default function CoopBossArena({
       }
     };
 
-    channel
-      .on("presence", { event: "sync" }, syncPresencePlayers)
-      .on("presence", { event: "join" }, syncPresencePlayers)
-      .on("broadcast", { event: "boss_attack" }, ({ payload }: { payload: any }) => {
-        if (!payload || typeof payload.damage !== "number") return;
-        const uid = String(payload.userId || "").trim();
-        if (!uid || uid === currentUserId) return;
+    const handleIncomingAttack = (payload: any) => {
+      if (!payload) return;
+      const pkey = String(
+        payload.playerKey || payload.userId || (payload.name ? String(payload.name).trim().toLowerCase() : "")
+      ).trim();
+      if (!pkey || pkey === currentUserId) return;
 
-        const dmg = Number(payload.damage) || 0;
-        const uname = String(payload.studentName || payload.name || "Oyuncu");
-        const uAvatarUrl = typeof payload.avatarUrl === "string" ? payload.avatarUrl : "";
-        const incomingTotal =
-          typeof payload.totalDamage === "number" ? payload.totalDamage : undefined;
-        const incomingCorrect =
-          typeof payload.correctCount === "number" ? payload.correctCount : undefined;
+      const dmg = Math.max(0, Number(payload.damage) || 0);
+      const uname = String(payload.name || payload.studentName || "Oyuncu");
+      const uAvatarUrl = typeof payload.avatarUrl === "string" ? payload.avatarUrl : null;
+      const incomingTotal =
+        typeof payload.totalScore === "number"
+          ? payload.totalScore
+          : typeof payload.totalDamage === "number"
+          ? payload.totalDamage
+          : undefined;
+      const incomingCorrect =
+        typeof payload.correctCount === "number" ? payload.correctCount : undefined;
 
+      upsertPlayerScore(
+        pkey,
+        uname,
+        uAvatarUrl,
+        dmg,
+        incomingTotal,
+        incomingCorrect,
+        Boolean(payload.isHost)
+      );
+
+      if (dmg > 0) {
         setBossHp((prev) => {
           const next = Math.max(0, prev - dmg);
           if (next <= 0) {
@@ -581,36 +676,46 @@ export default function CoopBossArena({
           return next;
         });
 
-        setPlayerTotals((prev) => {
-          const existing = prev[uid];
-          const computedTotal = (existing?.totalDamage || 0) + dmg;
-          const computedCorrect = (existing?.correctCount || 0) + 1;
-          return {
-            ...prev,
-            [uid]: {
-              userId: uid,
-              name: uname || existing?.name || "Oyuncu",
-              avatarUrl: uAvatarUrl || existing?.avatarUrl || "",
-              totalDamage:
-                incomingTotal !== undefined
-                  ? Math.max(computedTotal, incomingTotal)
-                  : computedTotal,
-              correctCount:
-                incomingCorrect !== undefined
-                  ? Math.max(computedCorrect, incomingCorrect)
-                  : computedCorrect,
-            },
-          };
-        });
-
         setBossState("hit");
         setTimeout(() => setBossState("idle"), 300);
+      }
+    };
+
+    channel
+      .on("presence", { event: "sync" }, syncPresencePlayers)
+      .on("presence", { event: "join" }, syncPresencePlayers)
+      .on("broadcast", { event: "player-attack" }, ({ payload }: { payload: any }) => {
+        handleIncomingAttack(payload);
+      })
+      .on("broadcast", { event: "player-score" }, ({ payload }: { payload: any }) => {
+        handleIncomingAttack(payload);
+      })
+      .on("broadcast", { event: "boss_attack" }, ({ payload }: { payload: any }) => {
+        handleIncomingAttack(payload);
       })
       .on("broadcast", { event: "room-init" }, ({ payload }: { payload: any }) => {
         handleDeckBroadcast(payload);
       })
       .on("broadcast", { event: "deck-changed" }, ({ payload }: { payload: any }) => {
         handleDeckBroadcast(payload);
+      })
+      .on("broadcast", { event: "request_state" }, () => {
+        if (!isHost) return;
+        const shared: SharedRoomDeckCard[] = sanitizeSharedCards(latestDeckRef.current.cards);
+        channel
+          .send({
+            type: "broadcast",
+            event: "room-init",
+            payload: {
+              hostId: latestUserRef.current.userId,
+              hostName: latestUserRef.current.name,
+              mode: "coop_boss",
+              status: "running",
+              deckTitle: latestDeckRef.current.title,
+              deckCards: shared,
+            },
+          })
+          .catch(() => {});
       })
       .on("broadcast", { event: "request_deck" }, () => {
         if (!isHost) return;
@@ -632,10 +737,15 @@ export default function CoopBossArena({
         if (subStatus === "SUBSCRIBED") {
           try {
             await channel.track({
+              id: latestUserRef.current.userId,
+              playerKey: latestUserRef.current.userId,
               userId: latestUserRef.current.userId,
               name: latestUserRef.current.name,
               avatarUrl: latestUserRef.current.avatarUrl,
               role: isHost ? "host" : "player",
+              status: "running",
+              mode: "coop_boss",
+              deckTitle: latestDeckRef.current.title,
             });
           } catch {}
 
@@ -647,6 +757,10 @@ export default function CoopBossArena({
                   type: "broadcast",
                   event: "room-init",
                   payload: {
+                    hostId: latestUserRef.current.userId,
+                    hostName: latestUserRef.current.name,
+                    mode: "coop_boss",
+                    status: "running",
                     deckTitle: latestDeckRef.current.title,
                     deckCards: shared,
                   },
@@ -658,7 +772,7 @@ export default function CoopBossArena({
               .send({
                 type: "broadcast",
                 event: "request_deck",
-                payload: { userId: currentUserId },
+                payload: { playerKey: currentUserId },
               })
               .catch(() => {});
           }
@@ -671,7 +785,71 @@ export default function CoopBossArena({
         supabase.removeChannel(channel);
       } catch {}
     };
-  }, [roomCode, currentUserId, isHost, handleVictory, normalizeIncomingCards, ensurePlayerInTotals]);
+  }, [normalizedRoomCode, currentUserId, isHost, handleVictory, normalizeIncomingCards, upsertPlayerScore]);
+
+  // Backend yedek senkronu (2.5sn): Realtime paketi kaçsa bile tüm oyuncuların puanı ve ortak Boss HP kesin eşlenir
+  useEffect(() => {
+    if (!normalizedRoomCode || isVictory) return;
+    let cancelled = false;
+    const syncScoresFromBackend = async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(normalizedRoomCode)}`,
+          { cache: "no-store" }
+        );
+        if (cancelled || !res.ok) return;
+        const data = await res.json();
+        if (!data?.exists) return;
+        if (Array.isArray(data.players)) {
+          const hostIdFromDb = String(data?.host_id || "").trim();
+          for (const p of data.players) {
+            const pk = String(p?.id || p?.player_key || "").trim();
+            if (!pk) continue;
+            upsertPlayerScore(
+              pk,
+              String(p.name || "Oyuncu"),
+              typeof p.avatar_url === "string" ? p.avatar_url : "",
+              0,
+              typeof p.total_damage === "number" ? p.total_damage : undefined,
+              typeof p.correct_count === "number" ? p.correct_count : undefined,
+              Boolean(p.is_host) || (hostIdFromDb !== "" && pk === hostIdFromDb)
+            );
+          }
+        }
+        if (typeof data.boss_hp === "number") {
+          setBossHp((prev) => {
+            const next = Math.min(prev, Math.max(0, data.boss_hp));
+            if (next <= 0) handleVictory();
+            return next;
+          });
+        }
+      } catch {}
+    };
+
+    const interval = setInterval(syncScoresFromBackend, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [normalizedRoomCode, isVictory, upsertPlayerScore, handleVictory]);
+
+  // Tüm oyuncuların toplam hasarı arttıkça ortak Boss HP barını tutarlı tut
+  const totalTeamDamage = useMemo(
+    () => Object.values(playerTotals).reduce((sum, p) => sum + (p.totalDamage || 0), 0),
+    [playerTotals]
+  );
+
+  useEffect(() => {
+    if (totalTeamDamage <= 0) return;
+    const expectedHp = Math.max(0, MAX_BOSS_HP - totalTeamDamage);
+    setBossHp((prev) => {
+      const next = Math.min(prev, expectedHp);
+      if (next <= 0 && !victoryTriggeredRef.current) {
+        handleVictory();
+      }
+      return next;
+    });
+  }, [totalTeamDamage, handleVictory]);
 
   // Sıralı Canlı Liderlik Listesi (Yüksek puandan düşüğe; 0 pts dahil tüm bağlı oyuncular)
   const rankedPlayers = useMemo(() => {
@@ -687,6 +865,26 @@ export default function CoopBossArena({
     const idx = rankedPlayers.findIndex((p) => p.userId === currentUserId);
     return idx >= 0 ? idx + 1 : 1;
   }, [rankedPlayers, currentUserId]);
+
+  const podiumParticipants: PodiumParticipant[] = useMemo(
+    () =>
+      rankedPlayers.map((p, idx) => ({
+        id: p.userId,
+        name: p.name,
+        avatarUrl: p.avatarUrl,
+        score: p.totalDamage,
+        rank: idx + 1,
+        isHost: Boolean(p.isHost),
+        isCurrentUser: p.userId === currentUserId,
+      })),
+    [rankedPlayers, currentUserId]
+  );
+
+  useEffect(() => {
+    if (onStandingsChange) {
+      onStandingsChange(podiumParticipants);
+    }
+  }, [podiumParticipants, onStandingsChange]);
 
   // Geçerli kartlar
   const validCards = useMemo(
@@ -775,37 +973,65 @@ export default function CoopBossArena({
         return next;
       });
 
-      setPlayerTotals((prev) => ({
-        ...prev,
-        [currentUserId]: {
-          userId: currentUserId,
-          name: currentUserName,
-          avatarUrl: currentUserAvatarUrl,
-          totalDamage: nextTotalDamage,
-          correctCount: nextCorrectCount,
-        },
-      }));
+      upsertPlayerScore(
+        currentUserId,
+        currentUserName,
+        currentUserAvatarUrl || null,
+        damage,
+        nextTotalDamage,
+        nextCorrectCount,
+        isHost
+      );
 
-      // Odadaki diğer gerçek oyunculara & host'a tekil toplam puanıyla anında yayınla
+      const broadcastPayload = {
+        playerKey: currentUserId,
+        name: currentUserName,
+        avatarUrl: currentUserAvatarUrl || null,
+        isHost,
+        damage,
+        totalDamage: nextTotalDamage,
+        totalScore: nextTotalDamage,
+        correctCount: nextCorrectCount,
+        timestamp: Date.now(),
+      };
+
+      // 1. Ortak Supabase Realtime kanalına 'player-attack' & 'player-score' ile anında yayın yap
       if (realtimeChannelRef.current) {
         realtimeChannelRef.current
           .send({
             type: "broadcast",
-            event: "boss_attack",
-            payload: {
-              id: `hit-${Date.now()}-${Math.random()}`,
-              userId: currentUserId,
-              studentName: currentUserName,
-              avatarUrl: currentUserAvatarUrl,
-              damage,
-              totalDamage: nextTotalDamage,
-              correctCount: nextCorrectCount,
-              isCrit,
-              word: activeCard.word,
-              timestamp: Date.now(),
-            },
+            event: "player-attack",
+            payload: broadcastPayload,
           })
           .catch(() => {});
+        realtimeChannelRef.current
+          .send({
+            type: "broadcast",
+            event: "player-score",
+            payload: broadcastPayload,
+          })
+          .catch(() => {});
+      }
+
+      // 2. Merkezi Backend / Supabase DB'ye de kaydet (WebSocket kopması / geç katılım güvencesi)
+      if (normalizedRoomCode) {
+        fetch(
+          `${API_BASE}/api/v1/gamification/lobby/${encodeURIComponent(normalizedRoomCode)}/attack`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              player_key: currentUserId,
+              name: currentUserName,
+              avatar_url: currentUserAvatarUrl || null,
+              is_host: isHost,
+              damage,
+              total_damage: nextTotalDamage,
+              total_score: nextTotalDamage,
+              correct_count: nextCorrectCount,
+            }),
+          }
+        ).catch(() => {});
       }
 
       if (soundEnabled) {
@@ -920,10 +1146,13 @@ export default function CoopBossArena({
             <ClassroomPodiumModal
               isOpen={showPodium}
               onClose={() => setShowPodium(false)}
-              sessionId={`coop-boss-${Date.now()}`}
+              sessionId={stableSessionId}
+              roomCode={normalizedRoomCode || undefined}
               gameTitle={t("game_coop_podium_title", "🐉 Sınıfça Ortak Boss Baskını")}
               currentUserRank={currentUserRank}
+              currentUserId={currentUserId}
               currentUserName={currentUserName}
+              participants={podiumParticipants}
             />
           )}
         </div>
@@ -1293,6 +1522,11 @@ export default function CoopBossArena({
                     >
                       {player.name}
                     </span>
+                    {player.isHost && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-[9px] font-black text-amber-300 shrink-0">
+                        👑 Host
+                      </span>
+                    )}
                   </div>
 
                   <span

@@ -1154,15 +1154,16 @@ def claim_game_rewards(
 ) -> Dict[str, Any]:
     from app.services.gamification_service import get_or_create_user, calculate_level_info
 
-    actual_user_id = user_id or "default_user_001"
-    claim_key = f"{session_id}:{actual_user_id}"
+    actual_user_id = str(user_id or "default_user_001").strip()
+    norm_session_id = str(session_id or "").strip().upper()
+    claim_key = f"{norm_session_id}:{actual_user_id}"
 
     # Anti-cheat: Mükerrer talep kontrolü (Memory Cache)
     if claim_key in CLAIMED_SESSION_REWARDS:
         prev = CLAIMED_SESSION_REWARDS[claim_key]
         return {
             "success": True,
-            "session_id": session_id,
+            "session_id": norm_session_id,
             "user_id": actual_user_id,
             "rank": rank,
             "awarded_xp": prev["xp"],
@@ -1175,10 +1176,10 @@ def claim_game_rewards(
             "already_claimed": True
         }
 
-    # Anti-cheat: DB Session Rewards Check
+    # Anti-cheat: DB Session Rewards & shared_items Persistent Check
     if db:
         try:
-            res = db.table("session_rewards").select("*").eq("session_id", session_id).eq("user_id", actual_user_id).execute()
+            res = db.table("session_rewards").select("*").eq("session_id", norm_session_id).eq("user_id", actual_user_id).execute()
             if res and res.data and len(res.data) > 0:
                 row = res.data[0]
                 CLAIMED_SESSION_REWARDS[claim_key] = {
@@ -1191,7 +1192,7 @@ def claim_game_rewards(
                 }
                 return {
                     "success": True,
-                    "session_id": session_id,
+                    "session_id": norm_session_id,
                     "user_id": actual_user_id,
                     "rank": rank,
                     "awarded_xp": row["xp"],
@@ -1205,6 +1206,42 @@ def claim_game_rewards(
                 }
         except Exception as e:
             print(f"[DB Session Check]: {e}")
+
+        try:
+            shared_res = (
+                db.table("shared_items")
+                .select("*")
+                .eq("pin", claim_key)
+                .eq("item_type", "claimed_reward")
+                .limit(1)
+                .execute()
+            )
+            if shared_res and shared_res.data and len(shared_res.data) > 0:
+                saved = shared_res.data[0].get("payload") or {}
+                CLAIMED_SESSION_REWARDS[claim_key] = {
+                    "xp": int(saved.get("xp") or 0),
+                    "coins": int(saved.get("coins") or 0),
+                    "key": saved.get("key"),
+                    "key_name": saved.get("key_name"),
+                    "new_total_xp": int(saved.get("new_total_xp") or 0),
+                    "new_coins": int(saved.get("new_coins") or 0),
+                }
+                return {
+                    "success": True,
+                    "session_id": norm_session_id,
+                    "user_id": actual_user_id,
+                    "rank": rank,
+                    "awarded_xp": int(saved.get("xp") or 0),
+                    "awarded_gold": int(saved.get("coins") or 0),
+                    "awarded_key": saved.get("key"),
+                    "key_name": saved.get("key_name"),
+                    "new_total_xp": int(saved.get("new_total_xp") or 0),
+                    "new_coins": int(saved.get("new_coins") or 0),
+                    "message": "Bu yarışmanın ödülleri daha önce güvenle cüzdanınıza aktarılmıştır.",
+                    "already_claimed": True
+                }
+        except Exception:
+            pass
 
     # Dereceye Göre Dağıtım Hesabı
     rule = REWARD_RULES.get(rank, DEFAULT_PARTICIPATION_REWARD)
@@ -1249,7 +1286,7 @@ def claim_game_rewards(
             db.table("users").update(update_payload).eq("id", user["id"]).execute()
             db.table("session_rewards").insert({
                 "id": str(uuid.uuid4()),
-                "session_id": session_id,
+                "session_id": norm_session_id,
                 "user_id": actual_user_id,
                 "rank": rank,
                 "xp": xp_to_add,
@@ -1259,6 +1296,28 @@ def claim_game_rewards(
             }).execute()
         except Exception as e:
             print(f"[DB Reward Update Error]: {e}")
+
+        try:
+            db.table("shared_items").insert({
+                "pin": claim_key,
+                "item_type": "claimed_reward",
+                "item_id": actual_user_id,
+                "title": f"{norm_session_id} reward",
+                "payload": {
+                    "session_id": norm_session_id,
+                    "user_id": actual_user_id,
+                    "rank": rank,
+                    "xp": xp_to_add,
+                    "coins": coins_to_add,
+                    "key": key_reward,
+                    "key_name": key_name,
+                    "new_total_xp": new_total_xp,
+                    "new_coins": new_coins,
+                },
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }).execute()
+        except Exception:
+            pass
 
     # Önbelleğe kaydet (Anti-cheat)
     CLAIMED_SESSION_REWARDS[claim_key] = {

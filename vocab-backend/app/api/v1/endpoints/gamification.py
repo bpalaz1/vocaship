@@ -188,6 +188,7 @@ class LiveLobbySyncRequest(BaseModel):
     room_code: Optional[str] = None
     host_id: Optional[str] = None
     host_name: Optional[str] = None
+    host_avatar_url: Optional[str] = None
     mode: str = "coop_boss"
     duration_goal: str = "boss_barrage"
     room_name: str = "Sosyal Oyun Odası"
@@ -201,6 +202,7 @@ class LiveLobbyJoinRequest(BaseModel):
     name: str
     avatar: str = ""
     avatar_url: Optional[str] = None
+    is_host: Optional[bool] = False
     mode: Optional[str] = None
 
 
@@ -208,17 +210,38 @@ class LiveLobbyLeaveRequest(BaseModel):
     player_id: str
 
 
+class LiveLobbyAttackRequest(BaseModel):
+    player_key: str
+    name: str
+    avatar_url: Optional[str] = None
+    is_host: Optional[bool] = False
+    damage: int = 0
+    total_damage: Optional[int] = None
+    total_score: Optional[int] = None
+    correct_count: Optional[int] = None
+
+
 def _merge_players(base_players: List[Dict[str, Any]], incoming_players: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     merged: Dict[str, Dict[str, Any]] = {}
     for p in base_players or []:
-        pid = str(p.get("id") or "").strip()
+        pid = str(p.get("id") or p.get("player_key") or "").strip()
         if pid:
             merged[pid] = dict(p)
     for p in incoming_players or []:
-        pid = str(p.get("id") or "").strip()
+        pid = str(p.get("id") or p.get("player_key") or "").strip()
         if pid:
             prev = merged.get(pid, {})
-            merged[pid] = {**prev, **p, "id": pid}
+            prev_dmg = int(prev.get("total_damage") or 0)
+            new_dmg = int(p.get("total_damage") or 0)
+            prev_cnt = int(prev.get("correct_count") or 0)
+            new_cnt = int(p.get("correct_count") or 0)
+            merged[pid] = {
+                **prev,
+                **p,
+                "id": pid,
+                "total_damage": max(prev_dmg, new_dmg),
+                "correct_count": max(prev_cnt, new_cnt),
+            }
     return list(merged.values())
 
 
@@ -294,6 +317,10 @@ def _resolve_existing_lobby(room_code: str) -> Optional[Dict[str, Any]]:
         newer = dict(db_lobby if db_ts >= mem_ts else mem_lobby)
         older = mem_lobby if db_ts >= mem_ts else db_lobby
         newer["players"] = _merge_players(older.get("players", []), newer.get("players", []))
+        total_team_dmg = sum(int(p.get("total_damage") or 0) for p in newer["players"])
+        db_hp = int(db_lobby.get("boss_hp") if db_lobby.get("boss_hp") is not None else 10000)
+        mem_hp = int(mem_lobby.get("boss_hp") if mem_lobby.get("boss_hp") is not None else 10000)
+        newer["boss_hp"] = max(0, min(db_hp, mem_hp, 10000 - total_team_dmg))
         LIVE_GAME_LOBBIES[code] = newer
         return newer
 
@@ -341,22 +368,63 @@ def _sanitize_deck_cards(raw_cards: Optional[List[Dict[str, Any]]]) -> List[Dict
     return sanitized
 
 
+def _ensure_host_in_players(
+    players: List[Dict[str, Any]],
+    host_id: Optional[str],
+    host_name: Optional[str],
+    host_avatar_url: Optional[str],
+    now_iso: str,
+) -> List[Dict[str, Any]]:
+    hid = str(host_id or "").strip()
+    if not hid:
+        return players
+    updated = list(players or [])
+    existing = next((p for p in updated if str(p.get("id") or "") == hid), None)
+    if existing:
+        existing["is_host"] = True
+        if host_name:
+            existing["name"] = str(host_name).strip()[:32]
+        if host_avatar_url:
+            existing["avatar_url"] = str(host_avatar_url).strip()
+        existing["last_seen"] = now_iso
+    else:
+        updated.append(
+            {
+                "id": hid,
+                "name": str(host_name or "Host").strip()[:32],
+                "avatar_url": str(host_avatar_url or "").strip(),
+                "is_host": True,
+                "total_damage": 0,
+                "correct_count": 0,
+                "status": "ready",
+                "joined_at": now_iso,
+                "last_seen": now_iso,
+            }
+        )
+    return updated
+
+
 @router.post("/lobby/create", status_code=status.HTTP_200_OK)
 async def create_live_lobby(payload: LiveLobbySyncRequest):
     """Her yeni oyun lobisi veya yenileme için benzersiz, çakışmasız GAM-XXXX oda kodu üretir ve kaydeder."""
     code = generate_game_pin()
     now_iso = datetime.now(timezone.utc).isoformat()
+    initial_players = _ensure_host_in_players(
+        [], payload.host_id, payload.host_name, payload.host_avatar_url, now_iso
+    )
     lobby: Dict[str, Any] = {
         "room_code": code,
         "host_id": payload.host_id or "",
         "host_name": payload.host_name or "",
+        "host_avatar_url": payload.host_avatar_url or "",
         "mode": payload.mode or "coop_boss",
         "duration_goal": payload.duration_goal or "boss_barrage",
         "room_name": payload.room_name or "Sosyal Oyun Odası",
         "status": "lobby",
+        "boss_hp": 10000,
         "deck_title": payload.deck_title or "",
         "deck_cards": _sanitize_deck_cards(payload.deck_cards),
-        "players": [],
+        "players": initial_players,
         "created_at": now_iso,
         "updated_at": now_iso,
     }
@@ -385,6 +453,7 @@ async def sync_live_lobby(payload: LiveLobbySyncRequest):
         "duration_goal": payload.duration_goal or "boss_barrage",
         "room_name": payload.room_name or "Sosyal Oyun Odası",
         "status": "lobby",
+        "boss_hp": 10000,
         "deck_title": "",
         "deck_cards": [],
         "players": [],
@@ -396,6 +465,15 @@ async def sync_live_lobby(payload: LiveLobbySyncRequest):
         lobby["host_id"] = payload.host_id
     if payload.host_name:
         lobby["host_name"] = payload.host_name
+    if payload.host_avatar_url:
+        lobby["host_avatar_url"] = payload.host_avatar_url
+    lobby["players"] = _ensure_host_in_players(
+        lobby.get("players") or [],
+        lobby.get("host_id"),
+        lobby.get("host_name"),
+        lobby.get("host_avatar_url"),
+        now_iso,
+    )
     lobby["mode"] = payload.mode or lobby.get("mode") or "coop_boss"
     lobby["duration_goal"] = payload.duration_goal or lobby.get("duration_goal") or "boss_barrage"
     if payload.room_name:
@@ -474,6 +552,90 @@ async def join_live_lobby(room_code: str, payload: LiveLobbyJoinRequest):
     LIVE_GAME_LOBBIES[code] = lobby
     _save_lobby_to_db(code, lobby)
     return {"exists": True, "joined": True, **lobby}
+
+
+@router.post("/lobby/{room_code}/attack", status_code=status.HTTP_200_OK)
+async def record_live_lobby_attack(room_code: str, payload: LiveLobbyAttackRequest):
+    """Oyuncunun Boss'a vurduğu hasarı merkezi oda kaydına işler ve ortak Boss HP ile güncel sıralamayı döner."""
+    code = normalize_pin_code(room_code, default_prefix="GAM")
+    lobby = _resolve_existing_lobby(code)
+    if not lobby:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Oda bulunamadı ({code}).",
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    pkey = str(payload.player_key or "").strip() or str(payload.name or "player").strip().lower()
+    pname = str(payload.name or "").strip()[:32] or "Oyuncu"
+    pavatar_url = str(payload.avatar_url or "").strip()
+    dmg = max(0, int(payload.damage or 0))
+
+    players: List[Dict[str, Any]] = list(lobby.get("players") or [])
+    existing_player = next(
+        (p for p in players if str(p.get("id") or "") == pkey),
+        None,
+    )
+    if existing_player is None:
+        # Aynı isimle 0 puanlı geçici kayıt varsa birleştir
+        lower_name = pname.lower()
+        existing_player = next(
+            (
+                p
+                for p in players
+                if str(p.get("name") or "").strip().lower() == lower_name
+                and int(p.get("total_damage") or 0) == 0
+            ),
+            None,
+        )
+
+    reported_total = (
+        int(payload.total_score)
+        if payload.total_score is not None
+        else int(payload.total_damage or 0)
+    )
+    is_host_flag = bool(payload.is_host) or (str(lobby.get("host_id") or "") == pkey)
+
+    if existing_player is not None:
+        prev_total = int(existing_player.get("total_damage") or 0)
+        prev_cnt = int(existing_player.get("correct_count") or 0)
+        next_total = max(prev_total + dmg, reported_total)
+        next_cnt = max(prev_cnt + (1 if dmg > 0 else 0), int(payload.correct_count or 0))
+        existing_player["id"] = pkey
+        existing_player["name"] = pname
+        existing_player["is_host"] = bool(existing_player.get("is_host")) or is_host_flag
+        if pavatar_url:
+            existing_player["avatar_url"] = pavatar_url
+        existing_player["total_damage"] = next_total
+        existing_player["correct_count"] = next_cnt
+        existing_player["status"] = "in_game"
+        existing_player["last_seen"] = now_iso
+    else:
+        next_total = max(dmg, reported_total)
+        next_cnt = max(1 if dmg > 0 else 0, int(payload.correct_count or 0))
+        players.append(
+            {
+                "id": pkey,
+                "name": pname,
+                "avatar_url": pavatar_url,
+                "is_host": is_host_flag,
+                "total_damage": next_total,
+                "correct_count": next_cnt,
+                "status": "in_game",
+                "joined_at": now_iso,
+                "last_seen": now_iso,
+            }
+        )
+
+    total_team_damage = sum(int(p.get("total_damage") or 0) for p in players)
+    prev_hp = int(lobby.get("boss_hp") if lobby.get("boss_hp") is not None else 10000)
+    lobby["players"] = players
+    lobby["boss_hp"] = max(0, min(prev_hp, 10000 - total_team_damage))
+    lobby["updated_at"] = now_iso
+
+    LIVE_GAME_LOBBIES[code] = lobby
+    _save_lobby_to_db(code, lobby)
+    return {"exists": True, "boss_hp": lobby["boss_hp"], "players": lobby["players"]}
 
 
 @router.post("/lobby/{room_code}/leave", status_code=status.HTTP_200_OK)

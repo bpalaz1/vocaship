@@ -37,27 +37,62 @@ const FALLBACK_DEFAULT = { xp: 20, coins: 10 };
  * İstemci doğrudan XP/Altın miktarı belirleyemez; yalnızca sessionId ve rank iletir.
  * Sunucu tarafında oturum ve mükerrerlik (anti-cheat) doğrulanıp bakiye güvenle artırılır.
  */
+export function getRewardClaimStorageKey(sessionId: string, userId: string): string {
+  const cleanSession = String(sessionId || "").trim().toUpperCase();
+  const cleanUser = String(userId || "current_user").trim();
+  return `vocaship_claimed_reward_${cleanSession}_${cleanUser}`;
+}
+
+export function getStoredClaimedReward(
+  sessionId: string,
+  userId: string
+): AwardGameRewardsResult | null {
+  if (typeof window === "undefined" || !sessionId) return null;
+  const primaryKey = getRewardClaimStorageKey(sessionId, userId);
+  const legacyKey = `vocaship_reward_claimed_${sessionId}_${userId}`;
+  const raw = localStorage.getItem(primaryKey) || localStorage.getItem(legacyKey);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return { ...parsed, alreadyClaimed: true };
+  } catch {
+    return {
+      success: true,
+      sessionId,
+      userId,
+      rank: 1,
+      awardedXP: 0,
+      awardedGold: 0,
+      newTotalXP: 0,
+      newCoins: 0,
+      message: pickUiText({
+        tr: "Bu yarışmanın ödüllerini daha önce aldınız.",
+        en: "You have already claimed rewards for this competition.",
+      }),
+      alreadyClaimed: true,
+    };
+  }
+}
+
 export async function awardGameRewards({
   sessionId,
   rank,
   userId = "current_user",
   gameMode = "live_arena",
 }: AwardGameRewardsParams): Promise<AwardGameRewardsResult> {
-  const claimKey = `vocaship_reward_claimed_${sessionId}_${userId}`;
+  const cleanSession = String(sessionId || "").trim().toUpperCase();
+  const cleanUser = String(userId || "current_user").trim();
+  const claimKey = getRewardClaimStorageKey(cleanSession, cleanUser);
+  const legacyKey = `vocaship_reward_claimed_${cleanSession}_${cleanUser}`;
 
-  // 1. İstemci Ön Kontrolü (Hızlı Anti-Cheat kontrolü)
-  if (typeof window !== "undefined") {
-    const localClaimed = localStorage.getItem(claimKey);
-    if (localClaimed) {
-      try {
-        const parsed = JSON.parse(localClaimed);
-        return {
-          ...parsed,
-          alreadyClaimed: true,
-          message: pickUiText({ tr: "Bu yarışmanın ödüllerini daha önce aldınız.", en: "You have already claimed rewards for this competition.", de: "Sie haben die Belohnungen für diesen Wettbewerb bereits erhalten.", es: "Ya has reclamado las recompensas de esta competición.", fr: "Vous avez déjà réclamé les récompenses de cette compétition.", it: "Hai già riscattato le ricompense per questa competizione.", ru: "Вы уже получили награды за это соревнование." }),
-        };
-      } catch {}
-    }
+  // 1. İstemci Ön Kontrolü (Tek seferlik ödül kilidi)
+  const existingLocal = getStoredClaimedReward(cleanSession, cleanUser);
+  if (existingLocal) {
+    return {
+      ...existingLocal,
+      alreadyClaimed: true,
+      message: pickUiText({ tr: "Bu yarışmanın ödüllerini daha önce aldınız.", en: "You have already claimed rewards for this competition.", de: "Sie haben die Belohnungen für diesen Wettbewerb bereits erhalten.", es: "Ya has reclamado las recompensas de esta competición.", fr: "Vous avez déjà réclamé les récompenses de cette compétition.", it: "Hai già riscattato le ricompense per questa competizione.", ru: "Вы уже получили награды за это соревнование." }),
+    };
   }
 
   // 2. Sunucu Tarafı Güvenli Doğrulama ve Bakiye Artırma
@@ -66,8 +101,8 @@ export async function awardGameRewards({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        session_id: sessionId,
-        user_id: userId,
+        session_id: cleanSession,
+        user_id: cleanUser,
         rank: rank,
         game_mode: gameMode,
       }),
@@ -93,6 +128,7 @@ export async function awardGameRewards({
       // Cüzdan & XP Bildirimlerini Güncelle
       if (typeof window !== "undefined") {
         localStorage.setItem(claimKey, JSON.stringify(result));
+        localStorage.setItem(legacyKey, JSON.stringify(result));
 
         if (!result.alreadyClaimed) {
           // Canlı XP float balonu
@@ -155,6 +191,7 @@ export async function awardGameRewards({
 
   if (typeof window !== "undefined") {
     localStorage.setItem(claimKey, JSON.stringify(offlineResult));
+    localStorage.setItem(legacyKey, JSON.stringify(offlineResult));
 
     window.dispatchEvent(
       new CustomEvent("quizwise_floating_xp", {
