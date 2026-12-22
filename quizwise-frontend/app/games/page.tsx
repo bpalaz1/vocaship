@@ -40,7 +40,7 @@ import { useAppTheme } from "../context/ThemeContext";
 import AvatarPickerModal from "../components/profile/AvatarPickerModal";
 import GameCard, { GameCardItem } from "../components/games/GameCard";
 import GameModeSelectModal from "../components/games/GameModeSelectModal";
-import { normalizePinCode } from "../utils/pinCodes";
+import { normalizePinCode, parsePinPrefix } from "../utils/pinCodes";
 import JoinCodeModal from "../components/games/JoinCodeModal";
 import LiveGameJoinOverlay from "../components/games/LiveGameJoinOverlay";
 import ChestShopModal from "../components/shop/ChestShopModal";
@@ -249,6 +249,7 @@ export default function GamesPage() {
   const [selectedModeForDialog, setSelectedModeForDialog] = useState<GameMode | null>(null);
   const [isJoinCodeModalOpen, setIsJoinCodeModalOpen] = useState(false);
   const [initialJoinCode, setInitialJoinCode] = useState("");
+  const [quickRoomCode, setQuickRoomCode] = useState("");
   const [joinedLiveRoom, setJoinedLiveRoom] = useState<{
     roomCode: string;
     mode?: string | null;
@@ -556,6 +557,37 @@ export default function GamesPage() {
     }
   };
 
+  // Hızlı Oda Kodu ile Katıl (🔑 üst bar input'u)
+  const handleQuickJoinRoom = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const rawTrimmed = quickRoomCode.trim().toUpperCase();
+    if (!rawTrimmed) return;
+
+    const cleanCode = normalizePinCode(rawTrimmed, "GAM");
+    const parsed = parsePinPrefix(cleanCode);
+    setQuickRoomCode("");
+
+    if (parsed.prefix === "CLS") {
+      router.push(`/classroom?joinCode=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "CLB") {
+      router.push(`/events/${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "WRD") {
+      router.push(`/?join=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+    if (parsed.prefix === "STR") {
+      router.push(`/reading?join=${encodeURIComponent(parsed.normalized)}`);
+      return;
+    }
+
+    setJoinedLiveRoom({ roomCode: cleanCode, mode: null });
+    router.push(`/games?join=${encodeURIComponent(cleanCode)}`);
+  };
+
   // Oyundan Çıkış
   const handleExitGame = () => {
     setActiveGame(null);
@@ -775,9 +807,52 @@ export default function GamesPage() {
         </aside>
 
         {/* ======================================================================= */}
-        {/* SAĞ SÜTUN - DOĞRUDAN TAM EKRAN 3x2 OYUN VİTRİNİ                        */}
+        {/* SAĞ SÜTUN - HIZLI ODA KODU ÇUBUĞU + 3x2 OYUN VİTRİNİ                    */}
         {/* ======================================================================= */}
-        <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col">
+        <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-3">
+          {/* 🔑 Oda Kodu ile Katıl Kompakt Yatay Çubuğu */}
+          <form
+            onSubmit={handleQuickJoinRoom}
+            className={`shrink-0 rounded-2xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm transition-colors ${
+              isDark
+                ? "bg-slate-900/90 border-slate-800 text-slate-100"
+                : "bg-[#f8fafc] border-slate-300 text-slate-900"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-base shrink-0">🔑</span>
+              <span className={`text-xs sm:text-sm font-black tracking-tight whitespace-nowrap ${isDark ? "text-white" : "text-slate-900"}`}>
+                {t("game_quick_join_title", language === "tr" ? "Oda Kodu ile Katıl" : "Join with Room Code")}
+              </span>
+              <span className={`hidden md:inline text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                {t("game_quick_join_sub", language === "tr" ? "QR okutmadan canlı oyuna hemen bağlan" : "Enter a live room PIN to join instantly")}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <input
+                type="text"
+                value={quickRoomCode}
+                maxLength={10}
+                onChange={(e) => setQuickRoomCode(e.target.value.toUpperCase())}
+                placeholder={t("game_quick_join_ph", "Örn: GAM-8M4X")}
+                className={`flex-1 sm:w-44 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-mono font-bold tracking-wider uppercase outline-none transition ${
+                  isDark
+                    ? "bg-slate-950 border-slate-700 text-white placeholder-slate-500 focus:border-indigo-400"
+                    : "bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-indigo-500"
+                }`}
+              />
+              <button
+                type="submit"
+                disabled={!quickRoomCode.trim()}
+                data-theme-preserve="dark"
+                className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <span>{t("game_quick_join_btn", language === "tr" ? "Oyuna Katıl →" : "Join Game →")}</span>
+              </button>
+            </div>
+          </form>
+
           {/* Bütünleşik Sessiz Altın Köprüsü Yüzen Bildirim */}
           {claimedRewardBanner && claimedRewardBanner.total > 0 && (
             <div className="fixed top-20 right-4 z-40 max-w-md p-3.5 rounded-2xl bg-slate-900/95 border border-amber-500/50 shadow-2xl shadow-amber-500/20 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top duration-300 backdrop-blur-md">
@@ -809,7 +884,7 @@ export default function GamesPage() {
           )}
 
           {/* 6 Çekirdek Oyun Modu (Tam Ekran 3x2 Izgara) */}
-          <div className="h-full min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 gap-3 lg:gap-4">
+          <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 gap-3 lg:gap-4">
             {coreGames.map((game) => (
               <GameCard
                 key={game.id}
