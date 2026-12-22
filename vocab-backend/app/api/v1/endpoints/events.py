@@ -556,7 +556,8 @@ def discover_events(
     only_free: bool = Query(False, description="Yalnızca ücretsiz (price == 0) kulüpler"),
     has_spots: bool = Query(False, description="Kontenjanı dolmamış kulüpler"),
     max_duration: Optional[int] = Query(None, ge=1, description="Maksimum oturum süresi (dakika, örn: 30)"),
-    pricing: Optional[str] = Query(None, description="Ücret filtresi: all | free | paid"),
+    price_filter: Optional[str] = Query(None, description="Ücret filtresi: all | free | paid"),
+    pricing: Optional[str] = Query(None, description="Ücret filtresi takma adı: all | free | paid"),
     search: Optional[str] = Query(None, description="Başlık, konu, metin veya organizatör araması"),
     user_id: Optional[str] = Query(None, description="Opsiyonel mevcut kullanıcı kimliği (kayıt/bilet durumu için)"),
     db: Any = Depends(get_db),
@@ -597,7 +598,7 @@ def discover_events(
     clean_type = (club_type or "").strip().lower()
     clean_time = (time_filter or "all").strip().lower()
     clean_age = (age_group or "all").strip().lower()
-    clean_pricing = (pricing or "all").strip().lower()
+    clean_pricing = (price_filter or pricing or "all").strip().lower()
     raw_topic_param = topic_tag if (topic_tag and topic_tag.strip()) else topic
     clean_topic = canonicalize_topic_tag(raw_topic_param) if raw_topic_param else "general"
     clean_search = (search or "").strip().lower()

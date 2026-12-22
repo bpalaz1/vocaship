@@ -455,6 +455,104 @@ class ClassroomSandboxConfirmRequest(BaseModel):
     session_id: Optional[str] = None
 
 
+class MarketplaceCheckoutRequest(BaseModel):
+    user_id: str
+    source_type: Literal["classroom", "event"] = "classroom"
+    source_id: str
+    payment_choice: Literal["per_session", "monthly", "ticket"] = "per_session"
+    session_id: Optional[str] = None
+
+
+class MarketplaceSandboxConfirmRequest(BaseModel):
+    transaction_id: Optional[str] = None
+    user_id: Optional[str] = None
+    source_type: Literal["classroom", "event"] = "classroom"
+    source_id: Optional[str] = None
+    class_id: Optional[str] = None
+    payment_choice: Optional[Literal["per_session", "monthly", "ticket"]] = None
+    session_id: Optional[str] = None
+
+
+def _is_paid_sessions_enabled() -> bool:
+    return os.getenv("PAID_SESSIONS_ENABLED", "false").strip().lower() in (
+        "true",
+        "1",
+        "yes",
+        "on",
+    )
+
+
+@router.post("/marketplace/checkout", status_code=status.HTTP_200_OK)
+def create_unified_marketplace_checkout_endpoint(
+    payload: MarketplaceCheckoutRequest,
+    db: Client = Depends(get_db),
+):
+    """
+    Ücretli sınıf ('classroom') veya biletli kulüp ('event') için %88 / %12 split payment checkout oturumu.
+    PAID_SESSIONS_ENABLED=false iken HTTP 403 döner.
+    """
+    if not _is_paid_sessions_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ücretli oturum satışları yakında açılacaktır.",
+        )
+
+    if not payload.user_id.strip() or not payload.source_id.strip():
+        raise HTTPException(status_code=400, detail="user_id ve source_id alanları zorunludur.")
+
+    result = marketplace_payment_service.create_marketplace_checkout(
+        user_id=payload.user_id.strip(),
+        source_type=payload.source_type,
+        source_id=payload.source_id.strip(),
+        payment_choice=payload.payment_choice,
+        session_id=payload.session_id,
+        db=db,
+    )
+    if "error" in result:
+        err = result["error"]
+        if err in ("CLASS_NOT_FOUND", "EVENT_NOT_FOUND"):
+            raise HTTPException(status_code=404, detail=result.get("message", "Kayıt bulunamadı."))
+        if err == "AML_LIMIT_VIOLATION":
+            raise HTTPException(status_code=422, detail=result.get("message", "Fiyat sınırları dışında."))
+        raise HTTPException(status_code=400, detail=result.get("message", "Ödeme oturumu başlatılamadı."))
+
+    return result
+
+
+@router.post("/marketplace/confirm-sandbox", status_code=status.HTTP_200_OK)
+def confirm_unified_marketplace_sandbox_endpoint(
+    payload: MarketplaceSandboxConfirmRequest,
+    db: Client = Depends(get_db),
+):
+    """
+    Sandbox test kartı onaylandığında webhook ile birebir aynı bilet, abonelik ve teacher_payouts kayıtlarını oluşturur.
+    """
+    resolved_src_id = (payload.source_id or payload.class_id or "").strip() or None
+    if not (payload.transaction_id or (payload.user_id and resolved_src_id)):
+        raise HTTPException(
+            status_code=400,
+            detail="transaction_id veya user_id + source_id zorunludur.",
+        )
+
+    result = marketplace_payment_service.fulfill_marketplace_payment(
+        transaction_id=payload.transaction_id.strip() if payload.transaction_id else None,
+        user_id=payload.user_id.strip() if payload.user_id else None,
+        class_id=resolved_src_id if payload.source_type == "classroom" else None,
+        source_type=payload.source_type,
+        source_id=resolved_src_id,
+        payment_choice=payload.payment_choice,
+        session_id=payload.session_id,
+        db=db,
+    )
+    if "error" in result:
+        err = result["error"]
+        if err in ("CLASS_NOT_FOUND", "EVENT_NOT_FOUND"):
+            raise HTTPException(status_code=404, detail=result.get("message", "Kayıt bulunamadı."))
+        raise HTTPException(status_code=400, detail=result.get("message", "Ödeme onaylanamadı."))
+
+    return result
+
+
 @router.post("/classroom/checkout", status_code=status.HTTP_200_OK)
 def create_classroom_marketplace_checkout_endpoint(
     payload: ClassroomCheckoutRequest,
@@ -555,10 +653,21 @@ async def iyzico_marketplace_webhook_endpoint(
 
     tx_id = data.get("transaction_id") or data.get("paymentId") or data.get("conversationId") or meta.get("transaction_id")
     user_id = data.get("user_id") or meta.get("user_id")
+    source_type = data.get("source_type") or meta.get("source_type") or ("event" if (data.get("event_id") or meta.get("event_id")) else "classroom")
     class_id = data.get("class_id") or meta.get("class_id")
+    source_id = data.get("source_id") or meta.get("source_id") or data.get("event_id") or meta.get("event_id") or class_id
     payment_choice = data.get("payment_choice") or meta.get("payment_choice")
     session_id = data.get("session_id") or meta.get("session_id")
     subscription_id = data.get("subscription_id") or data.get("subscriptionReferenceCode") or meta.get("subscription_id")
+
+    if event_type in ("refund.success", "payment.refund", "payment.refunded") or status_val == "REFUNDED":
+        res = marketplace_payment_service.mark_payout_refunded(
+            transaction_id=str(tx_id) if tx_id else None,
+            source_id=str(source_id) if source_id else None,
+            user_id=str(user_id) if user_id else None,
+            db=db,
+        )
+        return {"received": True, "provider": "iyzico", "event": event_type or "refund", **res}
 
     if event_type == "subscription.order.failure":
         res = marketplace_payment_service.mark_subscription_past_due(
@@ -576,6 +685,8 @@ async def iyzico_marketplace_webhook_endpoint(
             transaction_id=str(tx_id) if tx_id else None,
             user_id=str(user_id) if user_id else None,
             class_id=str(class_id) if class_id else None,
+            source_type=str(source_type),
+            source_id=str(source_id) if source_id else None,
             payment_choice=str(payment_choice) if payment_choice else None,
             session_id=str(session_id) if session_id else None,
             db=db,
@@ -623,10 +734,21 @@ async def stripe_connect_webhook_endpoint(
 
     tx_id = meta.get("transaction_id") or obj.get("client_reference_id") or data.get("transaction_id")
     user_id = meta.get("user_id") or data.get("user_id")
+    source_type = meta.get("source_type") or data.get("source_type") or ("event" if (meta.get("event_id") or data.get("event_id")) else "classroom")
     class_id = meta.get("class_id") or data.get("class_id")
+    source_id = meta.get("source_id") or data.get("source_id") or meta.get("event_id") or data.get("event_id") or class_id
     payment_choice = meta.get("payment_choice") or data.get("payment_choice")
     session_id = meta.get("session_id") or data.get("session_id")
     subscription_id = obj.get("subscription") or meta.get("subscription_id") or data.get("subscription_id")
+
+    if event_type in ("charge.refunded", "refund.created", "payment_intent.canceled"):
+        res = marketplace_payment_service.mark_payout_refunded(
+            transaction_id=str(tx_id) if tx_id else None,
+            source_id=str(source_id) if source_id else None,
+            user_id=str(user_id) if user_id else None,
+            db=db,
+        )
+        return {"received": True, "provider": "stripe", "event": event_type, **res}
 
     if event_type == "invoice.payment_failed":
         res = marketplace_payment_service.mark_subscription_past_due(
@@ -644,6 +766,8 @@ async def stripe_connect_webhook_endpoint(
             transaction_id=str(tx_id) if tx_id else None,
             user_id=str(user_id) if user_id else None,
             class_id=str(class_id) if class_id else None,
+            source_type=str(source_type),
+            source_id=str(source_id) if source_id else None,
             payment_choice=str(payment_choice) if payment_choice else None,
             session_id=str(session_id) if session_id else None,
             db=db,

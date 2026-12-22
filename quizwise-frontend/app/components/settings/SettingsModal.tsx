@@ -1583,7 +1583,9 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                         {allPayoutItems.map((item: any, idx: number) => {
                           const cur = item.currency || summaryCurrency;
-                          const isPaid = String(item.payout_status || "").toLowerCase() === "paid";
+                          const pStatus = String(item.payout_status || "").toLowerCase();
+                          const isPaid = pStatus === "paid";
+                          const isRefunded = pStatus === "refunded";
                           const schedDate = item.scheduled_payout_date
                             ? new Date(item.scheduled_payout_date).toLocaleDateString(
                                 language === "tr" ? "tr-TR" : language,
@@ -1603,17 +1605,23 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                                 <span className="font-bold text-slate-800 dark:text-slate-200">
                                   {item.payment_type === "monthly"
                                     ? t("payout_item_monthly", "Aylık Paket Satışı")
+                                    : item.payment_type === "ticket"
+                                    ? t("cc_event_ticket", "Kulüp Bileti Satışı")
                                     : t("payout_item_single", "Tekil Ders Bileti")}
                                 </span>
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                                     isPaid
                                       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                      : isRefunded
+                                      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
                                       : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
                                   }`}
                                 >
                                   {isPaid
                                     ? t("payout_status_paid", "Ödendi")
+                                    : isRefunded
+                                    ? t("payout_status_refunded", "İade Edildi")
                                     : t("payout_status_scheduled", "Planlandı (7 Gün Bekleme)")}
                                 </span>
                               </div>

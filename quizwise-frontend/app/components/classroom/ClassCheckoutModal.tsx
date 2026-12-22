@@ -23,7 +23,8 @@ export interface ClassCheckoutInfo {
   teacherName: string;
   price: number;
   currency: string;
-  paymentChoice: "per_session" | "monthly";
+  sourceType?: "classroom" | "event";
+  paymentChoice: "per_session" | "monthly" | "ticket";
   sessionId?: string | null;
   sessionSummary?: string | null;
 }
@@ -64,12 +65,14 @@ export default function ClassCheckoutModal({
       setCheckoutData(null);
 
       try {
-        const res = await fetch(`${API_BASE}/api/v1/payments/classroom/checkout`, {
+        const sourceType = classInfo.sourceType || "classroom";
+        const res = await fetch(`${API_BASE}/api/v1/payments/marketplace/checkout`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             user_id: userId,
-            class_id: classInfo.classId,
+            source_type: sourceType,
+            source_id: classInfo.classId,
             payment_choice: classInfo.paymentChoice,
             session_id: classInfo.sessionId || null,
           }),
@@ -138,13 +141,16 @@ export default function ClassCheckoutModal({
     setIsConfirming(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/payments/classroom/confirm-sandbox`, {
+      const sourceType = classInfo.sourceType || "classroom";
+      const res = await fetch(`${API_BASE}/api/v1/payments/marketplace/confirm-sandbox`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           transaction_id: checkoutData?.transaction_id || null,
           user_id: userId,
-          class_id: classInfo.classId,
+          source_type: sourceType,
+          source_id: classInfo.classId,
+          class_id: sourceType === "classroom" ? classInfo.classId : null,
           payment_choice: classInfo.paymentChoice,
           session_id: classInfo.sessionId || null,
         }),
@@ -201,12 +207,17 @@ export default function ClassCheckoutModal({
                   {isMonthly ? (
                     <>
                       <RefreshCw className="w-3 h-3" />
-                      {t("cc_monthly_pkg", "30 Günlük Otomatik Yenilenen Paket")}
+                      {t("cc_monthly_pkg", "Aylık Paket (30 Gün)")}
+                    </>
+                  ) : classInfo.sourceType === "event" || classInfo.paymentChoice === "ticket" ? (
+                    <>
+                      <Calendar className="w-3 h-3" />
+                      {t("cc_event_ticket", "Kulüp Bileti")}
                     </>
                   ) : (
                     <>
                       <Calendar className="w-3 h-3" />
-                      {t("payout_item_single", "Tekil Ders Bileti")}
+                      {t("payout_item_single", "Tek Oturum Bileti")}
                     </>
                   )}
                 </span>

@@ -469,7 +469,9 @@ export default function EventsDiscoverPage() {
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("ALL");
   const [ageGroupFilter, setAgeGroupFilter] = useState<EventAgeGroup>("all");
   const [topicTagFilter, setTopicTagFilter] = useState<EventTopicTag>("general");
+  const paidSessionsEnabled = process.env.NEXT_PUBLIC_PAID_SESSIONS_ENABLED === "true";
   const [onlyFree, setOnlyFree] = useState<boolean>(false);
+  const [onlyPaid, setOnlyPaid] = useState<boolean>(false);
   const [hasSpots, setHasSpots] = useState<boolean>(false);
   const [maxDuration, setMaxDuration] = useState<number | null>(null);
   const [timeFilter, setTimeFilter] = useState<EventTimeFilter>("all");
@@ -540,6 +542,7 @@ export default function EventsDiscoverPage() {
           age_group: ageGroupFilter,
           topic_tag: topicTagFilter,
           only_free: onlyFree,
+          price_filter: onlyFree ? "free" : onlyPaid ? "paid" : "all",
           has_spots: hasSpots,
           max_duration: maxDuration,
           search: debouncedSearch,
@@ -583,7 +586,7 @@ export default function EventsDiscoverPage() {
     } finally {
       setLoading(false);
     }
-  }, [targetLang, cefrLevel, clubType, timeFilter, ageGroupFilter, topicTagFilter, onlyFree, hasSpots, maxDuration, debouncedSearch, currentUserId, t]);
+  }, [targetLang, cefrLevel, clubType, timeFilter, ageGroupFilter, topicTagFilter, onlyFree, onlyPaid, hasSpots, maxDuration, debouncedSearch, currentUserId, t]);
 
   useEffect(() => {
     void loadClubsData();
@@ -724,6 +727,7 @@ export default function EventsDiscoverPage() {
     (ageGroupFilter !== "all" ? 1 : 0) +
     (topicTagFilter !== "general" ? 1 : 0) +
     (onlyFree ? 1 : 0) +
+    (onlyPaid ? 1 : 0) +
     (hasSpots ? 1 : 0) +
     (maxDuration !== null ? 1 : 0) +
     (timeFilter !== "all" ? 1 : 0);
@@ -737,6 +741,7 @@ export default function EventsDiscoverPage() {
     setAgeGroupFilter("all");
     setTopicTagFilter("general");
     setOnlyFree(false);
+    setOnlyPaid(false);
     setHasSpots(false);
     setMaxDuration(null);
     setTimeFilter("all");
@@ -1383,7 +1388,13 @@ export default function EventsDiscoverPage() {
           >
             <button
               type="button"
-              onClick={() => setOnlyFree((prev) => !prev)}
+              onClick={() => {
+                setOnlyFree((prev) => {
+                  const next = !prev;
+                  if (next) setOnlyPaid(false);
+                  return next;
+                });
+              }}
               className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 onlyFree
                   ? "bg-emerald-600 border-emerald-400 text-white shadow-xs"
@@ -1395,6 +1406,29 @@ export default function EventsDiscoverPage() {
               <span>🟢</span>
               <span>{t("quick_filter_free", "Ücretsiz")}</span>
             </button>
+
+            {paidSessionsEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyPaid((prev) => {
+                    const next = !prev;
+                    if (next) setOnlyFree(false);
+                    return next;
+                  });
+                }}
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                  onlyPaid
+                    ? "bg-amber-500 border-amber-400 text-slate-950 shadow-xs"
+                    : isDark
+                    ? "bg-slate-950/75 border-slate-800 text-slate-300 hover:border-amber-500/50 hover:text-white"
+                    : "bg-white border-slate-300 text-slate-700 hover:border-amber-400 hover:text-slate-950"
+                }`}
+              >
+                <span>💳</span>
+                <span>{t("events_badge_paid", "Ücretli")}</span>
+              </button>
+            )}
 
             <button
               type="button"

@@ -335,6 +335,154 @@ def create_class_checkout_session(
     }
 
 
+def create_marketplace_checkout(
+    user_id: str,
+    source_type: str = "classroom",
+    source_id: str = "",
+    payment_choice: str = "per_session",
+    session_id: Optional[str] = None,
+    db: Optional[Client] = None,
+) -> Dict[str, Any]:
+    """
+    Evrensel pazaryeri checkout oturumu (classroom veya event):
+    - TRY için iyzico Pazaryeri (veya Sandbox)
+    - USD / EUR için Stripe Connect Destination Charge (veya Sandbox)
+    - Fiyatı her zaman sunucudan (classes / events tablosundan) okur ve %88 / %12 bölüşümünü hesaplar.
+    """
+    src_type = str(source_type or "classroom").strip().lower()
+    if src_type == "classroom":
+        choice = "monthly" if str(payment_choice or "").strip().lower() == "monthly" else "per_session"
+        res = create_class_checkout_session(
+            user_id=user_id,
+            class_id=source_id,
+            payment_choice=choice,
+            session_id=session_id,
+            db=db,
+        )
+        if "error" not in res:
+            res["source_type"] = "classroom"
+            res["source_id"] = source_id
+        return res
+
+    if src_type != "event":
+        return {"error": "INVALID_SOURCE_TYPE", "message": "source_type 'classroom' veya 'event' olmalıdır."}
+
+    event_row: Optional[Dict[str, Any]] = None
+    if db and source_id:
+        try:
+            ev_res = db.table("events").select("*").eq("id", source_id).limit(1).execute()
+            if ev_res.data and len(ev_res.data) > 0:
+                event_row = dict(ev_res.data[0])
+        except Exception:
+            pass
+
+    if not event_row:
+        return {"error": "EVENT_NOT_FOUND", "message": "Kulüp etkinliği bulunamadı."}
+
+    gross_amount = round(float(event_row.get("price") or 0.0), 2)
+    currency = str(event_row.get("currency") or "TRY").strip().upper()
+    if gross_amount <= 0.0:
+        return {"error": "FREE_EVENT", "message": "Bu kulüp ücretsizdir; doğrudan katılabilirsiniz."}
+
+    host_id = str(event_row.get("host_id") or "").strip()
+    host_profile = payment_service.get_teacher_payout_profile(host_id, db=db)
+    sub_merchant_key = str((host_profile or {}).get("sub_merchant_key") or "").strip()
+    if not sub_merchant_key:
+        if host_profile:
+            sub_merchant_key = sync_submerchant_profile(host_profile, db=db)["sub_merchant_key"]
+        else:
+            clean_hid = "".join(ch for ch in host_id if ch.isalnum())[:8] or "host0000"
+            sub_merchant_key = f"sbx_submerchant_{clean_hid}"
+
+    split_preview = calculate_marketplace_split(gross_amount, fee_rate=0.12)
+    transaction_id = f"ev_tx_{uuid.uuid4().hex[:14]}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    iyzico_key = os.getenv("IYZICO_API_KEY")
+    iyzico_secret = os.getenv("IYZICO_SECRET_KEY")
+    stripe_key = os.getenv("STRIPE_SECRET_KEY")
+
+    provider = "sandbox"
+    checkout_mode = "sandbox"
+    checkout_url = f"/checkout/sandbox?tx={transaction_id}"
+    provider_payload: Dict[str, Any] = {}
+
+    if currency == "TRY" and _is_configured_secret(iyzico_key) and _is_configured_secret(iyzico_secret):
+        provider = "iyzico"
+        checkout_mode = "live"
+        checkout_url = f"https://sandbox-api.iyzipay.com/payment/iyzipos/checkoutform/auth/ecom/initialize/{transaction_id}"
+        provider_payload = {
+            "marketplace": "iyzico",
+            "subMerchantKey": sub_merchant_key,
+            "subMerchantPrice": split_preview["net_teacher_amount"],
+            "price": split_preview["gross_amount"],
+            "currency": currency,
+        }
+    elif currency in ("USD", "EUR") and _is_configured_secret(stripe_key):
+        provider = "stripe"
+        checkout_mode = "live"
+        checkout_url = f"https://checkout.stripe.com/c/pay/{transaction_id}"
+        provider_payload = {
+            "marketplace": "stripe_connect",
+            "mode": "payment",
+            "currency": currency.lower(),
+            "unit_amount_cents": int(round(split_preview["gross_amount"] * 100)),
+            "application_fee_amount": int(round(split_preview["platform_fee"] * 100)),
+            "transfer_data": {"destination": sub_merchant_key},
+        }
+
+    tx_record = {
+        "id": transaction_id,
+        "transaction_id": transaction_id,
+        "user_id": user_id,
+        "source_type": "event",
+        "source_id": source_id,
+        "event_id": source_id,
+        "class_id": None,
+        "teacher_id": host_id,
+        "class_name": str(event_row.get("title") or "Dil Kulübü"),
+        "amount": split_preview["gross_amount"],
+        "currency": currency,
+        "billing_type": "one_time",
+        "payment_choice": "ticket",
+        "platform_fee": split_preview["platform_fee"],
+        "teacher_payout": split_preview["net_teacher_amount"],
+        "commission_rate": split_preview["fee_rate"],
+        "sub_merchant_key": sub_merchant_key,
+        "provider": provider,
+        "checkout_mode": checkout_mode,
+        "status": "pending",
+        "checkout_url": checkout_url,
+        "is_sandbox": checkout_mode == "sandbox",
+        "created_at": now_iso,
+        "updated_at": now_iso,
+    }
+    payment_service.IN_MEMORY_TRANSACTIONS[transaction_id] = tx_record
+    if db:
+        try:
+            db.table("transactions").insert(tx_record).execute()
+        except Exception as exc:
+            print(f"[DB Event Checkout Tx Notice]: {exc}")
+
+    return {
+        "success": True,
+        "transaction_id": transaction_id,
+        "source_type": "event",
+        "source_id": source_id,
+        "event_id": source_id,
+        "title": tx_record["class_name"],
+        "payment_choice": "ticket",
+        "amount": split_preview["gross_amount"],
+        "currency": currency,
+        "provider": provider,
+        "checkout_mode": checkout_mode,
+        "checkout_url": checkout_url,
+        "sub_merchant_key": sub_merchant_key,
+        "split_preview": split_preview,
+        "provider_payload": provider_payload,
+    }
+
+
 def fulfill_marketplace_payment(
     transaction_id: Optional[str] = None,
     user_id: Optional[str] = None,
@@ -343,14 +491,17 @@ def fulfill_marketplace_payment(
     session_id: Optional[str] = None,
     amount: Optional[float] = None,
     currency: Optional[str] = None,
+    source_type: Optional[str] = None,
+    source_id: Optional[str] = None,
     db: Optional[Client] = None,
 ) -> Dict[str, Any]:
     """
     Sandbox onayından, iyzico webhook'undan veya Stripe webhook'undan gelen başarılı tahsilatı işler:
-    1. per_session ödemede session_attendees kaydında payment_status='paid' bileti açar.
-    2. monthly ödemede class_subscriptions kaydını 30 gün (status='active') uzatır ve dönemdeki tüm
-       aktif class_sessions oturumlarını session_attendees'e işleyerek öğrencinin takvimine ekler.
-    3. teacher_payouts tablosuna gross_amount, platform_fee (%12), net_teacher_amount (%88),
+    1. event (ticket) ödemede event_attendees kaydında payment_status='paid' açar (çift ödeme engelli).
+    2. classroom per_session ödemede session_attendees kaydında payment_status='paid' bileti açar.
+    3. classroom monthly ödemede class_subscriptions kaydını 30 gün (status='active') uzatır ve dönemdeki tüm
+       aktif class_sessions oturumlarını session_attendees'e işler.
+    4. teacher_payouts tablosuna gross_amount, platform_fee (%12), net_teacher_amount (%88),
        payout_status='scheduled' ve scheduled_payout_date = NOW() + 7 days kaydı oluşturur.
     """
     tx = None
@@ -365,8 +516,141 @@ def fulfill_marketplace_payment(
             except Exception:
                 pass
 
+    resolved_source_type = str(
+        source_type or (tx or {}).get("source_type") or ("event" if (tx or {}).get("event_id") else "classroom")
+    ).strip().lower()
     resolved_user_id = (user_id or (tx or {}).get("user_id") or "").strip()
-    resolved_class_id = (class_id or (tx or {}).get("class_id") or "").strip()
+    resolved_source_id = (
+        source_id
+        or class_id
+        or (tx or {}).get("source_id")
+        or (tx or {}).get("event_id")
+        or (tx or {}).get("class_id")
+        or ""
+    ).strip()
+
+    # ÖZEL KULÜP (EVENT) BİLET ONAYI
+    if resolved_source_type == "event":
+        if not resolved_user_id or not resolved_source_id:
+            return {"error": "MISSING_CONTEXT", "message": "Etkinlik bileti onayı için user_id ve source_id gereklidir."}
+
+        if tx and tx.get("status") == "success":
+            return {
+                "success": True,
+                "already_processed": True,
+                "access_granted": True,
+                "transaction_id": transaction_id,
+                "source_type": "event",
+                "source_id": resolved_source_id,
+                "payment_status": "paid",
+            }
+
+        event_row: Optional[Dict[str, Any]] = None
+        if db:
+            try:
+                ev_res = db.table("events").select("*").eq("id", resolved_source_id).limit(1).execute()
+                if ev_res.data and len(ev_res.data) > 0:
+                    event_row = dict(ev_res.data[0])
+            except Exception:
+                pass
+        if not event_row:
+            return {"error": "EVENT_NOT_FOUND", "message": "Kulüp etkinliği bulunamadı."}
+
+        resolved_currency = str(currency or (tx or {}).get("currency") or event_row.get("currency") or "TRY").upper()
+        gross_amount = round(
+            float(amount if (amount is not None and float(amount) > 0) else ((tx or {}).get("amount") or event_row.get("price") or 0.0)),
+            2,
+        )
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat()
+        tx_id = transaction_id or f"ev_wh_{uuid.uuid4().hex[:12]}"
+
+        # Çift ödeme engeli: kullanıcı bu kulüpte zaten paid kaydına sahipse yeni hakediş oluşturma
+        existing_att = None
+        if db:
+            try:
+                att_res = (
+                    db.table("event_attendees")
+                    .select("*")
+                    .eq("event_id", resolved_source_id)
+                    .eq("user_id", resolved_user_id)
+                    .limit(1)
+                    .execute()
+                )
+                if att_res.data and len(att_res.data) > 0:
+                    existing_att = dict(att_res.data[0])
+            except Exception:
+                pass
+
+        if existing_att and str(existing_att.get("payment_status") or "").lower() == "paid":
+            return {
+                "success": True,
+                "already_processed": True,
+                "access_granted": True,
+                "transaction_id": tx_id,
+                "source_type": "event",
+                "source_id": resolved_source_id,
+                "payment_status": "paid",
+            }
+
+        if tx:
+            tx["status"] = "success"
+            tx["updated_at"] = now_iso
+            if db:
+                try:
+                    db.table("transactions").update({"status": "success", "updated_at": now_iso}).eq("transaction_id", tx_id).execute()
+                except Exception:
+                    pass
+
+        if existing_att and existing_att.get("id") and db:
+            try:
+                db.table("event_attendees").update({"payment_status": "paid"}).eq("id", existing_att["id"]).execute()
+            except Exception:
+                pass
+        elif db:
+            try:
+                max_spk = int(event_row.get("max_participants") or 12)
+                cnt_res = db.table("event_attendees").select("role").eq("event_id", resolved_source_id).execute()
+                spk_cnt = sum(1 for r in (cnt_res.data or []) if str(r.get("role") or "speaker") == "speaker")
+                assigned_role = "speaker" if spk_cnt < max_spk else "listener"
+                db.table("event_attendees").insert({
+                    "id": str(uuid.uuid4()),
+                    "event_id": resolved_source_id,
+                    "user_id": resolved_user_id,
+                    "role": assigned_role,
+                    "payment_status": "paid",
+                    "created_at": now_iso,
+                }).execute()
+            except Exception as exc:
+                print(f"[Event Fulfill Attendee Notice]: {exc}")
+
+        payout_record = payment_service.create_teacher_payout_record(
+            teacher_id=str(event_row.get("host_id") or ""),
+            class_id=resolved_source_id,
+            gross_amount=gross_amount,
+            currency=resolved_currency,
+            session_id=None,
+            student_id=resolved_user_id,
+            payment_type="ticket",
+            payout_status="scheduled",
+            scheduled_payout_date=(now_dt + timedelta(days=7)).isoformat(),
+            db=db,
+        )
+
+        return {
+            "success": True,
+            "enrolled": True,
+            "access_granted": True,
+            "transaction_id": tx_id,
+            "source_type": "event",
+            "source_id": resolved_source_id,
+            "event_id": resolved_source_id,
+            "payment_choice": "ticket",
+            "payment_status": "paid",
+            "payout": payout_record,
+        }
+
+    resolved_class_id = resolved_source_id
     resolved_choice = (payment_choice or (tx or {}).get("payment_choice") or "per_session").strip().lower()
     if resolved_choice not in ("per_session", "monthly"):
         resolved_choice = "per_session"
@@ -684,6 +968,67 @@ def mark_subscription_past_due(
     return {
         "success": True,
         "status": "past_due",
+        "updated_count": updated_count,
+    }
+
+
+def mark_payout_refunded(
+    transaction_id: Optional[str] = None,
+    source_id: Optional[str] = None,
+    user_id: Optional[str] = None,
+    db: Optional[Client] = None,
+) -> Dict[str, Any]:
+    """
+    İade webhook'unda ilgili teacher_payouts kaydını payout_status='refunded' olarak günceller.
+    """
+    now_iso = datetime.now(timezone.utc).isoformat()
+    tx = payment_service.IN_MEMORY_TRANSACTIONS.get(transaction_id) if transaction_id else None
+    resolved_source_id = source_id or (tx or {}).get("source_id") or (tx or {}).get("class_id") or (tx or {}).get("event_id")
+    resolved_user_id = user_id or (tx or {}).get("user_id")
+
+    if tx:
+        tx["status"] = "refunded"
+        tx["updated_at"] = now_iso
+
+    updated_count = 0
+    for po in getattr(payment_service, "IN_MEMORY_PAYOUTS", []):
+        matches_class = resolved_source_id and str(po.get("class_id") or "") == str(resolved_source_id)
+        matches_student = resolved_user_id and str(po.get("student_id") or "") == str(resolved_user_id)
+        if (matches_class and matches_student) or (matches_class and not resolved_user_id):
+            po["payout_status"] = "refunded"
+            po["updated_at"] = now_iso
+            updated_count += 1
+
+    if db:
+        if transaction_id:
+            try:
+                db.table("transactions").update({"status": "refunded", "updated_at": now_iso}).eq("transaction_id", transaction_id).execute()
+            except Exception:
+                pass
+        try:
+            if resolved_source_id and resolved_user_id:
+                res = (
+                    db.table("teacher_payouts")
+                    .update({"payout_status": "refunded", "updated_at": now_iso})
+                    .eq("class_id", resolved_source_id)
+                    .eq("student_id", resolved_user_id)
+                    .execute()
+                )
+                updated_count = max(updated_count, len(res.data or []))
+            elif resolved_source_id:
+                res = (
+                    db.table("teacher_payouts")
+                    .update({"payout_status": "refunded", "updated_at": now_iso})
+                    .eq("class_id", resolved_source_id)
+                    .execute()
+                )
+                updated_count = max(updated_count, len(res.data or []))
+        except Exception as exc:
+            print(f"[DB Mark Payout Refunded Notice]: {exc}")
+
+    return {
+        "success": True,
+        "payout_status": "refunded",
         "updated_count": updated_count,
     }
 

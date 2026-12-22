@@ -88,6 +88,7 @@ export interface DiscoverEventsParams {
   only_free?: boolean;
   has_spots?: boolean;
   max_duration?: number | null;
+  price_filter?: EventPricingFilter;
   pricing?: EventPricingFilter;
   topic?: string;
   search?: string;
@@ -330,8 +331,12 @@ export async function fetchDiscoverEvents(
   }
   if (params.only_free) {
     query.set("only_free", "true");
+    query.set("price_filter", "free");
+  } else if (params.price_filter && params.price_filter !== "all") {
+    query.set("price_filter", params.price_filter);
   } else if (params.pricing && params.pricing !== "all") {
     query.set("pricing", params.pricing);
+    query.set("price_filter", params.pricing);
   }
   if (params.has_spots) {
     query.set("has_spots", "true");
