@@ -243,34 +243,49 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     const tier: "free" | "pro" = user.isPro || user.planTier === "pro" ? "pro" : "free";
     let storedForUser: Partial<UserProfile> = {};
     try {
-      const rawScoped = localStorage.getItem(getUserProfileStorageKey(user.id)) || localStorage.getItem(STORAGE_KEY);
-      if (rawScoped) storedForUser = JSON.parse(rawScoped) || {};
+      const scopedKey = getUserProfileStorageKey(user.id);
+      const rawScoped = localStorage.getItem(scopedKey);
+      if (rawScoped) {
+        const parsed = JSON.parse(rawScoped) || {};
+        if (!parsed.id || String(parsed.id) === String(user.id)) {
+          storedForUser = parsed;
+        }
+      }
     } catch {}
-    const legacyAvatar = typeof window !== "undefined" ? (localStorage.getItem("vocaship_custom_avatar") || "") : "";
 
     setUserProfile((prev) => {
+      const isSameUser = Boolean(prev.id && user.id && String(prev.id) === String(user.id));
+      const base = isSameUser ? prev : DEFAULT_PROFILE;
       const updated: UserProfile = {
-        ...prev,
+        ...base,
         ...storedForUser,
-        id: user.id || prev.id,
-        user_id: user.id || prev.user_id,
-        full_name: storedForUser.full_name || user.fullName || prev.full_name,
-        username: storedForUser.username || user.username || prev.username,
-        email: storedForUser.email || user.email || prev.email,
-        avatar_url: storedForUser.avatar_url || prev.avatar_url || legacyAvatar || "",
-        is_pro: user.isPro ?? prev.is_pro,
+        id: user.id,
+        user_id: user.id,
+        full_name: user.fullName || storedForUser.full_name || "",
+        username: user.username || storedForUser.username || "",
+        email: user.email || storedForUser.email || "",
+        avatar_url: storedForUser.avatar_url || (isSameUser ? prev.avatar_url : "") || "",
+        is_pro: Boolean(user.isPro),
         plan_tier: tier,
         planTier: tier,
         subscription_status:
           user.subscriptionStatus !== undefined
             ? user.subscriptionStatus
-            : prev.subscription_status,
+            : isSameUser
+            ? prev.subscription_status
+            : "free",
         trial_ends_at:
-          user.trialEndsAt !== undefined ? user.trialEndsAt : prev.trial_ends_at,
+          user.trialEndsAt !== undefined
+            ? user.trialEndsAt
+            : isSameUser
+            ? prev.trial_ends_at
+            : null,
         trial_days_left:
           user.trialDaysLeft !== undefined
             ? user.trialDaysLeft
-            : prev.trial_days_left,
+            : isSameUser
+            ? prev.trial_days_left
+            : null,
         leaderboard_opt_in:
           typeof storedForUser.leaderboard_opt_in === "boolean"
             ? storedForUser.leaderboard_opt_in
@@ -300,17 +315,21 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data = await res.json();
         if (data && data.username) {
-          const tier: "free" | "pro" =
-            data.is_pro || String(data.plan_tier || "").toLowerCase() === "pro"
-              ? "pro"
-              : "free";
+          const isProServer = Boolean(data.is_pro);
+          const tier: "free" | "pro" = isProServer ? "pro" : "free";
           let localStored: Partial<UserProfile> = {};
           try {
-            const scopedKey = getUserProfileStorageKey(data.id || user?.id);
-            const rawLocal = localStorage.getItem(scopedKey) || localStorage.getItem(STORAGE_KEY);
-            if (rawLocal) localStored = JSON.parse(rawLocal) || {};
+            const targetId = String(data.id || user?.id || "");
+            if (targetId) {
+              const rawLocal = localStorage.getItem(getUserProfileStorageKey(targetId));
+              if (rawLocal) {
+                const parsed = JSON.parse(rawLocal) || {};
+                if (!parsed.id || String(parsed.id) === targetId) {
+                  localStored = parsed;
+                }
+              }
+            }
           } catch {}
-          const legacyAvatar = typeof window !== "undefined" ? (localStorage.getItem("vocaship_custom_avatar") || "") : "";
 
           const incomingEmail = String(data.email || "");
           const preservedEmail =
@@ -319,27 +338,27 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
               : incomingEmail || localStored.email || "";
 
           setUserProfile((prev) => {
+            const isSameUser = Boolean(prev.id && data.id && String(prev.id) === String(data.id));
+            const base = isSameUser ? prev : DEFAULT_PROFILE;
             const synced: UserProfile = {
-              ...prev,
+              ...base,
               ...localStored,
-              id: data.id || prev.id,
-              user_id: data.id || prev.user_id,
-              full_name: localStored.full_name || data.full_name || prev.full_name || "",
+              id: data.id || base.id,
+              user_id: data.id || base.user_id,
+              full_name: data.full_name || localStored.full_name || base.full_name || "",
               username: sanitizeUsername(
-                localStored.username || data.username || prev.username,
+                data.username || localStored.username || base.username,
                 preservedEmail
               ),
               email: preservedEmail,
-              avatar_url: localStored.avatar_url || data.avatar_url || prev.avatar_url || legacyAvatar || "",
-              is_pro: Boolean(data.is_pro),
+              avatar_url: data.avatar_url || localStored.avatar_url || base.avatar_url || "",
+              is_pro: isProServer,
               plan_tier: tier,
               planTier: tier,
-              subscription_status: data.subscription_status ?? prev.subscription_status ?? null,
-              trial_ends_at: data.trial_ends_at ?? prev.trial_ends_at ?? null,
+              subscription_status: data.subscription_status ?? "free",
+              trial_ends_at: data.trial_ends_at ?? null,
               trial_days_left:
-                typeof data.trial_days_left === "number"
-                  ? data.trial_days_left
-                  : prev.trial_days_left ?? null,
+                typeof data.trial_days_left === "number" ? data.trial_days_left : null,
               leaderboard_opt_in:
                 typeof data.leaderboard_opt_in === "boolean"
                   ? data.leaderboard_opt_in
@@ -350,7 +369,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
                 const cc =
                   localStored.country_code ||
                   data.country_code ||
-                  prev.country_code ||
+                  base.country_code ||
                   getStoredProfileCountryCode();
                 if (!cc) return {};
                 const info = getCountryCurrencyInfo(cc);

@@ -606,7 +606,10 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
         )
 
     user_id = str(uuid.uuid4())
+    # Güvenlik: Yeni kayıt olan her kullanıcı kesinlikle Ücretsiz (free) başlar.
+    # İstemciden gelen is_pro, plan_tier, selected_plan veya trial alanları tamamen yok sayılır.
     plan_tier = "free"
+    subscription_status = "free"
     pwd_hash = hash_password(payload.password)
     today_str = date.today().isoformat()
 
@@ -620,6 +623,9 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
         "is_pro": False,
         "is_educator": False,
         "plan_tier": plan_tier,
+        "subscription_status": subscription_status,
+        "pro_expires_at": None,
+        "trial_ends_at": None,
         "avatar_url": None,
         "email_confirmed": True,
         "email_verified": True,
@@ -640,7 +646,20 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
         "is_pro": False,
         "is_educator": False,
         "plan_tier": plan_tier,
+        "subscription_status": subscription_status,
+        "pro_expires_at": None,
         "email_verified": True,
+    }
+
+    minimal_free_record: Dict[str, Any] = {
+        "id": user_id,
+        "email": clean_email,
+        "username": normalized_username,
+        "full_name": clean_full_name,
+        "password_hash": pwd_hash,
+        "is_pro": False,
+        "plan_tier": plan_tier,
+        "subscription_status": subscription_status,
     }
 
     minimal_supabase_record: Dict[str, Any] = {
@@ -649,11 +668,17 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
         "username": normalized_username,
         "full_name": clean_full_name,
         "password_hash": pwd_hash,
+        "is_pro": False,
     }
 
     inserted_row: Optional[Dict[str, Any]] = None
     last_db_error = ""
-    for candidate_payload in (full_user_record, core_supabase_record, minimal_supabase_record):
+    for candidate_payload in (
+        full_user_record,
+        core_supabase_record,
+        minimal_free_record,
+        minimal_supabase_record,
+    ):
         try:
             ins_res = supabase_client.table("users").insert(candidate_payload).execute()
             if ins_res.data and len(ins_res.data) > 0:
@@ -672,6 +697,41 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
 
     final_id = str(inserted_row.get("id") or user_id)
 
+    # DB varsayılan değeri veya trigger nedeniyle is_pro/trial set edildiyse kesinlikle free'ye zorla
+    if (
+        bool(inserted_row.get("is_pro"))
+        or str(inserted_row.get("plan_tier") or "").lower().strip() == "pro"
+        or str(inserted_row.get("subscription_status") or "").lower().strip() in ("trial", "active")
+    ):
+        for fix_payload in (
+            {
+                "is_pro": False,
+                "plan_tier": "free",
+                "subscription_status": "free",
+                "pro_expires_at": None,
+                "trial_ends_at": None,
+            },
+            {"is_pro": False, "plan_tier": "free", "subscription_status": "free"},
+            {"is_pro": False},
+        ):
+            try:
+                supabase_client.table("users").update(fix_payload).eq("id", final_id).execute()
+                break
+            except Exception:
+                continue
+
+    # Yerel SQLite yedeğini de kesin free olarak senkronize et (eski kayıt çakışmasını önle)
+    try:
+        _local_auth_db.table("users").update({
+            "is_pro": False,
+            "plan_tier": "free",
+            "subscription_status": "free",
+            "pro_expires_at": None,
+            "trial_ends_at": None,
+        }).eq("id", final_id).execute()
+    except Exception:
+        pass
+
     # Yeni kullanıcıya benzersiz referans kodu oluştur ve opsiyonel ref_code geldiyse pending referans kaydı aç
     try:
         from app.api.v1.endpoints.referrals import (
@@ -688,16 +748,16 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
             )
     except Exception as ref_exc:
         logger.debug(f"[Auth Register] Referral hook notice for {final_id}: {ref_exc}")
-    final_role = str(inserted_row.get("role") or "user")
-    final_is_pro = bool(inserted_row.get("is_pro", False))
+    final_role = "user"
+    final_is_pro = False
 
     token = issue_tracked_access_token(
         user_id=final_id,
         username=normalized_username,
         role=final_role,
-        is_pro=final_is_pro,
+        is_pro=False,
         email=clean_email,
-        plan_tier=plan_tier,
+        plan_tier="free",
         request=request,
     )
 
@@ -707,8 +767,12 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
         username=normalized_username,
         email=clean_email,
         role=final_role,
-        is_pro=final_is_pro,
-        plan_tier=plan_tier,
+        is_pro=False,
+        plan_tier="free",
+        tier="free",
+        subscription_status="free",
+        trial_ends_at=None,
+        trial_days_left=None,
         email_verified=True,
         avatar_url=inserted_row.get("avatar_url"),
     )
@@ -719,9 +783,13 @@ def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
         full_name=clean_full_name,
         email=clean_email,
         role=final_role,
-        is_pro=final_is_pro,
-        is_educator=bool(inserted_row.get("is_educator", False)),
-        plan_tier=plan_tier,
+        is_pro=False,
+        is_educator=False,
+        plan_tier="free",
+        tier="free",
+        subscription_status="free",
+        trial_ends_at=None,
+        trial_days_left=None,
         email_verified=True,
         requires_email_verification=False,
         verification_sent=False,

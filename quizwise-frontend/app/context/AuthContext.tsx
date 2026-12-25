@@ -464,6 +464,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsWelcomeModalOpen(false);
     try {
       clearLegacySharedCaches();
+      // Eski kullanıcıdan kalan oturum ve profil önbelleğini tamamen temizleyip yenisiyle değiştir
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      localStorage.removeItem("vocaship_token");
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("token");
+      localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+      localStorage.removeItem("vocaship_plan_tier");
+      localStorage.removeItem("vocaship_profile");
+      localStorage.removeItem("vocaship_custom_avatar");
       sessionStorage.removeItem(LOGGED_OUT_KEY);
       sessionStorage.removeItem(GUEST_MODE_KEY);
       localStorage.removeItem(GUEST_MODE_KEY);

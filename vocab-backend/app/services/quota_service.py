@@ -227,31 +227,71 @@ def compute_trial_days_left(
     return max(1, math.ceil(remaining_seconds / 86400))
 
 
+def _is_truthy_pro(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return int(val) == 1
+    if isinstance(val, str):
+        return val.strip().lower() in ("true", "1", "yes")
+    return False
+
+
 def evaluate_user_trial_and_plan(user_row: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Kullanıcının kartsız 30 günlük deneme durumunu kontrol eder:
-    - subscription_status == 'trial' ise trial_ends_at tarihine bakar.
-    - 30 gün dolmuşsa ve aktif ücretli aboneliği ('active') yoksa kullanıcıyı
-      otomatik olarak 'basic' kotalarına düşürür (is_pro=False, plan_tier='basic', subscription_status='expired').
+    Kullanıcının veritabanı kaydındaki is_pro ve pro_expires_at alanlarını doğrular:
+    - Yalnızca role == 'admin' veya DB'de is_pro == True (ve pro_expires_at varsa süresi dolmamış)
+      kullanıcılar 'pro' sayılır.
+    - Yeni kayıtlar veya is_pro != True olan kayıtlar asla otomatik PRO/deneme yapılmaz; 'free' döner.
+    - pro_expires_at (veya eski trial_ends_at) süresi dolmuşsa otomatik 'free' / 'expired' seviyesine çekilir.
     """
     if not user_row:
         return user_row
 
-    sub_status = str(user_row.get("subscription_status") or "").lower().strip()
-    trial_ends_at = user_row.get("trial_ends_at")
-
-    if sub_status == "active":
+    role_norm = str(user_row.get("role") or "").lower().strip()
+    if role_norm == "admin":
         return {
             **user_row,
             "is_pro": True,
             "plan_tier": "pro",
-            "subscription_status": "active",
+            "subscription_status": str(user_row.get("subscription_status") or "active"),
             "trial_days_left": None,
         }
 
+    sub_status = str(user_row.get("subscription_status") or "free").lower().strip()
+    db_is_pro = _is_truthy_pro(user_row.get("is_pro"))
+    now_utc = datetime.now(timezone.utc)
+
+    # DB'de is_pro True değilse kesinlikle free
+    if not db_is_pro or sub_status in ("expired", "canceled", "cancelled"):
+        return {
+            **user_row,
+            "is_pro": False,
+            "plan_tier": "free",
+            "subscription_status": "expired" if sub_status == "expired" else "free",
+            "trial_days_left": None,
+        }
+
+    # pro_expires_at varsa süresi dolmuş mu kontrol et
+    pro_expires_dt = _parse_utc_datetime(user_row.get("pro_expires_at"))
+    if pro_expires_dt and pro_expires_dt <= now_utc:
+        downgrade_updates = {
+            "is_pro": False,
+            "plan_tier": "free",
+            "subscription_status": "expired",
+        }
+        user_id = str(user_row.get("id") or "").strip()
+        if user_id:
+            _update_user_fields(user_id, downgrade_updates)
+        return {
+            **user_row,
+            **downgrade_updates,
+            "trial_days_left": 0,
+        }
+
+    # Eski trial kayıtları için trial_ends_at dolduysa düşür
     if sub_status == "trial":
-        ends_dt = _parse_utc_datetime(trial_ends_at)
-        now_utc = datetime.now(timezone.utc)
+        ends_dt = _parse_utc_datetime(user_row.get("trial_ends_at"))
         if ends_dt and ends_dt <= now_utc:
             downgrade_updates = {
                 "is_pro": False,
@@ -267,26 +307,11 @@ def evaluate_user_trial_and_plan(user_row: Dict[str, Any]) -> Dict[str, Any]:
                 "trial_days_left": 0,
             }
 
-        days_left = compute_trial_days_left("trial", trial_ends_at)
-        return {
-            **user_row,
-            "is_pro": True,
-            "plan_tier": "pro",
-            "subscription_status": "trial",
-            "trial_days_left": days_left,
-        }
-
-    if sub_status == "expired":
-        return {
-            **user_row,
-            "is_pro": False,
-            "plan_tier": "free",
-            "subscription_status": "expired",
-            "trial_days_left": 0,
-        }
-
     return {
         **user_row,
+        "is_pro": True,
+        "plan_tier": "pro",
+        "subscription_status": sub_status if sub_status in ("active", "trial") else "active",
         "trial_days_left": None,
     }
 
@@ -366,12 +391,7 @@ def resolve_user_tier(user_row: Optional[Dict[str, Any]]) -> Literal["guest", "f
     evaluated = evaluate_user_trial_and_plan(user_row)
     if str(evaluated.get("role") or "").lower().strip() == "admin":
         return "pro"
-    sub_status = str(evaluated.get("subscription_status") or "").lower().strip()
-    if sub_status == "expired":
-        return "free"
-    if sub_status in ("trial", "active") or bool(evaluated.get("is_pro")):
-        return "pro"
-    if str(evaluated.get("plan_tier") or "").lower().strip() == "pro":
+    if _is_truthy_pro(evaluated.get("is_pro")):
         return "pro"
     return "free"
 
@@ -526,34 +546,26 @@ def get_user_plan_tier(request: Request, user_row: Optional[Dict[str, Any]] = No
     """
     Üyelik katmanını yalnızca doğrulanmış JWT + veritabanı kaydından belirler.
     İstemci kaynaklı X-Plan-Tier / X-Is-Pro başlıklarına kesinlikle güvenmez.
+    is_pro yalnızca veritabanında True ise (ve pro_expires_at varsa süresi dolmamışsa) 'pro' döner.
     """
     if user_row is None:
         user_row = get_user_record_from_request(request)
 
     if user_row:
-        user_row = evaluate_user_trial_and_plan(user_row)
-        sub_status = str(user_row.get("subscription_status") or "").lower().strip()
-        if str(user_row.get("role")) == "admin":
+        evaluated = evaluate_user_trial_and_plan(user_row)
+        if str(evaluated.get("role") or "").lower().strip() == "admin":
             return "pro"
-        if sub_status == "expired":
-            return "free"
-        if sub_status in ("trial", "active") or bool(user_row.get("is_pro")):
+        if _is_truthy_pro(evaluated.get("is_pro")):
             return "pro"
-        u_tier = str(user_row.get("plan_tier") or "").lower().strip()
-        if u_tier == "pro":
-            return "pro"
-        if u_tier in ("free", "basic", "plus"):
-            return "free"
+        return "free"
 
     token_data = _extract_token_payload(request)
     if token_data:
-        if token_data.get("role") == "admin" or bool(token_data.get("is_pro")):
+        if str(token_data.get("role") or "").lower().strip() == "admin":
             return "pro"
-        t_tier = str(token_data.get("plan_tier") or "").lower().strip()
-        if t_tier == "pro":
+        if _is_truthy_pro(token_data.get("is_pro")):
             return "pro"
-        if t_tier in ("free", "basic", "plus"):
-            return "free"
+        return "free"
 
     return "guest"
 

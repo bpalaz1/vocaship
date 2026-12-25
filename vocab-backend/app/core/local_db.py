@@ -282,7 +282,7 @@ class LocalDatabaseClient:
                 ("total_xp", "INTEGER DEFAULT 0"),
                 ("level", "INTEGER DEFAULT 1"),
                 ("streak_days", "INTEGER DEFAULT 1"),
-                ("subscription_status", "TEXT"),
+                ("subscription_status", "TEXT DEFAULT 'free'"),
                 ("pro_expires_at", "TEXT"),
                 ("plan_tier", "TEXT DEFAULT 'free'"),
                 ("last_active_date", "TEXT"),
