@@ -248,6 +248,9 @@ export default function GamesPage() {
   // Modallar
   const [selectedModeForDialog, setSelectedModeForDialog] = useState<GameMode | null>(null);
   const [isJoinCodeModalOpen, setIsJoinCodeModalOpen] = useState(false);
+  const [joinCodeModalTab, setJoinCodeModalTab] = useState<"join" | "host">("join");
+  const [joinCodeModalHostMode, setJoinCodeModalHostMode] = useState<string>("coop_boss");
+  const [pendingHostRoomAfterDeck, setPendingHostRoomAfterDeck] = useState<boolean>(false);
   const [initialJoinCode, setInitialJoinCode] = useState("");
   const [quickRoomCode, setQuickRoomCode] = useState("");
   const [joinedLiveRoom, setJoinedLiveRoom] = useState<{
@@ -495,10 +498,25 @@ export default function GamesPage() {
     setSelectedModeForDialog(null);
     const isEducator = Boolean(user?.isEducator || user?.role === "teacher" || user?.role === "educator");
     if (isEducator) {
-      router.push("/games/lobby?game=" + encodeURIComponent(mode));
+      const deckQuery = activeDeck?.id ? `&deckId=${encodeURIComponent(activeDeck.id)}` : "";
+      router.push(`/games/lobby?game=${encodeURIComponent(mode)}${deckQuery}`);
     } else {
+      setJoinCodeModalHostMode(mode);
+      setJoinCodeModalTab("host");
       setIsJoinCodeModalOpen(true);
     }
+  };
+
+  // "+ Çok Oyunculu Oda Kur" butonu: aktif deste yoksa önce kısa deste seçtir, varsa kurulum panelini aç
+  const handleOpenCreateHostRoom = () => {
+    if (!activeDeck && decks.length > 0) {
+      setPendingHostRoomAfterDeck(true);
+      setIsDeckPickerOpen(true);
+      return;
+    }
+    setJoinCodeModalHostMode("coop_boss");
+    setJoinCodeModalTab("host");
+    setIsJoinCodeModalOpen(true);
   };
 
   // "Çalışılacak Desteyi Seçin" modalı açıldığında her destenin gerçek kart sayısını ve kart listesini backend'den çek
@@ -549,8 +567,17 @@ export default function GamesPage() {
     setActiveDeckId(deck.id);
     setActiveCards(cards);
     const modeToLaunch = pendingGameMode;
+    const shouldOpenHostModal = pendingHostRoomAfterDeck;
     setPendingGameMode(null);
+    setPendingHostRoomAfterDeck(false);
     setIsDeckPickerOpen(false);
+
+    if (shouldOpenHostModal) {
+      setJoinCodeModalHostMode("coop_boss");
+      setJoinCodeModalTab("host");
+      setIsJoinCodeModalOpen(true);
+      return;
+    }
 
     if (modeToLaunch) {
       setActiveGame(modeToLaunch);
@@ -829,14 +856,14 @@ export default function GamesPage() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <input
                 type="text"
                 value={quickRoomCode}
                 maxLength={10}
                 onChange={(e) => setQuickRoomCode(e.target.value.toUpperCase())}
                 placeholder={t("game_quick_join_ph", "Örn: GAM-8M4X")}
-                className={`flex-1 sm:w-44 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-mono font-bold tracking-wider uppercase outline-none transition ${
+                className={`flex-1 sm:w-40 px-3 py-1.5 rounded-xl border text-xs sm:text-sm font-mono font-bold tracking-wider uppercase outline-none transition ${
                   isDark
                     ? "bg-slate-950 border-slate-700 text-white placeholder-slate-500 focus:border-indigo-400"
                     : "bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-indigo-500"
@@ -846,9 +873,23 @@ export default function GamesPage() {
                 type="submit"
                 disabled={!quickRoomCode.trim()}
                 data-theme-preserve="dark"
-                className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <span>{t("game_quick_join_btn", language === "tr" ? "Oyuna Katıl →" : "Join Game →")}</span>
+                <span>{t("game_quick_join_btn", language === "tr" ? "Kodla Katıl →" : "Join with Code →")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenCreateHostRoom}
+                data-theme-preserve="dark"
+                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                <span>
+                  {t(
+                    "game_host_create_room_btn",
+                    language === "tr" ? "+ Çok Oyunculu Oda Kur" : "+ Create Multiplayer Room"
+                  )}
+                </span>
               </button>
             </div>
           </form>
@@ -933,10 +974,19 @@ export default function GamesPage() {
         userId={user?.id}
       />
 
-      {/* 4. Canlı Katılım Kodu Giriş Modalı */}
+      {/* 4. Canlı Oda Kur / Kodla Katıl 2 Sekmeli Modalı */}
       <JoinCodeModal
         isOpen={isJoinCodeModalOpen}
         initialCode={initialJoinCode}
+        initialTab={joinCodeModalTab}
+        initialHostMode={joinCodeModalHostMode}
+        decks={decks}
+        selectedDeckId={activeDeck?.id || null}
+        onSelectDeckId={(nextDeckId) => {
+          const found = decks.find((d) => d.id === nextDeckId);
+          if (found) setActiveDeck(found);
+          setActiveDeckId(nextDeckId);
+        }}
         onClose={() => setIsJoinCodeModalOpen(false)}
         onJoinSuccess={(shareData) => {
           setIsJoinCodeModalOpen(false);
