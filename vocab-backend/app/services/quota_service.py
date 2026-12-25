@@ -13,7 +13,16 @@ from app.services.telemetry_service import record_telemetry
 
 logger = logging.getLogger("vocaship.quota")
 
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "vorego-super-secret-jwt-key-2026")
+def _resolve_quota_jwt_secret() -> str:
+    raw = (os.getenv("JWT_SECRET_KEY") or "").strip()
+    if raw:
+        return raw
+    if (os.getenv("ENV") or "").strip().lower() == "production":
+        raise RuntimeError("JWT_SECRET_KEY environment variable is required in production")
+    return "dev-only-jwt-secret-change-in-production"
+
+
+JWT_SECRET_KEY = _resolve_quota_jwt_secret()
 JWT_ALGORITHM = "HS256"
 
 MAX_DAILY_AI_STORIES = 1
@@ -120,16 +129,10 @@ def _extract_token_payload(request: Request) -> Optional[Dict[str, Any]]:
 
 def get_user_record_from_request(request: Request) -> Optional[Dict[str, Any]]:
     token_data = _extract_token_payload(request)
-    user_id = (
-        (token_data.get("sub") if token_data else None)
-        or request.headers.get("X-User-Id")
-        or None
-    )
-    username = (
-        (token_data.get("username") if token_data else None)
-        or request.headers.get("X-Username")
-        or None
-    )
+    if not token_data:
+        return None
+    user_id = token_data.get("sub") or None
+    username = token_data.get("username") or None
 
     if not user_id and not username:
         return None
@@ -511,6 +514,10 @@ def reset_daily_quota_if_needed(user_row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def get_user_plan_tier(request: Request, user_row: Optional[Dict[str, Any]] = None) -> str:
+    """
+    Üyelik katmanını yalnızca doğrulanmış JWT + veritabanı kaydından belirler.
+    İstemci kaynaklı X-Plan-Tier / X-Is-Pro başlıklarına kesinlikle güvenmez.
+    """
     if user_row is None:
         user_row = get_user_record_from_request(request)
 
@@ -529,16 +536,6 @@ def get_user_plan_tier(request: Request, user_row: Optional[Dict[str, Any]] = No
         if u_tier in ("free", "basic", "plus"):
             return "free"
 
-    header_tier = (request.headers.get("X-Plan-Tier") or "").lower().strip()
-    if header_tier == "pro":
-        return "pro"
-    if header_tier in ("free", "basic", "plus"):
-        return "free"
-
-    header_pro = (request.headers.get("X-Is-Pro") or "").lower().strip()
-    if header_pro in ("true", "1", "yes"):
-        return "pro"
-
     token_data = _extract_token_payload(request)
     if token_data:
         if token_data.get("role") == "admin" or bool(token_data.get("is_pro")):
@@ -549,7 +546,7 @@ def get_user_plan_tier(request: Request, user_row: Optional[Dict[str, Any]] = No
         if t_tier in ("free", "basic", "plus"):
             return "free"
 
-    return "free"
+    return "guest"
 
 
 def is_user_pro_or_admin(request: Request, user_row: Optional[Dict[str, Any]] = None) -> bool:
@@ -569,8 +566,14 @@ def check_and_consume_quota(
     """
     user_row = get_user_record_from_request(request)
     if not user_row:
-        # Oturum açmamış / anonim isteklerde mevcut önizleme akışını bozma
-        return
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error": "AUTH_REQUIRED",
+                "quota_type": quota_type,
+                "message": "Bu özelliği kullanmak için giriş yapmalısınız.",
+            },
+        )
 
     user_row = evaluate_user_trial_and_plan(user_row)
     user_row = reset_daily_quota_if_needed(user_row)

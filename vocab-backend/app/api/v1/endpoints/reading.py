@@ -184,7 +184,7 @@ async def create_story(payload: StoryGenerateRequest, request: Request):
         if preset:
             return {**preset, "source": "preset"}
 
-    check_and_consume_quota(request, "text")
+    check_and_consume_quota(request, "ai_story")
 
     # Özel istekler için Gemini'ye asenkron git
     try:
@@ -287,6 +287,7 @@ def _build_english_text_fallback(title: str, content: str) -> dict:
 @router.post("/analyze", response_model=StoryResponse)
 async def analyze_custom_text(payload: TextAnalyzeRequest, request: Request):
     """Yapıştırılan özel metni analiz eder; 3 adet İngilizce anlama sorusu ve hedef kelimeler döner."""
+    check_and_consume_quota(request, "text")
     try:
         result = await async_analyze_reading_text(
             title=payload.title or "Custom Reading Passage",

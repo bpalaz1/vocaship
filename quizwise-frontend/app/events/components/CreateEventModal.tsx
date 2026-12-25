@@ -517,7 +517,7 @@ export default function CreateEventModal({
         }),
       });
     } catch (err) {
-      console.error("[CreateEventModal] POST /api/v1/events network error:", err);
+      console.warn("[CreateEventModal] POST /api/v1/events network warning:", err);
       setErrorMsg(
         t(
           "ev_create_err_network",
@@ -577,7 +577,7 @@ export default function CreateEventModal({
         );
       }
     } catch (parseErr) {
-      console.error("[CreateEventModal] Response parse error:", parseErr);
+      console.warn("[CreateEventModal] Response parse warning:", parseErr);
       setErrorMsg(t("ev_create_err_generic", "Etkinlik oluşturulamadı. Lütfen tekrar deneyin."));
     } finally {
       setIsSubmitting(false);
@@ -1240,9 +1240,9 @@ export default function CreateEventModal({
 
                 {targetVocabulary.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {targetVocabulary.map((word) => (
+                    {targetVocabulary.map((word, idx) => (
                       <span
-                        key={word}
+                        key={`${word}-${idx}`}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
                           isDark
                             ? "bg-cyan-500/15 border-cyan-500/35 text-cyan-200"

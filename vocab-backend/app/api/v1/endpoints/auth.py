@@ -35,7 +35,16 @@ logger = logging.getLogger("vocaship.auth")
 
 router = APIRouter()
 
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "vorego-super-secret-jwt-key-2026")
+def _resolve_auth_jwt_secret() -> str:
+    raw = (os.getenv("JWT_SECRET_KEY") or "").strip()
+    if raw:
+        return raw
+    if (os.getenv("ENV") or "").strip().lower() == "production":
+        raise RuntimeError("JWT_SECRET_KEY environment variable is required in production")
+    return "dev-only-jwt-secret-change-in-production"
+
+
+JWT_SECRET_KEY = _resolve_auth_jwt_secret()
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 43200)
 
@@ -1004,14 +1013,43 @@ def get_user_profile(current_user: Dict[str, Any] = Depends(get_current_user)) -
     )
 
 
+def require_sandbox_or_admin(request: Request) -> None:
+    """
+    Test / sandbox ödeme veya yükseltme uçlarını canlı ortamda kilitler.
+    ENV == 'production' veya ALLOW_SANDBOX_PAYMENTS != 'true' iken yalnızca doğrulanmış admin JWT'sine izin verir.
+    """
+    is_prod = (os.getenv("ENV") or "").strip().lower() == "production"
+    allow_sandbox = (os.getenv("ALLOW_SANDBOX_PAYMENTS", "false")).strip().lower() == "true"
+    if not is_prod and allow_sandbox:
+        return
+
+    auth_header = request.headers.get("Authorization") or ""
+    if auth_header.startswith("Bearer "):
+        token = auth_header.split(" ", 1)[1].strip()
+        if token:
+            try:
+                claims = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+                if str(claims.get("role") or "").strip().lower() == "admin":
+                    return
+            except Exception:
+                pass
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Bu işlem canlı ortamda devre dışıdır.",
+    )
+
+
 # =========================================================================
 # 5. TEST MODU PRO YÜKSELTME
 # =========================================================================
 @router.post("/upgrade-pro", response_model=AuthResponse, status_code=status.HTTP_200_OK)
-def upgrade_user_to_pro(payload: Dict[str, Any]) -> AuthResponse:
+def upgrade_user_to_pro(payload: Dict[str, Any], request: Request) -> AuthResponse:
     """
     Test modu için kullanıcıyı anında PRO ve Eğitmen (is_pro=True, is_educator=True) seviyesine yükseltir.
+    Canlı ortamda (ENV=production veya ALLOW_SANDBOX_PAYMENTS!=true) yalnızca admin JWT'sine açıktır.
     """
+    require_sandbox_or_admin(request)
     username = str(payload.get("username") or "").strip().lower()
     user_id = str(payload.get("user_id") or "").strip()
 

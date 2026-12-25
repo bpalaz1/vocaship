@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { API_BASE } from "../../config";
 import {
@@ -230,9 +230,13 @@ export default function CheckoutModal({
         ? `${cleanedBase}/wallet/purchase-pro`
         : `${cleanedBase}/api/v1/wallet/purchase-pro`;
 
+      const authToken = getAuthToken();
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
         body: JSON.stringify({
           user_id: activeUid,
           plan_period: proBillingCycle,

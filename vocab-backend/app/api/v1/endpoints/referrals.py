@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.core.database import get_db, get_write_db
 from app.core.local_db import LocalDatabaseClient
+from app.api.v1.endpoints.auth import get_current_user
 from app.api.v1.endpoints.wallet import (
     _insert_wallet_tx,
     _persist_wallet,
@@ -671,9 +672,18 @@ def release_locked_referrals_endpoint(
 @router.post("/withdraw", status_code=status.HTTP_200_OK)
 def withdraw_referral_earnings(
     payload: ReferralWithdrawRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     db: Any = Depends(get_db),
 ):
-    clean_uid = payload.user_id.strip()
+    auth_uid = str(current_user.get("id") or "").strip()
+    req_uid = payload.user_id.strip()
+    is_admin = str(current_user.get("role") or "").strip().lower() == "admin"
+    if req_uid and auth_uid and req_uid.lower() != auth_uid.lower() and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Başka bir kullanıcı adına çekim talebi oluşturulamaz.",
+        )
+    clean_uid = req_uid if (is_admin and req_uid) else auth_uid
     if not clean_uid:
         raise HTTPException(status_code=400, detail="user_id zorunludur.")
 

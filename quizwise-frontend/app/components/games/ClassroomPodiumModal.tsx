@@ -370,7 +370,7 @@ export default function ClassroomPodiumModal({
         }
       }
     } catch (err) {
-      console.error("Ödül tesliminde hata:", err);
+      console.warn("Ödül tesliminde uyarı:", err);
     } finally {
       setClaiming(false);
     }

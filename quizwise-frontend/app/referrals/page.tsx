@@ -20,7 +20,7 @@ import {
   Send,
 } from "lucide-react";
 import { API_BASE } from "../config";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -174,9 +174,13 @@ export default function ReferralsPage() {
     setWithdrawing(true);
     try {
       const cleanBase = API_BASE.replace(/\/+$/, "");
+      const authToken = getAuthToken();
       const res = await fetch(`${cleanBase}/api/v1/referrals/withdraw`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
         body: JSON.stringify({
           user_id: currentUserId,
           amount: availableAmount,

@@ -835,7 +835,7 @@ export default function GoldQuestGame({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ is_correct: false }),
-        }).catch((err) => console.error("Hazine avı zayıf nokta güncelleme hatası:", err));
+        }).catch((err) => console.warn("Hazine avı zayıf nokta güncelleme uyarısı:", err));
       }
 
       // 1.5 saniye sonra sıradaki soruya geç
@@ -1415,14 +1415,14 @@ export default function GoldQuestGame({
                   </p>
 
                   <div className="space-y-1.5 pt-1">
-                    {sessionMistakes.slice(0, 3).map((m) => {
+                    {sessionMistakes.slice(0, 3).map((m, idx) => {
                       const wordKey = m.word.toLowerCase();
                       const isComp = Boolean(compensatedWords[wordKey]);
                       const isSpk = activeSpeakingWord === wordKey;
 
                       return (
                         <div
-                          key={m.word}
+                          key={`${m.word}-${idx}`}
                           className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0 flex-1">

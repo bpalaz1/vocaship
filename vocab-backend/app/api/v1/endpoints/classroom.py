@@ -207,6 +207,8 @@ async def create_class(
     )
 
     if is_faz2_payload:
+        if request is not None:
+            require_pro_for_classroom(request)
         try:
             payload = ClassCreateRequest.model_validate(raw_payload)
         except ValidationError as val_err:

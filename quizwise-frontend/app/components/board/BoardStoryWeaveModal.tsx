@@ -16,6 +16,7 @@ import {
   Wand2
 } from "lucide-react";
 import confetti from "canvas-confetti";
+import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
 
 export interface BoardStoryWeaveModalProps {
@@ -82,7 +83,8 @@ export default function BoardStoryWeaveModal({
     const previousTexts = storySegments.map((s) => s.text);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/v1/classroom/story-weave", {
+      const apiBase = (API_BASE || "").replace(/\/+$/, "");
+      const response = await fetch(`${apiBase}/api/v1/classroom/story-weave`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

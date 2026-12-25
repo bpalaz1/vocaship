@@ -10,6 +10,7 @@ from app.schemas.deck import DeckCreate, DeckResponse
 from app.schemas.flashcard import FlashcardCreate
 from app.api.v1.endpoints.ai import save_word_to_cache
 from app.api.v1.endpoints.auth import get_current_user
+from app.services.quota_service import check_and_consume_quota
 
 router = APIRouter()
 
@@ -390,7 +391,12 @@ async def get_all_cards_in_deck(deck_id: str, db: Client = Depends(get_db)):
 
 
 @router.post("/cards", status_code=status.HTTP_201_CREATED)
-async def add_card_to_deck(card_in: FlashcardCreate, db: Client = Depends(get_db)):
+async def add_card_to_deck(
+    card_in: FlashcardCreate,
+    request: Request,
+    db: Client = Depends(get_db),
+):
+    check_and_consume_quota(request, "flashcards", increment=False)
     data = card_in.model_dump()
     target_lang = (data.get("target_lang") or "").strip().lower()
     native_lang = (data.get("native_lang") or "").strip().lower()

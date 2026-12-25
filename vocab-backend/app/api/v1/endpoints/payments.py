@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, Request, status
 from supabase import Client
 from app.core.database import get_db, get_write_db
 from app.core.local_db import LocalDatabaseClient
+from app.api.v1.endpoints.auth import require_sandbox_or_admin
 from app.schemas.classroom import PayoutProfileUpsert, CheckoutRequest, WebhookPaymentRequest
 from app.services import payment_service, marketplace_payment_service
 
@@ -522,11 +523,14 @@ def create_unified_marketplace_checkout_endpoint(
 @router.post("/marketplace/confirm-sandbox", status_code=status.HTTP_200_OK)
 def confirm_unified_marketplace_sandbox_endpoint(
     payload: MarketplaceSandboxConfirmRequest,
+    request: Request,
     db: Client = Depends(get_db),
 ):
     """
     Sandbox test kartı onaylandığında webhook ile birebir aynı bilet, abonelik ve teacher_payouts kayıtlarını oluşturur.
+    Canlı ortamda (ENV=production veya ALLOW_SANDBOX_PAYMENTS!=true) devre dışıdır.
     """
+    require_sandbox_or_admin(request)
     resolved_src_id = (payload.source_id or payload.class_id or "").strip() or None
     if not (payload.transaction_id or (payload.user_id and resolved_src_id)):
         raise HTTPException(
@@ -588,14 +592,14 @@ def create_classroom_marketplace_checkout_endpoint(
 @router.post("/classroom/confirm-sandbox", status_code=status.HTTP_200_OK)
 def confirm_classroom_sandbox_payment_endpoint(
     payload: ClassroomSandboxConfirmRequest,
+    request: Request,
     db: Client = Depends(get_db)
 ):
     """
     Sandbox Checkout kart formu onaylandığında ödemeyi tamamlar:
-    - per_session ise session_attendees kaydında payment_status='paid' biletini açar.
-    - monthly ise class_subscriptions süresini 30 gün (status='active') uzatır ve dönemdeki oturumlara kaydeder.
-    - teacher_payouts tablosuna NOW()+7 gün güvenlik beklemeli hakediş kalemi ekler.
+    Canlı ortamda (ENV=production veya ALLOW_SANDBOX_PAYMENTS!=true) devre dışıdır.
     """
+    require_sandbox_or_admin(request)
     if not (payload.transaction_id or (payload.user_id and payload.class_id)):
         raise HTTPException(status_code=400, detail="transaction_id veya user_id + class_id zorunludur.")
 
@@ -845,12 +849,14 @@ def create_pro_checkout_endpoint(payload: UpgradeProCheckoutRequest):
 @router.post("/confirm-pro", status_code=status.HTTP_200_OK)
 def confirm_pro_checkout_endpoint(
     payload: ConfirmProCheckoutRequest,
+    request: Request,
     db: Client = Depends(get_db),
 ):
     """
-    PRO üyelik ödemesini onaylar ve kullanıcının is_pro, plan_tier, subscription_status
-    ve pro_expires_at alanlarını günceller.
+    Sandbox/test PRO üyelik onay ucu. Canlı ortamda (ENV=production veya ALLOW_SANDBOX_PAYMENTS!=true)
+    yalnızca admin JWT'sine açıktır; canlı ödemeler Paddle confirm-client veya webhook üzerinden onaylanır.
     """
+    require_sandbox_or_admin(request)
     user_id = payload.user_id.strip()
     if not user_id:
         raise HTTPException(status_code=400, detail="user_id zorunludur.")

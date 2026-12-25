@@ -231,14 +231,14 @@ export default function GameOverSummary({
             </p>
 
             <div className="space-y-1.5 pt-1">
-              {reviewMistakes.map((m) => {
+              {reviewMistakes.map((m, idx) => {
                 const wordKey = m.word.toLowerCase();
                 const isCompensated = Boolean(compensatedWords[wordKey]);
                 const isSpeaking = activeSpeakingWord === wordKey;
 
                 return (
                   <div
-                    key={m.word}
+                    key={`${m.word}-${idx}`}
                     className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 transition hover:border-slate-300 dark:hover:border-slate-700"
                   >
                     <div className="min-w-0 flex-1">

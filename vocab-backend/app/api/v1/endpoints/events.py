@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Upload
 from fastapi.responses import FileResponse
 
 from app.core.database import get_db, get_write_db
+from app.api.v1.endpoints.auth import get_current_user
 from app.schemas.events import (
     EventActionRequest,
     EventCheckoutRequest,
@@ -1207,15 +1208,26 @@ def get_event_by_invite_slug(
 def register_for_event(
     event_id: str,
     payload: EventRegisterRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     db: Any = Depends(get_db),
 ):
     """
     Kullanıcıyı (ücretsiz veya PRO) kulüp etkinliğine kaydeder (idempotent):
+    - JWT current_user sahipliğini doğrular (IDOR koruması).
     - Organizatör veya zaten kayıtlı kullanıcı tekrar çağırırsa mevcut rolü ve kotayı korur.
-    - speaker_count < max_participants ise 'speaker', aksi halde 'listener' rolü atar.
-    - Etkinlik 'draft_invite_only' durumundaysa ve toplam katılımcı >= 2 olduysa
-      visibility_status alanını otomatik 'public_listed' olarak günceller.
+    - speaker_count < max_participants ise 'speaker', aksi halde 'listener' rolü atar (max_listeners=30).
+    - Ücretsiz kullanıcılarda aylık 1 ücretsiz kulüp kotasını kontrol eder.
     """
+    auth_uid = str(current_user.get("id") or "").strip()
+    req_uid = payload.user_id.strip()
+    is_admin = str(current_user.get("role") or "").strip().lower() == "admin"
+    if req_uid and auth_uid and req_uid.lower() != auth_uid.lower() and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Başka bir kullanıcı adına kulübe katılım yapılamaz.",
+        )
+    effective_user_id = req_uid if (is_admin and req_uid) else auth_uid
+    payload.user_id = effective_user_id
     event_row = _get_event_by_id(db, event_id)
     if not event_row:
         raise HTTPException(
@@ -1384,46 +1396,8 @@ def add_event_to_user_calendar(
             _safe_update_row(write_db, "event_attendees", str(existing_att["id"]), {"saved_to_calendar": True})
         except Exception:
             pass
-    else:
-        max_participants = int(event_row.get("max_participants") or 12)
-        event_price = float(event_row.get("price") or 0.0)
-        assigned_role = "speaker" if stats_before["speaker_count"] < max_participants else "listener"
-        initial_pay_status = (
-            "free"
-            if event_price <= 0.0
-            else ("paid" if _has_active_event_wallet_lock(write_db, event_id, clean_uid) else "pending")
-        )
-        base_record = {
-            "id": str(uuid.uuid4()),
-            "event_id": event_id,
-            "user_id": clean_uid,
-            "role": assigned_role,
-            "saved_to_calendar": True,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        inserted = False
-        last_insert_err: Optional[Exception] = None
-        for pay_candidate in (initial_pay_status, "unpaid", "free", None):
-            rec = dict(base_record)
-            if pay_candidate is not None:
-                rec["payment_status"] = pay_candidate
-            try:
-                _safe_insert_row(write_db, "event_attendees", rec)
-                inserted = True
-                break
-            except Exception as exc:
-                last_insert_err = exc
-                err_low = str(exc).lower()
-                if "duplicate" in err_low or "unique" in err_low or "23505" in err_low:
-                    inserted = True
-                    break
-                continue
-        if not inserted and last_insert_err is not None:
-            logger.error(f"[Events Calendar Add] Insert error for {event_id}/{clean_uid}: {last_insert_err}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Etkinlik favori ve takvime eklenemedi: {last_insert_err}",
-            )
+    # Not: Henüz kulübe katılmamış kullanıcı için event_attendees içine sahte katılımcı kaydı
+    # YAZILMAZ; böylece "Takvime Ekle" işlemi aylık ücretsiz kulüp kotasını ve oda kapasitesini atlatamaz.
 
     stats_after = fetch_event_attendee_stats(write_db, event_id)
     return {
@@ -1551,10 +1525,12 @@ def start_event(
 def complete_event(
     event_id: str,
     payload: Optional[EventActionRequest] = Body(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
     db: Any = Depends(get_db),
 ):
     """
     Organizatör etkinliği sonlandırdığında durumu 'completed' ve ended_at=NOW() yapar:
+    - JWT current_user kimliği etkinlik host_id (veya admin) ile eşleşmiyorsa 403 döndürür.
     - Aktif vitrinden ve organizatörün 3 aktif kulüp kotasından düşer.
     - Pasif Ders Arşivi / timeline geçmişine otomatik yansır.
     - completed_events_count sayacını artırır, haftalık tekrarlıysa sonraki haftayı açar ve emanet bakiyeyi çözer.
@@ -1565,12 +1541,16 @@ def complete_event(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
 
     host_id = str(event_row.get("host_id") or "").strip()
-    requester_id = str(
+    auth_uid = str(current_user.get("id") or "").strip()
+    is_admin = str(current_user.get("role") or "").strip().lower() == "admin"
+    body_requester_id = str(
         (payload.host_id if payload and payload.host_id else None)
         or (payload.user_id if payload and payload.user_id else None)
         or ""
     ).strip()
-    if requester_id and host_id and requester_id.lower() != host_id.lower():
+    if body_requester_id and auth_uid and body_requester_id.lower() != auth_uid.lower() and not is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HOST_ONLY")
+    if host_id and auth_uid.lower() != host_id.lower() and not is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="HOST_ONLY")
 
     was_already_completed = str(event_row.get("visibility_status") or "").strip().lower() == "completed"
@@ -1764,8 +1744,12 @@ def create_event_livekit_token(
                 detail="PAYMENT_REQUIRED",
             )
 
-        if existing_att is not None:
-            # Zaten kayıtlı/biletli katılımcı: kotayı artırma, mevcut rolü (speaker/listener) koru
+        is_real_attendee = (
+            existing_att is not None
+            and str(existing_att.get("role") or "").strip().lower() != "bookmark"
+        )
+        if is_real_attendee:
+            # Zaten gerçek katılımcı kaydı var (/calendar sahte kayıt oluşturmaz): mevcut rolü ve kotayı koru
             effective_role = str(existing_att.get("role") or "speaker")
             if has_wallet_lock and att_pay_status not in ("paid", "subscription_active") and existing_att.get("id"):
                 try:

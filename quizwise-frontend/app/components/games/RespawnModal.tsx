@@ -254,7 +254,7 @@ export default function RespawnModal({
 
             return (
               <button
-                key={opt}
+                key={`${opt}-${idx}`}
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleSelectOption(opt)}

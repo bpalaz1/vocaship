@@ -18,7 +18,16 @@ from app.services.telemetry_service import record_telemetry
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.services.quota_service import QuotaExceededException, ProRequiredException
 
-_GUARD_JWT_SECRET = os.getenv("JWT_SECRET_KEY", "vorego-super-secret-jwt-key-2026")
+def _resolve_guard_jwt_secret() -> str:
+    raw = (os.getenv("JWT_SECRET_KEY") or "").strip()
+    if raw:
+        return raw
+    if (os.getenv("ENV") or "").strip().lower() == "production":
+        raise RuntimeError("JWT_SECRET_KEY environment variable is required in production")
+    return "dev-only-jwt-secret-change-in-production"
+
+
+_GUARD_JWT_SECRET = _resolve_guard_jwt_secret()
 _ADMIN_EMAIL = "bpalaz1@gmail.com"
 
 app = FastAPI(title="VocaShip API", version="1.0.0")

@@ -1040,14 +1040,14 @@ def verify_iyzico_signature_v3(
 ) -> bool:
     """
     X-IYZ-SIGNATURE-V3 başlığını IYZICO_SECRET_KEY ile HMAC-SHA256 olarak doğrular.
-    X-Sandbox-Test: true ise test isteğine izin verir.
+    X-Sandbox-Test ve anahtarsız geçiş yalnızca ENV != 'production' ortamında izin verilir.
     """
-    if is_sandbox_test:
+    is_prod = (os.getenv("ENV") or "").strip().lower() == "production"
+    if is_sandbox_test and not is_prod:
         return True
     secret = os.getenv("IYZICO_SECRET_KEY")
     if not _is_configured_secret(secret):
-        # Geliştirme / anahtarsız ortamda sandbox webhook çalışabilir
-        return True
+        return False if is_prod else True
     if not signature_header:
         return False
 
@@ -1072,13 +1072,14 @@ def verify_stripe_signature(
 ) -> bool:
     """
     Stripe-Signature (t=...,v1=...) başlığını STRIPE_WEBHOOK_SECRET ile doğrular.
-    X-Sandbox-Test: true ise test isteğine izin verir.
+    X-Sandbox-Test ve anahtarsız geçiş yalnızca ENV != 'production' ortamında izin verilir.
     """
-    if is_sandbox_test:
+    is_prod = (os.getenv("ENV") or "").strip().lower() == "production"
+    if is_sandbox_test and not is_prod:
         return True
     secret = os.getenv("STRIPE_WEBHOOK_SECRET") or os.getenv("STRIPE_SECRET_KEY")
     if not _is_configured_secret(secret):
-        return True
+        return False if is_prod else True
     if not signature_header:
         return False
 

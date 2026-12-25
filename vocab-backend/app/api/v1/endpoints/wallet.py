@@ -8,10 +8,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from app.core.database import get_db, get_write_db
+from app.api.v1.endpoints.auth import get_current_user, require_sandbox_or_admin
 from app.services import payment_service
 from app.services.classroom_service import IN_MEMORY_SESSION_ATTENDEES
 from app.services.event_service import fetch_event_attendee_stats
@@ -659,12 +660,15 @@ def get_my_wallet(
 @router.post("/top-up", status_code=status.HTTP_200_OK)
 def top_up_wallet(
     payload: WalletTopUpRequest,
+    request: Request,
     db: Any = Depends(get_db),
 ):
     """
-    Mevcut ödeme sağlayıcısı / Sandbox onayıyla kullanıcı cüzdanına bakiye yükler
-    ve wallet_transactions tablosuna tx_type='top_up' kaydı ekler.
+    Sandbox test bakiye yükleme ucu.
+    Canlı ortamda (ENV=production veya ALLOW_SANDBOX_PAYMENTS!=true) devre dışıdır;
+    gerçek cüzdan yüklemeleri Paddle (/top-up/confirm-paddle) veya doğrulanmış webhook üzerinden yapılır.
     """
+    require_sandbox_or_admin(request)
     clean_uid = payload.user_id.strip()
     if not clean_uid:
         raise HTTPException(status_code=400, detail="user_id zorunludur.")
@@ -1372,17 +1376,27 @@ def _update_user_pro_fields_safe(db: Any, user_id: str, updates: Dict[str, Any])
 @router.post("/purchase-pro", status_code=status.HTTP_200_OK)
 def purchase_pro_with_wallet(
     payload: WalletPurchaseProRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     db: Any = Depends(get_db),
 ):
     """
     Cüzdan bakiyesiyle Aylık (+30 gün) veya Yıllık (+365 gün) PRO abonelik satın alma / yenileme:
+    - JWT current_user kimliğini doğrular (başkası adına işlem engeli / IDOR koruması).
     - user_wallets.available_balance < amount -> 402 ('PRO üyelik için cüzdan bakiyeniz yetersiz.')
     - available_balance -= amount
     - wallet_transactions'a tx_type = 'subscription_payment' yazar
     - users tablosunda is_pro=True, plan_tier='pro', subscription_status='active' ve
       pro_expires_at alanını mevcut sürenin üzerine +30 / +365 gün ekleyerek günceller.
     """
-    clean_uid = payload.user_id.strip()
+    auth_uid = str(current_user.get("id") or "").strip()
+    req_uid = payload.user_id.strip()
+    is_admin = str(current_user.get("role") or "").strip().lower() == "admin"
+    if req_uid and auth_uid and req_uid.lower() != auth_uid.lower() and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Başka bir kullanıcı adına PRO abonelik satın alınamaz.",
+        )
+    clean_uid = req_uid if (is_admin and req_uid) else auth_uid
     if not clean_uid:
         raise HTTPException(status_code=400, detail="user_id zorunludur.")
 
