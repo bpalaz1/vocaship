@@ -17,6 +17,7 @@ from app.core.runtime_guard import runtime_guard, AI_MAINTENANCE_MESSAGE
 from app.services.telemetry_service import record_telemetry
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.services.quota_service import QuotaExceededException, ProRequiredException
+from app.api.v1.endpoints.auth import SessionRevokedException
 
 def _resolve_guard_jwt_secret() -> str:
     raw = (os.getenv("JWT_SECRET_KEY") or "").strip()
@@ -224,9 +225,24 @@ async def pro_required_handler(request: Request, exc: ProRequiredException):
     )
 
 
+@app.exception_handler(SessionRevokedException)
+async def session_revoked_handler(request: Request, exc: SessionRevokedException):
+    return JSONResponse(
+        status_code=401,
+        content=exc.payload,
+        headers=_cors_error_headers(request),
+    )
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     headers = _cors_error_headers(request)
+    if isinstance(exc, SessionRevokedException):
+        return JSONResponse(
+            status_code=401,
+            content=exc.payload,
+            headers=headers,
+        )
     if isinstance(exc, StarletteHTTPException):
         extra = getattr(exc, "headers", None)
         if isinstance(extra, dict):

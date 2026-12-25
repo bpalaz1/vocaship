@@ -121,7 +121,16 @@ def _extract_token_payload(request: Request) -> Optional[Dict[str, Any]]:
         token = auth_header.split(" ", 1)[1].strip()
         if token:
             try:
-                return jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+                claims = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+                jti = claims.get("jti")
+                uid = claims.get("sub")
+                if jti and uid:
+                    from app.api.v1.endpoints.auth import is_session_active, SessionRevokedException
+                    if not is_session_active(str(uid), str(jti)):
+                        raise SessionRevokedException()
+                return claims
+            except HTTPException:
+                raise
             except Exception as exc:
                 logger.debug(f"[Quota] JWT decode uyarısı: {exc}")
     return None

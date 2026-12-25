@@ -2,6 +2,8 @@ import os
 import uuid
 import random
 import logging
+import threading
+from collections import OrderedDict
 from datetime import datetime, date, timedelta, timezone
 from typing import Dict, Any, Optional, List
 
@@ -48,10 +50,261 @@ JWT_SECRET_KEY = _resolve_auth_jwt_secret()
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 43200)
 
+
+def _get_max_concurrent_sessions() -> int:
+    try:
+        return max(1, int(os.getenv("MAX_CONCURRENT_SESSIONS", "3")))
+    except Exception:
+        return 3
+
+
+MAX_CONCURRENT_SESSIONS = _get_max_concurrent_sessions()
+SESSION_REVOKED_MESSAGE = (
+    "Hesabınıza başka bir cihazdan giriş yapıldığı için bu oturum sonlandırıldı."
+)
+
+
+class SessionRevokedException(HTTPException):
+    def __init__(self, message: str = SESSION_REVOKED_MESSAGE):
+        detail_obj = {
+            "error": "SESSION_REVOKED",
+            "message": message,
+        }
+        super().__init__(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=detail_obj,
+        )
+        self.payload = {
+            "error": "SESSION_REVOKED",
+            "message": message,
+            "detail": detail_obj,
+        }
+
+
 # In-memory / Local fallback cache in case remote Supabase schema lacks new columns or is offline
 _local_auth_db = LocalDatabaseClient()
 _PENDING_VERIFICATION_CODES: Dict[str, str] = {}
 _PENDING_RESET_CODES: Dict[str, tuple[str, datetime]] = {}
+
+# Bounded thread-safe in-memory session fallback (used if Supabase user_sessions table is absent or temporarily unavailable)
+_SESSION_LOCK = threading.Lock()
+_MEMORY_MAX_USERS = 5000
+_MEMORY_MAX_JTIS = 25000
+# user_id -> list of {"jti": str, "device_label": str, "created_at": str, "revoked_at": Optional[str], "db_persisted": bool}
+_MEMORY_USER_SESSIONS: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()
+# jti -> {"user_id": str, "revoked_at": Optional[str], "db_persisted": bool}
+_MEMORY_SESSIONS_BY_JTI: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+
+
+def _extract_device_label(request: Optional[Request]) -> str:
+    if not request:
+        return "Unknown Device"
+    raw_ua = (request.headers.get("User-Agent") or request.headers.get("user-agent") or "").strip()
+    if not raw_ua:
+        return "Unknown Device"
+    clean_ua = " ".join(raw_ua.split())
+    return clean_ua[:120]
+
+
+def _trim_memory_session_caches_locked() -> None:
+    while len(_MEMORY_USER_SESSIONS) > _MEMORY_MAX_USERS:
+        _MEMORY_USER_SESSIONS.popitem(last=False)
+    while len(_MEMORY_SESSIONS_BY_JTI) > _MEMORY_MAX_JTIS:
+        _MEMORY_SESSIONS_BY_JTI.popitem(last=False)
+
+
+def register_user_session(
+    user_id: str,
+    jti: str,
+    device_label: str = "Unknown Device",
+) -> None:
+    """
+    Yeni oturumu (user_id, jti, device_label, created_at) kaydeder.
+    Aynı kullanıcı için aktif oturum sayısı MAX_CONCURRENT_SESSIONS değerini aşarsa
+    en eski (len - MAX_CONCURRENT_SESSIONS) oturumun revoked_at alanını NOW() yapar.
+    Supabase geçici olarak erişilemezse veya tablo yoksa girişi kilitlemeden bellek içi yedeği kullanır.
+    """
+    clean_uid = str(user_id).strip()
+    clean_jti = str(jti).strip()
+    if not clean_uid or not clean_jti:
+        return
+
+    max_sessions = _get_max_concurrent_sessions()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    db_persisted = False
+
+    # 1. Supabase kalıcı user_sessions tablosuna kaydet ve en eski fazlalıkları iptal et
+    supabase_client = get_supabase_client()
+    if supabase_client:
+        try:
+            supabase_client.table("user_sessions").insert({
+                "user_id": clean_uid,
+                "jti": clean_jti,
+                "device_label": (device_label or "Unknown Device")[:120],
+                "created_at": now_iso,
+                "revoked_at": None,
+            }).execute()
+            db_persisted = True
+
+            active_res = (
+                supabase_client.table("user_sessions")
+                .select("jti,created_at")
+                .eq("user_id", clean_uid)
+                .is_("revoked_at", "null")
+                .order("created_at", desc=False)
+                .execute()
+            )
+            active_rows = active_res.data or []
+            if len(active_rows) > max_sessions:
+                excess = active_rows[: len(active_rows) - max_sessions]
+                revoked_jtis = [str(r["jti"]) for r in excess if r.get("jti")]
+                for old_jti in revoked_jtis:
+                    try:
+                        supabase_client.table("user_sessions").update(
+                            {"revoked_at": now_iso}
+                        ).eq("jti", old_jti).execute()
+                    except Exception as rev_exc:
+                        logger.warning(f"[Auth] Eski oturum iptal hatası ({old_jti[:8]}): {rev_exc}")
+                with _SESSION_LOCK:
+                    for old_jti in revoked_jtis:
+                        if old_jti in _MEMORY_SESSIONS_BY_JTI:
+                            _MEMORY_SESSIONS_BY_JTI[old_jti]["revoked_at"] = now_iso
+        except Exception as exc:
+            logger.warning(
+                f"[Auth] Supabase user_sessions yazma/kırpma fallback (bellek içi yedek aktif): {exc}"
+            )
+
+    # 2. Bellek içi sınırlı yedek haritayı her zaman güncel tut ve kırp
+    with _SESSION_LOCK:
+        sessions = _MEMORY_USER_SESSIONS.get(clean_uid, [])
+        sessions.append({
+            "jti": clean_jti,
+            "device_label": (device_label or "Unknown Device")[:120],
+            "created_at": now_iso,
+            "revoked_at": None,
+            "db_persisted": db_persisted,
+        })
+        active_mem = [s for s in sessions if not s.get("revoked_at")]
+        if len(active_mem) > max_sessions:
+            to_revoke_count = len(active_mem) - max_sessions
+            for s in active_mem[:to_revoke_count]:
+                s["revoked_at"] = now_iso
+                old_j = s["jti"]
+                if old_j in _MEMORY_SESSIONS_BY_JTI:
+                    _MEMORY_SESSIONS_BY_JTI[old_j]["revoked_at"] = now_iso
+        # Bellek şişmesini önlemek için kullanıcı başına en son 20 kaydı tut
+        if len(sessions) > 20:
+            sessions = sessions[-20:]
+        _MEMORY_USER_SESSIONS[clean_uid] = sessions
+        _MEMORY_USER_SESSIONS.move_to_end(clean_uid)
+
+        _MEMORY_SESSIONS_BY_JTI[clean_jti] = {
+            "user_id": clean_uid,
+            "revoked_at": None,
+            "db_persisted": db_persisted,
+        }
+        _MEMORY_SESSIONS_BY_JTI.move_to_end(clean_jti)
+        _trim_memory_session_caches_locked()
+
+
+def revoke_user_session(jti: str) -> bool:
+    """Belirtilen jti oturumunu revoked_at = NOW() yaparak sonlandırır."""
+    clean_jti = str(jti or "").strip()
+    if not clean_jti:
+        return False
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    revoked_any = False
+
+    with _SESSION_LOCK:
+        entry = _MEMORY_SESSIONS_BY_JTI.get(clean_jti)
+        if entry:
+            entry["revoked_at"] = now_iso
+            revoked_any = True
+            uid = entry.get("user_id")
+            if uid and uid in _MEMORY_USER_SESSIONS:
+                for s in _MEMORY_USER_SESSIONS[uid]:
+                    if s.get("jti") == clean_jti:
+                        s["revoked_at"] = now_iso
+        else:
+            # İptal edilen jti bellekte yoksa bile kara listeye işle
+            _MEMORY_SESSIONS_BY_JTI[clean_jti] = {
+                "user_id": "",
+                "revoked_at": now_iso,
+                "db_persisted": False,
+            }
+            _trim_memory_session_caches_locked()
+
+    supabase_client = get_supabase_client()
+    if supabase_client:
+        try:
+            res = (
+                supabase_client.table("user_sessions")
+                .update({"revoked_at": now_iso})
+                .eq("jti", clean_jti)
+                .execute()
+            )
+            if res.data:
+                revoked_any = True
+        except Exception as exc:
+            logger.warning(f"[Auth] Supabase user_sessions revoke uyarısı: {exc}")
+
+    return revoked_any
+
+
+def is_session_active(user_id: str, jti: str) -> bool:
+    """
+    Token içindeki jti değerinin hâlâ aktif (revoked_at IS NULL) olup olmadığını kontrol eder.
+    Supabase erişilemezse veya tablo henüz yoksa bellek içi yedekten doğrular.
+    """
+    clean_jti = str(jti or "").strip()
+    if not clean_jti:
+        return True
+
+    # 1. Önce bellek içi hızlı iptal kontrolü (aynı sunucuda iptal edildiyse 0ms reddet)
+    mem_entry: Optional[Dict[str, Any]] = None
+    with _SESSION_LOCK:
+        mem_entry = _MEMORY_SESSIONS_BY_JTI.get(clean_jti)
+        if mem_entry is not None and mem_entry.get("revoked_at") is not None:
+            return False
+
+    # 2. Kalıcı Supabase user_sessions tablosundan doğrula
+    supabase_client = get_supabase_client()
+    if supabase_client:
+        try:
+            res = (
+                supabase_client.table("user_sessions")
+                .select("jti,revoked_at")
+                .eq("jti", clean_jti)
+                .limit(1)
+                .execute()
+            )
+            rows = res.data or []
+            if rows:
+                row = rows[0]
+                if row.get("revoked_at") is not None:
+                    with _SESSION_LOCK:
+                        _MEMORY_SESSIONS_BY_JTI[clean_jti] = {
+                            "user_id": str(user_id),
+                            "revoked_at": str(row.get("revoked_at")),
+                            "db_persisted": True,
+                        }
+                        _trim_memory_session_caches_locked()
+                    return False
+                return True
+            # Tablo sağlıklı yanıt verdi ancak kayıt yok:
+            # Eğer geçici bir yazma hatasında yalnızca belleğe yazıldıysa izin ver, aksi halde geçersiz say.
+            if mem_entry is not None and not mem_entry.get("db_persisted") and mem_entry.get("revoked_at") is None:
+                return True
+            return False
+        except Exception as exc:
+            logger.debug(f"[Auth] Supabase user_sessions okuma fallback: {exc}")
+
+    # 3. Supabase yok / tablo henüz oluşturulmadı -> bellek içi yedek kontrolü
+    if mem_entry is not None:
+        return mem_entry.get("revoked_at") is None
+    # Tablo henüz yoksa ve sunucu yeniden başladıysa kullanıcıları kilitleme
+    return True
 
 
 def _generate_verification_code() -> str:
@@ -87,10 +340,13 @@ def create_access_token(
     is_pro: bool = False,
     email: Optional[str] = None,
     plan_tier: str = "free",
+    jti: Optional[str] = None,
 ) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    token_jti = (jti or str(uuid.uuid4())).strip()
     payload = {
         "sub": user_id,
+        "jti": token_jti,
         "username": username,
         "email": email or "",
         "role": role,
@@ -100,6 +356,37 @@ def create_access_token(
         "iat": datetime.now(timezone.utc),
     }
     return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+
+def issue_tracked_access_token(
+    user_id: str,
+    username: str,
+    role: str,
+    is_pro: bool = False,
+    email: Optional[str] = None,
+    plan_tier: str = "free",
+    request: Optional[Request] = None,
+) -> str:
+    """
+    Benzersiz jti içeren yeni bir JWT üretir ve user_sessions üzerinde
+    MAX_CONCURRENT_SESSIONS sınırını uygulayarak kaydeder.
+    """
+    token_jti = str(uuid.uuid4())
+    token = create_access_token(
+        user_id=user_id,
+        username=username,
+        role=role,
+        is_pro=is_pro,
+        email=email,
+        plan_tier=plan_tier,
+        jti=token_jti,
+    )
+    register_user_session(
+        user_id=user_id,
+        jti=token_jti,
+        device_label=_extract_device_label(request),
+    )
+    return token
 
 
 # =========================================================================
@@ -128,6 +415,10 @@ def get_current_user(request: Request) -> Dict[str, Any]:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
         user_id = payload.get("sub")
         if user_id:
+            token_jti = payload.get("jti")
+            if token_jti:
+                if not is_session_active(str(user_id), str(token_jti)):
+                    raise SessionRevokedException()
             user_row = evaluate_user_trial_and_plan(_find_user_by_id(str(user_id)) or {})
             sub_status = user_row.get("subscription_status")
             trial_ends_at = user_row.get("trial_ends_at")
@@ -141,6 +432,7 @@ def get_current_user(request: Request) -> Dict[str, Any]:
                 p_tier = "pro" if is_pro_flag else "free"
             return {
                 "id": str(user_id),
+                "jti": str(token_jti) if token_jti else None,
                 "username": payload.get("username") or user_row.get("username") or "",
                 "email": payload.get("email") or user_row.get("email") or "",
                 "full_name": user_row.get("full_name") or payload.get("username") or "",
@@ -152,6 +444,8 @@ def get_current_user(request: Request) -> Dict[str, Any]:
                 "trial_days_left": trial_days_left,
                 "avatar_url": user_row.get("avatar_url"),
             }
+    except SessionRevokedException:
+        raise
     except Exception as jwt_err:
         logger.debug(f"[Auth] Yerel JWT decode basarisiz, Supabase Auth deneniyor: {jwt_err}")
 
@@ -246,7 +540,7 @@ def _find_user_by_username(username: str) -> Optional[Dict[str, Any]]:
 # 1. KALICI SUPABASE KAYIT ENDPOINT'İ
 # =========================================================================
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_200_OK)
-def register_user(payload: RegisterRequest) -> AuthResponse:
+def register_user(payload: RegisterRequest, request: Request) -> AuthResponse:
     """
     Kullanıcıyı doğrudan kalıcı Supabase `users` tablosuna bcrypt hash ile kaydeder.
     Yerel bellek veya SQLite fallback kullanmaz.
@@ -397,13 +691,14 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
     final_role = str(inserted_row.get("role") or "user")
     final_is_pro = bool(inserted_row.get("is_pro", False))
 
-    token = create_access_token(
+    token = issue_tracked_access_token(
         user_id=final_id,
         username=normalized_username,
         role=final_role,
         is_pro=final_is_pro,
         email=clean_email,
         plan_tier=plan_tier,
+        request=request,
     )
 
     user_resp = UserResponse(
@@ -438,7 +733,7 @@ def register_user(payload: RegisterRequest) -> AuthResponse:
 
 
 @router.post("/verify-email", response_model=AuthResponse, status_code=status.HTTP_200_OK)
-def verify_email_code(payload: VerifyEmailRequest) -> AuthResponse:
+def verify_email_code(payload: VerifyEmailRequest, request: Request) -> AuthResponse:
     """
     6 haneli doğrulama kodunu (veya test ortamı için '000000') doğrular,
     email_verified = True yapar ve kullanıcının oturum token'ını döndürür.
@@ -495,13 +790,14 @@ def verify_email_code(payload: VerifyEmailRequest) -> AuthResponse:
     final_is_educator = bool(evaluated.get("is_educator", False))
     final_plan_tier = "pro" if final_is_pro else "free"
 
-    token = create_access_token(
+    token = issue_tracked_access_token(
         user_id=user_id,
         username=final_username,
         role=final_role,
         is_pro=final_is_pro,
         email=clean_email,
         plan_tier=final_plan_tier,
+        request=request,
     )
 
     user_resp = UserResponse(
@@ -544,7 +840,7 @@ def verify_email_code(payload: VerifyEmailRequest) -> AuthResponse:
 # 2. GİRİŞ ENDPOINT'İ (E-posta Onay Kontrollü)
 # =========================================================================
 @router.post("/login", response_model=AuthResponse, status_code=status.HTTP_200_OK)
-def login_user(payload: LoginRequest) -> AuthResponse:
+def login_user(payload: LoginRequest, request: Request) -> AuthResponse:
     """
     Kullanıcının Supabase `users` tablosundan username veya email + şifre ile
     kalıcı giriş yapmasını sağlar.
@@ -638,13 +934,14 @@ def login_user(payload: LoginRequest) -> AuthResponse:
     final_plan_tier = "pro" if final_is_pro else "free"
     quota_info = get_user_quota_summary({**user_row, "id": final_user_id, "is_pro": final_is_pro, "plan_tier": final_plan_tier, "role": final_role})
 
-    token = create_access_token(
+    token = issue_tracked_access_token(
         user_id=final_user_id,
         username=final_username,
         role=final_role,
         is_pro=final_is_pro,
         email=final_email,
         plan_tier=final_plan_tier,
+        request=request,
     )
 
     user_resp = UserResponse(
@@ -1080,12 +1377,14 @@ def upgrade_user_to_pro(payload: Dict[str, Any], request: Request) -> AuthRespon
         final_role = "user"
         final_avatar = None
 
-    token = create_access_token(
+    token = issue_tracked_access_token(
         user_id=final_user_id,
         username=final_username,
         role=final_role,
         is_pro=True,
         email=final_email,
+        plan_tier="pro",
+        request=request,
     )
 
     user_resp = UserResponse(
@@ -1109,4 +1408,36 @@ def upgrade_user_to_pro(payload: Dict[str, Any], request: Request) -> AuthRespon
         avatar_url=final_avatar,
         token=token,
         user=user_resp,
+    )
+
+
+# =========================================================================
+# 6. OTURUM KAPATMA ENDPOINT'İ (POST /api/v1/auth/logout)
+# =========================================================================
+@router.post("/logout", response_model=MessageOkResponse, status_code=status.HTTP_200_OK)
+def logout_user(request: Request) -> MessageOkResponse:
+    """
+    Gelen Bearer JWT içindeki jti kaydını user_sessions tablosunda
+    revoked_at = NOW() yaparak oturumu temiz şekilde kapatır.
+    """
+    auth_header = request.headers.get("Authorization") or ""
+    if auth_header.startswith("Bearer "):
+        token = auth_header.split(" ", 1)[1].strip()
+        if token:
+            try:
+                claims = jwt.decode(
+                    token,
+                    JWT_SECRET_KEY,
+                    algorithms=[JWT_ALGORITHM],
+                    options={"verify_exp": False},
+                )
+                jti = claims.get("jti")
+                if jti:
+                    revoke_user_session(str(jti))
+            except Exception as exc:
+                logger.debug(f"[Auth Logout] Token decode uyarısı: {exc}")
+
+    return MessageOkResponse(
+        ok=True,
+        message="Oturum başarıyla kapatıldı.",
     )

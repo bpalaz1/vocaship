@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { API_BASE } from "../config";
 import { sanitizeUsername } from "../utils/avatarHelper";
 import { clearLegacySharedCaches } from "../utils/userStorage";
@@ -54,6 +54,8 @@ export interface AuthContextType {
   isGuest: boolean;
   gateReason: string | null;
   setGateReason: (reason: string | null) => void;
+  sessionRevokedNotice: string | null;
+  clearSessionRevokedNotice: () => void;
   enterGuestMode: () => void;
   openRegistrationGate: (reason?: string) => void;
   isProUpgradeModalOpen: boolean;
@@ -122,6 +124,7 @@ function getAuthEndpoint(
     | "forgot-password"
     | "reset-password"
     | "upgrade-pro"
+    | "logout"
     | "me"
 ): string {
   const cleaned = (
@@ -143,11 +146,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [hasEntered, setHasEntered] = useState<boolean>(false);
   const [isGuest, setIsGuest] = useState<boolean>(false);
   const [gateReason, setGateReason] = useState<string | null>(null);
+  const [sessionRevokedNotice, setSessionRevokedNotice] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
   const [isWelcomeModalOpen, setIsWelcomeModalOpen] = useState<boolean>(false);
   const [isProUpgradeModalOpen, setIsProUpgradeModalOpen] = useState<boolean>(false);
   const [proUpgradeReason, setProUpgradeReason] = useState<string | null>(null);
+  const revokingGuardRef = useRef<boolean>(false);
+
+  const clearSessionRevokedNotice = useCallback(() => {
+    setSessionRevokedNotice(null);
+  }, []);
+
+  const handleSessionRevoked = useCallback((customMsg?: string) => {
+    if (revokingGuardRef.current) return;
+    revokingGuardRef.current = true;
+    setTimeout(() => {
+      revokingGuardRef.current = false;
+    }, 1500);
+
+    setUser(null);
+    setToken(null);
+    setIsGuest(false);
+    setHasEntered(true);
+    setGateReason(null);
+    setIsWelcomeModalOpen(false);
+    setSessionRevokedNotice(customMsg || "SESSION_REVOKED");
+    setAuthModalTab("login");
+    setIsAuthModalOpen(true);
+
+    try {
+      clearLegacySharedCaches();
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      localStorage.removeItem("vocaship_token");
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("token");
+      localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+      localStorage.removeItem("vocaship_plan_tier");
+      localStorage.removeItem("vocaship_profile");
+      localStorage.removeItem(GUEST_MODE_KEY);
+      sessionStorage.removeItem(GUEST_MODE_KEY);
+      window.dispatchEvent(new CustomEvent("vocaship_logged_out"));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const tier: UserTier = !user ? "guest" : user.isPro || user.planTier === "pro" ? "pro" : "free";
 
@@ -195,6 +238,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { Authorization: `Bearer ${activeToken}` },
         cache: "no-store",
       });
+      if (res.status === 401) {
+        const errBody = await res.json().catch(() => null);
+        const errCode = errBody?.error || errBody?.detail?.error;
+        if (errCode === "SESSION_REVOKED") {
+          handleSessionRevoked(errBody?.message || errBody?.detail?.message);
+        }
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       setUser((prev) => {
@@ -353,10 +404,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener("vocaship_pro_activated", handleProActivated);
+
+    const onSessionRevokedEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ message?: string }> | undefined)?.detail;
+      handleSessionRevoked(detail?.message);
+    };
+    window.addEventListener("vocaship_session_revoked", onSessionRevokedEvent);
+
+    // Merkezi fetch yanıt dinleyicisi: Backend'den 401 + SESSION_REVOKED dönen tüm istekleri yakala
+    const originalFetch = window.fetch.bind(window);
+    const apiBaseClean = (API_BASE || "").replace(/\/+$/, "");
+    const wrappedFetch: typeof window.fetch = async (input, init) => {
+      const response = await originalFetch(input, init);
+      if (response.status === 401) {
+        try {
+          const reqUrl =
+            typeof input === "string"
+              ? input
+              : input instanceof URL
+              ? input.toString()
+              : input instanceof Request
+              ? input.url
+              : "";
+          const isBackendApi =
+            (apiBaseClean && reqUrl.startsWith(apiBaseClean)) ||
+            reqUrl.includes("/api/v1/");
+          if (isBackendApi) {
+            const body = await response.clone().json().catch(() => null);
+            const errCode = body?.error || body?.detail?.error;
+            if (errCode === "SESSION_REVOKED") {
+              handleSessionRevoked(body?.message || body?.detail?.message);
+            }
+          }
+        } catch {
+          // ignore non-JSON 401
+        }
+      }
+      return response;
+    };
+    window.fetch = wrappedFetch;
+
     return () => {
       window.removeEventListener("vocaship_pro_activated", handleProActivated);
+      window.removeEventListener("vocaship_session_revoked", onSessionRevokedEvent);
+      if (window.fetch === wrappedFetch) {
+        window.fetch = originalFetch;
+      }
     };
-  }, []);
+  }, [handleSessionRevoked]);
 
   const persistSession = (authUser: AuthUser, authToken: string) => {
     setUser(authUser);
@@ -364,6 +459,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsGuest(false);
     setHasEntered(true);
     setGateReason(null);
+    setSessionRevokedNotice(null);
     setIsWelcomeModalOpen(false);
     try {
       clearLegacySharedCaches();
@@ -659,11 +755,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const activeToken = token || getAuthToken();
+    if (activeToken) {
+      try {
+        void fetch(getAuthEndpoint("logout"), {
+          method: "POST",
+          headers: { Authorization: `Bearer ${activeToken}` },
+          keepalive: true,
+        }).catch(() => {});
+      } catch {
+        // ignore network error on logout
+      }
+    }
     setUser(null);
     setToken(null);
     setIsGuest(false);
     setHasEntered(false);
     setGateReason(null);
+    setSessionRevokedNotice(null);
     setIsAuthModalOpen(false);
     try {
       clearLegacySharedCaches();
@@ -698,6 +807,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isGuest,
         gateReason,
         setGateReason,
+        sessionRevokedNotice,
+        clearSessionRevokedNotice,
         enterGuestMode,
         openRegistrationGate,
         isProUpgradeModalOpen,

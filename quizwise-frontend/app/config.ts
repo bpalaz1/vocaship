@@ -75,6 +75,26 @@ export async function resilientFetch(
         externalSignal.removeEventListener("abort", onExternalAbort);
       }
 
+      if (response.status === 401 && typeof window !== "undefined") {
+        try {
+          const cloned = response.clone();
+          const body = await cloned.json().catch(() => null);
+          const errCode = body?.error || body?.detail?.error;
+          if (errCode === "SESSION_REVOKED") {
+            window.dispatchEvent(
+              new CustomEvent("vocaship_session_revoked", {
+                detail: {
+                  error: "SESSION_REVOKED",
+                  message: body?.message || body?.detail?.message || "",
+                },
+              })
+            );
+          }
+        } catch {
+          // ignore non-JSON 401 body
+        }
+      }
+
       if (response.status >= 500 && attempt < retries && !externalSignal?.aborted) {
         await new Promise((r) => setTimeout(r, retryDelayMs));
         continue;

@@ -581,6 +581,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Crea account",
     ru: "Создать аккаунт",
   },
+  session_revoked_message: {
+    tr: "Hesabınıza başka bir cihazdan giriş yapıldığı için bu oturum sonlandırıldı.",
+    en: "This session was ended because your account was signed in on another device.",
+    de: "Diese Sitzung wurde beendet, da sich Ihr Konto auf einem anderen Gerät angemeldet hat.",
+    es: "Esta sesión se cerró porque se inició sesión en tu cuenta desde otro dispositivo.",
+    fr: "Cette session a été interrompue car votre compte a été connecté sur un autre appareil.",
+    it: "Questa sessione è stata terminata perché è stato effettuato l'accesso da un altro dispositivo.",
+    ru: "Эта сессия была завершена, так как в ваш аккаунт вошли с другого устройства.",
+  },
 
   // =========================================================================
   // 4. PAYMENTS, PAYOUTS & CLASSROOM IBAN WIZARD

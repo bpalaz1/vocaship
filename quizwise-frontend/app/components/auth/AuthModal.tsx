@@ -35,8 +35,18 @@ export default function AuthModal({
   const router = useRouter();
   const { isDark } = useAppTheme();
   const { t } = useLanguage();
-  const { login, register, verifyEmail, forgotPassword, resetPassword, openWelcomeModal, gateReason, setGateReason } =
-    useAuth();
+  const {
+    login,
+    register,
+    verifyEmail,
+    forgotPassword,
+    resetPassword,
+    openWelcomeModal,
+    gateReason,
+    setGateReason,
+    sessionRevokedNotice,
+    clearSessionRevokedNotice,
+  } = useAuth();
 
   const [activeTab, setActiveTab] = useState<"login" | "register">(initialTab);
   const [step, setStep] = useState<ModalStep>("form");
@@ -630,6 +640,29 @@ export default function AuthModal({
 
             {/* Sade Form Alanı */}
             <form onSubmit={handleSubmit} className="relative z-10 p-6 space-y-4">
+              {activeTab === "login" && sessionRevokedNotice && (
+                <div
+                  data-testid="auth-session-revoked-banner"
+                  className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/50 text-amber-200 text-xs font-semibold flex items-start gap-2.5 shadow-lg animate-in fade-in duration-150"
+                >
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="flex-1 leading-relaxed">
+                    {t(
+                      "session_revoked_message",
+                      "Hesabınıza başka bir cihazdan giriş yapıldığı için bu oturum sonlandırıldı."
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearSessionRevokedNotice}
+                    className="p-0.5 rounded-lg text-amber-300/80 hover:text-amber-100 cursor-pointer shrink-0"
+                    aria-label={t("close", "Kapat")}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               {activeTab === "register" && gateReason && (
                 <div
                   data-testid="auth-registration-gate-banner"
