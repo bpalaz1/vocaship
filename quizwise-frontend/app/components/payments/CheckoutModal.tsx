@@ -14,6 +14,8 @@ import {
   Zap,
   Shield,
   Sparkles,
+  Gift,
+  ChevronDown,
 } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
@@ -118,6 +120,23 @@ export default function CheckoutModal({
   const [walletSuccessMsg, setWalletSuccessMsg] = useState<string | null>(null);
   const [isWalletTopUpOpen, setIsWalletTopUpOpen] = useState<boolean>(false);
 
+  // Opsiyonel Davet Kodu (varsayılan kapalı, zaten PRO veya referred_by varsa gizli)
+  const [isRefBoxOpen, setIsRefBoxOpen] = useState<boolean>(false);
+  const [refCodeInput, setRefCodeInput] = useState<string>("");
+  const [refApplying, setRefApplying] = useState<boolean>(false);
+  const [refAppliedCode, setRefAppliedCode] = useState<string | null>(null);
+  const [refErrorMsg, setRefErrorMsg] = useState<string | null>(null);
+  const [hasExistingReferrer, setHasExistingReferrer] = useState<boolean>(false);
+
+  const isAlreadyPro = Boolean(
+    user?.isPro ||
+      user?.planTier === "pro" ||
+      user?.role === "admin" ||
+      userProfile?.is_pro ||
+      userProfile?.planTier === "pro" ||
+      userProfile?.plan_tier === "pro"
+  );
+
   const effectiveProcessing = isProcessing || internalProcessing || walletPurchasing;
   const activeUid = String(
     user?.id || userProfile?.id || userProfile?.user_id || ""
@@ -213,8 +232,82 @@ export default function CheckoutModal({
       setWalletPurchasing(false);
       setWalletSuccessMsg(null);
       setIsWalletTopUpOpen(false);
+      setIsRefBoxOpen(false);
+      setRefApplying(false);
+      setRefAppliedCode(null);
+      setRefErrorMsg(null);
+    } else if (mode === "pro_plan") {
+      try {
+        const storedRef = (localStorage.getItem("vocaship_ref_code") || "").trim().toUpperCase();
+        setRefCodeInput(storedRef);
+      } catch {
+        setRefCodeInput("");
+      }
+      // Kullanıcının mevcut referred_by durumunu kontrol et
+      const authToken = getAuthToken();
+      if (authToken && !isAlreadyPro) {
+        const cleanBase = (API_BASE || "").replace(/\/+$/, "");
+        const meUrl = cleanBase.endsWith("/api/v1") ? `${cleanBase}/auth/me` : `${cleanBase}/api/v1/auth/me`;
+        fetch(meUrl, {
+          headers: { Authorization: `Bearer ${authToken}` },
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((meData) => {
+            if (meData && meData.referred_by) {
+              setHasExistingReferrer(true);
+            } else {
+              setHasExistingReferrer(false);
+            }
+          })
+          .catch(() => {});
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, mode, isAlreadyPro]);
+
+  const handleApplyReferralCode = async () => {
+    const clean = refCodeInput.trim().toUpperCase();
+    if (!clean) return;
+    setRefApplying(true);
+    setRefErrorMsg(null);
+    try {
+      const cleanBase = (API_BASE || "").replace(/\/+$/, "");
+      const url = cleanBase.endsWith("/api/v1")
+        ? `${cleanBase}/referrals/apply-code`
+        : `${cleanBase}/api/v1/referrals/apply-code`;
+      const authToken = getAuthToken();
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({ ref_code: clean }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errCode = data?.detail?.error || data?.error || "";
+        if (errCode === "SELF_REFERRAL") {
+          setRefErrorMsg(t("checkout_invite_self_msg", "Kendi davet kodunuzu kullanamazsınız."));
+        } else {
+          setRefErrorMsg(t("checkout_invite_invalid_msg", "Geçersiz davet kodu."));
+        }
+        setRefAppliedCode(null);
+        return;
+      }
+      const applied = String(data?.referral_code || clean).toUpperCase();
+      setRefAppliedCode(applied);
+      setRefCodeInput(applied);
+      setRefErrorMsg(null);
+      try {
+        localStorage.removeItem("vocaship_ref_code");
+      } catch {}
+    } catch {
+      setRefErrorMsg(t("checkout_invite_invalid_msg", "Geçersiz davet kodu."));
+    } finally {
+      setRefApplying(false);
+    }
+  };
 
   const handlePurchaseProWithWallet = async () => {
     setPaddleError(null);
@@ -242,6 +335,9 @@ export default function CheckoutModal({
           plan_period: proBillingCycle,
           amount: proWalletAmount,
           currency: walletCurrency,
+          ...((refAppliedCode || refCodeInput.trim())
+            ? { ref_code: (refAppliedCode || refCodeInput.trim()).toUpperCase() }
+            : {}),
         }),
       });
 
@@ -375,6 +471,9 @@ export default function CheckoutModal({
           user_id: uid,
           email,
           plan_period: proBillingCycle,
+          ...((refAppliedCode || refCodeInput.trim())
+            ? { ref_code: (refAppliedCode || refCodeInput.trim()).toUpperCase() }
+            : {}),
         }),
       });
 
@@ -794,6 +893,83 @@ export default function CheckoutModal({
                       </span>
                     )}
                   </button>
+                )}
+              </div>
+            )}
+
+            {/* Gizli Açılır Davet Kodu Satırı (Yalnızca PRO olmayan & henüz referred_by olmayan kullanıcılar için) */}
+            {activeUid && !isAlreadyPro && !hasExistingReferrer && (
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/60 px-3.5 py-2.5 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setIsRefBoxOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:text-indigo-600 dark:hover:text-indigo-200 transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Gift className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>{t("checkout_have_invite_code", "Davet kodunuz var mı?")}</span>
+                    {refAppliedCode && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">
+                        ✓ {refAppliedCode}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      isRefBoxOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {isRefBoxOpen && (
+                  <div className="space-y-1.5 pt-1 animate-in fade-in duration-150">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={refCodeInput}
+                        disabled={refApplying || Boolean(refAppliedCode)}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const match = raw.match(/[?&]ref=([A-Za-z0-9_-]+)/i);
+                          const cleaned = (match ? match[1] : raw).replace(/\s+/g, "").toUpperCase();
+                          setRefCodeInput(cleaned);
+                          setRefErrorMsg(null);
+                        }}
+                        placeholder={t("auth_ph_referral_code", "Örn: VCA-XXXX")}
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-indigo-500 text-xs font-mono uppercase tracking-wider text-slate-900 dark:text-white placeholder-slate-400 outline-none disabled:opacity-60"
+                      />
+                      {refAppliedCode ? (
+                        <span className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold whitespace-nowrap">
+                          ✓ {t("checkout_invite_applied_msg", "Davet kodu uygulandı!")}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={refApplying || !refCodeInput.trim()}
+                          onClick={() => void handleApplyReferralCode()}
+                          className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          {refApplying ? "..." : t("checkout_invite_apply_btn", "Uygula")}
+                        </button>
+                      )}
+                    </div>
+
+                    {refErrorMsg && (
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-500/35 rounded-lg px-2.5 py-1.5">
+                        <span>{refErrorMsg}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRefCodeInput("");
+                            setRefErrorMsg(null);
+                          }}
+                          className="underline font-bold text-rose-800 dark:text-rose-200 hover:text-rose-600 cursor-pointer shrink-0"
+                        >
+                          {t("checkout_invite_clear_btn", "Temizle")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}

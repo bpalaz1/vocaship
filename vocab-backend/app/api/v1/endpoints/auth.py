@@ -1375,6 +1375,7 @@ def get_user_profile(current_user: Dict[str, Any] = Depends(get_current_user)) -
         trial_days_left=final_trial_days_left,
         avatar_url=user_row.get("avatar_url") or current_user.get("avatar_url"),
         leaderboard_opt_in=final_opt_in,
+        referred_by=user_row.get("referred_by"),
     )
 
 

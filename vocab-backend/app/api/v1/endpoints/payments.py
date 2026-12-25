@@ -952,6 +952,7 @@ class PaddleCheckoutRequest(BaseModel):
     user_id: str
     email: Optional[str] = None
     plan_period: Literal["monthly", "yearly"] = "monthly"
+    ref_code: Optional[str] = None
 
 
 class PaddleConfirmClientRequest(BaseModel):
@@ -1137,6 +1138,22 @@ def create_paddle_checkout_endpoint(payload: PaddleCheckoutRequest):
     if not user_id:
         raise HTTPException(status_code=400, detail="user_id zorunludur.")
 
+    referral_applied = False
+    referral_warning: Optional[str] = None
+    if payload.ref_code and payload.ref_code.strip():
+        try:
+            from app.api.v1.endpoints.referrals import apply_referral_code_for_user
+            ref_res = apply_referral_code_for_user(
+                user_id=user_id,
+                ref_code=payload.ref_code,
+            )
+            if ref_res.get("ok"):
+                referral_applied = True
+            else:
+                referral_warning = str(ref_res.get("message") or "Geçersiz davet kodu.")
+        except Exception as ref_exc:
+            logger.debug(f"[Paddle Checkout] Referral apply notice: {ref_exc}")
+
     api_key = (os.getenv("PADDLE_API_KEY") or "").strip()
     monthly_price_id = (os.getenv("PADDLE_MONTHLY_PRICE_ID") or "").strip()
     yearly_price_id = (os.getenv("PADDLE_YEARLY_PRICE_ID") or "").strip()
@@ -1217,6 +1234,8 @@ def create_paddle_checkout_endpoint(payload: PaddleCheckoutRequest):
         "plan_period": payload.plan_period,
         "checkout_url": checkout_url,
         "checkout": {"url": checkout_url},
+        "referral_applied": referral_applied,
+        **({"referral_warning": referral_warning} if referral_warning else {}),
     }
 
 

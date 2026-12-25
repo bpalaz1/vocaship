@@ -59,6 +59,7 @@ class WalletPurchaseProRequest(BaseModel):
     plan_period: Literal["monthly", "yearly"] = Field(default="monthly")
     amount: float = Field(..., gt=0, le=100000)
     currency: str = Field(default="TRY")
+    ref_code: Optional[str] = Field(default=None, max_length=64)
 
 
 class WalletPaddleSessionRequest(BaseModel):
@@ -1464,6 +1465,22 @@ def purchase_pro_with_wallet(
             "pro_expires_at": new_expires_at,
         },
     )
+
+    # Opsiyonel davet kodu geldiyse ilk PRO komisyonundan önce güvenli şekilde eşleştir (geçersizse ödemeyi engelleme)
+    referral_warning: Optional[str] = None
+    if payload.ref_code and payload.ref_code.strip():
+        try:
+            from app.api.v1.endpoints.referrals import apply_referral_code_for_user
+            ref_res = apply_referral_code_for_user(
+                user_id=clean_uid,
+                ref_code=payload.ref_code,
+                display_name=str(current_user.get("full_name") or current_user.get("username") or ""),
+                db=active_db,
+            )
+            if not ref_res.get("ok"):
+                referral_warning = str(ref_res.get("message") or "Geçersiz davet kodu.")
+        except Exception as ref_apply_exc:
+            logger.debug(f"[Wallet Purchase Pro] Referral apply notice: {ref_apply_exc}")
 
     # İlk PRO ödemesinde davet eden varsa tek seferlik komisyonu 14 gün kilitli olarak işle
     try:

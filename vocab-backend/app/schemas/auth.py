@@ -58,6 +58,7 @@ class UserResponse(BaseModel):
     trial_days_left: Optional[int] = None
     avatar_url: Optional[str] = None
     leaderboard_opt_in: bool = False
+    referred_by: Optional[str] = None
 
 
 class UpdateProfileRequest(BaseModel):

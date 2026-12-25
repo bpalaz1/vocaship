@@ -317,6 +317,110 @@ def attach_referral_on_register(
     return _upsert_referral_row(ref_record, db=active_db, is_new=True)
 
 
+def _normalize_ref_code(raw_code: Optional[str]) -> str:
+    raw = str(raw_code or "").strip()
+    if not raw:
+        return ""
+    import re
+    m = re.search(r"[?&]ref=([A-Za-z0-9_-]+)", raw, re.IGNORECASE)
+    if m:
+        raw = m.group(1)
+    return raw.strip().upper()
+
+
+def apply_referral_code_for_user(
+    user_id: str,
+    ref_code: Optional[str],
+    display_name: str = "",
+    db: Any = None,
+) -> Dict[str, Any]:
+    """
+    Ödeme öncesi veya sırasında opsiyonel davet kodunu doğrular ve kullanıcıyla eşleştirir:
+    - Kullanıcının zaten referred_by kaydı veya referrals satırı varsa tekrar eşleştirmez.
+    - Kendini davet etmeyi engeller (referrer_id == user_id).
+    - Geçerli kodda users.referred_by yazar ve referrals tablosuna status='pending' açar.
+    """
+    clean_uid = str(user_id or "").strip()
+    clean_code = _normalize_ref_code(ref_code)
+    if not clean_uid or not clean_code:
+        return {
+            "ok": False,
+            "error": "INVALID_CODE",
+            "message": "Geçersiz davet kodu.",
+        }
+
+    active_db = db if db is not None else get_db()
+    user_row = _lookup_user_by_id(active_db, clean_uid) or {}
+
+    existing_referred_by = str(user_row.get("referred_by") or "").strip()
+    existing_rows = _load_referrals_rows(active_db, referred_user_id=clean_uid)
+    if existing_referred_by or existing_rows:
+        if existing_rows and str(existing_rows[0].get("referral_code") or "").strip().upper() == clean_code:
+            return {
+                "ok": True,
+                "applied": True,
+                "already_linked": True,
+                "referral_code": clean_code,
+                "referrer_id": existing_referred_by or str(existing_rows[0].get("referrer_id") or ""),
+                "message": "Davet kodu uygulandı!",
+            }
+        return {
+            "ok": False,
+            "error": "ALREADY_REFERRED",
+            "message": "Hesabınız zaten bir davet kodu ile eşleştirilmiş.",
+        }
+
+    referrer = _lookup_user_by_referral_code(active_db, clean_code)
+    if not referrer:
+        return {
+            "ok": False,
+            "error": "INVALID_CODE",
+            "message": "Geçersiz davet kodu.",
+        }
+
+    referrer_id = str(referrer.get("id") or "").strip()
+    if not referrer_id or referrer_id.lower() == clean_uid.lower():
+        return {
+            "ok": False,
+            "error": "SELF_REFERRAL",
+            "message": "Kendi davet kodunuzu kullanamazsınız.",
+        }
+
+    resolved_name = (
+        display_name
+        or str(user_row.get("full_name") or user_row.get("username") or "").strip()
+        or "VocaShip Üyesi"
+    )
+    _persist_user_referral_fields(active_db, clean_uid, {"referred_by": referrer_id})
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    ref_record: Dict[str, Any] = {
+        "id": str(uuid.uuid4()),
+        "referrer_id": referrer_id,
+        "referred_user_id": clean_uid,
+        "referred_name": _mask_display_name(resolved_name),
+        "referral_code": clean_code,
+        "status": "pending",
+        "plan_period": None,
+        "gross_amount": 0.0,
+        "commission_rate": 0.0,
+        "commission_amount": 0.0,
+        "currency": "TRY",
+        "transaction_id": None,
+        "created_at": now_iso,
+        "converted_at": None,
+        "unlock_at": None,
+    }
+    _upsert_referral_row(ref_record, db=active_db, is_new=True)
+    return {
+        "ok": True,
+        "applied": True,
+        "referral_code": clean_code,
+        "referrer_id": referrer_id,
+        "message": "Davet kodu uygulandı!",
+    }
+
+
 def credit_referral_on_first_pro_payment(
     referred_user_id: str,
     plan_period: str = "monthly",
@@ -658,6 +762,41 @@ def get_referral_summary(
         "lock_days": REFERRAL_LOCK_DAYS,
         "referrals": formatted_items,
     }
+
+
+class ApplyReferralCodeRequest(BaseModel):
+    ref_code: str = Field(..., min_length=2, max_length=64)
+
+
+@router.post("/apply-code", status_code=status.HTTP_200_OK)
+def apply_referral_code_endpoint(
+    payload: ApplyReferralCodeRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Any = Depends(get_db),
+):
+    """
+    Checkout penceresindeki 'Davet kodunuz var mı?' alanından girilen kodu doğrular
+    ve kullanıcıda henüz referred_by yoksa güvenli şekilde eşleştirir.
+    """
+    auth_uid = str(current_user.get("id") or "").strip()
+    if not auth_uid:
+        raise HTTPException(status_code=401, detail="Oturum doğrulanamadı.")
+    display_name = str(current_user.get("full_name") or current_user.get("username") or "").strip()
+    result = apply_referral_code_for_user(
+        user_id=auth_uid,
+        ref_code=payload.ref_code,
+        display_name=display_name,
+        db=db,
+    )
+    if not result.get("ok"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": result.get("error") or "INVALID_CODE",
+                "message": result.get("message") or "Geçersiz davet kodu.",
+            },
+        )
+    return result
 
 
 @router.post("/release-locked", status_code=status.HTTP_200_OK)
