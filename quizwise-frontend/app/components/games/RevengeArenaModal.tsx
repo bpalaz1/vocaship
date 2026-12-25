@@ -31,6 +31,26 @@ export interface RevengeArenaModalProps {
   onAwardXP?: (amount: number, label: string) => void;
 }
 
+const PLACEHOLDER_MEANINGS = new Set([
+  "konuşma bağlamından çıkarılan kelime",
+  "konusma baglamindan cikarilan kelime",
+  "word extracted from speaking context",
+  "doğru anlam",
+  "anlam",
+  "-",
+  "—",
+]);
+
+function isGenericPlaceholderMeaning(raw: string): boolean {
+  const norm = raw.trim().toLocaleLowerCase("tr-TR");
+  if (!norm) return true;
+  return (
+    PLACEHOLDER_MEANINGS.has(norm) ||
+    norm.includes("bağlamından çıkarılan kelime") ||
+    norm.includes("baglamindan cikarilan kelime")
+  );
+}
+
 const DISTRACTOR_WORDS = [
   "Hafifletmek, etkisini azaltmak",
   "Tahsis etmek, paylaştırmak",
@@ -84,24 +104,50 @@ export default function RevengeArenaModal({
 
   const currentMistake = sessionQueue[currentIndex];
 
-  // 4 Seçenek Üret
+  // 4 Benzersiz Seçenek Üret (Set ile tekrarsız + jenerik placeholder'ları çeldiricilerden hariç tut)
   const options = useMemo(() => {
     if (!currentMistake) return [];
 
-    const correct =
+    const correct = (
       currentMistake.meanings?.[0]?.translation ||
       currentMistake.meanings?.[0]?.definition ||
-      "Doğru Anlam";
+      "Doğru Anlam"
+    ).trim();
+    const correctNorm = correct.toLocaleLowerCase("tr-TR");
 
-    const otherMeanings = mistakes
-      .filter((m) => m.id !== currentMistake.id)
-      .map((m) => m.meanings?.[0]?.translation || m.meanings?.[0]?.definition || "")
-      .filter(Boolean);
+    const seen = new Set<string>([correctNorm]);
+    const uniqueOtherMeanings: string[] = [];
 
-    const pool = [...otherMeanings, ...DISTRACTOR_WORDS].filter((m) => m !== correct);
-    const shuffledOthers = [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
+    for (const m of mistakes) {
+      if (m.id === currentMistake.id) continue;
+      const candidate = (
+        m.meanings?.[0]?.translation ||
+        m.meanings?.[0]?.definition ||
+        ""
+      ).trim();
+      if (!candidate || isGenericPlaceholderMeaning(candidate)) continue;
+      const norm = candidate.toLocaleLowerCase("tr-TR");
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+      uniqueOtherMeanings.push(candidate);
+    }
 
-    return [correct, ...shuffledOthers].sort(() => 0.5 - Math.random());
+    const shuffledFromMistakes = [...uniqueOtherMeanings].sort(() => 0.5 - Math.random());
+    const distractors: string[] = shuffledFromMistakes.slice(0, 3);
+
+    if (distractors.length < 3) {
+      const shuffledFallbacks = [...DISTRACTOR_WORDS].sort(() => 0.5 - Math.random());
+      for (const fb of shuffledFallbacks) {
+        if (distractors.length >= 3) break;
+        const cleanFb = fb.trim();
+        const norm = cleanFb.toLocaleLowerCase("tr-TR");
+        if (!cleanFb || seen.has(norm)) continue;
+        seen.add(norm);
+        distractors.push(cleanFb);
+      }
+    }
+
+    return [correct, ...distractors].sort(() => 0.5 - Math.random());
   }, [currentMistake, mistakes]);
 
   // Ses Efekti
@@ -147,11 +193,13 @@ export default function RevengeArenaModal({
     setSelectedAnswer(opt);
     setIsAnswered(true);
 
-    const correct =
+    const correct = (
       currentMistake.meanings?.[0]?.translation ||
-      currentMistake.meanings?.[0]?.definition;
+      currentMistake.meanings?.[0]?.definition ||
+      ""
+    ).trim();
 
-    const isCorrect = opt === correct;
+    const isCorrect = opt.trim().toLocaleLowerCase("tr-TR") === correct.toLocaleLowerCase("tr-TR");
 
     if (isCorrect) {
       playSound("correct");
@@ -309,12 +357,16 @@ export default function RevengeArenaModal({
 
         {/* 4 Şık */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {options.map((opt) => {
+          {options.map((opt, idx) => {
             const isSelected = selectedAnswer === opt;
+            const correctMeaning = (
+              currentMistake?.meanings?.[0]?.translation ||
+              currentMistake?.meanings?.[0]?.definition ||
+              ""
+            ).trim();
             const isCorrect =
-              currentMistake &&
-              (opt === currentMistake.meanings?.[0]?.translation ||
-                opt === currentMistake.meanings?.[0]?.definition);
+              Boolean(currentMistake) &&
+              opt.trim().toLocaleLowerCase("tr-TR") === correctMeaning.toLocaleLowerCase("tr-TR");
 
             let btnStyle = "bg-slate-50 hover:bg-rose-50/50 dark:bg-slate-950/80 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200";
 
@@ -328,7 +380,7 @@ export default function RevengeArenaModal({
 
             return (
               <button
-                key={opt}
+                key={`${opt}-${idx}`}
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleSelectOption(opt)}
