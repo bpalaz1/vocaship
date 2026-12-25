@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useAppTheme } from "../../context/ThemeContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export interface AuthModalProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ export default function AuthModal({
 }: AuthModalProps) {
   const router = useRouter();
   const { isDark } = useAppTheme();
+  const { t } = useLanguage();
   const { login, register, verifyEmail, forgotPassword, resetPassword, openWelcomeModal, gateReason, setGateReason } =
     useAuth();
 
@@ -115,23 +117,23 @@ export default function AuthModal({
 
     if (activeTab === "register") {
       if (!fullName.trim()) {
-        setErrorMsg("Lütfen ad ve soyadınızı girin.");
+        setErrorMsg(t("auth_err_fullname", "Lütfen ad ve soyadınızı girin."));
         return;
       }
       if (!username.trim() || username.trim().length < 2) {
-        setErrorMsg("Kullanıcı adı en az 2 karakter olmalıdır.");
+        setErrorMsg(t("auth_err_username_len", "Kullanıcı adı en az 2 karakter olmalıdır."));
         return;
       }
       if (username.includes("@")) {
-        setErrorMsg("Kullanıcı adı (rumuz) '@' veya e-posta adresi içeremez.");
+        setErrorMsg(t("auth_err_username_at", "Kullanıcı adı (rumuz) '@' veya e-posta adresi içeremez."));
         return;
       }
       if (!email.trim() || !email.includes("@")) {
-        setErrorMsg("Lütfen geçerli bir e-posta adresi girin.");
+        setErrorMsg(t("auth_err_email_invalid", "Lütfen geçerli bir e-posta adresi girin."));
         return;
       }
       if (!password || password.length < 3) {
-        setErrorMsg("Şifre en az 3 karakter olmalıdır.");
+        setErrorMsg(t("auth_err_password_len", "Şifre en az 3 karakter olmalıdır."));
         return;
       }
 
@@ -143,7 +145,7 @@ export default function AuthModal({
           setDevCodeHint(res.devVerificationCode || null);
           setInfoMsg(
             res.message ||
-              "Doğrulama kodu e-posta adresinize gönderildi. Lütfen 6 haneli kodu girin."
+              t("auth_info_verify_sent", "Doğrulama kodu e-posta adresinize gönderildi. Lütfen 6 haneli kodu girin.")
           );
           setStep("verify");
         } else {
@@ -152,7 +154,7 @@ export default function AuthModal({
           router.push("/");
         }
       } catch (err: any) {
-        setErrorMsg(err?.message || "Kayıt işlemi başarısız oldu.");
+        setErrorMsg(err?.message || t("auth_err_register_failed", "Kayıt işlemi başarısız oldu."));
       } finally {
         setIsSubmitting(false);
       }
@@ -161,11 +163,11 @@ export default function AuthModal({
 
     // Giriş Yap sekmesi
     if (!username.trim()) {
-      setErrorMsg("Lütfen e-posta adresinizi veya kullanıcı adınızı girin.");
+      setErrorMsg(t("auth_err_identifier_req", "Lütfen e-posta adresinizi veya kullanıcı adınızı girin."));
       return;
     }
     if (!password || password.length < 3) {
-      setErrorMsg("Şifre en az 3 karakter olmalıdır.");
+      setErrorMsg(t("auth_err_password_len", "Şifre en az 3 karakter olmalıdır."));
       return;
     }
 
@@ -176,7 +178,7 @@ export default function AuthModal({
       onClose();
       router.push("/");
     } catch (err: any) {
-      setErrorMsg(err?.message || "E-posta/kullanıcı adı veya şifre hatalı.");
+      setErrorMsg(err?.message || t("auth_err_login_invalid", "E-posta/kullanıcı adı veya şifre hatalı."));
     } finally {
       setIsSubmitting(false);
     }
@@ -187,7 +189,7 @@ export default function AuthModal({
     setErrorMsg(null);
     const cleanCode = verificationCode.trim();
     if (cleanCode.length < 6) {
-      setErrorMsg("Lütfen 6 haneli doğrulama kodunu eksiksiz girin.");
+      setErrorMsg(t("auth_err_verify_len", "Lütfen 6 haneli doğrulama kodunu eksiksiz girin."));
       return;
     }
 
@@ -198,7 +200,7 @@ export default function AuthModal({
       onClose();
       router.push("/");
     } catch (err: any) {
-      setErrorMsg(err?.message || "Doğrulama kodu geçersiz.");
+      setErrorMsg(err?.message || t("auth_err_verify_invalid", "Doğrulama kodu geçersiz."));
     } finally {
       setIsSubmitting(false);
     }
@@ -210,7 +212,7 @@ export default function AuthModal({
     setInfoMsg(null);
     const clean = resetEmail.trim().toLowerCase();
     if (!clean || !clean.includes("@")) {
-      setErrorMsg("Lütfen geçerli bir e-posta adresi girin.");
+      setErrorMsg(t("auth_err_email_invalid", "Lütfen geçerli bir e-posta adresi girin."));
       return;
     }
 
@@ -222,7 +224,7 @@ export default function AuthModal({
       setInfoMsg(res.message);
       setStep("forgot_reset");
     } catch (err: any) {
-      setErrorMsg(err?.message || "Sıfırlama kodu gönderilemedi.");
+      setErrorMsg(err?.message || t("auth_err_reset_send_failed", "Sıfırlama kodu gönderilemedi."));
     } finally {
       setIsSubmitting(false);
     }
@@ -235,11 +237,11 @@ export default function AuthModal({
 
     const cleanCode = resetCode.trim();
     if (cleanCode.length < 6) {
-      setErrorMsg("Lütfen e-postanıza gelen 6 haneli sıfırlama kodunu girin.");
+      setErrorMsg(t("auth_err_reset_code_len", "Lütfen e-postanıza gelen 6 haneli sıfırlama kodunu girin."));
       return;
     }
     if (!newPassword || newPassword.length < 3) {
-      setErrorMsg("Yeni şifre en az 3 karakter olmalıdır.");
+      setErrorMsg(t("auth_err_new_password_len", "Yeni şifre en az 3 karakter olmalıdır."));
       return;
     }
 
@@ -248,7 +250,7 @@ export default function AuthModal({
       const res = await resetPassword(resetEmail, cleanCode, newPassword);
       setInfoMsg(
         res.message ||
-          "Şifreniz başarıyla güncellendi. Yeni şifrenizle giriş yapabilirsiniz."
+          t("auth_info_password_updated", "Şifreniz başarıyla güncellendi. Yeni şifrenizle giriş yapabilirsiniz.")
       );
       setUsername(resetEmail);
       setPassword("");
@@ -257,7 +259,7 @@ export default function AuthModal({
       setActiveTab("login");
       setStep("form");
     } catch (err: any) {
-      setErrorMsg(err?.message || "Şifre sıfırlama işlemi başarısız oldu.");
+      setErrorMsg(err?.message || t("auth_err_reset_failed", "Şifre sıfırlama işlemi başarısız oldu."));
     } finally {
       setIsSubmitting(false);
     }
@@ -265,20 +267,20 @@ export default function AuthModal({
 
   const headerTitle =
     step === "verify"
-      ? "📩 E-postanı Doğrula"
+      ? `📩 ${t("auth_title_verify", "E-postanı Doğrula")}`
       : step === "forgot_email" || step === "forgot_reset"
-      ? "🔐 Şifre Sıfırlama"
+      ? `🔐 ${t("auth_title_reset", "Şifre Sıfırlama")}`
       : activeTab === "login"
-      ? "Giriş Yap"
-      : "Kayıt Ol";
+      ? t("welcome_btn_login", "Giriş Yap")
+      : t("auth_tab_register", "Kayıt Ol");
 
   const headerSubtitle =
     step === "verify"
-      ? "6 haneli onay kodunu girerek yolculuğa başla"
+      ? t("auth_sub_verify", "6 haneli onay kodunu girerek yolculuğa başla")
       : step === "forgot_email"
-      ? "Kayıtlı e-posta adresine sıfırlama kodu gönder"
+      ? t("auth_sub_forgot_email", "Kayıtlı e-posta adresine sıfırlama kodu gönder")
       : step === "forgot_reset"
-      ? "6 haneli kodu ve yeni şifreni belirle"
+      ? t("auth_sub_forgot_reset", "6 haneli kodu ve yeni şifreni belirle")
       : "VocaShip — Sail to Fluency.";
 
   return (
@@ -334,7 +336,7 @@ export default function AuthModal({
                 ? "bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white"
                 : "bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900"
             }`}
-            aria-label="Kapat"
+            aria-label={t("close", "Kapat")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -360,7 +362,7 @@ export default function AuthModal({
               <p className="text-xs font-semibold text-sky-200 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
-                  {infoMsg || "Onay kodu e-posta adresinize gönderildi."}
+                  {infoMsg || t("auth_info_code_sent", "Onay kodu e-posta adresinize gönderildi.")}
                 </span>
               </p>
               <p className="text-[11px] text-slate-300 font-mono break-all">
@@ -368,7 +370,7 @@ export default function AuthModal({
               </p>
               {devCodeHint && (
                 <p className="text-[11px] text-amber-300 font-bold pt-1">
-                  Test Onay Kodu:{" "}
+                  {t("auth_test_code_lbl", "Test Onay Kodu:")}{" "}
                   <span className="font-mono tracking-widest">
                     {devCodeHint}
                   </span>
@@ -379,7 +381,7 @@ export default function AuthModal({
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-sky-400" />
-                <span>6 Haneli Doğrulama Kodu</span>
+                <span>{t("auth_lbl_verify_code", "6 Haneli Doğrulama Kodu")}</span>
               </label>
               <input
                 type="text"
@@ -405,10 +407,10 @@ export default function AuthModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Doğrulanıyor...</span>
+                  <span>{t("auth_btn_verifying", "Doğrulanıyor...")}</span>
                 </>
               ) : (
-                <span>✅ E-postayı Doğrula ve Başla</span>
+                <span>✅ {t("auth_btn_verify_start", "E-postayı Doğrula ve Başla")}</span>
               )}
             </button>
 
@@ -421,7 +423,7 @@ export default function AuthModal({
               className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Kayıt bilgilerine geri dön</span>
+              <span>{t("auth_back_to_register", "Kayıt bilgilerine geri dön")}</span>
             </button>
           </form>
         ) : step === "forgot_email" ? (
@@ -441,20 +443,20 @@ export default function AuthModal({
             )}
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              Hesabına bağlı e-posta adresini gir. Sana 15 dakika geçerli 6 haneli tek kullanımlık bir sıfırlama kodu göndereceğiz.
+              {t("auth_forgot_email_desc", "Hesabına bağlı e-posta adresini gir. Sana 15 dakika geçerli 6 haneli tek kullanımlık bir sıfırlama kodu göndereceğiz.")}
             </p>
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-sky-400" />
-                <span>E-posta Adresi</span>
+                <span>{t("auth_lbl_email", "E-posta Adresi")}</span>
               </label>
               <input
                 type="email"
                 data-testid="auth-forgot-input-email"
                 value={resetEmail}
                 onChange={(e) => setResetEmail(e.target.value)}
-                placeholder="ornek@eposta.com"
+                placeholder={t("auth_ph_email", "ornek@eposta.com")}
                 autoComplete="email"
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-sky-400 focus:ring-1 focus:ring-sky-400 text-xs sm:text-sm text-white placeholder-slate-500 outline-none transition"
@@ -470,10 +472,10 @@ export default function AuthModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Gönderiliyor...</span>
+                  <span>{t("auth_btn_sending", "Gönderiliyor...")}</span>
                 </>
               ) : (
-                <span>📩 Sıfırlama Kodu Gönder</span>
+                <span>📩 {t("auth_btn_send_reset", "Sıfırlama Kodu Gönder")}</span>
               )}
             </button>
 
@@ -487,7 +489,7 @@ export default function AuthModal({
               className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Giriş Yap ekranına dön</span>
+              <span>{t("auth_back_to_login", "Giriş Yap ekranına dön")}</span>
             </button>
           </form>
         ) : step === "forgot_reset" ? (
@@ -514,7 +516,7 @@ export default function AuthModal({
                 </div>
                 {devCodeHint && (
                   <p className="text-[11px] text-amber-300 font-bold pl-6">
-                    Test Sıfırlama Kodu:{" "}
+                    {t("auth_test_reset_lbl", "Test Sıfırlama Kodu:")}{" "}
                     <span className="font-mono tracking-widest">
                       {devCodeHint}
                     </span>
@@ -526,7 +528,7 @@ export default function AuthModal({
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                <span>6 Haneli Sıfırlama Kodu</span>
+                <span>{t("auth_lbl_reset_code", "6 Haneli Sıfırlama Kodu")}</span>
               </label>
               <input
                 type="text"
@@ -546,7 +548,7 @@ export default function AuthModal({
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Yeni Şifre</span>
+                <span>{t("auth_lbl_new_password", "Yeni Şifre")}</span>
               </label>
               <input
                 type="password"
@@ -569,10 +571,10 @@ export default function AuthModal({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Güncelleniyor...</span>
+                  <span>{t("auth_btn_updating", "Güncelleniyor...")}</span>
                 </>
               ) : (
-                <span>🔒 Şifreyi Güncelle</span>
+                <span>🔒 {t("auth_btn_update_password", "Şifreyi Güncelle")}</span>
               )}
             </button>
 
@@ -585,7 +587,7 @@ export default function AuthModal({
               className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Farklı e-posta adresi dene</span>
+              <span>{t("auth_try_different_email", "Farklı e-posta adresi dene")}</span>
             </button>
           </form>
         ) : (
@@ -606,7 +608,7 @@ export default function AuthModal({
                       : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  Giriş Yap
+                  {t("welcome_btn_login", "Giriş Yap")}
                 </button>
                 <button
                   type="button"
@@ -621,7 +623,7 @@ export default function AuthModal({
                       : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  Kayıt Ol
+                  {t("auth_tab_register", "Kayıt Ol")}
                 </button>
               </div>
             </div>
@@ -645,7 +647,7 @@ export default function AuthModal({
                     onClick={openWelcomeModal}
                     className="text-[11px] font-semibold text-slate-400 hover:text-sky-300 transition cursor-pointer"
                   >
-                    ← Tanıtımı Gör
+                    ← {t("auth_view_intro", "Tanıtımı Gör")}
                   </button>
                 </div>
               )}
@@ -675,14 +677,14 @@ export default function AuthModal({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                     <BadgeCheck className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Ad Soyad</span>
+                    <span>{t("auth_lbl_fullname", "Ad Soyad")}</span>
                   </label>
                   <input
                     type="text"
                     data-testid="auth-input-fullname"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Adınız ve Soyadınız"
+                    placeholder={t("auth_ph_fullname", "Adınız ve Soyadınız")}
                     autoComplete="name"
                     required
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs sm:text-sm text-white placeholder-slate-500 outline-none transition"
@@ -696,8 +698,8 @@ export default function AuthModal({
                   <User className="w-3.5 h-3.5 text-indigo-400" />
                   <span>
                     {activeTab === "login"
-                      ? "E-posta veya Kullanıcı Adı"
-                      : "Kullanıcı Adı (Rumuz)"}
+                      ? t("auth_lbl_login_id", "E-posta veya Kullanıcı Adı")
+                      : t("auth_lbl_username", "Kullanıcı Adı (Rumuz)")}
                   </span>
                 </label>
                 <input
@@ -714,8 +716,8 @@ export default function AuthModal({
                   }}
                   placeholder={
                     activeTab === "login"
-                      ? "ornek@eposta.com veya kullaniciadi"
-                      : "burak_palaz"
+                      ? t("auth_ph_login_id", "ornek@eposta.com veya kullaniciadi")
+                      : "username"
                   }
                   autoComplete={activeTab === "login" ? "username" : "off"}
                   required
@@ -728,14 +730,14 @@ export default function AuthModal({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>E-posta Adresi</span>
+                    <span>{t("auth_lbl_email", "E-posta Adresi")}</span>
                   </label>
                   <input
                     type="email"
                     data-testid="auth-input-email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="ornek@eposta.com"
+                    placeholder={t("auth_ph_email", "ornek@eposta.com")}
                     autoComplete="email"
                     required
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs sm:text-sm text-white placeholder-slate-500 outline-none transition"
@@ -748,7 +750,7 @@ export default function AuthModal({
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Şifre</span>
+                    <span>{t("auth_lbl_password", "Şifre")}</span>
                   </label>
                   {activeTab === "login" && (
                     <button
@@ -757,7 +759,7 @@ export default function AuthModal({
                       onClick={handleOpenForgotPassword}
                       className="text-[11px] font-bold text-sky-400 hover:text-sky-300 hover:underline transition cursor-pointer"
                     >
-                      Şifremi Unuttum?
+                      {t("auth_forgot_password", "Şifremi Unuttum?")}
                     </button>
                   )}
                 </div>
@@ -786,12 +788,12 @@ export default function AuthModal({
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>İşleniyor...</span>
+                      <span>{t("auth_btn_processing", "İşleniyor...")}</span>
                     </>
                   ) : activeTab === "login" ? (
-                    <span>Giriş Yap</span>
+                    <span>{t("welcome_btn_login", "Giriş Yap")}</span>
                   ) : (
-                    <span>Hesabı Oluştur</span>
+                    <span>{t("auth_btn_create_account", "Hesabı Oluştur")}</span>
                   )}
                 </button>
               </div>

@@ -199,14 +199,14 @@ export default function JoinClassModal({
       stopCamera();
 
       if (parsed.type === "route") {
-        setScanSuccessMsg("Karekod okundu, derse yönlendiriliyorsunuz...");
+        setScanSuccessMsg(t("cls_qr_redirecting", "Karekod okundu, derse yönlendiriliyorsunuz..."));
         onClose();
         setMode("pin");
         router.push(parsed.path);
         return;
       }
 
-      setScanSuccessMsg(`PIN algılandı (${parsed.pin}), bağlanılıyor...`);
+      setScanSuccessMsg(t("cls_qr_pin_detected", "PIN algılandı ({pin}), bağlanılıyor...", { pin: parsed.pin }));
       onStudentPinChange(parsed.pin);
       try {
         await onSubmitPin(parsed.pin);
@@ -243,7 +243,7 @@ export default function JoinClassModal({
         if (!cancelled) {
           setCameraLoading(false);
           setCameraError(
-            "Tarayıcınız kamera erişimini desteklemiyor (güvenli HTTPS bağlantısı gereklidir). Lütfen 'PIN Kodu Gir' sekmesini kullanın."
+            t("cls_qr_no_https", "Tarayıcınız kamera erişimini desteklemiyor (güvenli HTTPS bağlantısı gereklidir). Lütfen 'PIN Kodu Gir' sekmesini kullanın.")
           );
         }
         return;
@@ -314,19 +314,19 @@ export default function JoinClassModal({
         const errName = String(err?.name || "");
         if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
           setCameraError(
-            "Kamera izni reddedildi. Lütfen tarayıcı ayarlarından kamera erişimine izin verip tekrar deneyin veya 'PIN Kodu Gir' sekmesini kullanın."
+            t("cls_qr_cam_denied", "Kamera izni reddedildi. Lütfen tarayıcı ayarlarından kamera erişimine izin verip tekrar deneyin veya 'PIN Kodu Gir' sekmesini kullanın.")
           );
         } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
           setCameraError(
-            "Bu cihazda kullanılabilir bir kamera bulunamadı. Lütfen 'PIN Kodu Gir' sekmesini kullanın."
+            t("cls_qr_cam_not_found", "Bu cihazda kullanılabilir bir kamera bulunamadı. Lütfen 'PIN Kodu Gir' sekmesini kullanın.")
           );
         } else if (errName === "NotReadableError" || errName === "TrackStartError") {
           setCameraError(
-            "Kamera şu anda başka bir uygulama tarafından kullanılıyor. Diğer uygulamayı kapatıp tekrar deneyin."
+            t("cls_qr_cam_in_use", "Kamera şu anda başka bir uygulama tarafından kullanılıyor. Diğer uygulamayı kapatıp tekrar deneyin.")
           );
         } else {
           setCameraError(
-            "Kamera başlatılamadı. Lütfen izinleri kontrol edip tekrar deneyin veya 'PIN Kodu Gir' sekmesini kullanın."
+            t("cls_qr_cam_failed", "Kamera başlatılamadı. Lütfen izinleri kontrol edip tekrar deneyin veya 'PIN Kodu Gir' sekmesini kullanın.")
           );
         }
       }
@@ -490,7 +490,7 @@ export default function JoinClassModal({
               {cameraLoading && !cameraError && (
                 <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center gap-2 text-slate-300 text-xs font-semibold p-4">
                   <Loader2 className="w-6 h-6 text-emerald-400 animate-spin" />
-                  <span>Kamera açılıyor...</span>
+                  <span>{t("cls_qr_cam_opening", "Kamera açılıyor...")}</span>
                 </div>
               )}
 
@@ -515,7 +515,7 @@ export default function JoinClassModal({
                     className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Tekrar Dene</span>
+                    <span>{t("retry", "Tekrar Dene")}</span>
                   </button>
                 </div>
               )}
@@ -523,7 +523,7 @@ export default function JoinClassModal({
 
             {!cameraError && !scanSuccessMsg && (
               <p className="text-[11px] text-slate-400">
-                Karekodu yeşil çerçevenin içine hizalayın; algılandığı anda derse otomatik bağlanacaksınız.
+                {t("cls_qr_align_hint", "Karekodu yeşil çerçevenin içine hizalayın; algılandığı anda derse otomatik bağlanacaksınız.")}
               </p>
             )}
           </div>

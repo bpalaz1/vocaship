@@ -1918,7 +1918,7 @@ export default function EventsDiscoverPage() {
             type="button"
             onClick={() => setCalendarToast(null)}
             className="p-1 rounded-lg hover:bg-white/10 text-current cursor-pointer shrink-0"
-            aria-label="Close"
+            aria-label={t("close", "Kapat")}
           >
             <X className="w-3.5 h-3.5" />
           </button>

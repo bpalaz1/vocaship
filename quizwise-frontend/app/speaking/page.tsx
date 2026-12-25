@@ -2689,7 +2689,7 @@ function SpeakingContent() {
           {/* Akış • Metin • Odak Görünüm Modu Geçişi */}
           <div
             role="tablist"
-            aria-label="Görünüm Modu"
+            aria-label={t("speak_view_mode_aria", "Görünüm Modu")}
             className={`inline-flex items-center p-0.5 rounded-full border backdrop-blur-md shadow-sm text-xs font-bold max-w-full overflow-x-auto ${
               isDark
                 ? "bg-slate-900/90 border-slate-700/80"
@@ -3597,7 +3597,7 @@ function SpeakingContent() {
                   className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 font-medium dark:bg-slate-950 dark:border-slate-700 dark:text-slate-200 text-xs sm:text-sm focus:outline-none focus:border-indigo-500"
                 >
                   <option value="__new__">
-                    + Yeni Deste: Speaking Practice
+                    + {t("speak_new_practice_deck", "Yeni Deste: Speaking Practice")}
                   </option>
                   {filteredDecksForFolder.map((d) => {
                     const fName = d.folder_id ? folderNameById.get(String(d.folder_id)) : "";

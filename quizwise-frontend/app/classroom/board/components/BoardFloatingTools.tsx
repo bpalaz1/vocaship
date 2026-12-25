@@ -14,11 +14,13 @@ import {
   Send,
 } from "lucide-react";
 import type { CapturedTermItem } from "./boardToolsTypes";
+import { useLanguage } from "../../../context/LanguageContext";
 
 /**
  * 📏 Sürüklenebilir & Döndürülebilir Sanal Cetvel / Açıölçer
  */
 export function FloatingRuler({ onClose }: { onClose: () => void }) {
+  const { t } = useLanguage();
   const [pos, setPos] = useState({ x: 180, y: 220 });
   const [angle, setAngle] = useState(0);
   const [lengthPx, setLengthPx] = useState(360);
@@ -143,7 +145,7 @@ export function FloatingRuler({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() => setAngle(0)}
             className="px-1.5 py-0.5 rounded bg-amber-900/15 hover:bg-amber-900/25 text-[9px] cursor-pointer"
-            title="Açıyı Sıfırla (0°)"
+            title={t("brd_ruler_reset", "Açıyı Sıfırla (0°)")}
           >
             0°
           </button>
@@ -151,7 +153,7 @@ export function FloatingRuler({ onClose }: { onClose: () => void }) {
             type="button"
             onPointerDown={startRotate}
             className="p-1 rounded bg-amber-900/20 hover:bg-amber-900/35 cursor-ew-resize touch-none"
-            title="Sürükleyerek Döndür"
+            title={t("brd_ruler_rotate", "Sürükleyerek Döndür")}
           >
             <RotateCw className="w-3 h-3" />
           </button>
@@ -159,7 +161,7 @@ export function FloatingRuler({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             className="p-0.5 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-950 cursor-pointer"
-            title="Cetveli Kapat"
+            title={t("brd_ruler_close", "Cetveli Kapat")}
           >
             <X className="w-3 h-3" />
           </button>
@@ -169,7 +171,7 @@ export function FloatingRuler({ onClose }: { onClose: () => void }) {
       {/* Sağ kenar uzatma tutamacı */}
       <div
         onPointerDown={startResize}
-        title="Cetvel uzunluğunu ayarla"
+        title={t("brd_ruler_resize", "Cetvel uzunluğunu ayarla")}
         className="absolute -right-2 top-1/2 -translate-y-1/2 w-3.5 h-8 rounded-full bg-amber-700 hover:bg-amber-600 border border-white cursor-ew-resize touch-none shadow"
       />
     </div>
@@ -196,6 +198,7 @@ export function LiveTermCatcherPanel({
   onShareTerms?: (terms: CapturedTermItem[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const [wordInput, setWordInput] = useState("");
   const [noteInput, setNoteInput] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -295,15 +298,15 @@ export function LiveTermCatcherPanel({
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm">🔖</span>
           <div className="min-w-0">
-            <h4 className="text-xs font-black text-white truncate">Canlı Terim Yakalayıcı</h4>
-            <p className="text-[10px] text-slate-400">Tahta metinleri otomatik yakalanır</p>
+            <h4 className="text-xs font-black text-white truncate">{t("brd_term_catcher_title", "Canlı Terim Yakalayıcı")}</h4>
+            <p className="text-[10px] text-slate-400">{t("brd_term_catcher_sub", "Tahta metinleri otomatik yakalanır")}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 cursor-pointer"
-          aria-label="Kapat"
+          aria-label={t("close", "Kapat")}
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -316,7 +319,7 @@ export function LiveTermCatcherPanel({
             type="text"
             value={wordInput}
             onChange={(e) => setWordInput(e.target.value)}
-            placeholder="Hedef kelime / terim..."
+            placeholder={t("brd_term_input_ph", "Hedef kelime / terim...")}
             className="flex-1 min-w-0 bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none"
           />
           <button
@@ -331,7 +334,7 @@ export function LiveTermCatcherPanel({
           type="text"
           value={noteInput}
           onChange={(e) => setNoteInput(e.target.value)}
-          placeholder={`Anlam / not (opsiyonel • s.${currentPage})`}
+          placeholder={t("brd_term_note_ph", "Anlam / not (opsiyonel • s.{page})", { page: currentPage })}
           className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-lg px-2.5 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none"
         />
       </form>
@@ -340,7 +343,7 @@ export function LiveTermCatcherPanel({
       <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5 min-h-[110px]">
         {terms.length === 0 ? (
           <div className="py-6 px-3 text-center text-[11px] text-slate-400">
-            Henüz terim yok. Tahtaya <b>Metin (T)</b> ile kelime yazın veya yukarıdan ekleyin.
+            {t("brd_term_empty", "Henüz terim yok. Tahtaya Metin (T) ile kelime yazın veya yukarıdan ekleyin.")}
           </div>
         ) : (
           terms.map((item) => (
@@ -355,12 +358,12 @@ export function LiveTermCatcherPanel({
                 )}
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[9px] font-mono text-slate-500">s.{item.pageNum}</span>
+                <span className="text-[9px] font-mono text-slate-500">p.{item.pageNum}</span>
                 <button
                   type="button"
                   onClick={() => onRemoveTerm(item.id)}
                   className="p-0.5 rounded text-slate-500 hover:text-rose-400 opacity-75 group-hover:opacity-100 cursor-pointer"
-                  title="Sil"
+                  title={t("btn_delete", "Sil")}
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
@@ -385,7 +388,7 @@ export function LiveTermCatcherPanel({
           className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[11px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
         >
           <BookOpen className="w-3.5 h-3.5" />
-          <span>Kelime Kartına / Özete Aktar ({terms.length})</span>
+          <span>{t("brd_term_export_btn", "Kelime Kartına / Özete Aktar")} ({terms.length})</span>
         </button>
         <div className="grid grid-cols-3 gap-1.5">
           <button
@@ -395,7 +398,7 @@ export function LiveTermCatcherPanel({
             className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
           >
             {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-            <span>{copied ? "OK" : "Kopyala"}</span>
+            <span>{copied ? "OK" : t("copy", "Kopyala")}</span>
           </button>
           <button
             type="button"
@@ -412,13 +415,13 @@ export function LiveTermCatcherPanel({
               disabled={terms.length === 0}
               onClick={() => {
                 onShareTerms(terms);
-                flashStatus("✓ Terim listesi odaya gönderildi!");
+                flashStatus(t("brd_term_shared_toast", "✓ Terim listesi odaya gönderildi!"));
               }}
               className="py-1.5 px-2 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 disabled:opacity-40 text-white text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-              title="Öğrenci ekranlarına özet terim gönder"
+              title={t("brd_term_share_title", "Öğrenci ekranlarına özet terim gönder")}
             >
               <Send className="w-3 h-3" />
-              <span>Paylaş</span>
+              <span>{t("btn_share", "Paylaş")}</span>
             </button>
           )}
         </div>

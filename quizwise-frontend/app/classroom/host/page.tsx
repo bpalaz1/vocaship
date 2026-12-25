@@ -723,7 +723,7 @@ function HostConsoleContent() {
                     <AlertTriangle className="w-10 h-10 text-amber-400" />
                     <div className="space-y-1">
                       <h2 className="text-lg font-black text-white">
-                        Desteklenmeyen Oyun Modu
+                        {t("game_host_unsupported_mode", "Desteklenmeyen Oyun Modu")}
                       </h2>
                       <p className="text-xs text-slate-400 font-mono">
                         activeGameMode: {String(activeGameMode)}
@@ -734,7 +734,7 @@ function HostConsoleContent() {
                       onClick={() => setGameStatus("lobby")}
                       className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
                     >
-                      Lobiye Dön
+                      {t("game_host_back_lobby", "Lobiye Dön")}
                     </button>
                   </div>
                 );
@@ -910,7 +910,7 @@ function HostConsoleContent() {
               </h2>
               {unsupportedUrlMode && (
                 <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300">
-                  ⚠️ Geçersiz mod: {unsupportedUrlMode}
+                  ⚠️ {t("game_host_invalid_mode_lbl", "Geçersiz mod:")} {unsupportedUrlMode}
                 </span>
               )}
             </div>

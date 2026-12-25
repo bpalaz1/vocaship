@@ -187,6 +187,7 @@ function LiveKitBoardBridge({
   onReconnect?: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useLanguage();
   const room = useRoomContext();
   const { localParticipant } = useLocalParticipant();
   const participants = useParticipants();
@@ -293,11 +294,11 @@ function LiveKitBoardBridge({
     if (!hasTokenAndServer || isConnected) return;
     const wsTimer = setTimeout(() => {
       if (room?.state !== ConnectionState.Connected) {
-        onSetRoomError?.("LiveKit WebSocket bağlantısı zaman aşımına uğradı (8s).");
+        onSetRoomError?.(t("brd_lk_ws_timeout", "LiveKit WebSocket bağlantısı zaman aşımına uğradı (8s)."));
       }
     }, 8000);
     return () => clearTimeout(wsTimer);
-  }, [hasTokenAndServer, isConnected, room, onSetRoomError]);
+  }, [hasTokenAndServer, isConnected, room, onSetRoomError, t]);
 
   const activeConnectionError = !isConnected ? tokenError || roomError || null : null;
 
@@ -306,11 +307,11 @@ function LiveKitBoardBridge({
     setMediaError(null);
     const lp = localParticipant || room?.localParticipant;
     if (!room || room.state !== ConnectionState.Connected || !lp) {
-      setMediaError(tokenError || "Canlı ses odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun.");
+      setMediaError(tokenError || t("brd_lk_connecting_audio", "Canlı ses odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun."));
       return;
     }
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setMediaError("Mikrofon erişimi için güvenli HTTPS bağlantısı gereklidir.");
+      setMediaError(t("brd_lk_mic_https", "Mikrofon erişimi için güvenli HTTPS bağlantısı gereklidir."));
       return;
     }
 
@@ -325,13 +326,13 @@ function LiveKitBoardBridge({
       const errName = String(err?.name || "");
       setMediaError(
         errName === "NotAllowedError" || errName === "PermissionDeniedError"
-          ? "Mikrofon izni reddedildi. Tarayıcı ayarlarından mikrofon izni verin."
-          : err?.message || "Mikrofon izni alınamadı."
+          ? t("brd_lk_mic_denied", "Mikrofon izni reddedildi. Tarayıcı ayarlarından mikrofon izni verin.")
+          : err?.message || t("brd_lk_mic_failed", "Mikrofon izni alınamadı.")
       );
     } finally {
       isTogglingMicRef.current = false;
     }
-  }, [room, localParticipant, tokenError]);
+  }, [room, localParticipant, tokenError, t]);
 
   const enableMicrophone = useCallback(async () => {
     const lp = localParticipant || room?.localParticipant;
@@ -345,20 +346,20 @@ function LiveKitBoardBridge({
       setIsMicEnabled(Boolean(lp.isMicrophoneEnabled));
     } catch (err: any) {
       console.warn("[LiveKit] Mikrofon açma hatası:", err);
-      setMediaError(err?.message || "Mikrofon izni alınamadı.");
+      setMediaError(err?.message || t("brd_lk_mic_failed", "Mikrofon izni alınamadı."));
     }
-  }, [room, localParticipant]);
+  }, [room, localParticipant, t]);
 
   const toggleCamera = useCallback(async () => {
     if (isTogglingCamRef.current) return;
     setMediaError(null);
     const lp = localParticipant || room?.localParticipant;
     if (!room || room.state !== ConnectionState.Connected || !lp) {
-      setMediaError(tokenError || "Canlı video odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun.");
+      setMediaError(tokenError || t("brd_lk_connecting_video", "Canlı video odasına bağlanılıyor, lütfen birkaç saniye bekleyip tekrar dokunun."));
       return;
     }
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setMediaError("Kamera erişimi için güvenli HTTPS bağlantısı gereklidir.");
+      setMediaError(t("brd_lk_cam_https", "Kamera erişimi için güvenli HTTPS bağlantısı gereklidir."));
       return;
     }
 
@@ -382,13 +383,13 @@ function LiveKitBoardBridge({
       const errName = String(err?.name || "");
       setMediaError(
         errName === "NotAllowedError" || errName === "PermissionDeniedError"
-          ? "Kamera izni reddedildi. Tarayıcı/iOS ayarlarından kamera izni verin."
-          : err?.message || "Kamera izni alınamadı."
+          ? t("brd_lk_cam_denied", "Kamera izni reddedildi. Tarayıcı/iOS ayarlarından kamera izni verin.")
+          : err?.message || t("brd_lk_cam_failed", "Kamera izni alınamadı.")
       );
     } finally {
       isTogglingCamRef.current = false;
     }
-  }, [room, localParticipant, tokenError]);
+  }, [room, localParticipant, tokenError, t]);
 
   const toggleScreenShare = useCallback(async () => {
     if (role !== "teacher" || !localParticipant) return;
@@ -400,9 +401,9 @@ function LiveKitBoardBridge({
     } catch (err: any) {
       console.warn("[LiveKit] Ekran paylaşımı hatası:", err);
       setIsScreenShareEnabled(false);
-      setMediaError(err?.message || "Ekran paylaşımı başlatılamadı veya iptal edildi.");
+      setMediaError(err?.message || t("brd_lk_screen_failed", "Ekran paylaşımı başlatılamadı veya iptal edildi."));
     }
-  }, [role, localParticipant]);
+  }, [role, localParticipant, t]);
 
   const publishBoardData = useCallback(
     async (payload: Record<string, any>, options?: { reliable?: boolean }) => {
@@ -537,13 +538,13 @@ function LiveKitBoardBridge({
           <div className="pointer-events-auto relative w-full h-full max-w-6xl rounded-2xl overflow-hidden border border-indigo-500/50 bg-slate-950 shadow-2xl flex items-center justify-center">
             <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-600/90 text-white text-[11px] font-bold shadow">
               <Monitor className="w-3.5 h-3.5" />
-              <span>Canlı Ekran Paylaşımı</span>
+              <span>{t("brd_live_screen_share", "Canlı Ekran Paylaşımı")}</span>
             </div>
             <button
               type="button"
               onClick={() => setScreenExpanded(false)}
               className="absolute top-3 right-3 z-10 p-1.5 rounded-lg bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer"
-              title="Ekran paylaşımını küçült"
+              title={t("brd_minimize_screen_share", "Ekran paylaşımını küçült")}
             >
               <Minimize2 className="w-4 h-4" />
             </button>
@@ -562,7 +563,7 @@ function LiveKitBoardBridge({
           className="fixed top-20 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg cursor-pointer"
         >
           <Maximize2 className="w-3.5 h-3.5" />
-          <span>Ekran Paylaşımını Göster</span>
+          <span>{t("brd_show_screen_share", "Ekran Paylaşımını Göster")}</span>
         </button>
       )}
     </LiveKitBoardContext.Provider>
@@ -731,7 +732,7 @@ export function TeamsParticipantGallery({
             </div>
             <span className="text-[10px] text-slate-400 flex items-center gap-1">
               <VideoOff className="w-3 h-3 opacity-60" />
-              {!useTwoColGrid && <span>Kamera Kapalı</span>}
+              {!useTwoColGrid && <span>{t("brd_camera_off", "Kamera Kapalı")}</span>}
             </span>
           </div>
         )}
@@ -739,7 +740,7 @@ export function TeamsParticipantGallery({
         {/* Üst Sol: Eğitmen Rozeti, El Kaldırma ve Kalem İzni Rozeti */}
         {isTeacher ? (
           <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-indigo-600/90 text-[9px] font-black text-white tracking-wide shadow">
-            EĞİTMEN
+            {t("brd_teacher_badge", "EĞİTMEN")}
           </div>
         ) : (
           <div className="absolute top-1.5 left-1.5 flex items-center gap-1 flex-wrap max-w-[70%]">
@@ -747,12 +748,12 @@ export function TeamsParticipantGallery({
               (role === "teacher" ? (
                 <div className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-black tracking-wide shadow-md flex items-center gap-1">
                   <span>✋</span>
-                  <span>Söz İstiyor</span>
+                  <span>{t("brd_wants_to_speak", "Söz İstiyor")}</span>
                 </div>
               ) : (
                 <div
                   className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black shadow-md"
-                  title="El Kaldırdı"
+                  title={t("brd_raised_hand", "El Kaldırdı")}
                 >
                   ✋
                 </div>
@@ -760,10 +761,10 @@ export function TeamsParticipantGallery({
             {hasDrawAccess && (
               <div
                 className="px-1.5 py-0.5 rounded-md bg-emerald-500/95 text-slate-950 text-[9px] font-black tracking-wide shadow-md flex items-center gap-0.5"
-                title="Tahtada çizme izni açık"
+                title={t("brd_draw_access_on", "Tahtada çizme izni açık")}
               >
                 <span>✏️</span>
-                {!useTwoColGrid && <span>Kalem</span>}
+                {!useTwoColGrid && <span>{t("brd_pen_short", "Kalem")}</span>}
               </div>
             )}
           </div>
@@ -787,10 +788,10 @@ export function TeamsParticipantGallery({
               }`}
               title={
                 hasIndividualDraw
-                  ? "Bu öğrencinin kalemini geri al"
+                  ? t("brd_revoke_student_pen", "Bu öğrencinin kalemini geri al")
                   : allowAllStudentsDraw
-                  ? "Sadece bu öğrenciye kalem bırak"
-                  : "Bu öğrenciye özel kalem izni ver"
+                  ? t("brd_only_student_pen", "Sadece bu öğrenciye kalem bırak")
+                  : t("brd_grant_student_pen", "Bu öğrenciye özel kalem izni ver")
               }
             >
               {hasIndividualDraw ? <Lock className="w-3 h-3" /> : <PenTool className="w-3 h-3" />}
@@ -804,7 +805,7 @@ export function TeamsParticipantGallery({
             className={`p-1 rounded-lg bg-slate-900/85 hover:bg-indigo-600 border border-slate-700 text-white transition cursor-pointer ${
               isPinned ? "opacity-100 bg-indigo-600/90" : "opacity-0 group-hover:opacity-100"
             }`}
-            title={isPinned ? "Sabitlemeyi Kaldır" : "Sabitle / Büyüt"}
+            title={isPinned ? t("brd_unpin", "Sabitlemeyi Kaldır") : t("brd_pin_zoom", "Sabitle / Büyüt")}
           >
             {isPinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
           </button>

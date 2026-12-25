@@ -76,14 +76,13 @@ export default function DeckStudyPage() {
   const { t, language } = useLanguage();
 
   const sm2Buttons = useMemo(() => {
-    const isTr = language === "tr";
     return [
       {
         key: "1",
         rating: 1,
         isCorrect: false,
         label: t("study_rate_again"),
-        hint: isTr ? "< 10 dk" : "< 10m",
+        hint: t("study_hint_10m", "< 10 dk"),
         className:
           "bg-rose-100 hover:bg-rose-200 border-rose-300 text-rose-950 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:border-rose-800 dark:text-rose-200",
         badgeClass: "bg-rose-600 text-white",
@@ -93,7 +92,7 @@ export default function DeckStudyPage() {
         rating: 2,
         isCorrect: false,
         label: t("study_rate_hard"),
-        hint: isTr ? "1 gün" : "1d",
+        hint: t("study_hint_1d", "1 gün"),
         className:
           "bg-amber-100 hover:bg-amber-200 border-amber-300 text-amber-950 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:border-amber-800 dark:text-amber-200",
         badgeClass: "bg-amber-500 text-slate-950",
@@ -103,7 +102,7 @@ export default function DeckStudyPage() {
         rating: 4,
         isCorrect: true,
         label: t("study_rate_good"),
-        hint: isTr ? "3 gün" : "3d",
+        hint: t("study_hint_3d", "3 gün"),
         className:
           "bg-emerald-100 hover:bg-emerald-200 border-emerald-300 text-emerald-950 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:border-emerald-800 dark:text-emerald-200",
         badgeClass: "bg-emerald-600 text-white",
@@ -113,13 +112,13 @@ export default function DeckStudyPage() {
         rating: 5,
         isCorrect: true,
         label: t("study_rate_easy"),
-        hint: isTr ? "7 gün" : "7d",
+        hint: t("study_hint_7d", "7 gün"),
         className:
           "bg-indigo-100 hover:bg-indigo-200 border-indigo-300 text-indigo-950 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 dark:border-indigo-800 dark:text-indigo-200",
         badgeClass: "bg-indigo-600 text-white",
       },
     ];
-  }, [t, language]);
+  }, [t]);
 
   const [deck, setDeck] = useState<Deck | null>(null);
   const [allDeckCards, setAllDeckCards] = useState<Card[]>([]);
@@ -337,11 +336,11 @@ export default function DeckStudyPage() {
 
           setDeck({
             id: "quick",
-            title: "✨ Hızlı Çalışma Oturumu",
+            title: `✨ ${t("study_quick_session_title", "Hızlı Çalışma Oturumu")}`,
             description:
               requestedIds.length > 0
-                ? `${requestedIds.length} seçili desteden birleştirilmiş çalışma seti`
-                : "Günlük SM-2 tekrar ve karma kelime seti",
+                ? t("study_quick_merged_desc", "{count} seçili desteden birleştirilmiş çalışma seti", { count: requestedIds.length })
+                : t("study_quick_daily_desc", "Günlük SM-2 tekrar ve karma kelime seti"),
           });
           setAllDeckCards(mergedCards);
           setCards(mergedCards);
@@ -349,8 +348,8 @@ export default function DeckStudyPage() {
           console.warn("Hızlı çalışma kartları yüklenemedi:", err);
           setDeck({
             id: "quick",
-            title: "✨ Hızlı Çalışma Oturumu",
-            description: "Karma kelime oturumu",
+            title: `✨ ${t("study_quick_session_title", "Hızlı Çalışma Oturumu")}`,
+            description: t("study_quick_mixed_desc", "Karma kelime oturumu"),
           });
           setAllDeckCards([]);
           setCards([]);

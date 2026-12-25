@@ -1325,7 +1325,7 @@ export default function ReadingRoom({
                         onClick={handleClearFilters}
                         className={`text-[11px] underline font-medium cursor-pointer ${isDark ? "text-indigo-400 hover:text-indigo-300" : "text-indigo-700 hover:text-indigo-900"}`}
                       >
-                        Filtreleri Temizle
+                        {t("events_btn_clear_filters", "Filtreleri Temizle")}
                       </button>
                     )}
                   </div>

@@ -1921,7 +1921,7 @@ function ClubLiveStage({
                 disabled={statusLoading === "complete"}
                 onClick={() => setShowEndSessionModal(false)}
                 className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer disabled:opacity-40"
-                aria-label="Close"
+                aria-label={t("close", "Kapat")}
               >
                 <X className="w-4 h-4" />
               </button>

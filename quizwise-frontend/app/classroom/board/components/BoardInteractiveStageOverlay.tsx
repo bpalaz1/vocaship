@@ -273,13 +273,15 @@ export default function BoardInteractiveStageOverlay({
           {!mask.revealed ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-extrabold text-indigo-100 whitespace-nowrap overflow-hidden text-ellipsis max-w-full">
               <Eye className="w-3 h-3 text-indigo-300 shrink-0" />
-              <span className="truncate">{isTeacher ? "Cevabı Göster" : "Gizli"}</span>
+              <span className="truncate">
+                {isTeacher ? t("brd_mask_show_answer", "Cevabı Göster") : t("brd_mask_hidden", "Gizli")}
+              </span>
             </span>
           ) : (
             isTeacher && (
               <span className="absolute -top-5 left-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold shadow opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
                 <EyeOff className="w-2.5 h-2.5" />
-                Gizle
+                {t("brd_mask_hide", "Gizle")}
               </span>
             )
           )}
@@ -300,7 +302,7 @@ export default function BoardInteractiveStageOverlay({
                   };
                 }}
                 onClick={(e) => e.stopPropagation()}
-                title="Maskeyi taşı"
+                title={t("brd_mask_move", "Maskeyi taşı")}
                 className="absolute -bottom-2 -left-2 w-4 h-4 rounded-full bg-indigo-500 text-white text-[8px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-move touch-none shadow"
               >
                 ✥
@@ -311,7 +313,7 @@ export default function BoardInteractiveStageOverlay({
                   e.stopPropagation();
                   onDeleteClozeMask(mask.id);
                 }}
-                title="Maskeyi sil"
+                title={t("brd_mask_delete", "Maskeyi sil")}
                 className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer shadow"
               >
                 <X className="w-2.5 h-2.5" />
@@ -355,14 +357,14 @@ export default function BoardInteractiveStageOverlay({
               }`}
             >
               <span className="text-[9px] font-black uppercase tracking-wider opacity-70 text-slate-900">
-                Not
+                {t("brd_sticky_note_lbl", "Not")}
               </span>
               {isTeacher && (
                 <button
                   type="button"
                   onClick={() => onDeleteStickyNote(note.id)}
                   className="text-slate-800 hover:text-rose-700 cursor-pointer"
-                  aria-label="Notu sil"
+                  aria-label={t("brd_sticky_note_delete", "Notu sil")}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -428,7 +430,7 @@ export default function BoardInteractiveStageOverlay({
                   }}
                   className="pointer-events-auto absolute -top-7 left-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-t-lg bg-amber-400 text-slate-950 text-[10px] font-black cursor-grab active:cursor-grabbing touch-none shadow"
                 >
-                  <span>🔦 Odak Perdesi (Taşı)</span>
+                  <span>🔦 {t("brd_spotlight_drag", "Odak Perdesi (Taşı)")}</span>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -436,7 +438,7 @@ export default function BoardInteractiveStageOverlay({
                       onSpotlightChange({ ...spotlight, active: false }, true);
                     }}
                     className="p-0.5 rounded hover:bg-amber-500 cursor-pointer"
-                    title="Odak perdesini kapat"
+                    title={t("brd_spotlight_close", "Odak perdesini kapat")}
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -455,7 +457,7 @@ export default function BoardInteractiveStageOverlay({
                       orig: { ...spotlight },
                     };
                   }}
-                  title="Odak alanını boyutlandır"
+                  title={t("brd_spotlight_resize", "Odak alanını boyutlandır")}
                   className="pointer-events-auto absolute -bottom-2.5 -right-2.5 w-5 h-5 rounded-full bg-amber-400 border-2 border-slate-950 cursor-nwse-resize touch-none shadow-lg"
                 />
               </>

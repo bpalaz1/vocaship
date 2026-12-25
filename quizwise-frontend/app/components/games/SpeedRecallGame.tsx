@@ -504,7 +504,7 @@ export default function SpeedRecallGame({
           {/* Canlı Oda Soru Sayacı */}
           {isLiveRoom && (
             <div className="px-3 py-1.5 rounded-xl bg-indigo-100 dark:bg-indigo-500/15 border border-indigo-300 dark:border-indigo-500/30 text-xs font-mono font-black text-indigo-800 dark:text-indigo-300">
-              {language === "tr" ? "Soru" : "Question"} {Math.min(currentRound + 1, totalRounds)} / {totalRounds}
+              {t("game_question_short", "Soru")} {Math.min(currentRound + 1, totalRounds)} / {totalRounds}
             </div>
           )}
 
@@ -558,7 +558,7 @@ export default function SpeedRecallGame({
           <div className="flex items-center justify-between px-2">
             <span className="text-xs font-mono text-slate-600 dark:text-slate-400 font-semibold">
               {isLiveRoom
-                ? `${language === "tr" ? "Soru" : "Question"} ${Math.min(currentRound + 1, totalRounds)} / ${totalRounds}`
+                ? `${t("game_question_short", "Soru")} ${Math.min(currentRound + 1, totalRounds)} / ${totalRounds}`
                 : t("game_round_of", "Tur {cur} / {total}", { cur: currentRound + 1, total: totalRounds })}
             </span>
 

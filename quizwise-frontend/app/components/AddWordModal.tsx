@@ -76,7 +76,7 @@ export function useAddWordController({
     (preferredDeckId?: string) => {
       if (!user && isGuest && getGuestAddedWordCount() >= GUEST_MAX_WORDS) {
         openRegistrationGate(
-          "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç."
+          t("guest_gate_save_words", "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç.")
         );
         return;
       }
@@ -393,7 +393,7 @@ export function useAddWordController({
       if (!user && isGuest) {
         setIsOpen(false);
         openRegistrationGate(
-          "AI destekli kelime zenginleştirme özelliğini kullanmak için ücretsiz hesabını oluştur."
+          t("guest_gate_ai_enrich", "AI destekli kelime zenginleştirme özelliğini kullanmak için ücretsiz hesabını oluştur.")
         );
         return;
       }
@@ -443,7 +443,7 @@ export function useAddWordController({
     if (!user && isGuest && getGuestAddedWordCount() >= GUEST_MAX_WORDS) {
       setIsOpen(false);
       openRegistrationGate(
-        "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç."
+        t("guest_gate_save_words", "Harika gidiyorsun! Öğrendiğin kelimeleri kalıcı olarak kaydetmek için 10 saniyede ücretsiz hesabını aç.")
       );
       return;
     }
@@ -554,7 +554,7 @@ export function useAddWordController({
           const errStr = JSON.stringify(errData || {});
           if (errStr.includes("QUOTA_EXCEEDED")) {
             setProUpgradeReason(
-              "Ücretsiz planda 50 kalıcı kelime kartı sınırına ulaştınız. PRO'ya geçerek sınırsız kelime ve deste oluşturabilirsiniz."
+              t("quota_free_50_words_msg", "Ücretsiz planda 50 kalıcı kelime kartı sınırına ulaştınız. PRO'ya geçerek sınırsız kelime ve deste oluşturabilirsiniz.")
             );
             setIsProUpgradeOpen(true);
             setIsOpen(false);

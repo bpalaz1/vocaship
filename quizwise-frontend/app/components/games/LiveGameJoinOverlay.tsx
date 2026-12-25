@@ -545,7 +545,7 @@ export default function LiveGameJoinOverlay({
                   type="text"
                   value={manualCodeInput}
                   onChange={(e) => setManualCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Örn: GAM-7K9W"
+                  placeholder={t("game_quick_join_ph", "Örn: GAM-8M4X")}
                   className="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono font-bold text-white uppercase tracking-wider text-center outline-none focus:border-indigo-400"
                 />
                 <button
@@ -622,7 +622,7 @@ export default function LiveGameJoinOverlay({
                 <div className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-white/95">
                   <BookOpen className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    📚 Deste: {sharedDeckTitle} ({sharedDeckCards.length} kelime)
+                    📚 {t("game_deck_lbl", "Deste:")} {sharedDeckTitle} ({sharedDeckCards.length} {t("game_words_unit", "kelime")})
                   </span>
                 </div>
               )}
@@ -669,7 +669,7 @@ export default function LiveGameJoinOverlay({
                   type="button"
                   onClick={() => setIsEditingName(true)}
                   className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
-                  title="İsmi Düzenle"
+                  title={t("game_edit_name_title", "İsmi Düzenle")}
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                 </button>

@@ -322,7 +322,7 @@ export default function Navbar() {
 
             {/* ORTA BÖLGE: 7 ANA SEKME (yatay telefon & dar tabletlerde akıcı yatay kaydırma) */}
             <nav
-              aria-label="Primary Navigation"
+              aria-label={t("nav_primary_aria", "Ana Gezinme")}
               className="hidden md:flex flex-1 min-w-0 items-center justify-start xl:justify-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap py-1"
             >
               {navLinks.map((item) => {
@@ -484,7 +484,7 @@ export default function Navbar() {
                           onClick={() => setIsUserDropdownOpen(false)}
                           className="w-full px-3 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-xs font-black text-rose-300 hover:text-rose-200 transition flex items-center gap-2.5 cursor-pointer"
                         >
-                          <span>🛡️ Admin Kontrol Merkezi</span>
+                          <span>🛡️ {t("nav_admin_center", "Admin Kontrol Merkezi")}</span>
                         </Link>
                       )}
 
@@ -494,7 +494,7 @@ export default function Navbar() {
                         onClick={() => setIsUserDropdownOpen(false)}
                         className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 hover:text-emerald-200 transition flex items-center gap-2.5 cursor-pointer text-left"
                       >
-                        <span>🎁 {t("nav_referrals", "Davet Et & Kazan")}</span>
+                        <span>🎁 {t("nav_refer_and_earn", "Davet Et & Kazan")}</span>
                       </Link>
 
                       {/* 👤 Profil & Hesap Ayarları */}
@@ -600,6 +600,16 @@ export default function Navbar() {
                 >
                   <span>👑 {t("nav_upgrade_pro", "PRO'ya Yükselt")}</span>
                 </button>
+              )}
+
+              {user && (
+                <Link
+                  href="/referrals"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 text-left cursor-pointer"
+                >
+                  <span>🎁 {t("nav_refer_and_earn", "Davet Et & Kazan")}</span>
+                </Link>
               )}
 
               <button

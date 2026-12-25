@@ -450,7 +450,7 @@ export default function EventCompletionModal({
 
                 <div className="space-y-2 pt-1">
                   <select
-                    aria-label="Hedef Deste Seçimi"
+                    aria-label={t("speak_select_deck", "Hedef Deste Seçimi")}
                     value={selectedDeckId}
                     onChange={(e) => setSelectedDeckId(e.target.value)}
                     className={`w-full px-3 py-2.5 rounded-xl border focus:border-cyan-500 text-xs font-semibold focus:outline-none cursor-pointer ${

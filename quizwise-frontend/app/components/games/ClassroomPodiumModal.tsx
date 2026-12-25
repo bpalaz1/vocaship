@@ -555,9 +555,9 @@ export default function ClassroomPodiumModal({
             <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 px-1 pb-1 border-b border-slate-800/80">
               <span className="flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-indigo-400" />
-                <span>{language === "tr" ? "Tüm Sıralama" : "Full Standings"} ({rankedParticipants.length})</span>
+                <span>{t("game_pod_full_standings", "Tüm Sıralama")} ({rankedParticipants.length})</span>
               </span>
-              <span>{language === "tr" ? "Toplam Puan" : "Total Score"}</span>
+              <span>{t("game_pod_total_score", "Toplam Puan")}</span>
             </div>
             {rankedParticipants.map((p) => (
               <div
@@ -705,7 +705,7 @@ export default function ClassroomPodiumModal({
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               <span>
-                {language === "tr" ? "✓ Ödül Alındı" : "✓ Rewards Claimed"}
+                {t("game_pod_rewards_claimed", "✓ Ödül Alındı")}
                 {claimResult?.awardedXP ? ` (+${claimResult.awardedXP} XP / +${claimResult.awardedGold} 🪙)` : ""}
               </span>
             </button>

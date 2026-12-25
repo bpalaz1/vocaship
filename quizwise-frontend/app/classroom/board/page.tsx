@@ -412,7 +412,7 @@ function SmartBoardConsoleContent() {
         <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
           <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
           <p className="text-xs sm:text-sm text-slate-300 font-semibold">
-            Ders erişimi ve ödeme durumu doğrulanıyor...
+            {t("brd_verifying_access", "Ders erişimi ve ödeme durumu doğrulanıyor...")}
           </p>
         </div>
       ) : accessWarning?.requiresPayment ? (
@@ -425,7 +425,7 @@ function SmartBoardConsoleContent() {
             : Number(accessWarning.price || 0);
           const payCurrency = accessWarning.currency || "TRY";
           const displayClassName = accessWarning.className || activeClassName;
-          const displayTeacherName = accessWarning.teacherName || "Eğitmen";
+          const displayTeacherName = accessWarning.teacherName || t("cls_teacher_default", "Eğitmen");
 
           return (
             <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4 sm:p-6">
@@ -436,20 +436,22 @@ function SmartBoardConsoleContent() {
 
                 <div className="space-y-1">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px] font-black uppercase tracking-wider">
-                    💳 Ücretli Canlı Ders • Ödeme Gerekli
+                    💳 {t("brd_paid_gate_badge", "Ücretli Canlı Ders • Ödeme Gerekli")}
                   </span>
                   <h2 className="text-xl font-black text-white pt-1">{displayClassName}</h2>
                   <p className="text-xs text-slate-400">
-                    👨‍🏫 Eğitmen: <strong className="text-slate-200">{displayTeacherName}</strong>
+                    👨‍🏫 {t("cls_teacher_lbl", "Eğitmen:")} <strong className="text-slate-200">{displayTeacherName}</strong>
                   </p>
                 </div>
 
                 <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
-                    {payIsMonthly ? "Aylık Paket Net Ücreti" : "Net Ders Ücreti"}
+                    {payIsMonthly
+                      ? t("brd_monthly_net_fee", "Aylık Paket Net Ücreti")
+                      : t("brd_lesson_net_fee", "Net Ders Ücreti")}
                   </span>
                   <div className="text-3xl font-black font-mono text-emerald-400">
-                    {netPrice > 0 ? `${netPrice} ${payCurrency}` : "Ücretli Ders"}
+                    {netPrice > 0 ? `${netPrice} ${payCurrency}` : t("brd_paid_lesson", "Ücretli Ders")}
                   </div>
                   <p className="text-[11px] text-slate-400 pt-1">
                     {accessWarning.message}
@@ -475,8 +477,11 @@ function SmartBoardConsoleContent() {
                     <CreditCard className="w-4 h-4" />
                     <span>
                       {netPrice > 0
-                        ? `Ödemeyi Tamamla (${netPrice} ${payCurrency}) & Derse Gir`
-                        : "Ödemeyi Tamamla & Derse Gir"}
+                        ? t("brd_pay_and_enter_price", "Ödemeyi Tamamla ({price} {currency}) & Derse Gir", {
+                            price: netPrice,
+                            currency: payCurrency,
+                          })
+                        : t("brd_pay_and_enter", "Ödemeyi Tamamla & Derse Gir")}
                     </span>
                   </button>
 
@@ -488,7 +493,7 @@ function SmartBoardConsoleContent() {
                       }
                       className="w-full py-2.5 px-4 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 text-xs font-bold transition cursor-pointer"
                     >
-                      Ders Detayları &amp; Ödeme Sayfasına Git
+                      {t("brd_goto_payment_page", "Ders Detayları & Ödeme Sayfasına Git")}
                     </button>
                   )}
 

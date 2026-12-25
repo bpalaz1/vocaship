@@ -580,7 +580,7 @@ export default function WordScrambleGame({
           <div className="w-full p-6 rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 text-center space-y-2 shadow-xl">
             <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               {isLiveRoom
-                ? `${language === "tr" ? "Soru" : "Question"} ${Math.min(currentRound + 1, totalRounds)} / ${totalRounds} • ${t("game_meaning_def_hdr", "Anlam & Tanım")}`
+                ? `${t("game_question_short", "Soru")} ${Math.min(currentRound + 1, totalRounds)} / ${totalRounds} • ${t("game_meaning_def_hdr", "Anlam & Tanım")}`
                 : t("game_meaning_def_hdr", "Anlam & Tanım")}
             </span>
             <h3 className="text-slate-900 font-extrabold text-xl sm:text-2xl dark:text-white">

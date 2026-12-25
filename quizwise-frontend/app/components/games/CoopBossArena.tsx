@@ -1277,8 +1277,8 @@ export default function CoopBossArena({
                     <BookOpen className="w-3 h-3 text-indigo-300" />
                   )}
                   <span>
-                    📚 Deste: {displayDeckName} ({validCards.length} kelime)
-                    {isRoomGuest ? " • Host seçimi" : ""}
+                    📚 {t("game_deck_lbl", "Deste:")} {displayDeckName} ({validCards.length} {t("game_words_unit", "kelime")})
+                    {isRoomGuest ? ` • ${t("game_host_pick_tag", "Host seçimi")}` : ""}
                   </span>
                 </span>
               </div>
@@ -1292,7 +1292,7 @@ export default function CoopBossArena({
             {/* İlerleme Sayacı: Soru X / Y */}
             {questionQueue.length > 0 && (
               <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono font-black text-indigo-300">
-                {language === "tr" ? "Soru" : "Q"} {Math.min(currentRound + 1, questionQueue.length)} / {questionQueue.length}
+                {t("game_question_short", "Soru")} {Math.min(currentRound + 1, questionQueue.length)} / {questionQueue.length}
               </div>
             )}
 

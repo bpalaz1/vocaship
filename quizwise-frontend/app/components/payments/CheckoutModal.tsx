@@ -402,7 +402,7 @@ export default function CheckoutModal({
       if (!paddle) {
         if (!rawToken) {
           setPaddleError(
-            "Paddle ödeme penceresi başlatılamadı: NEXT_PUBLIC_PADDLE_CLIENT_TOKEN tanımlı değil."
+            t("pay_paddle_no_token_err", "Paddle ödeme penceresi başlatılamadı: NEXT_PUBLIC_PADDLE_CLIENT_TOKEN tanımlı değil.")
           );
           return;
         }
@@ -414,7 +414,7 @@ export default function CheckoutModal({
           });
         } catch (initErr: any) {
           setPaddleError(
-            `Paddle başlatılamadı: ${initErr?.message || String(initErr)}`
+            `${t("pay_paddle_init_err", "Paddle başlatılamadı:")} ${initErr?.message || String(initErr)}`
           );
           return;
         }
@@ -422,7 +422,7 @@ export default function CheckoutModal({
 
       if (!paddle) {
         setPaddleError(
-          "Paddle ödeme penceresi başlatılamadı. Lütfen NEXT_PUBLIC_PADDLE_CLIENT_TOKEN ayarını kontrol edin."
+          t("pay_paddle_check_token_err", "Paddle ödeme penceresi başlatılamadı. Lütfen NEXT_PUBLIC_PADDLE_CLIENT_TOKEN ayarını kontrol edin.")
         );
         return;
       }
@@ -435,7 +435,7 @@ export default function CheckoutModal({
       paddle.Checkout.open({ transactionId });
     } catch (err: any) {
       setPaddleError(
-        `Paddle ödeme hatası: ${err?.message || "Paddle ödeme sunucusuna bağlanılamadı."}`
+        `${t("pay_paddle_generic_err", "Paddle ödeme hatası:")} ${err?.message || t("pay_paddle_conn_err", "Paddle ödeme sunucusuna bağlanılamadı.")}`
       );
     } finally {
       setInternalProcessing(false);
@@ -490,7 +490,7 @@ export default function CheckoutModal({
           maxLength={5}
           value={cardExpiry}
           onChange={(e) => setCardExpiry(e.target.value)}
-          placeholder="AA/YY"
+          placeholder={t("pay_card_expiry_ph", "AA/YY")}
           className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 focus:border-emerald-500 text-xs text-white placeholder-slate-500 focus:outline-none font-mono"
         />
         <input

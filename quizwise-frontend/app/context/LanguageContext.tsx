@@ -12,6 +12,7 @@ import { IT_RU_TRANSLATIONS } from "./translationsItRu";
 import { SIX_MODULES_TRANSLATIONS } from "./translationsSixModules";
 import { EVENTS_SUBTABS_TRANSLATIONS } from "./translationsEventsAndSubtabs";
 import { GLOBAL_SYNC_TRANSLATIONS } from "./translationsGlobalSync";
+import { I18N_AUDIT_TRANSLATIONS } from "./translationsI18nAudit";
 
 export type Language = "tr" | "en" | "de" | "es" | "fr" | "it" | "ru";
 
@@ -4570,7 +4571,8 @@ export const KEY_ALIASES: Record<string, string> = {
     UI_TRANSLATIONS[lang],
     SIX_MODULES_TRANSLATIONS[lang] || {},
     EVENTS_SUBTABS_TRANSLATIONS[lang] || {},
-    GLOBAL_SYNC_TRANSLATIONS[lang] || {}
+    GLOBAL_SYNC_TRANSLATIONS[lang] || {},
+    I18N_AUDIT_TRANSLATIONS[lang] || {}
   );
 });
 

@@ -566,7 +566,7 @@ export default function BossFightGame({
           <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-[11px] font-bold text-indigo-200">
             <BookOpen className="w-3.5 h-3.5 text-indigo-300" />
             <span>
-              📚 Deste: {activeDeckName || resolvedDeckTitle || t("games_no_deck_selected", "Seçili Deste Yok")} ({validCards.length})
+              📚 {t("game_deck_lbl", "Deste:")} {activeDeckName || resolvedDeckTitle || t("games_no_deck_selected", "Seçili Deste Yok")} ({validCards.length})
             </span>
           </span>
 

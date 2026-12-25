@@ -180,19 +180,25 @@ export default function CreateClassModal({
     if (billingModel === "per_session") {
       const p = Number(price);
       if (!Number.isFinite(p) || p <= 0) {
-        return "Ücretli bilet için 0'dan büyük bir tutar girin.";
+        return t("ev_price_gt_zero", "Ücretli bilet için 0'dan büyük bir tutar girin.");
       }
       if (p > activeCurrencyLimits.perSessionMax) {
-        return `Ders başı ücret en fazla ${activeCurrencyLimits.perSessionMax} ${activeCurrencyLimits.symbol} olabilir.`;
+        return t("cls_cm_err_session_max", "Ders başı ücret en fazla {max} {symbol} olabilir.", {
+          max: activeCurrencyLimits.perSessionMax,
+          symbol: activeCurrencyLimits.symbol,
+        });
       }
     }
     if (billingModel === "monthly") {
       const mp = Number(monthlyPrice);
       if (!Number.isFinite(mp) || mp <= 0) {
-        return "Ücretli aylık paket için 0'dan büyük bir tutar girin.";
+        return t("cls_cm_err_monthly_gt_zero", "Ücretli aylık paket için 0'dan büyük bir tutar girin.");
       }
       if (mp > activeCurrencyLimits.monthlyMax) {
-        return `Aylık tek ödeme en fazla ${activeCurrencyLimits.monthlyMax} ${activeCurrencyLimits.symbol} olabilir.`;
+        return t("cls_cm_err_monthly_max", "Aylık tek ödeme en fazla {max} {symbol} olabilir.", {
+          max: activeCurrencyLimits.monthlyMax,
+          symbol: activeCurrencyLimits.symbol,
+        });
       }
     }
     return null;
@@ -520,7 +526,7 @@ export default function CreateClassModal({
     const needsSave = !savedIbanProfile || isEditingIban;
     if (needsSave) {
       if (!ibanFullName.trim()) {
-        setErrorMessage("Hesap sahibi Adı Soyadı alanı zorunludur.");
+        setErrorMessage(t("cls_iban_err_fullname", "Hesap sahibi Adı Soyadı alanı zorunludur."));
         return;
       }
 
@@ -531,20 +537,20 @@ export default function CreateClassModal({
 
       if (ibanCountry === "TR" && (!cleanIban.startsWith("TR") || cleanIban.length !== 26)) {
         setErrorMessage(
-          "Lütfen 26 haneli geçerli bir TR IBAN numarası girin (Örn: TR12 3456 7890 1234 5678 9012 34)."
+          t("cls_iban_err_tr_iban", "Lütfen 26 haneli geçerli bir TR IBAN numarası girin (Örn: TR12 3456 7890 1234 5678 9012 34).")
         );
         return;
       }
 
       const cleanTckn = ibanTckn.replace(/\D/g, "").slice(0, 11);
       if (ibanCountry === "TR" && cleanTckn.length !== 11) {
-        setErrorMessage("Türkiye bireysel hesapları için 11 haneli T.C. Kimlik Numarası (TCKN) zorunludur.");
+        setErrorMessage(t("cls_iban_err_tckn", "Türkiye bireysel hesapları için 11 haneli T.C. Kimlik Numarası (TCKN) zorunludur."));
         return;
       }
 
       const userId = String(user?.id || userProfile?.id || userProfile?.username || "").trim();
       if (!userId) {
-        setErrorMessage("Oturum bilgisi bulunamadı. Lütfen tekrar giriş yapın.");
+        setErrorMessage(t("cls_iban_err_session", "Oturum bilgisi bulunamadı. Lütfen tekrar giriş yapın."));
         return;
       }
 
@@ -586,7 +592,7 @@ export default function CreateClassModal({
 
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          setErrorMessage(err?.detail || "IBAN bilgileri kaydedilemedi. Lütfen kontrol edip tekrar deneyin.");
+          setErrorMessage(err?.detail || t("cls_iban_err_save", "IBAN bilgileri kaydedilemedi. Lütfen kontrol edip tekrar deneyin."));
           setIsSavingIban(false);
           return;
         }
@@ -603,7 +609,7 @@ export default function CreateClassModal({
         });
         setIsEditingIban(false);
       } catch {
-        setErrorMessage("IBAN kaydedilirken sunucuya bağlanılamadı. Lütfen tekrar deneyin.");
+        setErrorMessage(t("cls_iban_err_conn", "IBAN kaydedilirken sunucuya bağlanılamadı. Lütfen tekrar deneyin."));
         setIsSavingIban(false);
         return;
       } finally {
@@ -651,16 +657,16 @@ export default function CreateClassModal({
                 {createdClassData
                   ? t("cls_cm_ready_title", "🎉 Sınıfınız Hazır!")
                   : wizardStep === 2
-                  ? "Eğitmen IBAN Bilgileri"
+                  ? t("cls_iban_step_title", "Eğitmen IBAN Bilgileri")
                   : t("cls_cm_new_title", "Yeni Sınıf / Ders Oluştur")}
               </h2>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 {createdClassData
                   ? t("cls_cm_ready_sub", "Davet linkinizi öğrencilerinizle hemen paylaşın")
                   : wizardStep === 2
-                  ? "Adım 2 / 2 • Hakediş ödemeleriniz için IBAN bilginizi onaylayın veya girin"
+                  ? t("cls_iban_step2_sub", "Adım 2 / 2 • Hakediş ödemeleriniz için IBAN bilginizi onaylayın veya girin")
                   : isPaid
-                  ? "Adım 1 / 2 • Sınıf bilgilerini ve net ders ücretini belirleyin"
+                  ? t("cls_iban_step1_sub", "Adım 1 / 2 • Sınıf bilgilerini ve net ders ücretini belirleyin")
                   : t("cls_cm_new_sub", "Birebir veya grup dersinizi dakikalar içinde başlatın")}
               </p>
             </div>
@@ -767,12 +773,12 @@ export default function CreateClassModal({
               <div className="flex items-center gap-2 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                   <Check className="w-3 h-3" />
-                  <span>1. Sınıf &amp; Ücret</span>
+                  <span>{t("cls_iban_pill_step1", "1. Sınıf & Ücret")}</span>
                 </span>
                 <span className="h-px flex-1 bg-indigo-500/40" />
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-sm">
                   <CreditCard className="w-3 h-3" />
-                  <span>2. IBAN Bilgileri</span>
+                  <span>{t("cls_iban_pill_step2", "2. IBAN Bilgileri")}</span>
                 </span>
               </div>
 
@@ -865,14 +871,14 @@ export default function CreateClassModal({
               {isCheckingIban ? (
                 <div className="p-6 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
-                  <span>Kayıtlı IBAN bilgileriniz kontrol ediliyor...</span>
+                  <span>{t("cls_iban_checking", "Kayıtlı IBAN bilgileriniz kontrol ediliyor...")}</span>
                 </div>
               ) : savedIbanProfile && !isEditingIban ? (
                 <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-500/40 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>Kayıtlı Eğitmen IBAN Bilgisi</span>
+                      <span>{t("cls_iban_saved_hdr", "Kayıtlı Eğitmen IBAN Bilgisi")}</span>
                     </span>
                     <button
                       type="button"
@@ -883,14 +889,14 @@ export default function CreateClassModal({
                       className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-slate-800 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
                     >
                       <Pencil className="w-3 h-3" />
-                      <span>Düzenle</span>
+                      <span>{t("edit", "Düzenle")}</span>
                     </button>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-emerald-200/80 dark:border-slate-800">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                        Hesap Sahibi Adı Soyadı
+                        {t("cls_iban_holder_lbl", "Hesap Sahibi Adı Soyadı")}
                       </span>
                       <span className="font-bold text-slate-900 dark:text-white block mt-0.5 truncate">
                         {savedIbanProfile.fullName || "—"}
@@ -898,7 +904,9 @@ export default function CreateClassModal({
                     </div>
                     <div className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-emerald-200/80 dark:border-slate-800">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                        {savedIbanProfile.country === "TR" ? "🇹🇷 Aktif TR IBAN" : "🌍 Global Hesap"}
+                        {savedIbanProfile.country === "TR"
+                          ? `🇹🇷 ${t("cls_iban_active_tr", "Aktif TR IBAN")}`
+                          : `🌍 ${t("cls_iban_global_acct", "Global Hesap")}`}
                       </span>
                       <span className="font-mono font-extrabold text-emerald-700 dark:text-emerald-300 block mt-0.5 tracking-wider truncate">
                         {savedIbanProfile.maskedIban}
@@ -908,7 +916,7 @@ export default function CreateClassModal({
 
                   <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>Bu IBAN bilgisini onayladığınızda ücretli dersiniz oluşturulacaktır.</span>
+                    <span>{t("cls_iban_confirm_note", "Bu IBAN bilgisini onayladığınızda ücretli dersiniz oluşturulacaktır.")}</span>
                   </p>
                 </div>
               ) : (
@@ -916,7 +924,11 @@ export default function CreateClassModal({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <CreditCard className="w-4 h-4 text-indigo-500" />
-                      <span>{savedIbanProfile ? "IBAN Bilgisini Güncelle" : "Yeni IBAN Bilgisi Girin"}</span>
+                      <span>
+                        {savedIbanProfile
+                          ? t("cls_iban_update_hdr", "IBAN Bilgisini Güncelle")
+                          : t("cls_iban_new_hdr", "Yeni IBAN Bilgisi Girin")}
+                      </span>
                     </span>
                     {savedIbanProfile && (
                       <button
@@ -927,7 +939,7 @@ export default function CreateClassModal({
                         }}
                         className="text-[11px] font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
                       >
-                        Kayıtlı IBAN&apos;ı Kullan
+                        {t("cls_iban_use_saved", "Kayıtlı IBAN'ı Kullan")}
                       </button>
                     )}
                   </div>
@@ -949,7 +961,7 @@ export default function CreateClassModal({
                       }`}
                     >
                       <span>🇹🇷</span>
-                      <span>Türkiye (TR IBAN)</span>
+                      <span>{t("cls_iban_region_tr", "Türkiye (TR IBAN)")}</span>
                     </button>
                     <button
                       type="button"
@@ -973,14 +985,18 @@ export default function CreateClassModal({
                   {/* Hesap Sahibi Adı Soyadı */}
                   <div className="space-y-1">
                     <label className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 block">
-                      Hesap Sahibi Adı Soyadı
+                      {t("cls_iban_holder_lbl", "Hesap Sahibi Adı Soyadı")}
                     </label>
                     <input
                       type="text"
                       required
                       value={ibanFullName}
                       onChange={(e) => setIbanFullName(e.target.value)}
-                      placeholder={ibanCountry === "TR" ? "Örn: Ahmet Yılmaz" : "Örn: Jane Doe"}
+                      placeholder={
+                        ibanCountry === "TR"
+                          ? t("cls_iban_holder_ph_tr", "Örn: Ahmet Yılmaz")
+                          : t("cls_iban_holder_ph_global", "Örn: Jane Doe")
+                      }
                       className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-indigo-500"
                     />
                   </div>
@@ -988,7 +1004,11 @@ export default function CreateClassModal({
                   {/* IBAN Input */}
                   <div className="space-y-1">
                     <label className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-                      <span>{ibanCountry === "TR" ? "TR IBAN Numarası (26 Hane)" : "Global IBAN / Wise / Stripe Hesabı"}</span>
+                      <span>
+                        {ibanCountry === "TR"
+                          ? t("cls_iban_tr_lbl", "TR IBAN Numarası (26 Hane)")
+                          : t("cls_iban_global_lbl", "Global IBAN / Wise / Stripe Hesabı")}
+                      </span>
                       {ibanCountry === "TR" && (
                         <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                           {ibanInput.replace(/\s+/g, "").length}/26
@@ -1007,7 +1027,7 @@ export default function CreateClassModal({
                       placeholder={
                         ibanCountry === "TR"
                           ? "TR12 3456 7890 1234 5678 9012 34"
-                          : "Stripe / Wise e-posta veya IBAN"
+                          : t("cls_iban_global_ph", "Stripe / Wise e-posta veya IBAN")
                       }
                       className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider focus:outline-none focus:border-indigo-500"
                     />
@@ -1017,7 +1037,7 @@ export default function CreateClassModal({
                   {ibanCountry === "TR" && (
                     <div className="space-y-1">
                       <label className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-                        <span>T.C. Kimlik Numarası (11 Hane)</span>
+                        <span>{t("cls_iban_tckn_lbl", "T.C. Kimlik Numarası (11 Hane)")}</span>
                         <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                           {ibanTckn.length}/11
                         </span>
@@ -1031,11 +1051,11 @@ export default function CreateClassModal({
                         onChange={(e) =>
                           setIbanTckn(e.target.value.replace(/\D/g, "").slice(0, 11))
                         }
-                        placeholder="11 haneli T.C. kimlik numaranız"
+                        placeholder={t("cls_iban_tckn_ph", "11 haneli T.C. kimlik numaranız")}
                         className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-xl px-3.5 py-2.5 text-xs font-mono tracking-wider focus:outline-none focus:border-indigo-500"
                       />
                       <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                        Ödeme kuruluşu ve yasal hakediş doğrulaması için gereklidir.
+                        {t("cls_iban_tckn_hint", "Ödeme kuruluşu ve yasal hakediş doğrulaması için gereklidir.")}
                       </p>
                     </div>
                   )}
@@ -1061,7 +1081,7 @@ export default function CreateClassModal({
                   className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Geri Dön</span>
+                  <span>{t("back", "Geri Dön")}</span>
                 </button>
 
                 <button
@@ -1072,7 +1092,7 @@ export default function CreateClassModal({
                   {isSavingIban ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>IBAN Kaydediliyor...</span>
+                      <span>{t("cls_iban_saving", "IBAN Kaydediliyor...")}</span>
                     </>
                   ) : isSubmitting ? (
                     <>
@@ -1082,12 +1102,12 @@ export default function CreateClassModal({
                   ) : savedIbanProfile && !isEditingIban ? (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>IBAN&apos;ı Onayla ve Sınıfı Oluştur</span>
+                      <span>{t("cls_iban_confirm_create_btn", "IBAN'ı Onayla ve Sınıfı Oluştur")}</span>
                     </>
                   ) : (
                     <>
                       <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                      <span>IBAN&apos;ı Kaydet ve Sınıfı Oluştur</span>
+                      <span>{t("cls_iban_save_create_btn", "IBAN'ı Kaydet ve Sınıfı Oluştur")}</span>
                     </>
                   )}
                 </button>
@@ -1102,12 +1122,12 @@ export default function CreateClassModal({
             {isPaid && (
               <div className="flex items-center gap-2 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-sm">
-                  <span>1. Sınıf &amp; Ücret</span>
+                  <span>{t("cls_iban_pill_step1", "1. Sınıf & Ücret")}</span>
                 </span>
                 <span className="h-px flex-1 bg-slate-300 dark:bg-slate-700" />
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                   <CreditCard className="w-3 h-3" />
-                  <span>2. IBAN Bilgileri</span>
+                  <span>{t("cls_iban_pill_step2", "2. IBAN Bilgileri")}</span>
                 </span>
               </div>
             )}

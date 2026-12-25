@@ -145,9 +145,7 @@ export default function JoinCodeModal({
     const targetDeckId = (chosenDeckId || selectedDeckId || "").trim();
     if (decks.length > 0 && !targetDeckId) {
       setHostError(
-        language === "tr"
-          ? "Lütfen oda açmadan önce bir kelime destesi seçin."
-          : "Please select a vocabulary deck before creating a room."
+        t("game_host_select_deck_err", "Lütfen oda açmadan önce bir kelime destesi seçin.")
       );
       return;
     }
@@ -171,40 +169,28 @@ export default function JoinCodeModal({
       id: "coop_boss",
       emoji: "🐉",
       title: t("brd_host_m1_t", "Co-op Boss Raid"),
-      desc:
-        language === "tr"
-          ? "Tüm oyuncular ortak ejderhaya karşı yarışır."
-          : "Everyone battles the shared boss together.",
+      desc: t("game_host_desc_coop", "Tüm oyuncular ortak ejderhaya karşı yarışır."),
       badge: "CO-OP RAID",
     },
     {
       id: "gold_raid",
       emoji: "🏴‍☠️",
       title: t("brd_host_m2_t", "Treasure Hunt"),
-      desc:
-        language === "tr"
-          ? "Tekrarsız turla puan topla, final sandığını aç."
-          : "Score on unique words and unlock the final chest.",
+      desc: t("game_host_desc_gold", "Tekrarsız turla puan topla, final sandığını aç."),
       badge: "GOLD HUNT",
     },
     {
       id: "speed_recall",
       emoji: "⚡",
       title: t("brd_host_m3_t", "5s Speed Combo"),
-      desc:
-        language === "tr"
-          ? "Hızlı refleks turlarıyla canlı sıralama yarışı."
-          : "Fast-paced live leaderboard reflex challenge.",
+      desc: t("game_host_desc_speed", "Hızlı refleks turlarıyla canlı sıralama yarışı."),
       badge: "SPEED COMBO",
     },
     {
       id: "word_scramble",
       emoji: "🔤",
       title: t("game_scramble_full_title", "Word Scramble"),
-      desc:
-        language === "tr"
-          ? "Karışık harflerden doğru kelimeyi ilk sen bul."
-          : "Unscramble letters faster than other players.",
+      desc: t("game_host_desc_scramble", "Karışık harflerden doğru kelimeyi ilk sen bul."),
       badge: "SCRAMBLE",
     },
   ];

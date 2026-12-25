@@ -1032,7 +1032,7 @@ export default function GoldQuestGame({
           {isLiveRoom ? (
             <>
               <div className="px-3.5 py-1.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 font-mono font-black text-xs sm:text-sm">
-                {language === "tr" ? "Soru" : "Question"} {Math.min(questionIndex + 1, questionQueue.length)} / {questionQueue.length}
+                {t("game_question_short", "Soru")} {Math.min(questionIndex + 1, questionQueue.length)} / {questionQueue.length}
               </div>
               <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-black text-sm sm:text-base shadow-inner">
                 <Coins className="w-5 h-5 text-amber-400" />
@@ -1137,7 +1137,7 @@ export default function GoldQuestGame({
               <div className="text-center space-y-2 p-6 rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 shadow-xl relative overflow-hidden">
                 <span className="inline-block text-[11px] font-bold tracking-wider uppercase text-amber-800 bg-amber-100 border-amber-300 dark:text-amber-400 dark:bg-amber-400/10 px-3 py-1 rounded-full border dark:border-amber-400/20">
                   {isLiveRoom
-                    ? `${language === "tr" ? "Soru" : "Question"} ${Math.min(questionIndex + 1, questionQueue.length)} / ${questionQueue.length}`
+                    ? `${t("game_question_short", "Soru")} ${Math.min(questionIndex + 1, questionQueue.length)} / ${questionQueue.length}`
                     : t("game_word_num", "Kelime #{n}", { n: questionIndex + 1 })}
                 </span>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-wide pt-1">

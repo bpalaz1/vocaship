@@ -129,21 +129,17 @@ export default function EndOfMatchChestModal({
         <div className="space-y-1 relative z-10">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-black uppercase tracking-wider">
             <Gift className="w-3.5 h-3.5" />
-            <span>{language === "tr" ? "Maç Tamamlandı" : "Match Complete"}</span>
+            <span>{t("eom_chest_badge", "Maç Tamamlandı")}</span>
           </span>
           <h2 className="text-xl sm:text-2xl font-black text-white">
             {opened
-              ? language === "tr"
-                ? "🎉 Maç Sonu Ödülün Açıldı!"
-                : "🎉 End-of-Match Reward Unlocked!"
-              : language === "tr"
-              ? "🎁 Maç Sonu Sandığını Aç!"
-              : "🎁 Open Your End-of-Match Chest!"}
+              ? `🎉 ${t("eom_chest_unlocked_title", "Maç Sonu Ödülün Açıldı!")}`
+              : `🎁 ${t("eom_chest_open_title", "Maç Sonu Sandığını Aç!")}`}
           </h2>
           <p className="text-xs text-slate-400">
             {gameTitle} • {correctCount} / {totalQuestions}{" "}
-            {language === "tr" ? "doğru" : "correct"} •{" "}
-            <strong className="text-amber-300 font-mono">{score.toLocaleString()} pts</strong>
+            {t("eom_chest_correct_lbl", "doğru")} •{" "}
+            <strong className="text-amber-300 font-mono">{score.toLocaleString()} {t("game_pts_short", "puan")}</strong>
           </p>
         </div>
 
@@ -163,12 +159,8 @@ export default function EndOfMatchChestModal({
               )}
               <span className="text-[11px] font-black text-amber-200 uppercase tracking-wider">
                 {opening
-                  ? language === "tr"
-                    ? "Açılıyor..."
-                    : "Opening..."
-                  : language === "tr"
-                  ? "Dokun & Aç"
-                  : "Tap to Open"}
+                  ? t("eom_chest_opening", "Açılıyor...")
+                  : t("eom_chest_tap_open", "Dokun & Aç")}
               </span>
             </button>
 
@@ -179,7 +171,7 @@ export default function EndOfMatchChestModal({
               className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-amber-500/25 transition active:scale-[0.99] cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="w-4 h-4 fill-current" />
-              <span>{language === "tr" ? "🔓 Sandığı Aç & Ödülü Al" : "🔓 Open Chest & Claim Reward"}</span>
+              <span>🔓 {t("eom_chest_open_claim_btn", "Sandığı Aç & Ödülü Al")}</span>
             </button>
           </div>
         ) : (
@@ -203,7 +195,7 @@ export default function EndOfMatchChestModal({
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block">
-                    {language === "tr" ? "Altın" : "Gold"}
+                    {t("nav_coins", "Altın")}
                   </span>
                   <span className="text-sm font-black font-mono text-amber-300">
                     +{displayGold} 🪙
@@ -217,7 +209,7 @@ export default function EndOfMatchChestModal({
                 </div>
                 <div className="min-w-0">
                   <span className="text-[10px] text-slate-400 block">
-                    {language === "tr" ? "Sıra" : "Rank"}
+                    {t("eom_chest_rank_lbl", "Sıra")}
                   </span>
                   <span className="text-xs font-black text-cyan-300 truncate block">
                     #{rank} {claimResult?.keyName ? "🔑" : "🎖️"}
@@ -229,9 +221,7 @@ export default function EndOfMatchChestModal({
             <div className="py-2 px-3 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                {language === "tr"
-                  ? "✓ Ödül Cüzdanına Aktarıldı (Oturum başına 1 kez)"
-                  : "✓ Reward Claimed to Wallet (1x per match)"}
+                {t("eom_chest_claimed_once", "✓ Ödül Cüzdanına Aktarıldı (Oturum başına 1 kez)")}
               </span>
             </div>
           </div>
@@ -249,7 +239,7 @@ export default function EndOfMatchChestModal({
             }`}
           >
             <Trophy className="w-4 h-4 text-amber-300" />
-            <span>{t("game_view_podium_btn", language === "tr" ? "Podyumu Gör →" : "View Podium →")}</span>
+            <span>{t("game_view_podium_btn", "Podyumu Gör →")}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

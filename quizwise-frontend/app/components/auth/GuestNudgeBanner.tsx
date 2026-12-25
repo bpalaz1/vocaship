@@ -2,9 +2,11 @@
 
 import React from "react";
 import { useAuth } from "../../context/AuthContext";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function GuestNudgeBanner() {
   const { user, isGuest, openAuthModal } = useAuth();
+  const { t } = useLanguage();
 
   if (user || !isGuest) return null;
 
@@ -15,7 +17,7 @@ export default function GuestNudgeBanner() {
     >
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
         <p className="text-[11px] sm:text-xs font-medium text-center sm:text-left text-slate-200">
-          🧭 Misafir modundasınız — İlerlemeniz yalnızca bu tarayıcıda geçici tutulur. Verilerinizi korumak ve AI özelliklerini açmak için ücretsiz hesap oluşturun.
+          🧭 {t("guest_nudge_banner_text", "Misafir modundasınız — İlerlemeniz yalnızca bu tarayıcıda geçici tutulur. Verilerinizi korumak ve AI özelliklerini açmak için ücretsiz hesap oluşturun.")}
         </p>
         <button
           type="button"
@@ -23,7 +25,7 @@ export default function GuestNudgeBanner() {
           onClick={() => openAuthModal("register")}
           className="px-3 py-1 rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-slate-950 text-[11px] font-black shadow-sm transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
         >
-          Hesap Oluştur
+          {t("guest_nudge_create_account", "Hesap Oluştur")}
         </button>
       </div>
     </div>

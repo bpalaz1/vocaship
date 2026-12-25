@@ -71,22 +71,28 @@ export interface ClassroomTimelineViewProps {
   }) => void;
 }
 
-function getPaymentModelLabel(session: TimelineSessionItem): string {
+function getPaymentModelLabel(
+  session: TimelineSessionItem,
+  t: (k: string, fb?: string) => string
+): string {
   const bm = String(session.billing_model || "").toLowerCase();
   const price = Number(session.price || 0);
   const mp = Number(session.monthly_price || 0);
-  if (bm === "both" || (price > 0 && mp > 0)) return "Ders Başı & Aylık";
-  if (bm === "monthly" || mp > 0) return "Aylık Paket";
-  if (bm === "per_session" || price > 0) return "Ders Başı";
-  return "Ücretsiz";
+  if (bm === "both" || (price > 0 && mp > 0)) return t("cal_pay_both", "Ders Başı & Aylık");
+  if (bm === "monthly" || mp > 0) return t("cal_pay_monthly", "Aylık Paket");
+  if (bm === "per_session" || price > 0) return t("cal_pay_per_session", "Ders Başı");
+  return t("ev_free_badge", "Ücretsiz");
 }
 
-function getTicketStatusLabel(session: TimelineSessionItem): string {
+function getTicketStatusLabel(
+  session: TimelineSessionItem,
+  t: (k: string, fb?: string) => string
+): string {
   const pType = String(session.payment_type || "").toLowerCase();
   const pStatus = String(session.payment_status || "").toLowerCase();
-  if (pType === "monthly" || pStatus === "subscription_active") return "Aylık Paket (Aktif)";
-  if (pType === "per_session" || pStatus === "paid") return "Bilet Onaylı";
-  return "Ücretsiz Kayıt";
+  if (pType === "monthly" || pStatus === "subscription_active") return t("cal_ticket_monthly_active", "Aylık Paket (Aktif)");
+  if (pType === "per_session" || pStatus === "paid") return t("cal_ticket_paid", "Bilet Onaylı");
+  return t("cal_ticket_free", "Ücretsiz Kayıt");
 }
 
 function formatArchiveDateTimeRange(
@@ -918,8 +924,8 @@ export default function ClassroomTimelineView({
                               ? `💰 ${session.price} ${session.currency || "TRY"}`
                               : `🟢 ${t("cal_free_pro", "Ücretsiz (PRO)")}`
                             : isTeacher
-                            ? getPaymentModelLabel(session)
-                            : getTicketStatusLabel(session)}
+                            ? getPaymentModelLabel(session, t)
+                            : getTicketStatusLabel(session, t)}
                         </span>
 
                         {isLive && (
@@ -1182,7 +1188,7 @@ export default function ClassroomTimelineView({
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline pt-1"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Eğitmen Materyal Bağlantısı</span>
+                    <span>{t("cal_teacher_material_link", "Eğitmen Materyal Bağlantısı")}</span>
                   </a>
                 )}
               </>
