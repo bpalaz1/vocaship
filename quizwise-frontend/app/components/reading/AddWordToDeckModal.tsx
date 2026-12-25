@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X, Folder, Layers, Plus, Check, Loader2 } from "lucide-react";
 import { API_BASE } from "../../config";
+import { extractErrorMessage } from "../../utils/errorMessage";
 import { useTranslation } from "../../context/LanguageContext";
 import { fetchDecksList, fetchFoldersList, DeckItem, FolderItem } from "../../utils/activeDeckStore";
 import { rewardReadingWordAdded } from "../../utils/rewardEngine";
@@ -145,7 +146,7 @@ export default function AddWordToDeckModal({
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setErrorMsg(err?.detail || t("deck_create_failed", "Deste oluşturulamadı."));
+        setErrorMsg(extractErrorMessage(err, t("deck_create_failed", "Deste oluşturulamadı.")));
         return;
       }
       const created: DeckItem = await res.json();
@@ -204,7 +205,7 @@ export default function AddWordToDeckModal({
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setErrorMsg(err?.detail || t("read_card_add_failed", "Kart eklenemedi."));
+        setErrorMsg(extractErrorMessage(err, t("read_card_add_failed", "Kart eklenemedi.")));
         return;
       }
 
@@ -342,7 +343,7 @@ export default function AddWordToDeckModal({
             </div>
 
             {errorMsg && (
-              <p className="text-xs text-rose-400 font-medium">{errorMsg}</p>
+              <p className="text-xs text-rose-700 dark:text-rose-400 font-semibold">{errorMsg}</p>
             )}
           </div>
         )}

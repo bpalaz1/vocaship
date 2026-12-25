@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
+import { extractErrorMessage } from "../../utils/errorMessage";
 import { autoAssignCover, autoAssignCategoryLabel } from "../../utils/autoCover";
 import { addPendingGold } from "../../utils/pendingGold";
 import {
@@ -70,7 +71,7 @@ export default function StoryGeneratorModal({
   decks = [],
 }: StoryGeneratorModalProps) {
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, handleQuotaErrorResponse } = useAuth();
   const { userProfile } = useProfile();
 
   const planTier: "free" | "pro" =
@@ -374,11 +375,15 @@ export default function StoryGeneratorModal({
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30000);
+      const authToken = getAuthToken();
       let res: Response;
       try {
         res = await fetch(`${API_BASE}/api/v1/reading/generate`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          },
           body: JSON.stringify(payload),
           signal: controller.signal,
         });
@@ -388,9 +393,12 @@ export default function StoryGeneratorModal({
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
+        handleQuotaErrorResponse(res.status, errData);
         throw new Error(
-          errData?.detail ||
+          extractErrorMessage(
+            errData,
             t("read_gen_err_api", "Hikaye üretilemedi. Lütfen tekrar deneyin.")
+          )
         );
       }
 
@@ -474,11 +482,13 @@ export default function StoryGeneratorModal({
               "read_gen_err_timeout",
               "Hikaye servisi 30 saniyede yanıt veremedi (sunucu uyanıyor veya yoğun olabilir). Tekrar deneyebilir ya da aşağıdaki butonla hazır hikayelere geçebilirsiniz."
             )
-          : err?.message ||
+          : extractErrorMessage(
+              err,
               t(
                 "read_gen_err_generic",
                 "Hikaye servisine şu anda ulaşılamıyor. Tekrar deneyebilir veya hazır hikayelere geçebilirsiniz."
               )
+            )
       );
     } finally {
       setIsGenerating(false);
@@ -961,8 +971,8 @@ export default function StoryGeneratorModal({
                 }}
                 className={`text-left p-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
                   selectedTopicPreset === p.id && !customTopic
-                    ? "bg-indigo-600/20 text-indigo-300 border-indigo-500 ring-1 ring-indigo-500/40"
-                    : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700"
+                    ? "bg-indigo-100 dark:bg-indigo-600/20 text-indigo-900 dark:text-indigo-300 border-indigo-500 ring-1 ring-indigo-500/40"
+                    : "bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-400 border-slate-300 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-700"
                 }`}
               >
                 {t(p.labelKey, p.label)}
@@ -975,22 +985,24 @@ export default function StoryGeneratorModal({
             value={customTopic}
             onChange={(e) => setCustomTopic(e.target.value)}
             placeholder={t("read_gen_custom_topic_ph", "Veya dilediğiniz özel bir konu yazın (örn: Mars üssünde fırtına, antik saatçi)...")}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-4 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
         </div>
 
-        {/* Hata Mesajı */}
+        {/* Hata Mesajı (Light & Dark Mode Yüksek Kontrast) */}
         {errorMessage && (
-          <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
-              <span className="leading-relaxed">{errorMessage}</span>
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
+              <span className="leading-relaxed font-semibold text-rose-900 dark:text-rose-100 break-words">
+                {errorMessage}
+              </span>
             </div>
             {onBrowsePresetStories && (
               <button
                 type="button"
                 onClick={onBrowsePresetStories}
-                className="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="shrink-0 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500/25 dark:hover:bg-indigo-500/35 border border-indigo-600 dark:border-indigo-400/50 text-white dark:text-indigo-100 font-bold transition-colors cursor-pointer whitespace-nowrap shadow-sm"
               >
                 {t("read_gen_switch_presets", "Hazır Hikayelere Geç")}
               </button>
