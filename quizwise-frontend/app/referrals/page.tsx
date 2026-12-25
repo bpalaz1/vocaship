@@ -83,6 +83,7 @@ export default function ReferralsPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const [codeCopied, setCodeCopied] = useState<boolean>(false);
   const [withdrawing, setWithdrawing] = useState<boolean>(false);
   const [withdrawFeedback, setWithdrawFeedback] = useState<{
     type: "success" | "error";
@@ -151,6 +152,16 @@ export default function ReferralsPage() {
       await navigator.clipboard.writeText(inviteLink);
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
+    } catch {}
+  };
+
+  const handleCopyCode = async () => {
+    const code = summary?.referral_code?.trim();
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 2000);
     } catch {}
   };
 
@@ -399,9 +410,24 @@ export default function ReferralsPage() {
                 {t("ref_rate_yearly", "Yıllık PRO: %15")}
               </span>
               {summary?.referral_code && (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 font-mono">
-                  {summary.referral_code}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCode()}
+                  title={t("ref_code_copy_title", "Sadece davet kodunu kopyala")}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-800 dark:text-amber-300 font-mono transition cursor-pointer active:scale-95"
+                >
+                  {codeCopied ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-500" />
+                      <span>{t("copied", "Kopyalandı!")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{summary.referral_code}</span>
+                      <Copy className="w-3 h-3 opacity-80" />
+                    </>
+                  )}
+                </button>
               )}
             </div>
           </div>
@@ -425,7 +451,7 @@ export default function ReferralsPage() {
                 className="flex-1 sm:flex-initial px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer active:scale-95 disabled:opacity-50"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? t("copied", "Kopyalandı") : t("copy", "Kopyala")}</span>
+                <span>{copied ? t("copied", "Kopyalandı") : t("btn_copy_link", "Linki Kopyala")}</span>
               </button>
 
               <button

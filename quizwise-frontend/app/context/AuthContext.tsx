@@ -77,7 +77,8 @@ export interface AuthContextType {
     fullName: string,
     username: string,
     password: string,
-    email: string
+    email: string,
+    refCode?: string
   ) => Promise<RegisterResult>;
   verifyEmail: (email: string, code: string) => Promise<AuthUser>;
   forgotPassword: (
@@ -569,14 +570,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fullName: string,
     username: string,
     password: string,
-    email: string
+    email: string,
+    refCode?: string
   ): Promise<RegisterResult> => {
     const cleanEmail = email.trim().toLowerCase();
-    let storedRefCode: string | undefined;
-    try {
-      const rawRef = (localStorage.getItem("vocaship_ref_code") || "").trim().toUpperCase();
-      if (rawRef) storedRefCode = rawRef;
-    } catch {}
+    let effectiveRefCode: string | undefined;
+    const rawCandidate = (refCode || "").trim();
+    if (rawCandidate) {
+      const refMatch = rawCandidate.match(/[?&]ref=([A-Za-z0-9_-]+)/i);
+      effectiveRefCode = (refMatch ? refMatch[1] : rawCandidate).trim().toUpperCase();
+    } else {
+      try {
+        const rawRef = (localStorage.getItem("vocaship_ref_code") || "").trim().toUpperCase();
+        if (rawRef) effectiveRefCode = rawRef;
+      } catch {}
+    }
 
     const res = await fetch(getAuthEndpoint("register"), {
       method: "POST",
@@ -586,7 +594,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         username: username.trim(),
         email: cleanEmail,
         password,
-        ...(storedRefCode ? { ref_code: storedRefCode } : {}),
+        ...(effectiveRefCode ? { ref_code: effectiveRefCode } : {}),
       }),
     });
 

@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   ArrowLeft,
   KeyRound,
+  Gift,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useAppTheme } from "../../context/ThemeContext";
@@ -55,6 +56,7 @@ export default function AuthModal({
   const [username, setUsername] = useState<string>("");
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
+  const [referralCode, setReferralCode] = useState<string>("");
 
   const [pendingEmail, setPendingEmail] = useState<string>("");
   const [verificationCode, setVerificationCode] = useState<string>("");
@@ -78,6 +80,12 @@ export default function AuthModal({
       setDevCodeHint(null);
       setResetCode("");
       setNewPassword("");
+      try {
+        const storedRef = (localStorage.getItem("vocaship_ref_code") || "").trim().toUpperCase();
+        setReferralCode(storedRef);
+      } catch {
+        setReferralCode("");
+      }
     }
   }, [isOpen, initialTab]);
 
@@ -97,6 +105,7 @@ export default function AuthModal({
     setUsername("");
     setEmail("");
     setPassword("");
+    setReferralCode("");
     setPendingEmail("");
     setVerificationCode("");
     setDevCodeHint(null);
@@ -149,7 +158,7 @@ export default function AuthModal({
 
       setIsSubmitting(true);
       try {
-        const res = await register(fullName, username, password, email);
+        const res = await register(fullName, username, password, email, referralCode);
         if (res.requiresEmailVerification) {
           setPendingEmail(res.email);
           setDevCodeHint(res.devVerificationCode || null);
@@ -809,6 +818,30 @@ export default function AuthModal({
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs sm:text-sm text-white placeholder-slate-500 outline-none transition"
                 />
               </div>
+
+              {/* 5. Davet Kodu (İsteğe bağlı — Sadece Kayıt) */}
+              {activeTab === "register" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                    <Gift className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{t("auth_lbl_referral_code", "Davet Kodu (İsteğe bağlı)")}</span>
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="auth-input-referral-code"
+                    value={referralCode}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const match = raw.match(/[?&]ref=([A-Za-z0-9_-]+)/i);
+                      const cleaned = (match ? match[1] : raw).replace(/\s+/g, "").toUpperCase();
+                      setReferralCode(cleaned);
+                    }}
+                    placeholder={t("auth_ph_referral_code", "Örn: VCA-XXXX")}
+                    autoComplete="off"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-xs sm:text-sm font-mono uppercase tracking-wider text-white placeholder-slate-500 outline-none transition"
+                  />
+                </div>
+              )}
 
               {/* Gönder Butonu */}
               <div className="pt-2">

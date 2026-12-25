@@ -590,6 +590,42 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Questa sessione è stata terminata perché è stato effettuato l'accesso da un altro dispositivo.",
     ru: "Эта сессия была завершена, так как в ваш аккаунт вошли с другого устройства.",
   },
+  btn_copy_link: {
+    tr: "Linki Kopyala",
+    en: "Copy Link",
+    de: "Link kopieren",
+    es: "Copiar enlace",
+    fr: "Copier le lien",
+    it: "Copia link",
+    ru: "Копировать ссылку",
+  },
+  ref_code_copy_title: {
+    tr: "Sadece davet kodunu kopyala",
+    en: "Copy referral code only",
+    de: "Nur Einladungscode kopieren",
+    es: "Copiar solo el código",
+    fr: "Copier uniquement le code",
+    it: "Copia solo il codice",
+    ru: "Скопировать только код",
+  },
+  auth_lbl_referral_code: {
+    tr: "Davet Kodu (İsteğe bağlı)",
+    en: "Referral Code (Optional)",
+    de: "Einladungscode (Optional)",
+    es: "Código de invitación (Opcional)",
+    fr: "Code de parrainage (Optionnel)",
+    it: "Codice invito (Opzionale)",
+    ru: "Реферальный код (необяз.)",
+  },
+  auth_ph_referral_code: {
+    tr: "Örn: VCA-XXXX",
+    en: "e.g., VCA-XXXX",
+    de: "z. B. VCA-XXXX",
+    es: "Ej.: VCA-XXXX",
+    fr: "Ex. : VCA-XXXX",
+    it: "Es.: VCA-XXXX",
+    ru: "Напр.: VCA-XXXX",
+  },
 
   // =========================================================================
   // 4. PAYMENTS, PAYOUTS & CLASSROOM IBAN WIZARD
