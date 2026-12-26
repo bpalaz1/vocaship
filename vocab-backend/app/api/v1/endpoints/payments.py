@@ -953,6 +953,7 @@ class PaddleCheckoutRequest(BaseModel):
     email: Optional[str] = None
     plan_period: Literal["monthly", "yearly"] = "monthly"
     ref_code: Optional[str] = None
+    currency: Optional[str] = "USD"
 
 
 class PaddleConfirmClientRequest(BaseModel):
@@ -1138,21 +1139,60 @@ def create_paddle_checkout_endpoint(payload: PaddleCheckoutRequest):
     if not user_id:
         raise HTTPException(status_code=400, detail="user_id zorunludur.")
 
+    checkout_currency = str(payload.currency or "USD").strip().upper()
+    if checkout_currency not in ("USD", "EUR", "TRY"):
+        checkout_currency = "USD"
+
     referral_applied = False
     referral_warning: Optional[str] = None
-    if payload.ref_code and payload.ref_code.strip():
-        try:
-            from app.api.v1.endpoints.referrals import apply_referral_code_for_user
+    applied_ref_code: Optional[str] = None
+    applied_referrer_id: Optional[str] = None
+    discount_amount: float = 0.0
+    base_price: float = 59.0 if payload.plan_period == "yearly" else 7.99
+
+    try:
+        from app.api.v1.endpoints.referrals import (
+            DEFAULT_PRO_PRICES,
+            apply_referral_code_for_user,
+            compute_referral_amounts,
+            _load_referrals_rows,
+            _lookup_user_by_id,
+        )
+        base_price = float(DEFAULT_PRO_PRICES.get(checkout_currency, DEFAULT_PRO_PRICES["USD"])[payload.plan_period])
+        user_row = _lookup_user_by_id(get_db(), user_id) or {}
+        is_first_pro = not bool(user_row.get("is_pro"))
+        existing_refs = _load_referrals_rows(get_db(), referred_user_id=user_id)
+        already_converted = any(
+            str(r.get("status") or "").lower() in ("locked", "available", "paid", "reversed")
+            for r in existing_refs
+        )
+
+        if payload.ref_code and payload.ref_code.strip():
             ref_res = apply_referral_code_for_user(
                 user_id=user_id,
                 ref_code=payload.ref_code,
+                currency=checkout_currency,
             )
             if ref_res.get("ok"):
                 referral_applied = True
+                applied_ref_code = str(ref_res.get("referral_code") or "").upper()
+                applied_referrer_id = str(ref_res.get("referrer_id") or "")
+                discount_amount = float(ref_res.get("discount_amount") or 0.0)
             else:
                 referral_warning = str(ref_res.get("message") or "Geçersiz davet kodu.")
-        except Exception as ref_exc:
-            logger.debug(f"[Paddle Checkout] Referral apply notice: {ref_exc}")
+        elif is_first_pro and not already_converted:
+            ref_by = str(user_row.get("referred_by") or "").strip()
+            pending_row = next(
+                (r for r in existing_refs if str(r.get("status") or "").lower() == "pending"),
+                None,
+            )
+            if (ref_by and ref_by.lower() != user_id.lower()) or pending_row:
+                referral_applied = True
+                applied_referrer_id = ref_by or str((pending_row or {}).get("referrer_id") or "")
+                applied_ref_code = str((pending_row or {}).get("referral_code") or "") or None
+                discount_amount = float(compute_referral_amounts(checkout_currency)["discount_amount"])
+    except Exception as ref_exc:
+        logger.debug(f"[Paddle Checkout] Referral apply notice: {ref_exc}")
 
     api_key = (os.getenv("PADDLE_API_KEY") or "").strip()
     monthly_price_id = (os.getenv("PADDLE_MONTHLY_PRICE_ID") or "").strip()
@@ -1171,50 +1211,109 @@ def create_paddle_checkout_endpoint(payload: PaddleCheckoutRequest):
             detail=f"Seçilen plan ({payload.plan_period}) için Paddle price_id tanımlı değil.",
         )
 
+    final_unit_price = max(0.01, round(base_price - discount_amount, 2))
     custom_data: Dict[str, Any] = {
         "user_id": user_id,
         "plan_period": payload.plan_period,
+        "billing_cycle": payload.plan_period,
+        "discount_amount": discount_amount,
     }
+    if applied_ref_code:
+        custom_data["ref_code"] = applied_ref_code
+    if applied_referrer_id:
+        custom_data["referrer_id"] = applied_referrer_id
     if payload.email and payload.email.strip():
         custom_data["email"] = payload.email.strip().lower()
 
-    paddle_body: Dict[str, Any] = {
-        "items": [
-            {
-                "price_id": selected_price_id,
-                "quantity": 1,
-            }
-        ],
-        "custom_data": custom_data,
-    }
-
-    url = f"{base_url}/transactions"
-    req_bytes = json.dumps(paddle_body).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=req_bytes,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-    )
-
-    try:
+    def _call_paddle_transactions(body_dict: Dict[str, Any]) -> Dict[str, Any]:
+        url = f"{base_url}/transactions"
+        req_bytes = json.dumps(body_dict).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=req_bytes,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
         with urllib.request.urlopen(req, timeout=20) as resp:
-            resp_data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as http_err:
-        err_text = http_err.read().decode("utf-8", errors="ignore")
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Paddle API hatası ({http_err.code}): {err_text or http_err.reason}",
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Paddle API bağlantı hatası: {exc}",
-        )
+            return json.loads(resp.read().decode("utf-8"))
+
+    # İndirim varsa Paddle'da mevcut ürün üzerinden indirimli tek seferlik fiyat (ad-hoc price) dene;
+    # katalog/ürün uyuşmazlığında katalog price_id ile güvenli fallback yap.
+    resp_data: Optional[Dict[str, Any]] = None
+    if referral_applied and discount_amount > 0:
+        try:
+            price_req = urllib.request.Request(
+                f"{base_url}/prices/{selected_price_id}",
+                method="GET",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Accept": "application/json",
+                },
+            )
+            with urllib.request.urlopen(price_req, timeout=10) as p_resp:
+                p_info = (json.loads(p_resp.read().decode("utf-8")) or {}).get("data") or {}
+            product_id = str(p_info.get("product_id") or "").strip()
+            p_unit = p_info.get("unit_price") or {}
+            p_cur = str(p_unit.get("currency_code") or checkout_currency).upper()
+            p_raw_minor = int(str(p_unit.get("amount") or "0"))
+            if product_id and p_raw_minor > 0:
+                from app.api.v1.endpoints.referrals import compute_referral_amounts
+                disc_cur = compute_referral_amounts(p_cur)["discount_amount"]
+                disc_minor = int(round(disc_cur * 100))
+                final_minor = max(100, p_raw_minor - disc_minor)
+                discounted_body: Dict[str, Any] = {
+                    "items": [
+                        {
+                            "quantity": 1,
+                            "price": {
+                                "product_id": product_id,
+                                "description": (
+                                    f"VocaShip PRO ({payload.plan_period}) - Referral 10% 1st-month discount"
+                                ),
+                                "unit_price": {
+                                    "amount": str(final_minor),
+                                    "currency_code": p_cur,
+                                },
+                                "billing_cycle": {
+                                    "interval": "year" if payload.plan_period == "yearly" else "month",
+                                    "frequency": 1,
+                                },
+                            },
+                        }
+                    ],
+                    "custom_data": custom_data,
+                }
+                resp_data = _call_paddle_transactions(discounted_body)
+        except Exception as disc_exc:
+            logger.debug(f"[Paddle Checkout] Inline discounted price fallback to catalog price_id: {disc_exc}")
+
+    if resp_data is None:
+        paddle_body: Dict[str, Any] = {
+            "items": [
+                {
+                    "price_id": selected_price_id,
+                    "quantity": 1,
+                }
+            ],
+            "custom_data": custom_data,
+        }
+        try:
+            resp_data = _call_paddle_transactions(paddle_body)
+        except urllib.error.HTTPError as http_err:
+            err_text = http_err.read().decode("utf-8", errors="ignore")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Paddle API hatası ({http_err.code}): {err_text or http_err.reason}",
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Paddle API bağlantı hatası: {exc}",
+            )
 
     tx_data = resp_data.get("data") or {}
     checkout_obj = tx_data.get("checkout") or resp_data.get("checkout") or {}
@@ -1235,6 +1334,8 @@ def create_paddle_checkout_endpoint(payload: PaddleCheckoutRequest):
         "checkout_url": checkout_url,
         "checkout": {"url": checkout_url},
         "referral_applied": referral_applied,
+        "discount_amount": discount_amount,
+        "final_amount": final_unit_price,
         **({"referral_warning": referral_warning} if referral_warning else {}),
     }
 
@@ -1317,6 +1418,21 @@ def confirm_paddle_client_endpoint(
     customer_id = tx_data.get("customer_id")
     subscription_id = tx_data.get("subscription_id") or transaction_id
     pro_expires_at = _compute_paddle_pro_expires_at(db, target_user_id, tx_data)
+
+    # Eğer checkout sırasında custom_data.ref_code taşındıysa PRO yapmadan önce bağla
+    tx_ref_code = str(custom_data.get("ref_code") or "").strip().upper()
+    if tx_ref_code and target_user_id:
+        try:
+            from app.api.v1.endpoints.referrals import apply_referral_code_for_user
+            _, _, ref_cur_pre = _extract_paddle_plan_and_amount(tx_data)
+            apply_referral_code_for_user(
+                user_id=target_user_id,
+                ref_code=tx_ref_code,
+                currency=ref_cur_pre,
+                db=db,
+            )
+        except Exception as ref_pre_exc:
+            print(f"[Paddle Confirm] Pre-link ref_code notice: {ref_pre_exc}")
 
     updates: Dict[str, Any] = {
         "is_pro": True,
@@ -1408,6 +1524,20 @@ async def paddle_webhook_endpoint(
         if event_type in ("transaction.completed", "subscription.activated"):
             # Cüzdan bakiye yükleme webhook'unu PRO abonelik olarak işaretleme
             if tx_kind != "wallet_topup":
+                wh_ref_code = str(custom_data.get("ref_code") or "").strip().upper()
+                if wh_ref_code and user_id:
+                    try:
+                        from app.api.v1.endpoints.referrals import apply_referral_code_for_user
+                        _, _, wh_cur_pre = _extract_paddle_plan_and_amount(data)
+                        apply_referral_code_for_user(
+                            user_id=user_id,
+                            ref_code=wh_ref_code,
+                            currency=wh_cur_pre,
+                            db=db,
+                        )
+                    except Exception as wh_ref_pre_exc:
+                        print(f"[Paddle Webhook] Pre-link ref_code notice: {wh_ref_pre_exc}")
+
                 pro_expires_at = _compute_paddle_pro_expires_at(db, user_id, data)
                 updates: Dict[str, Any] = {
                     "is_pro": True,

@@ -24,21 +24,52 @@ router = APIRouter()
 _local_ref_db = LocalDatabaseClient()
 
 REFERRAL_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
-REFERRAL_LOCK_DAYS = 14
+REFERRAL_INVITEE_DISCOUNT_RATE = 0.10  # 1 aylık PRO liste fiyatı üzerinden tek seferlik %10 indirim
+REFERRAL_COMMISSION_RATE = 0.30        # İndirim sonrası 1 aylık net tutar üzerinden tek seferlik %30 komisyon
+REFERRAL_HOLD_DAYS = 14                # İade/chargeback koruması için 14 gün locked bekleme
+REFERRAL_LOCK_DAYS = REFERRAL_HOLD_DAYS
+MIN_WITHDRAWAL_TRY = 300.0
+MIN_WITHDRAWAL_USD = 20.0
+MIN_WITHDRAWAL_EUR = 20.0
 COMMISSION_RATES: Dict[str, float] = {
-    "monthly": 0.30,
-    "yearly": 0.15,
+    "monthly": REFERRAL_COMMISSION_RATE,
+    "yearly": REFERRAL_COMMISSION_RATE,
 }
 WITHDRAWAL_MIN_THRESHOLDS: Dict[str, float] = {
-    "TRY": 300.0,
-    "USD": 20.0,
-    "EUR": 20.0,
+    "TRY": MIN_WITHDRAWAL_TRY,
+    "USD": MIN_WITHDRAWAL_USD,
+    "EUR": MIN_WITHDRAWAL_EUR,
 }
 DEFAULT_PRO_PRICES: Dict[str, Dict[str, float]] = {
-    "TRY": {"monthly": 149.0, "yearly": 1099.0},
-    "USD": {"monthly": 7.99, "yearly": 59.0},
-    "EUR": {"monthly": 7.99, "yearly": 59.0},
+    "TRY": {"monthly": 149.00, "yearly": 1099.00},
+    "USD": {"monthly": 7.99, "yearly": 59.00},
+    "EUR": {"monthly": 7.99, "yearly": 59.00},
 }
+
+
+def compute_referral_amounts(currency: str = "TRY") -> Dict[str, Any]:
+    """
+    Sabit 1 aylık PRO liste fiyatı üzerinden çift taraflı referans tutarlarını hesaplar:
+    - Davet edilen tek seferlik indirim: monthly_list_price * 0.10 (TRY: 14.90, USD/EUR: 0.80)
+    - İndirimli 1 aylık net taban: monthly_list_price - discount (TRY: 134.10, USD/EUR: 7.19)
+    - Davet eden tek seferlik komisyon: net_monthly_base * 0.30 (TRY: 40.23, USD/EUR: 2.16)
+    """
+    norm_cur = str(currency or "TRY").strip().upper()
+    if norm_cur not in DEFAULT_PRO_PRICES:
+        norm_cur = "USD"
+    monthly_list_price = float(DEFAULT_PRO_PRICES[norm_cur]["monthly"])
+    discount_amount = _round_money(monthly_list_price * REFERRAL_INVITEE_DISCOUNT_RATE)
+    net_monthly_base = _round_money(monthly_list_price - discount_amount)
+    commission_amount = _round_money(net_monthly_base * REFERRAL_COMMISSION_RATE)
+    return {
+        "currency": norm_cur,
+        "monthly_list_price": monthly_list_price,
+        "discount_rate": REFERRAL_INVITEE_DISCOUNT_RATE,
+        "discount_amount": discount_amount,
+        "net_monthly_base": net_monthly_base,
+        "commission_rate": REFERRAL_COMMISSION_RATE,
+        "commission_amount": commission_amount,
+    }
 
 # Supabase tablo/sütun migrasyonu henüz uygulanmamış ortamlarda dahi kesintisiz çalışma için bellek yedeği
 IN_MEMORY_REFERRAL_CODES: Dict[str, str] = {}  # user_id -> referral_code
@@ -328,15 +359,95 @@ def _normalize_ref_code(raw_code: Optional[str]) -> str:
     return raw.strip().upper()
 
 
+def validate_referral_code_for_user(
+    user_id: str,
+    ref_code: Optional[str],
+    currency: str = "TRY",
+    db: Any = None,
+) -> Dict[str, Any]:
+    """
+    Ödeme öncesi davet kodunu salt okunur olarak doğrular ve indirim/komisyon önizlemesini döndürür:
+    - Geçerli bir kullanıcıya ait olmalı
+    - Kendini davet etme engeli (referrer_id != user_id)
+    - Kullanıcı zaten PRO ise veya users.referred_by zaten başka bir davet edene bağlıysa reddeder
+    """
+    clean_uid = str(user_id or "").strip()
+    clean_code = _normalize_ref_code(ref_code)
+    if not clean_uid or not clean_code:
+        return {
+            "valid": False,
+            "error": "INVALID_CODE",
+            "message": "Geçersiz davet kodu.",
+        }
+
+    active_db = db if db is not None else get_db()
+    user_row = _lookup_user_by_id(active_db, clean_uid) or {}
+
+    if bool(user_row.get("is_pro")):
+        return {
+            "valid": False,
+            "error": "ALREADY_PRO",
+            "message": "Mevcut PRO üyeliklerde ilk ödeme davet indirimi uygulanmaz.",
+        }
+
+    referrer = _lookup_user_by_referral_code(active_db, clean_code)
+    if not referrer:
+        return {
+            "valid": False,
+            "error": "INVALID_CODE",
+            "message": "Geçersiz davet kodu.",
+        }
+
+    referrer_id = str(referrer.get("id") or "").strip()
+    if not referrer_id or referrer_id.lower() == clean_uid.lower():
+        return {
+            "valid": False,
+            "error": "SELF_REFERRAL",
+            "message": "Kendi davet kodunuzu kullanamazsınız.",
+        }
+
+    existing_referred_by = str(user_row.get("referred_by") or "").strip()
+    existing_rows = _load_referrals_rows(active_db, referred_user_id=clean_uid)
+    if any(
+        str(r.get("status") or "").lower() in ("locked", "available", "paid", "reversed")
+        for r in existing_rows
+    ):
+        return {
+            "valid": False,
+            "error": "ALREADY_USED",
+            "message": "İlk PRO davet indirimi kullanıcı başına yalnızca 1 kez kullanılabilir.",
+        }
+    if existing_referred_by and existing_referred_by.lower() != referrer_id.lower():
+        return {
+            "valid": False,
+            "error": "ALREADY_REFERRED",
+            "message": "Hesabınız zaten bir davet kodu ile eşleştirilmiş.",
+        }
+
+    amounts = compute_referral_amounts(currency)
+    return {
+        "valid": True,
+        "referral_code": clean_code,
+        "referrer_id": referrer_id,
+        "currency": amounts["currency"],
+        "monthly_list_price": amounts["monthly_list_price"],
+        "discount_amount": amounts["discount_amount"],
+        "net_monthly_base": amounts["net_monthly_base"],
+        "commission_preview": amounts["commission_amount"],
+        "message": "Davet kodu doğrulandı!",
+    }
+
+
 def apply_referral_code_for_user(
     user_id: str,
     ref_code: Optional[str],
     display_name: str = "",
+    currency: str = "TRY",
     db: Any = None,
 ) -> Dict[str, Any]:
     """
     Ödeme öncesi veya sırasında opsiyonel davet kodunu doğrular ve kullanıcıyla eşleştirir:
-    - Kullanıcının zaten referred_by kaydı veya referrals satırı varsa tekrar eşleştirmez.
+    - Kullanıcı zaten PRO ise veya daha önce başka bir davet edene bağlıysa reddeder.
     - Kendini davet etmeyi engeller (referrer_id == user_id).
     - Geçerli kodda users.referred_by yazar ve referrals tablosuna status='pending' açar.
     """
@@ -350,40 +461,35 @@ def apply_referral_code_for_user(
         }
 
     active_db = db if db is not None else get_db()
+    validation = validate_referral_code_for_user(
+        user_id=clean_uid,
+        ref_code=clean_code,
+        currency=currency,
+        db=active_db,
+    )
+    if not validation.get("valid"):
+        return {
+            "ok": False,
+            "error": validation.get("error") or "INVALID_CODE",
+            "message": validation.get("message") or "Geçersiz davet kodu.",
+        }
+
+    referrer_id = str(validation["referrer_id"])
     user_row = _lookup_user_by_id(active_db, clean_uid) or {}
-
-    existing_referred_by = str(user_row.get("referred_by") or "").strip()
     existing_rows = _load_referrals_rows(active_db, referred_user_id=clean_uid)
-    if existing_referred_by or existing_rows:
-        if existing_rows and str(existing_rows[0].get("referral_code") or "").strip().upper() == clean_code:
-            return {
-                "ok": True,
-                "applied": True,
-                "already_linked": True,
-                "referral_code": clean_code,
-                "referrer_id": existing_referred_by or str(existing_rows[0].get("referrer_id") or ""),
-                "message": "Davet kodu uygulandı!",
-            }
+    if existing_rows:
         return {
-            "ok": False,
-            "error": "ALREADY_REFERRED",
-            "message": "Hesabınız zaten bir davet kodu ile eşleştirilmiş.",
-        }
-
-    referrer = _lookup_user_by_referral_code(active_db, clean_code)
-    if not referrer:
-        return {
-            "ok": False,
-            "error": "INVALID_CODE",
-            "message": "Geçersiz davet kodu.",
-        }
-
-    referrer_id = str(referrer.get("id") or "").strip()
-    if not referrer_id or referrer_id.lower() == clean_uid.lower():
-        return {
-            "ok": False,
-            "error": "SELF_REFERRAL",
-            "message": "Kendi davet kodunuzu kullanamazsınız.",
+            "ok": True,
+            "valid": True,
+            "applied": True,
+            "already_linked": True,
+            "referral_code": clean_code,
+            "referrer_id": referrer_id,
+            "currency": validation["currency"],
+            "discount_amount": validation["discount_amount"],
+            "net_monthly_base": validation["net_monthly_base"],
+            "commission_preview": validation["commission_preview"],
+            "message": "Davet kodu uygulandı!",
         }
 
     resolved_name = (
@@ -403,9 +509,9 @@ def apply_referral_code_for_user(
         "status": "pending",
         "plan_period": None,
         "gross_amount": 0.0,
-        "commission_rate": 0.0,
+        "commission_rate": REFERRAL_COMMISSION_RATE,
         "commission_amount": 0.0,
-        "currency": "TRY",
+        "currency": validation["currency"],
         "transaction_id": None,
         "created_at": now_iso,
         "converted_at": None,
@@ -414,9 +520,14 @@ def apply_referral_code_for_user(
     _upsert_referral_row(ref_record, db=active_db, is_new=True)
     return {
         "ok": True,
+        "valid": True,
         "applied": True,
         "referral_code": clean_code,
         "referrer_id": referrer_id,
+        "currency": validation["currency"],
+        "discount_amount": validation["discount_amount"],
+        "net_monthly_base": validation["net_monthly_base"],
+        "commission_preview": validation["commission_preview"],
         "message": "Davet kodu uygulandı!",
     }
 
@@ -430,9 +541,10 @@ def credit_referral_on_first_pro_payment(
     db: Any = None,
 ) -> Optional[Dict[str, Any]]:
     """
-    Davet edilen kullanıcının İLK başarılı PRO ödemesinde tek seferlik komisyon hesaplar:
-    - monthly -> %30 (0.30)
-    - yearly  -> %15 (0.15)
+    Davet edilen kullanıcının İLK başarılı PRO ödemesinde (aylık veya yıllık fark etmeksizin)
+    sabit 1 aylık indirimli net tutar × %30 tek seferlik komisyon hesaplar:
+    - TRY: 149.00 - 14.90 = 134.10 -> %30 = 40.23 TL
+    - USD/EUR: 7.99 - 0.80 = 7.19 -> %30 = 2.16
     - Kaydı status = 'locked', unlock_at = NOW() + 14 gün olarak günceller.
     - Komisyon tutarını davet edenin user_wallets.locked_balance alanına ekler.
     """
@@ -449,8 +561,11 @@ def credit_referral_on_first_pro_payment(
         None,
     )
     if pending_row is None:
-        # Daha önce kilitlenmiş veya ödenmiş bir kayıt varsa tek seferlik kural gereği çık
-        if any(str(r.get("status") or "").lower() in ("locked", "available", "paid") for r in rows):
+        # Daha önce kilitlenmiş, serbest bırakılmış, ödenmiş veya iade edilmiş kayıt varsa tek seferlik kural gereği çık
+        if any(
+            str(r.get("status") or "").lower() in ("locked", "available", "paid", "reversed")
+            for r in rows
+        ):
             return None
         user_row = _lookup_user_by_id(active_db, clean_uid)
         ref_by = str((user_row or {}).get("referred_by") or "").strip()
@@ -468,7 +583,7 @@ def credit_referral_on_first_pro_payment(
                 "status": "pending",
                 "plan_period": None,
                 "gross_amount": 0.0,
-                "commission_rate": 0.0,
+                "commission_rate": REFERRAL_COMMISSION_RATE,
                 "commission_amount": 0.0,
                 "currency": "TRY",
                 "transaction_id": None,
@@ -485,28 +600,23 @@ def credit_referral_on_first_pro_payment(
         return None
 
     norm_period = "yearly" if str(plan_period or "").strip().lower() == "yearly" else "monthly"
-    norm_currency = str(currency or "TRY").strip().upper()
-    if norm_currency not in WITHDRAWAL_MIN_THRESHOLDS:
-        norm_currency = "USD"
-
-    resolved_gross = _round_money(gross_amount)
-    if resolved_gross <= 0.0:
-        resolved_gross = DEFAULT_PRO_PRICES.get(norm_currency, DEFAULT_PRO_PRICES["USD"])[norm_period]
-
-    rate = COMMISSION_RATES[norm_period]
-    commission_amount = _round_money(resolved_gross * rate)
+    amounts = compute_referral_amounts(currency)
+    norm_currency = amounts["currency"]
+    net_monthly_base = amounts["net_monthly_base"]
+    rate = REFERRAL_COMMISSION_RATE
+    commission_amount = amounts["commission_amount"]
     if commission_amount <= 0.0:
         return None
 
     now_utc = datetime.now(timezone.utc)
-    unlock_at = (now_utc + timedelta(days=REFERRAL_LOCK_DAYS)).isoformat()
+    unlock_at = (now_utc + timedelta(days=REFERRAL_HOLD_DAYS)).isoformat()
 
     updated_ref = _upsert_referral_row(
         {
             **pending_row,
             "status": "locked",
             "plan_period": norm_period,
-            "gross_amount": resolved_gross,
+            "gross_amount": net_monthly_base,
             "commission_rate": rate,
             "commission_amount": commission_amount,
             "currency": norm_currency,
@@ -535,7 +645,7 @@ def credit_referral_on_first_pro_payment(
             "target_id": str(updated_ref["id"]),
             "provider": "referral",
             "reference_id": str(transaction_id or updated_ref["id"]),
-            "description": f"Davet komisyonu ({int(rate * 100)}% • {norm_period}) - 14 gün iade koruması",
+            "description": f"Davet komisyonu (1 aylık net %30 • {norm_period}) - 14 gün iade koruması",
         },
         db=active_db,
     )
@@ -549,9 +659,9 @@ def cancel_referral_on_refund(
     db: Any = None,
 ) -> Optional[Dict[str, Any]]:
     """
-    Paddle iade (adjustment) olayında ilgili referans 'locked' durumdaysa:
-    - status = 'cancelled' yapar
-    - davet edenin user_wallets.locked_balance tutarından komisyonu geri düşer.
+    İade / chargeback olayında status IN ('locked', 'available') olan referans kaydını:
+    - status = 'reversed' yapar
+    - davet edenin cüzdanındaki ilgili bakiyeden (locked_balance veya available_balance) komisyonu geri düşer.
     """
     clean_uid = str(referred_user_id or "").strip()
     clean_tx = str(transaction_id or "").strip()
@@ -559,32 +669,35 @@ def cancel_referral_on_refund(
         return None
 
     active_db = get_write_db() or db or get_db()
-    locked_rows = _load_referrals_rows(
+    all_rows = _load_referrals_rows(
         active_db,
         referred_user_id=clean_uid or None,
-        status_filter="locked",
     )
+    eligible_rows = [
+        r for r in all_rows if str(r.get("status") or "").lower() in ("locked", "available")
+    ]
 
     target_row: Optional[Dict[str, Any]] = None
     if clean_tx:
         target_row = next(
-            (r for r in locked_rows if str(r.get("transaction_id") or "").strip() == clean_tx),
+            (r for r in eligible_rows if str(r.get("transaction_id") or "").strip() == clean_tx),
             None,
         )
-    if target_row is None and clean_uid and locked_rows:
-        target_row = locked_rows[0]
+    if target_row is None and clean_uid and eligible_rows:
+        target_row = eligible_rows[0]
 
     if not target_row:
         return None
 
+    prev_status = str(target_row.get("status") or "locked").lower()
     referrer_id = str(target_row.get("referrer_id") or "").strip()
     commission_amount = _round_money(target_row.get("commission_amount") or 0.0)
     currency = str(target_row.get("currency") or "TRY").strip().upper()
 
-    cancelled_row = _upsert_referral_row(
+    reversed_row = _upsert_referral_row(
         {
             **target_row,
-            "status": "cancelled",
+            "status": "reversed",
         },
         db=active_db,
         is_new=False,
@@ -592,10 +705,17 @@ def cancel_referral_on_refund(
 
     if referrer_id and commission_amount > 0:
         wallet = get_or_create_wallet(referrer_id, db=active_db, default_currency=currency)
-        wallet["locked_balance"] = max(0.0, _round_money(wallet["locked_balance"] - commission_amount))
+        if prev_status == "available":
+            wallet["available_balance"] = max(
+                0.0, _round_money(wallet["available_balance"] - commission_amount)
+            )
+        else:
+            wallet["locked_balance"] = max(
+                0.0, _round_money(wallet["locked_balance"] - commission_amount)
+            )
         _persist_wallet(wallet, db=active_db)
 
-    return cancelled_row
+    return reversed_row
 
 
 def release_due_locked_referrals(
@@ -755,14 +875,53 @@ def get_referral_summary(
         "thresholds": WITHDRAWAL_MIN_THRESHOLDS,
         "can_withdraw": can_withdraw,
         "remaining_to_withdraw": remaining_to_withdraw,
+        "invitee_discount_rate": REFERRAL_INVITEE_DISCOUNT_RATE,
+        "commission_rate": REFERRAL_COMMISSION_RATE,
         "commission_rates": COMMISSION_RATES,
-        "lock_days": REFERRAL_LOCK_DAYS,
+        "reward_preview": compute_referral_amounts(active_currency),
+        "lock_days": REFERRAL_HOLD_DAYS,
         "referrals": formatted_items,
     }
 
 
+class ValidateReferralCodeRequest(BaseModel):
+    user_id: Optional[str] = None
+    ref_code: str = Field(..., min_length=2, max_length=64)
+    currency: str = Field(default="TRY")
+
+
+@router.post("/validate", status_code=status.HTTP_200_OK)
+def validate_referral_code_endpoint(
+    payload: ValidateReferralCodeRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Davet kodunu doğrular ve davet edilen için 1 aylık %10 indirim ile
+    davet eden için indirimli 1 aylık %30 komisyon önizlemesini döndürür.
+    """
+    uid = str(payload.user_id or "").strip()
+    if not uid:
+        raise HTTPException(status_code=400, detail="user_id zorunludur.")
+    result = validate_referral_code_for_user(
+        user_id=uid,
+        ref_code=payload.ref_code,
+        currency=payload.currency,
+        db=db,
+    )
+    if not result.get("valid"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": result.get("error") or "INVALID_CODE",
+                "message": result.get("message") or "Geçersiz davet kodu.",
+            },
+        )
+    return result
+
+
 class ApplyReferralCodeRequest(BaseModel):
     ref_code: str = Field(..., min_length=2, max_length=64)
+    currency: str = Field(default="TRY")
 
 
 @router.post("/apply-code", status_code=status.HTTP_200_OK)
@@ -783,6 +942,7 @@ def apply_referral_code_endpoint(
         user_id=auth_uid,
         ref_code=payload.ref_code,
         display_name=display_name,
+        currency=payload.currency,
         db=db,
     )
     if not result.get("ok"):

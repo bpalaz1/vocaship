@@ -1409,33 +1409,89 @@ def purchase_pro_with_wallet(
     plan_period = payload.plan_period
     add_days = 365 if plan_period == "yearly" else 30
 
+    active_db = db if db is not None else get_db()
+
+    # İlk PRO ödemesinde davet kodu indirimi (1 aylık liste fiyatının %10'u, tek seferlik)
+    referral_warning: Optional[str] = None
+    discount_amount = 0.0
+    base_price = amount
+    try:
+        from app.api.v1.endpoints.referrals import (
+            DEFAULT_PRO_PRICES,
+            apply_referral_code_for_user,
+            compute_referral_amounts,
+            _load_referrals_rows,
+            _lookup_user_by_id,
+        )
+        if currency in DEFAULT_PRO_PRICES:
+            base_price = float(DEFAULT_PRO_PRICES[currency][plan_period])
+
+        user_row_pre = _lookup_user_by_id(active_db, clean_uid) or {}
+        is_first_pro = not bool(user_row_pre.get("is_pro"))
+        existing_refs = _load_referrals_rows(active_db, referred_user_id=clean_uid)
+        already_converted_ref = any(
+            str(r.get("status") or "").lower() in ("locked", "available", "paid", "reversed")
+            for r in existing_refs
+        )
+
+        has_valid_referral = False
+        if payload.ref_code and payload.ref_code.strip():
+            ref_res = apply_referral_code_for_user(
+                user_id=clean_uid,
+                ref_code=payload.ref_code,
+                display_name=str(current_user.get("full_name") or current_user.get("username") or ""),
+                currency=currency,
+                db=active_db,
+            )
+            if ref_res.get("ok"):
+                has_valid_referral = True
+            else:
+                referral_warning = str(ref_res.get("message") or "Geçersiz davet kodu.")
+        elif is_first_pro and not already_converted_ref:
+            ref_by = str(user_row_pre.get("referred_by") or "").strip()
+            has_pending = any(
+                str(r.get("status") or "").lower() == "pending" for r in existing_refs
+            )
+            if (ref_by and ref_by.lower() != clean_uid.lower()) or has_pending:
+                has_valid_referral = True
+
+        if is_first_pro and not already_converted_ref and has_valid_referral:
+            discount_amount = compute_referral_amounts(currency)["discount_amount"]
+    except Exception as ref_apply_exc:
+        logger.debug(f"[Wallet Purchase Pro] Referral discount check notice: {ref_apply_exc}")
+
+    final_amount = max(0.0, _round_money(base_price - discount_amount))
+    if final_amount <= 0:
+        final_amount = amount
+
     wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
-    if wallet["available_balance"] < amount:
+    if wallet["available_balance"] < final_amount:
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail="PRO üyelik için cüzdan bakiyeniz yetersiz.",
         )
 
-    # 1. Kullanılabilir bakiyeyi düş ve kaydet
-    wallet["available_balance"] = _round_money(wallet["available_balance"] - amount)
+    # 1. Kullanılabilir bakiyeyi indirimli final_amount üzerinden düş ve kaydet
+    wallet["available_balance"] = _round_money(wallet["available_balance"] - final_amount)
     updated_wallet = _persist_wallet(wallet, db=db)
 
     # 2. wallet_transactions tablosuna subscription_payment kaydı ekle
     ref_id = f"pro_w_{uuid.uuid4().hex[:12]}"
     period_label = "Yıllık (+365 gün)" if plan_period == "yearly" else "Aylık (+30 gün)"
+    discount_note = f" (Davet indirimi: -{discount_amount:.2f} {currency})" if discount_amount > 0 else ""
     tx = _insert_wallet_tx(
         {
             "id": str(uuid.uuid4()),
             "user_id": clean_uid,
             "tx_type": "subscription_payment",
-            "amount": amount,
+            "amount": final_amount,
             "currency": currency,
             "status": "completed",
             "target_type": "pro_subscription",
             "target_id": plan_period,
             "provider": "wallet",
             "reference_id": ref_id,
-            "description": f"VocaShip PRO {period_label} Abonelik (Cüzdan)",
+            "description": f"VocaShip PRO {period_label} Abonelik (Cüzdan){discount_note}",
         },
         db=db,
     )
@@ -1443,7 +1499,6 @@ def purchase_pro_with_wallet(
     # 3. Mevcut pro_expires_at varsa üzerine ekle, yoksa şimdiki UTC zamanından başlat
     now_utc = datetime.now(timezone.utc)
     base_dt = now_utc
-    active_db = db if db is not None else get_db()
     if active_db is not None:
         try:
             u_res = active_db.table("users").select("pro_expires_at").eq("id", clean_uid).limit(1).execute()
@@ -1466,29 +1521,13 @@ def purchase_pro_with_wallet(
         },
     )
 
-    # Opsiyonel davet kodu geldiyse ilk PRO komisyonundan önce güvenli şekilde eşleştir (geçersizse ödemeyi engelleme)
-    referral_warning: Optional[str] = None
-    if payload.ref_code and payload.ref_code.strip():
-        try:
-            from app.api.v1.endpoints.referrals import apply_referral_code_for_user
-            ref_res = apply_referral_code_for_user(
-                user_id=clean_uid,
-                ref_code=payload.ref_code,
-                display_name=str(current_user.get("full_name") or current_user.get("username") or ""),
-                db=active_db,
-            )
-            if not ref_res.get("ok"):
-                referral_warning = str(ref_res.get("message") or "Geçersiz davet kodu.")
-        except Exception as ref_apply_exc:
-            logger.debug(f"[Wallet Purchase Pro] Referral apply notice: {ref_apply_exc}")
-
-    # İlk PRO ödemesinde davet eden varsa tek seferlik komisyonu 14 gün kilitli olarak işle
+    # İlk PRO ödemesinde davet eden varsa sabit 1 aylık indirimli net tutar × %30 komisyonu 14 gün kilitli işle
     try:
         from app.api.v1.endpoints.referrals import credit_referral_on_first_pro_payment
         credit_referral_on_first_pro_payment(
             referred_user_id=clean_uid,
             plan_period=plan_period,
-            gross_amount=amount,
+            gross_amount=final_amount,
             currency=currency,
             transaction_id=ref_id,
             db=active_db,
@@ -1504,6 +1543,10 @@ def purchase_pro_with_wallet(
         "plan_tier": "pro",
         "subscription_status": "active",
         "pro_expires_at": new_expires_at,
+        "base_price": base_price,
+        "discount_amount": discount_amount,
+        "final_amount": final_amount,
         "wallet": updated_wallet,
         "transaction": tx,
+        **({"referral_warning": referral_warning} if referral_warning else {}),
     }

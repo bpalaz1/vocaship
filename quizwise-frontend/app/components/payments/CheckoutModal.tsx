@@ -125,6 +125,7 @@ export default function CheckoutModal({
   const [refCodeInput, setRefCodeInput] = useState<string>("");
   const [refApplying, setRefApplying] = useState<boolean>(false);
   const [refAppliedCode, setRefAppliedCode] = useState<string | null>(null);
+  const [refDiscountAmount, setRefDiscountAmount] = useState<number>(0);
   const [refErrorMsg, setRefErrorMsg] = useState<string | null>(null);
   const [hasExistingReferrer, setHasExistingReferrer] = useState<boolean>(false);
 
@@ -142,7 +143,7 @@ export default function CheckoutModal({
     user?.id || userProfile?.id || userProfile?.user_id || ""
   ).trim();
 
-  // PRO planının cüzdan para birimine karşılık gelen tutarı
+  // PRO planının cüzdan para birimine karşılık gelen liste fiyatı & ilk ödeme 1 aylık %10 davet indirimi
   const proWalletAmount =
     walletCurrency === "TRY"
       ? proBillingCycle === "yearly"
@@ -151,12 +152,23 @@ export default function CheckoutModal({
       : proBillingCycle === "yearly"
       ? 59
       : 7.99;
+  const defaultOneMonthDiscount = walletCurrency === "TRY" ? 14.9 : 0.8;
+  const appliedDiscountAmount =
+    refAppliedCode && !isAlreadyPro
+      ? refDiscountAmount > 0
+        ? refDiscountAmount
+        : defaultOneMonthDiscount
+      : 0;
+  const proFinalWalletAmount = Math.max(
+    0,
+    Math.round((proWalletAmount - appliedDiscountAmount) * 100) / 100
+  );
   const hasEnoughWalletForPro = Boolean(
-    activeUid && walletLoaded && walletBalance >= proWalletAmount
+    activeUid && walletLoaded && walletBalance >= proFinalWalletAmount
   );
   const missingProWalletAmount = Math.max(
     0,
-    Math.round((proWalletAmount - walletBalance) * 100) / 100
+    Math.round((proFinalWalletAmount - walletBalance) * 100) / 100
   );
 
   // PRO modalı açıldığında cüzdan bakiyesini yükle ve canlı güncellemeleri dinle
@@ -235,6 +247,7 @@ export default function CheckoutModal({
       setIsRefBoxOpen(false);
       setRefApplying(false);
       setRefAppliedCode(null);
+      setRefDiscountAmount(0);
       setRefErrorMsg(null);
     } else if (mode === "pro_plan") {
       try {
@@ -265,6 +278,13 @@ export default function CheckoutModal({
     }
   }, [isOpen, mode, isAlreadyPro]);
 
+  // Cüzdan para birimi yüklendiğinde/değiştiğinde uygulanan davet indirimini güncelle
+  useEffect(() => {
+    if (refAppliedCode) {
+      setRefDiscountAmount(walletCurrency === "TRY" ? 14.9 : 0.8);
+    }
+  }, [walletCurrency, refAppliedCode]);
+
   const handleApplyReferralCode = async () => {
     const clean = refCodeInput.trim().toUpperCase();
     if (!clean) return;
@@ -273,8 +293,8 @@ export default function CheckoutModal({
     try {
       const cleanBase = (API_BASE || "").replace(/\/+$/, "");
       const url = cleanBase.endsWith("/api/v1")
-        ? `${cleanBase}/referrals/apply-code`
-        : `${cleanBase}/api/v1/referrals/apply-code`;
+        ? `${cleanBase}/referrals/validate`
+        : `${cleanBase}/api/v1/referrals/validate`;
       const authToken = getAuthToken();
       const res = await fetch(url, {
         method: "POST",
@@ -282,28 +302,57 @@ export default function CheckoutModal({
           "Content-Type": "application/json",
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ ref_code: clean }),
+        body: JSON.stringify({
+          user_id: activeUid || undefined,
+          ref_code: clean,
+          currency: walletCurrency,
+        }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!res.ok || data?.valid === false) {
         const errCode = data?.detail?.error || data?.error || "";
         if (errCode === "SELF_REFERRAL") {
           setRefErrorMsg(t("checkout_invite_self_msg", "Kendi davet kodunuzu kullanamazsınız."));
+        } else if (errCode === "ALREADY_PRO") {
+          setRefErrorMsg(
+            t("checkout_invite_already_pro_msg", "Mevcut PRO üyeliklerde davet indirimi uygulanmaz.")
+          );
+        } else if (errCode === "ALREADY_REFERRED" || errCode === "ALREADY_USED") {
+          setRefErrorMsg(
+            t(
+              "checkout_invite_already_used_msg",
+              "Davet indirimi yalnızca ilk PRO ödemesinde bir kez kullanılabilir."
+            )
+          );
         } else {
-          setRefErrorMsg(t("checkout_invite_invalid_msg", "Geçersiz davet kodu."));
+          setRefErrorMsg(
+            (typeof data?.detail?.message === "string" && data.detail.message) ||
+              t("checkout_invite_invalid_msg", "Geçersiz davet kodu.")
+          );
         }
         setRefAppliedCode(null);
+        setRefDiscountAmount(0);
         return;
       }
       const applied = String(data?.referral_code || clean).toUpperCase();
+      const validatedDiscount = Number(data?.discount_amount);
       setRefAppliedCode(applied);
       setRefCodeInput(applied);
+      setRefDiscountAmount(
+        Number.isFinite(validatedDiscount) && validatedDiscount > 0
+          ? validatedDiscount
+          : walletCurrency === "TRY"
+          ? 14.9
+          : 0.8
+      );
       setRefErrorMsg(null);
       try {
         localStorage.removeItem("vocaship_ref_code");
       } catch {}
     } catch {
       setRefErrorMsg(t("checkout_invite_invalid_msg", "Geçersiz davet kodu."));
+      setRefAppliedCode(null);
+      setRefDiscountAmount(0);
     } finally {
       setRefApplying(false);
     }
@@ -333,10 +382,12 @@ export default function CheckoutModal({
         body: JSON.stringify({
           user_id: activeUid,
           plan_period: proBillingCycle,
-          amount: proWalletAmount,
+          amount: proFinalWalletAmount,
           currency: walletCurrency,
-          ...((refAppliedCode || refCodeInput.trim())
-            ? { ref_code: (refAppliedCode || refCodeInput.trim()).toUpperCase() }
+          ...(refAppliedCode
+            ? { ref_code: refAppliedCode }
+            : !refErrorMsg && refCodeInput.trim()
+            ? { ref_code: refCodeInput.trim().toUpperCase() }
             : {}),
         }),
       });
@@ -471,8 +522,11 @@ export default function CheckoutModal({
           user_id: uid,
           email,
           plan_period: proBillingCycle,
-          ...((refAppliedCode || refCodeInput.trim())
-            ? { ref_code: (refAppliedCode || refCodeInput.trim()).toUpperCase() }
+          currency: walletCurrency,
+          ...(refAppliedCode
+            ? { ref_code: refAppliedCode }
+            : !refErrorMsg && refCodeInput.trim()
+            ? { ref_code: refCodeInput.trim().toUpperCase() }
             : {}),
         }),
       });
@@ -889,7 +943,7 @@ export default function CheckoutModal({
                     ) : (
                       <span>
                         💳 {t("wallet_pay_pro_btn", "Cüzdan Bakiyemle Öde")} (
-                        {formatWalletAmount(proWalletAmount, walletCurrency)})
+                        {formatWalletAmount(proFinalWalletAmount, walletCurrency)})
                       </span>
                     )}
                   </button>
@@ -905,24 +959,28 @@ export default function CheckoutModal({
                   onClick={() => setIsRefBoxOpen((prev) => !prev)}
                   className="w-full flex items-center justify-between gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:text-indigo-600 dark:hover:text-indigo-200 transition cursor-pointer"
                 >
-                  <span className="flex items-center gap-1.5">
-                    <Gift className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <Gift className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span>{t("checkout_have_invite_code", "Davet kodunuz var mı?")}</span>
-                    {refAppliedCode && (
+                    {refAppliedCode ? (
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono">
-                        ✓ {refAppliedCode}
+                        ✓ {refAppliedCode} (-{formatWalletAmount(appliedDiscountAmount, walletCurrency)})
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">
+                        {t("checkout_invite_incentive_badge", "İlk ödemede %10 indirim!")}
                       </span>
                     )}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
                       isRefBoxOpen ? "rotate-180" : ""
                     }`}
                   />
                 </button>
 
                 {isRefBoxOpen && (
-                  <div className="space-y-1.5 pt-1 animate-in fade-in duration-150">
+                  <div className="space-y-2 pt-1 animate-in fade-in duration-150">
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
@@ -939,9 +997,24 @@ export default function CheckoutModal({
                         className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-indigo-500 text-xs font-mono uppercase tracking-wider text-slate-900 dark:text-white placeholder-slate-400 outline-none disabled:opacity-60"
                       />
                       {refAppliedCode ? (
-                        <span className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold whitespace-nowrap">
-                          ✓ {t("checkout_invite_applied_msg", "Davet kodu uygulandı!")}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="px-2.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold whitespace-nowrap">
+                            ✓ {t("checkout_invite_applied_msg", "Davet kodu uygulandı!")}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRefAppliedCode(null);
+                              setRefDiscountAmount(0);
+                              setRefCodeInput("");
+                              setRefErrorMsg(null);
+                            }}
+                            className="px-2 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-bold transition cursor-pointer"
+                            title={t("checkout_invite_clear_btn", "Temizle")}
+                          >
+                            {t("checkout_invite_clear_btn", "Temizle")}
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
@@ -969,6 +1042,29 @@ export default function CheckoutModal({
                         </button>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {appliedDiscountAmount > 0 && (
+                  <div className="mt-1 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1 text-xs">
+                    <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                      <span>{t("checkout_price_list_lbl", "Liste Fiyatı")}</span>
+                      <span className="font-mono line-through tabular-nums">
+                        {formatWalletAmount(proWalletAmount, walletCurrency)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
+                      <span>{t("checkout_price_discount_lbl", "Davet İndirimi")}</span>
+                      <span className="font-mono tabular-nums">
+                        -{formatWalletAmount(appliedDiscountAmount, walletCurrency)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-900 dark:text-white font-black pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
+                      <span>{t("checkout_price_payable_lbl", "Ödenecek Tutar")}</span>
+                      <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                        {formatWalletAmount(proFinalWalletAmount, walletCurrency)}
+                      </span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1060,13 +1156,13 @@ export default function CheckoutModal({
       <WalletTopUpModal
         isOpen={isWalletTopUpOpen}
         onClose={() => setIsWalletTopUpOpen(false)}
-        suggestedAmount={missingProWalletAmount > 0 ? missingProWalletAmount : proWalletAmount}
+        suggestedAmount={missingProWalletAmount > 0 ? missingProWalletAmount : proFinalWalletAmount}
         currency={walletCurrency}
         onTopUpSuccess={(updated) => {
           setWalletBalance(Number(updated.available_balance || 0));
           setWalletCurrency(String(updated.currency || walletCurrency).toUpperCase());
           setWalletLoaded(true);
-          if (Number(updated.available_balance || 0) >= proWalletAmount) {
+          if (Number(updated.available_balance || 0) >= proFinalWalletAmount) {
             setIsWalletTopUpOpen(false);
           }
         }}

@@ -275,7 +275,7 @@ export default function ReferralsPage() {
         </span>
       );
     }
-    if (st === "cancelled") {
+    if (st === "cancelled" || st === "reversed") {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 border border-rose-500/40 text-rose-600 dark:text-rose-300">
           <XCircle className="w-3 h-3" />
@@ -312,7 +312,7 @@ export default function ReferralsPage() {
           <p className={`text-xs leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
             {t(
               "ref_guest_desc",
-              "Kişisel davet linkini oluşturmak ve arkadaşlarının ilk PRO aboneliğinden %30'a varan komisyon kazanmak için giriş yap."
+              "Kişisel davet kodunu al: Arkadaşın ilk PRO ödemesinde 1 aylık ücretin %10'u kadar indirim kazansın, sen de tek seferlik %30 komisyon kazan."
             )}
           </p>
           <button
@@ -346,7 +346,7 @@ export default function ReferralsPage() {
             <p className={`text-xs sm:text-sm ${isDark ? "text-slate-400" : "text-slate-600"}`}>
               {t(
                 "ref_subtitle",
-                "Arkadaşlarını davet et: İlk aylık PRO aboneliğinden %30, ilk yıllık PRO aboneliğinden %15 tek seferlik komisyon kazan."
+                "Arkadaşın ilk PRO ödemesinde (aylık veya yıllık) 1 aylık ücretin %10'u kadar indirim kazanır; sen de indirimli 1 aylık tutar üzerinden tek seferlik %30 komisyon kazanırsın."
               )}
             </p>
           </div>
@@ -390,10 +390,10 @@ export default function ReferralsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
-                {t("ref_rate_monthly", "Aylık PRO: %30")}
+                {t("ref_badge_referrer_reward", "Davet Edene: Aylık Ücretin %30'u")} (40,23 TL / $2,16)
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300">
-                {t("ref_rate_yearly", "Yıllık PRO: %15")}
+                {t("ref_badge_invitee_discount", "Arkadaşına: Aylık Ücretin %10'u İndirim")} (14,90 TL / $0,80)
               </span>
             </div>
           </div>
