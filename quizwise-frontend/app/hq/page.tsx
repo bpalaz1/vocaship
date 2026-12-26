@@ -546,8 +546,11 @@ export default function HqGrowthStudioPage() {
   // Yükleniyor durumu
   if (isLoading || !isAuthReady) {
     return (
-      <div className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-200 flex items-center justify-center p-6">
-        <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-400">
+      <div
+        data-theme-preserve="dark"
+        className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-200 flex items-center justify-center p-6"
+      >
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-300">
           <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
           <span>Yetki doğrulanıyor...</span>
         </div>
@@ -558,13 +561,16 @@ export default function HqGrowthStudioPage() {
   // Yetkisiz Erişim Ekranı
   if (!isAdmin) {
     return (
-      <div className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl bg-[#0F172A] border border-slate-800 p-8 text-center space-y-4 shadow-2xl">
+      <div
+        data-theme-preserve="dark"
+        className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-100 flex items-center justify-center p-6"
+      >
+        <div className="max-w-md w-full rounded-3xl bg-[#0F172A] border border-slate-700/80 p-8 text-center space-y-4 shadow-2xl">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400">
             <ShieldAlert className="w-7 h-7" />
           </div>
           <h1 className="text-xl font-black text-white">Yalnızca Yetkili Erişim</h1>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-300 leading-relaxed">
             Bu stüdyo yalnızca VocaShip sistem yöneticisinin erişimine açıktır.
           </p>
           <button
@@ -581,7 +587,10 @@ export default function HqGrowthStudioPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-100 py-5 px-4 sm:px-6 lg:px-8">
+    <div
+      data-theme-preserve="dark"
+      className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-100 py-5 px-4 sm:px-6 lg:px-8"
+    >
       <div className="max-w-7xl mx-auto space-y-5">
         {/* ÜST BAŞLIK */}
         <header className="flex flex-wrap items-center justify-between gap-3">
@@ -599,14 +608,14 @@ export default function HqGrowthStudioPage() {
                   ADMIN HQ
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-300">
                 Çekimsiz Reels/Shorts senaryoları, Edge-TTS MP3 seslendirme, eğitmen davetleri ve öğrenen büyüme hafızası
               </p>
             </div>
           </div>
 
           {campaign?.generated_at && (
-            <div className="text-[11px] font-mono text-slate-400 px-3 py-1.5 rounded-xl bg-[#0F172A] border border-slate-800">
+            <div className="text-[11px] font-mono text-slate-300 px-3 py-1.5 rounded-xl bg-[#0F172A] border border-slate-700/80">
               Son üretim:{" "}
               <span className="text-emerald-300 font-bold">
                 {new Date(campaign.generated_at).toLocaleTimeString("tr-TR", {
@@ -620,18 +629,18 @@ export default function HqGrowthStudioPage() {
         </header>
 
         {/* ÜST KONTROL ÇUBUĞU */}
-        <section className="rounded-3xl bg-[#0F172A] border border-slate-800 p-4 sm:p-5 space-y-4 shadow-xl">
+        <section className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-4 sm:p-5 space-y-4 shadow-xl">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Hedef Kitle */}
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-indigo-400" />
                 <span>Hedef Kitle</span>
               </label>
               <select
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value as TargetAudience)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/80 focus:border-indigo-500 text-xs font-bold text-slate-100 outline-none"
               >
                 <option value="students">Öğrenciler (Students)</option>
                 <option value="teachers">Dil Eğitmenleri (Teachers)</option>
@@ -642,14 +651,14 @@ export default function HqGrowthStudioPage() {
 
             {/* Kanal */}
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Globe2 className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Kanal Odağı</span>
               </label>
               <select
                 value={channel}
                 onChange={(e) => setChannel(e.target.value as ChannelType)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/80 focus:border-indigo-500 text-xs font-bold text-slate-100 outline-none"
               >
                 <option value="all">Tüm Kanallar (Tam Paket)</option>
                 <option value="reels_tiktok">Reels / TikTok / Shorts</option>
@@ -661,14 +670,14 @@ export default function HqGrowthStudioPage() {
 
             {/* Dil */}
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
                 <span>İçerik Dili</span>
               </label>
               <select
                 value={studioLang}
                 onChange={(e) => setStudioLang(e.target.value as StudioLanguage)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/80 focus:border-indigo-500 text-xs font-bold text-slate-100 outline-none"
               >
                 <option value="tr">Türkçe (TR)</option>
                 <option value="en">English (EN)</option>
@@ -677,14 +686,14 @@ export default function HqGrowthStudioPage() {
 
             {/* Edge-TTS Ses Seçici */}
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Mic className="w-3.5 h-3.5 text-amber-400" />
                 <span>Edge-TTS Sesi</span>
               </label>
               <select
                 value={selectedVoice}
                 onChange={(e) => setSelectedVoice(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+                className="w-full px-3 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/80 focus:border-indigo-500 text-xs font-bold text-slate-100 outline-none"
               >
                 {VOICE_OPTIONS[studioLang].map((v) => (
                   <option key={v.value} value={v.value}>
@@ -699,7 +708,7 @@ export default function HqGrowthStudioPage() {
           <div className="flex flex-col lg:flex-row items-stretch lg:items-end gap-3">
             <div className="flex-1 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                   <Brain className="w-3.5 h-3.5 text-violet-400" />
                   <span>Ajanlara Önceki Haftadan Not (Öğrenme Girdisi)</span>
                 </label>
@@ -714,7 +723,7 @@ export default function HqGrowthStudioPage() {
                 value={manualLearningNote}
                 onChange={(e) => setManualLearningNote(e.target.value)}
                 placeholder="Örn: Geçen hafta 'Anlıyorum ama konuşamıyorum' kancası 4.2K izlendi; eğitmen DM'lerinde %88 hakediş vurgusu en yüksek yanıtı aldı..."
-                className="w-full px-3.5 py-2 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs text-slate-100 placeholder-slate-500 outline-none resize-none"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-900/70 border border-slate-700/80 focus:border-indigo-500 text-xs text-slate-100 placeholder-slate-400 outline-none resize-none"
               />
             </div>
 
@@ -753,15 +762,15 @@ export default function HqGrowthStudioPage() {
           )}
         </section>
 
-        {/* 3 SEKMELİ ÇALIŞMA ALANI */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+        {/* 4 SEKMELİ ÇALIŞMA ALANI */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-700/80 pb-3">
           <button
             type="button"
             onClick={() => setActiveTab("video")}
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
               activeTab === "video"
                 ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
-                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+                : "bg-[#0F172A] border border-slate-700/80 text-slate-200 hover:text-white"
             }`}
           >
             <Video className="w-4 h-4" />
@@ -779,7 +788,7 @@ export default function HqGrowthStudioPage() {
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
               activeTab === "outreach"
                 ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/25"
-                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+                : "bg-[#0F172A] border border-slate-700/80 text-slate-200 hover:text-white"
             }`}
           >
             <Users className="w-4 h-4" />
@@ -797,7 +806,7 @@ export default function HqGrowthStudioPage() {
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
               activeTab === "memory"
                 ? "bg-violet-600 text-white shadow-md shadow-violet-600/25"
-                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+                : "bg-[#0F172A] border border-slate-700/80 text-slate-200 hover:text-white"
             }`}
           >
             <Brain className="w-4 h-4" />
@@ -813,7 +822,7 @@ export default function HqGrowthStudioPage() {
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
               activeTab === "automation"
                 ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25"
-                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+                : "bg-[#0F172A] border border-slate-700/80 text-slate-200 hover:text-white"
             }`}
           >
             <Zap className="w-4 h-4" />
@@ -836,10 +845,10 @@ export default function HqGrowthStudioPage() {
         {activeTab === "video" && (
           <div className="space-y-5">
             {!campaign ? (
-              <div className="rounded-3xl bg-[#0F172A] border border-dashed border-slate-800 p-10 text-center space-y-2">
+              <div className="rounded-3xl bg-[#0F172A] border border-dashed border-slate-700/80 p-10 text-center space-y-2">
                 <Video className="w-8 h-8 text-indigo-400 mx-auto" />
                 <h2 className="text-base font-black text-white">Henüz kampanya üretilmedi</h2>
-                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                <p className="text-xs text-slate-300 max-w-md mx-auto">
                   Yukarıdan hedef kitle, kanal ve dili seçip <strong>Ajan Ekibini Çalıştır</strong> butonuna bastığında 3 adet çekimsiz Reels/Shorts senaryosu burada hazırlanır.
                 </p>
               </div>
@@ -854,14 +863,14 @@ export default function HqGrowthStudioPage() {
                   return (
                     <article
                       key={key}
-                      className="rounded-3xl bg-[#0F172A] border border-slate-800 p-5 flex flex-col justify-between gap-4 shadow-lg"
+                      className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 flex flex-col justify-between gap-4 shadow-lg"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-2">
                           <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 text-[10px] font-mono font-bold">
                             REEL #{idx + 1} • {script.duration_sec}
                           </span>
-                          <span className="text-[10px] font-mono text-slate-400">
+                          <span className="text-[10px] font-mono text-slate-300">
                             {selectedVoice}
                           </span>
                         </div>
@@ -870,8 +879,8 @@ export default function HqGrowthStudioPage() {
                           {script.title}
                         </h3>
 
-                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-1">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
                             Hook (İlk 2 Saniye)
                           </div>
                           <p className="text-xs font-bold text-amber-100 leading-relaxed">
@@ -879,25 +888,25 @@ export default function HqGrowthStudioPage() {
                           </p>
                         </div>
 
-                        <div className="p-3 rounded-2xl bg-[#070A12] border border-slate-800 space-y-1">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                        <div className="p-3 rounded-2xl bg-slate-900/70 border border-slate-700/80 space-y-1">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
                             Seslendirme Metni (Edge-TTS Ready)
                           </div>
-                          <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+                          <p className="text-xs text-slate-100 leading-relaxed whitespace-pre-line">
                             {script.voiceover_text}
                           </p>
                         </div>
 
                         {script.screen_flow?.length > 0 && (
                           <div className="space-y-1.5">
-                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                            <div className="text-[10px] uppercase text-slate-400 font-semibold tracking-wider">
                               Ekran Kaydı Akışı
                             </div>
-                            <ul className="space-y-1 text-[11px] text-slate-300">
+                            <ul className="space-y-1 text-[11px] text-slate-200">
                               {script.screen_flow.map((step, sIdx) => (
                                 <li
                                   key={sIdx}
-                                  className="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800/80"
+                                  className="px-2.5 py-1.5 rounded-lg bg-slate-900/70 border border-slate-700/80 text-slate-200"
                                 >
                                   {step}
                                 </li>
@@ -906,13 +915,13 @@ export default function HqGrowthStudioPage() {
                           </div>
                         )}
 
-                        <div className="text-[11px] font-semibold text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 rounded-xl px-3 py-2">
+                        <div className="text-[11px] font-semibold text-indigo-200 bg-indigo-500/15 border border-indigo-500/35 rounded-xl px-3 py-2">
                           CTA: {script.cta}
                         </div>
                       </div>
 
                       {/* Aksiyonlar & Ses Oynatıcı */}
-                      <div className="space-y-2.5 pt-2 border-t border-slate-800">
+                      <div className="space-y-2.5 pt-2 border-t border-slate-700/80">
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
@@ -1034,13 +1043,13 @@ export default function HqGrowthStudioPage() {
             )}
 
             {/* Hızlı Serbest Edge-TTS Kutusu */}
-            <section className="rounded-3xl bg-[#0F172A] border border-slate-800 p-4 sm:p-5 space-y-3">
+            <section className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
                   <Play className="w-4 h-4 text-emerald-400" />
                   <span>Hızlı Serbest Metin Seslendirme (Edge-TTS MP3)</span>
                 </h3>
-                <span className="text-[11px] font-mono text-slate-400">
+                <span className="text-[11px] font-mono text-slate-300">
                   Aktif Ses: {selectedVoice}
                 </span>
               </div>
@@ -1051,7 +1060,7 @@ export default function HqGrowthStudioPage() {
                   value={customVoiceText}
                   onChange={(e) => setCustomVoiceText(e.target.value)}
                   placeholder="Kendi düzenlediğin herhangi bir video metnini buraya yapıştır ve anında MP3 seslendirme al..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-emerald-500 text-xs text-slate-100 placeholder-slate-500 outline-none resize-none"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/80 focus:border-emerald-500 text-xs text-slate-100 placeholder-slate-400 outline-none resize-none"
                 />
                 <button
                   type="button"
@@ -1114,10 +1123,10 @@ export default function HqGrowthStudioPage() {
         {activeTab === "outreach" && (
           <div className="space-y-5">
             {!campaign ? (
-              <div className="rounded-3xl bg-[#0F172A] border border-dashed border-slate-800 p-10 text-center space-y-2">
+              <div className="rounded-3xl bg-[#0F172A] border border-dashed border-slate-700/80 p-10 text-center space-y-2">
                 <Users className="w-8 h-8 text-emerald-400 mx-auto" />
                 <h2 className="text-base font-black text-white">Henüz davet mesajı veya post yok</h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-300">
                   Yukarıdan <strong>Ajan Ekibini Çalıştır</strong> butonuna bastığında eğitmen DM&apos;leri, LinkedIn postu ve Product Hunt/Reddit taslağı burada oluşur.
                 </p>
               </div>
@@ -1125,7 +1134,7 @@ export default function HqGrowthStudioPage() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {/* Sol: Eğitmen & Topluluk Davet Mesajları */}
                 <div className="space-y-4">
-                  <h2 className="text-sm font-black text-emerald-300 uppercase tracking-wider">
+                  <h2 className="text-sm font-semibold text-emerald-300 uppercase tracking-wider">
                     Eğitmen & Topluluk Davet Mesajları ({campaign.outreach_messages.length})
                   </h2>
                   {campaign.outreach_messages.map((msg, idx) => {
@@ -1133,7 +1142,7 @@ export default function HqGrowthStudioPage() {
                     return (
                       <div
                         key={key}
-                        className="rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-3"
+                        className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-black text-white">
@@ -1145,18 +1154,18 @@ export default function HqGrowthStudioPage() {
                         </div>
 
                         {msg.subject && (
-                          <div className="text-[11px] text-slate-300 font-semibold">
-                            <span className="text-slate-500">Konu: </span>
+                          <div className="text-[11px] text-slate-200 font-semibold">
+                            <span className="text-slate-400 font-semibold">Konu: </span>
                             {msg.subject}
                           </div>
                         )}
 
-                        <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+                        <div className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-700/80 text-xs text-slate-100 leading-relaxed whitespace-pre-line">
                           {msg.message}
                         </div>
 
                         {msg.follow_up_tip && (
-                          <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+                          <p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
                             💡 Takip İpucu: {msg.follow_up_tip}
                           </p>
                         )}
@@ -1164,7 +1173,7 @@ export default function HqGrowthStudioPage() {
                         <button
                           type="button"
                           onClick={() => void handleCopyText(key, msg.message)}
-                          className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
                         >
                           {copiedId === key ? (
                             <>
@@ -1185,7 +1194,7 @@ export default function HqGrowthStudioPage() {
 
                 {/* Sağ: LinkedIn & Product Hunt / Reddit Postları */}
                 <div className="space-y-4">
-                  <h2 className="text-sm font-black text-indigo-300 uppercase tracking-wider">
+                  <h2 className="text-sm font-semibold text-indigo-300 uppercase tracking-wider">
                     Sosyal & Lansman Postları ({campaign.posts.length})
                   </h2>
                   {campaign.posts.map((post, idx) => {
@@ -1203,14 +1212,14 @@ export default function HqGrowthStudioPage() {
                     return (
                       <div
                         key={key}
-                        className="rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-3"
+                        className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 text-[10px] font-mono font-bold">
                             {post.platform}
                           </span>
                           {post.best_time && (
-                            <span className="text-[10px] text-slate-400 font-mono">
+                            <span className="text-[10px] text-slate-300 font-mono">
                               ⏰ {post.best_time}
                             </span>
                           )}
@@ -1220,7 +1229,7 @@ export default function HqGrowthStudioPage() {
                           {post.headline}
                         </h3>
 
-                        <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+                        <div className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-700/80 text-xs text-slate-100 leading-relaxed whitespace-pre-line">
                           {post.body}
                         </div>
 
@@ -1313,7 +1322,7 @@ export default function HqGrowthStudioPage() {
         {activeTab === "memory" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Sol 7 sütun: 7 Günlük Aksiyon Planı */}
-            <section className="lg:col-span-7 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+            <section className="lg:col-span-7 rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-black text-white flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-indigo-400" />
@@ -1331,7 +1340,7 @@ export default function HqGrowthStudioPage() {
                         .join("\n");
                       void handleCopyText("plan-7d", planText);
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedId === "plan-7d" ? (
                       <>
@@ -1349,34 +1358,34 @@ export default function HqGrowthStudioPage() {
               </div>
 
               {!campaign?.action_plan?.length ? (
-                <div className="p-8 rounded-2xl bg-[#070A12] border border-dashed border-slate-800 text-center text-xs text-slate-400">
+                <div className="p-8 rounded-2xl bg-slate-900/70 border border-dashed border-slate-700/80 text-center text-xs text-slate-300">
                   7 günlük aksiyon tablosunu oluşturmak için yukarıdan <strong>Ajan Ekibini Çalıştır</strong> butonuna basın.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
+                      <tr className="border-b border-slate-700/80 text-[10px] uppercase font-semibold tracking-wider text-slate-400">
                         <th className="py-2.5 pr-3">Gün</th>
                         <th className="py-2.5 pr-3">Kanal</th>
                         <th className="py-2.5 pr-3">Odak & Çıktı</th>
                         <th className="py-2.5">Metrik</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70">
+                    <tbody className="divide-y divide-slate-700/60">
                       {campaign.action_plan.map((item, idx) => (
-                        <tr key={idx} className="hover:bg-slate-900/50 align-top">
+                        <tr key={idx} className="hover:bg-slate-900/60 align-top">
                           <td className="py-3 pr-3 font-mono font-black text-indigo-300 whitespace-nowrap">
                             {item.day}
                           </td>
                           <td className="py-3 pr-3 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-100 text-[10px] font-bold">
                               {item.channel}
                             </span>
                           </td>
                           <td className="py-3 pr-3 space-y-0.5">
-                            <div className="font-bold text-white">{item.focus}</div>
-                            <div className="text-[11px] text-slate-400">
+                            <div className="font-bold text-slate-100">{item.focus}</div>
+                            <div className="text-[11px] text-slate-200">
                               {item.deliverable}
                             </div>
                           </td>
@@ -1392,20 +1401,20 @@ export default function HqGrowthStudioPage() {
             </section>
 
             {/* Sağ 5 sütun: Öğrenen Performans Hafızası (growth_memory) */}
-            <section className="lg:col-span-5 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+            <section className="lg:col-span-5 rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-4">
               <div className="space-y-1">
                 <h2 className="text-sm font-black text-white flex items-center gap-2">
                   <Brain className="w-4 h-4 text-violet-400" />
                   <span>İçerik Performans Hafızası (growth_memory)</span>
                 </h2>
-                <p className="text-[11px] text-slate-400">
-                  Buraya eklediğin her performans notu <code className="text-violet-300">localStorage</code>&apos;da saklanır ve bir sonraki ajan üretiminde otomatik olarak <code>learning_notes</code> girdisine beslenir.
+                <p className="text-[11px] text-slate-300">
+                  Buraya eklediğin her performans notu <code className="text-violet-300">localStorage</code>&apos;da saklanır ve bir sonraki ajan üretiminde otomatik olarak <code className="text-slate-100">learning_notes</code> girdisine beslenir.
                 </p>
               </div>
 
               <form
                 onSubmit={handleAddMemoryEntry}
-                className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 space-y-2.5"
+                className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-700/80 space-y-2.5"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
@@ -1413,12 +1422,12 @@ export default function HqGrowthStudioPage() {
                     value={memTopic}
                     onChange={(e) => setMemTopic(e.target.value)}
                     placeholder="Konu / Hook (Örn: Odak Modu Reel)"
-                    className="px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-violet-500 text-xs text-white placeholder-slate-500 outline-none"
+                    className="px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-700/80 focus:border-violet-500 text-xs text-slate-100 placeholder-slate-400 outline-none"
                   />
                   <select
                     value={memChannel}
                     onChange={(e) => setMemChannel(e.target.value)}
-                    className="px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-violet-500 text-xs font-bold text-white outline-none"
+                    className="px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-700/80 focus:border-violet-500 text-xs font-bold text-slate-100 outline-none"
                   >
                     <option value="Reels / TikTok">Reels / TikTok</option>
                     <option value="YouTube Shorts">YouTube Shorts</option>
@@ -1433,7 +1442,7 @@ export default function HqGrowthStudioPage() {
                   value={memResultNote}
                   onChange={(e) => setMemResultNote(e.target.value)}
                   placeholder="Sonuç & çıkarılan ders (Örn: 6.4K izlenme, 92 kayıt; 2. saniyede ürün ekranı açılınca tutunma 2 kat arttı)"
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-violet-500 text-xs text-white placeholder-slate-500 outline-none resize-none"
+                  className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-700/80 focus:border-violet-500 text-xs text-slate-100 placeholder-slate-400 outline-none resize-none"
                 />
 
                 <button
@@ -1448,28 +1457,28 @@ export default function HqGrowthStudioPage() {
 
               <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
                 {memoryEntries.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-[#070A12] border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                  <div className="p-6 rounded-2xl bg-slate-900/70 border border-dashed border-slate-700/80 text-center text-xs text-slate-300">
                     Henüz performans kaydı yok. Yayınladığın içeriklerin sonuçlarını ekleyerek ajan ekibini eğit.
                   </div>
                 ) : (
                   memoryEntries.map((entry) => (
                     <div
                       key={entry.id}
-                      className="p-3 rounded-2xl bg-[#070A12] border border-slate-800 flex items-start justify-between gap-2.5"
+                      className="p-3 rounded-2xl bg-slate-900/70 border border-slate-700/80 flex items-start justify-between gap-2.5"
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/35 text-violet-300 text-[10px] font-bold">
                             {entry.channel}
                           </span>
-                          <span className="text-xs font-bold text-white truncate">
+                          <span className="text-xs font-bold text-slate-100 truncate">
                             {entry.topic}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                        <p className="text-[11px] text-slate-200 leading-relaxed">
                           {entry.resultNote}
                         </p>
-                        <div className="text-[10px] font-mono text-slate-500">
+                        <div className="text-[10px] font-mono text-slate-400">
                           {new Date(entry.createdAt).toLocaleDateString("tr-TR", {
                             day: "2-digit",
                             month: "short",
@@ -1481,7 +1490,7 @@ export default function HqGrowthStudioPage() {
                         type="button"
                         onClick={() => handleDeleteMemoryEntry(entry.id)}
                         title="Kaydı Sil"
-                        className="p-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 transition cursor-pointer shrink-0"
+                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 transition cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1497,19 +1506,19 @@ export default function HqGrowthStudioPage() {
         {activeTab === "automation" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Sol 7 sütun: Webhook Ayarları & Gönderim Günlüğü */}
-            <section className="lg:col-span-7 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+            <section className="lg:col-span-7 rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-4">
               <div className="space-y-1">
                 <h2 className="text-sm font-black text-white flex items-center gap-2">
                   <Link2 className="w-4 h-4 text-amber-400" />
                   <span>n8n / Make.com Webhook Bağlantısı</span>
                 </h2>
-                <p className="text-[11px] text-slate-400">
-                  Kendi n8n veya Make.com webhook URL&apos;ini buraya kaydet (<code className="text-amber-300">vocaship_hq_webhook_url</code>). Boş bırakırsan backend&apos;deki <code className="text-slate-300">HQ_AUTOMATION_WEBHOOK_URL</code> ortam değişkeni kullanılır.
+                <p className="text-[11px] text-slate-300">
+                  Kendi n8n veya Make.com webhook URL&apos;ini buraya kaydet (<code className="text-amber-300">vocaship_hq_webhook_url</code>). Boş bırakırsan backend&apos;deki <code className="text-slate-100">HQ_AUTOMATION_WEBHOOK_URL</code> ortam değişkeni kullanılır.
                 </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-[#070A12] border border-slate-800 space-y-3">
-                <label className="text-[11px] font-bold text-slate-300 block">
+              <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-700/80 space-y-3">
+                <label className="text-[11px] font-semibold tracking-wider text-slate-300 block">
                   Otomasyon Webhook URL (POST)
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -1518,7 +1527,7 @@ export default function HqGrowthStudioPage() {
                     value={webhookUrl}
                     onChange={(e) => setWebhookUrl(e.target.value)}
                     placeholder="https://hook.eu2.make.com/... veya https://n8n.domain.com/webhook/..."
-                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-amber-500 text-xs font-mono text-white placeholder-slate-500 outline-none"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#0F172A] border border-slate-700/80 focus:border-amber-500 text-xs font-mono text-slate-100 placeholder-slate-400 outline-none"
                   />
                   <button
                     type="button"
@@ -1565,7 +1574,7 @@ export default function HqGrowthStudioPage() {
                     <button
                       type="button"
                       onClick={() => handleSaveWebhookUrl("")}
-                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer"
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
                     >
                       Temizle
                     </button>
@@ -1587,11 +1596,11 @@ export default function HqGrowthStudioPage() {
 
               {/* Son Webhook Gönderimleri */}
               <div className="space-y-2">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Oturum Gönderim Günlüğü ({dispatchLogs.length})
                 </h3>
                 {dispatchLogs.length === 0 ? (
-                  <div className="p-5 rounded-2xl bg-[#070A12] border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                  <div className="p-5 rounded-2xl bg-slate-900/70 border border-dashed border-slate-700/80 text-center text-xs text-slate-300">
                     Henüz otomasyon gönderimi yapılmadı. Video Senaryosu veya Post kartlarındaki <strong>⚡ Otomasyona Gönder</strong> butonunu kullanın.
                   </div>
                 ) : (
@@ -1599,13 +1608,13 @@ export default function HqGrowthStudioPage() {
                     {dispatchLogs.map((item) => (
                       <div
                         key={item.id}
-                        className="p-3 rounded-xl bg-[#070A12] border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                        className="p-3 rounded-xl bg-slate-900/70 border border-slate-700/80 flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="font-bold text-white truncate">
+                          <div className="font-bold text-slate-100 truncate">
                             {item.label}
                           </div>
-                          <div className="text-[10px] font-mono text-slate-400">
+                          <div className="text-[10px] font-mono text-slate-300">
                             {item.channel} •{" "}
                             {new Date(item.dispatchedAt).toLocaleTimeString("tr-TR", {
                               hour: "2-digit",
@@ -1614,7 +1623,7 @@ export default function HqGrowthStudioPage() {
                             })}
                           </div>
                           {item.note && (
-                            <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                            <div className="text-[10px] text-slate-300 truncate mt-0.5">
                               {item.note}
                             </div>
                           )}
@@ -1636,27 +1645,27 @@ export default function HqGrowthStudioPage() {
             </section>
 
             {/* Sağ 5 sütun: Yerel FFmpeg 9:16 Reels/Shorts Şablon Kartı */}
-            <section className="lg:col-span-5 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+            <section className="lg:col-span-5 rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-4">
               <div className="space-y-1">
                 <h2 className="text-sm font-black text-white flex items-center gap-2">
                   <Terminal className="w-4 h-4 text-emerald-400" />
                   <span>Yerel FFmpeg 9:16 Reel Şablonu</span>
                 </h2>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
+                <p className="text-[11px] text-slate-300 leading-relaxed">
                   İndirdiğin Edge-TTS MP3 dosyası ile kısa ekran kaydını <code className="text-emerald-300">vocab-backend/scripts/make_reel.py</code> üzerinden 1080×1920 dikey Reels/Shorts videosuna tek komutta dönüştür.
                 </p>
               </div>
 
               {/* Komut 1: Ekran Kaydı + MP3 */}
-              <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-700/80 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
                     1. Ekran Kaydı + MP3 → 9:16 MP4
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleCopyText("ffmpeg-video", ffmpegWithVideoCmd)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                   >
                     {copiedId === "ffmpeg-video" ? (
                       <>
@@ -1671,21 +1680,21 @@ export default function HqGrowthStudioPage() {
                     )}
                   </button>
                 </div>
-                <pre className="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-all leading-relaxed bg-slate-950/90 p-2.5 rounded-xl border border-slate-800/80">
+                <pre className="text-[11px] font-mono text-slate-100 whitespace-pre-wrap break-all leading-relaxed bg-[#070A12] p-2.5 rounded-xl border border-slate-700/80">
                   {ffmpegWithVideoCmd}
                 </pre>
               </div>
 
               {/* Komut 2: Sadece MP3 + Koyu Stüdyo Tuvali */}
-              <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-700/80 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
                     2. Sadece MP3 (Videousuz Tuval)
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleCopyText("ffmpeg-canvas", ffmpegAudioOnlyCmd)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                   >
                     {copiedId === "ffmpeg-canvas" ? (
                       <>
@@ -1700,7 +1709,7 @@ export default function HqGrowthStudioPage() {
                     )}
                   </button>
                 </div>
-                <pre className="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-all leading-relaxed bg-slate-950/90 p-2.5 rounded-xl border border-slate-800/80">
+                <pre className="text-[11px] font-mono text-slate-100 whitespace-pre-wrap break-all leading-relaxed bg-[#070A12] p-2.5 rounded-xl border border-slate-700/80">
                   {ffmpegAudioOnlyCmd}
                 </pre>
               </div>
