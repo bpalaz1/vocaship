@@ -18,6 +18,7 @@ import {
   History,
   Crown,
   Sparkles,
+  ChevronDown,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -35,11 +36,19 @@ export const WALLET_UPDATED_EVENT = "vocaship_wallet_updated";
 
 export type WalletCurrency = "TRY" | "USD" | "EUR";
 
+export interface CurrencyBalanceEntry {
+  available?: number;
+  locked?: number;
+  available_balance?: number;
+  locked_balance?: number;
+}
+
 export interface WalletState {
   user_id: string;
   available_balance: number;
   locked_balance: number;
   currency: string;
+  balances?: Partial<Record<WalletCurrency | string, CurrencyBalanceEntry>>;
   updated_at?: string;
 }
 
@@ -117,8 +126,12 @@ export default function WalletTopUpModal({
   const [amountInput, setAmountInput] = useState<string>("");
 
   const [wallet, setWallet] = useState<WalletState | null>(null);
+  const [balancesByCurrency, setBalancesByCurrency] = useState<
+    Partial<Record<WalletCurrency, { available: number; locked: number }>> | null
+  >(null);
   const [transactions, setTransactions] = useState<WalletTransactionItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   // Pop-up ödeme akışı durumları (ana modalda inline kart alanı yoktur)
   const [openingCheckout, setOpeningCheckout] = useState(false);
@@ -147,6 +160,22 @@ export default function WalletTopUpModal({
           setWallet(data.wallet);
           dispatchWalletUpdated(data.wallet);
         }
+        const rawBalances = data?.balances || data?.wallet?.balances;
+        if (rawBalances && typeof rawBalances === "object") {
+          const parsed: Partial<Record<WalletCurrency, { available: number; locked: number }>> = {};
+          (["TRY", "USD", "EUR"] as WalletCurrency[]).forEach((curKey) => {
+            const entry = rawBalances[curKey] || rawBalances[curKey.toLowerCase()];
+            if (entry && typeof entry === "object") {
+              parsed[curKey] = {
+                available: Number(entry.available ?? entry.available_balance ?? 0) || 0,
+                locked: Number(entry.locked ?? entry.locked_balance ?? 0) || 0,
+              };
+            }
+          });
+          setBalancesByCurrency(Object.keys(parsed).length > 0 ? parsed : null);
+        } else {
+          setBalancesByCurrency(null);
+        }
         setTransactions(Array.isArray(data?.transactions) ? data.transactions : []);
       }
     } catch (err) {
@@ -163,6 +192,7 @@ export default function WalletTopUpModal({
       setIsTryPopupOpen(false);
       setTryPopupError(null);
       setOpeningCheckout(false);
+      setIsHistoryOpen(false);
       return;
     }
 
@@ -255,7 +285,24 @@ export default function WalletTopUpModal({
   const isAmountValid =
     Number.isFinite(parsedAmount) && parsedAmount > 0 && parsedAmount <= 100000;
   const curSymbol = getCurrencySymbol(selectedCurrency);
-  const balanceCurrency = wallet?.currency || selectedCurrency;
+  const primaryWalletCurrency: WalletCurrency = normalizeCurrency(
+    wallet?.currency || selectedCurrency
+  );
+  const hasMultiCurrencyBalances = Boolean(balancesByCurrency);
+  const selectedCurrencyEntry = balancesByCurrency?.[selectedCurrency];
+  const displayedAvailableBalance = hasMultiCurrencyBalances
+    ? Number(selectedCurrencyEntry?.available ?? 0)
+    : selectedCurrency === primaryWalletCurrency
+    ? Number(wallet?.available_balance ?? 0)
+    : 0;
+  const displayedLockedBalance = hasMultiCurrencyBalances
+    ? Number(selectedCurrencyEntry?.locked ?? 0)
+    : selectedCurrency === primaryWalletCurrency
+    ? Number(wallet?.locked_balance ?? 0)
+    : 0;
+  const showDifferentWalletCurrencyHint = Boolean(
+    wallet && !hasMultiCurrencyBalances && selectedCurrency !== primaryWalletCurrency
+  );
 
   const handleAmountChange = (rawVal: string) => {
     // Serbest rakam ve ondalık nokta/virgül girişi (tamamen silinebilir)
@@ -466,14 +513,14 @@ export default function WalletTopUpModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150 overflow-y-auto"
+        className="fixed inset-0 z-[130] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150 overflow-y-auto"
         onMouseDown={(e) => {
           if (e.target === e.currentTarget && !isTryPopupOpen) onClose();
         }}
       >
         <div
           data-testid="wallet-topup-modal"
-          className={`relative w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden my-auto ${
+          className={`relative w-full max-w-lg rounded-2xl sm:rounded-3xl border shadow-2xl overflow-hidden my-auto ${
             isDark
               ? "bg-slate-900 border-slate-800 text-slate-100"
               : "bg-white border-slate-300 text-slate-900"
@@ -482,21 +529,21 @@ export default function WalletTopUpModal({
         >
           {/* Başlık */}
           <div
-            className={`flex items-center justify-between px-5 sm:px-6 py-4 border-b ${
+            className={`flex items-center justify-between py-3 px-4 border-b ${
               isDark
                 ? "border-slate-800 bg-gradient-to-r from-indigo-950/60 via-slate-900 to-emerald-950/40"
                 : "border-slate-200 bg-gradient-to-r from-indigo-50 via-white to-emerald-50"
             }`}
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-600/25">
-                <Wallet className="w-5 h-5" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-600/25 shrink-0">
+                <Wallet className="w-4 h-4" />
               </div>
-              <div>
-                <h2 className={`text-base sm:text-lg font-black tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
+              <div className="min-w-0">
+                <h2 className={`text-sm sm:text-base font-black tracking-tight truncate ${isDark ? "text-white" : "text-slate-900"}`}>
                   {t("wallet_title", "VocaShip Cüzdan & Bakiye")}
                 </h2>
-                <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                <p className={`text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {t("wallet_modal_sub", "Tek tıkla ders & kulüp katılımı ve emanet güvencesi")}
                 </p>
               </div>
@@ -506,7 +553,7 @@ export default function WalletTopUpModal({
               type="button"
               onClick={onClose}
               aria-label={t("ev_close", "Kapat")}
-              className={`p-2 rounded-xl transition cursor-pointer ${
+              className={`p-1.5 rounded-xl transition cursor-pointer shrink-0 ${
                 isDark
                   ? "bg-slate-800 hover:bg-slate-700 text-slate-300"
                   : "bg-slate-200 hover:bg-slate-300 text-slate-700"
@@ -516,56 +563,77 @@ export default function WalletTopUpModal({
             </button>
           </div>
 
-          {/* Gövde */}
-          <div className="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
-            {/* Bakiye Özet Kartları */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div
-                className={`p-4 rounded-2xl border space-y-1 ${
-                  isDark
-                    ? "bg-emerald-950/30 border-emerald-500/35"
-                    : "bg-emerald-50 border-emerald-300"
-                }`}
-              >
-                <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
-                  <Wallet className="w-3.5 h-3.5" />
-                  <span>{t("wallet_available_balance", "Kullanılabilir Bakiye")}</span>
-                </span>
-                <div className={`text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
-                  {loading && !wallet
-                    ? "..."
-                    : formatWalletAmount(wallet?.available_balance ?? 0, balanceCurrency)}
+          {/* Gövde (Tek Ekrana Sığan Kompakt Düzen) */}
+          <div className="p-4 sm:p-5 space-y-3 max-h-[88vh] overflow-y-auto">
+            {/* Bakiye Özet Kartları (Seçili Para Birimine Senkronize) */}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div
+                  data-testid="wallet-available-card"
+                  className={`p-3 rounded-2xl border space-y-0.5 ${
+                    isDark
+                      ? "bg-emerald-950/30 border-emerald-500/35"
+                      : "bg-emerald-50 border-emerald-300"
+                  }`}
+                >
+                  <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
+                    <Wallet className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{t("wallet_available_balance", "Kullanılabilir Bakiye")}</span>
+                  </span>
+                  <div className={`text-xl sm:text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
+                    {loading && !wallet
+                      ? "..."
+                      : formatWalletAmount(displayedAvailableBalance, selectedCurrency)}
+                  </div>
+                </div>
+
+                <div
+                  data-testid="wallet-locked-card"
+                  className={`p-3 rounded-2xl border space-y-0.5 ${
+                    isDark
+                      ? "bg-amber-950/25 border-amber-500/35"
+                      : "bg-amber-50 border-amber-300"
+                  }`}
+                >
+                  <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isDark ? "text-amber-300" : "text-amber-800"}`}>
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{t("wallet_locked_balance", "Bloke Bakiye (Emanet)")}</span>
+                  </span>
+                  <div className={`text-xl sm:text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
+                    {loading && !wallet
+                      ? "..."
+                      : formatWalletAmount(displayedLockedBalance, selectedCurrency)}
+                  </div>
                 </div>
               </div>
 
-              <div
-                className={`p-4 rounded-2xl border space-y-1 ${
-                  isDark
-                    ? "bg-amber-950/25 border-amber-500/35"
-                    : "bg-amber-50 border-amber-300"
-                }`}
-              >
-                <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isDark ? "text-amber-300" : "text-amber-800"}`}>
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>{t("wallet_locked_balance", "Bloke Bakiye (Emanet)")}</span>
-                </span>
-                <div className={`text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
-                  {loading && !wallet
-                    ? "..."
-                    : formatWalletAmount(wallet?.locked_balance ?? 0, balanceCurrency)}
-                </div>
-              </div>
+              {showDifferentWalletCurrencyHint && (
+                <p className={`text-[10px] font-mono px-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                  {t(
+                    "wallet_other_currency_hint",
+                    "Mevcut cüzdan kuru ({currency}): {amount}",
+                    {
+                      currency: primaryWalletCurrency,
+                      amount: formatWalletAmount(
+                        wallet?.available_balance ?? 0,
+                        primaryWalletCurrency
+                      ),
+                    }
+                  )}
+                </p>
+              )}
             </div>
 
+            {/* Kompakt Escrow Bilgi Şeridi */}
             <div
-              className={`p-3 rounded-xl border text-[11px] flex items-start gap-2 ${
+              className={`py-2 px-3 rounded-xl border text-[11px] leading-snug flex items-center gap-2 ${
                 isDark
                   ? "bg-slate-950/70 border-slate-800 text-slate-300"
                   : "bg-slate-50 border-slate-200 text-slate-700"
               }`}
             >
-              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-              <span>
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span className="line-clamp-2">
                 {t(
                   "wallet_escrow_note",
                   "Ücretli ders ve kulüp kayıtlarında tutar oturum bitene kadar emanette bloke tutulur. Eğitmen katılmazsa veya oturum iptal edilirse tutar anında cüzdanınıza iade edilir."
@@ -573,10 +641,10 @@ export default function WalletTopUpModal({
               </span>
             </div>
 
-            {/* Para Birimi + Serbest Tutar Girişi (Sabit paket butonları ve inline kart alanı YOK) */}
+            {/* Para Birimi + Serbest Tutar Girişi */}
             <form
               onSubmit={handleOpenSecureCheckoutPopup}
-              className={`relative z-10 p-4 rounded-2xl border space-y-4 ${
+              className={`relative z-10 p-3.5 rounded-2xl border space-y-2.5 ${
                 isDark
                   ? "bg-slate-950/60 border-slate-800"
                   : "bg-slate-50 border-slate-200"
@@ -584,12 +652,12 @@ export default function WalletTopUpModal({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className={`text-xs font-extrabold flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
-                  <Plus className="w-4 h-4 text-indigo-500" />
+                  <Plus className="w-3.5 h-3.5 text-indigo-500" />
                   <span>{t("wallet_quick_topup", "Hızlı Bakiye Yükle")}</span>
                 </h3>
                 <span
                   data-testid="wallet-provider-badge"
-                  className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                     selectedCurrency === "TRY"
                       ? isDark
                         ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
@@ -604,7 +672,7 @@ export default function WalletTopUpModal({
               </div>
 
               {/* 1. Para Birimi Seçici: TRY (₺) | USD ($) | EUR (€) */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
                   {t("wallet_currency_label", "Para Birimi")}
                 </label>
@@ -616,9 +684,9 @@ export default function WalletTopUpModal({
                       setSelectedCurrency("TRY");
                       setToast(null);
                     }}
-                    className={`py-2.5 px-3 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
+                    className={`py-1.5 px-2.5 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
                       selectedCurrency === "TRY"
-                        ? "bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-600/25"
+                        ? "bg-emerald-600 border-emerald-500 text-white shadow-sm shadow-emerald-600/25"
                         : isDark
                         ? "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white"
                         : "bg-white border-slate-300 text-slate-800 hover:border-emerald-400"
@@ -634,9 +702,9 @@ export default function WalletTopUpModal({
                       setSelectedCurrency("USD");
                       setToast(null);
                     }}
-                    className={`py-2.5 px-3 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
+                    className={`py-1.5 px-2.5 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
                       selectedCurrency === "USD"
-                        ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/25"
+                        ? "bg-indigo-600 border-indigo-500 text-white shadow-sm shadow-indigo-600/25"
                         : isDark
                         ? "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white"
                         : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400"
@@ -652,9 +720,9 @@ export default function WalletTopUpModal({
                       setSelectedCurrency("EUR");
                       setToast(null);
                     }}
-                    className={`py-2.5 px-3 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
+                    className={`py-1.5 px-2.5 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
                       selectedCurrency === "EUR"
-                        ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-600/25"
+                        ? "bg-indigo-600 border-indigo-500 text-white shadow-sm shadow-indigo-600/25"
                         : isDark
                         ? "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white"
                         : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400"
@@ -666,7 +734,7 @@ export default function WalletTopUpModal({
               </div>
 
               {/* 2. Serbest Tutar Girişi */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
                   {t("wallet_custom_amount", "Yüklenecek Tutar")} ({selectedCurrency})
                 </label>
@@ -678,14 +746,14 @@ export default function WalletTopUpModal({
                     value={amountInput}
                     onChange={(e) => handleAmountChange(e.target.value)}
                     placeholder={t("wallet_amount_placeholder", "Örn: 120 veya 250.50")}
-                    className={`w-full px-3.5 py-3 pr-12 rounded-xl border text-base font-mono font-bold focus:outline-none focus:border-indigo-500 ${
+                    className={`w-full px-3 py-2.5 pr-10 rounded-xl border text-sm font-mono font-bold focus:outline-none focus:border-indigo-500 ${
                       isDark
                         ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
                         : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
                     }`}
                   />
                   <span
-                    className={`pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-base font-black font-mono ${
+                    className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-black font-mono ${
                       isDark ? "text-slate-300" : "text-slate-600"
                     }`}
                   >
@@ -695,7 +763,7 @@ export default function WalletTopUpModal({
               </div>
 
               <p className={`text-[11px] flex items-center gap-1.5 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                <Lock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <Lock className="w-3 h-3 text-emerald-500 shrink-0" />
                 <span>
                   {selectedCurrency === "TRY"
                     ? t("wallet_card_popup_hint", "Kart bilgileri yalnızca güvenli ödeme penceresinde girilir.")
@@ -705,7 +773,7 @@ export default function WalletTopUpModal({
 
               {toast && (
                 <div
-                  className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                  className={`p-2.5 rounded-xl text-xs font-bold flex items-center gap-2 ${
                     toast.type === "success"
                       ? "bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
                       : "bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300"
@@ -724,7 +792,7 @@ export default function WalletTopUpModal({
               <button
                 type="submit"
                 disabled={openingCheckout || !isAmountValid}
-                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
               >
                 {openingCheckout ? (
                   <>
@@ -733,7 +801,7 @@ export default function WalletTopUpModal({
                   </>
                 ) : (
                   <>
-                    <Lock className="w-4 h-4 shrink-0" />
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       {t("wallet_open_payment_btn", "Güvenli Ödeme Penceresini Aç")}
                       {isAmountValid ? ` (${formatWalletAmount(parsedAmount, selectedCurrency)})` : ""}
@@ -743,68 +811,106 @@ export default function WalletTopUpModal({
               </button>
             </form>
 
-            {/* Son İşlem Geçmişi */}
-            <div className="space-y-2.5">
-              <h3 className={`text-xs font-extrabold flex items-center gap-1.5 ${isDark ? "text-slate-200" : "text-slate-800"}`}>
-                <History className="w-3.5 h-3.5 text-indigo-500" />
-                <span>{t("wallet_history_title", "Son Cüzdan Hareketleri")}</span>
-              </h3>
+            {/* Son İşlem Geçmişi (Açılır/Kapanır — Varsayılan Kapalı) */}
+            <div
+              className={`rounded-2xl border overflow-hidden ${
+                isDark
+                  ? "bg-slate-950/50 border-slate-800"
+                  : "bg-slate-50 border-slate-200"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setIsHistoryOpen((prev) => !prev)}
+                className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-extrabold transition cursor-pointer ${
+                  isDark
+                    ? "text-slate-200 hover:bg-slate-900/70"
+                    : "text-slate-800 hover:bg-slate-100/80"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <History className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span>{t("wallet_history_title", "Son Cüzdan Hareketleri")}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                      isDark
+                        ? "bg-slate-800 text-slate-300"
+                        : "bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {transactions.length}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-150 ${
+                    isHistoryOpen ? "rotate-180" : ""
+                  } ${isDark ? "text-slate-400" : "text-slate-500"}`}
+                />
+              </button>
 
-              {transactions.length === 0 ? (
+              {isHistoryOpen && (
                 <div
-                  className={`p-4 rounded-2xl border border-dashed text-center text-xs ${
-                    isDark
-                      ? "bg-slate-950/40 border-slate-800 text-slate-400"
-                      : "bg-slate-50 border-slate-300 text-slate-500"
+                  className={`px-3 pb-3 pt-1 border-t ${
+                    isDark ? "border-slate-800/80" : "border-slate-200"
                   }`}
                 >
-                  {t("wallet_history_empty", "Henüz bir cüzdan hareketi bulunmuyor.")}
-                </div>
-              ) : (
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                  {transactions.map((tx) => {
-                    const meta = renderTxBadge(tx);
-                    const dtLabel = tx.created_at
-                      ? new Date(tx.created_at).toLocaleString(language === "tr" ? "tr-TR" : language, {
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })
-                      : "";
-                    return (
-                      <div
-                        key={tx.id}
-                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${
-                          isDark
-                            ? "bg-slate-950/70 border-slate-800/80"
-                            : "bg-white border-slate-200"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                  {transactions.length === 0 ? (
+                    <div
+                      className={`p-3 rounded-xl border border-dashed text-center text-xs ${
+                        isDark
+                          ? "bg-slate-950/40 border-slate-800 text-slate-400"
+                          : "bg-white border-slate-300 text-slate-500"
+                      }`}
+                    >
+                      {t("wallet_history_empty", "Henüz bir cüzdan hareketi bulunmuyor.")}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                      {transactions.map((tx) => {
+                        const meta = renderTxBadge(tx);
+                        const dtLabel = tx.created_at
+                          ? new Date(tx.created_at).toLocaleString(language === "tr" ? "tr-TR" : language, {
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : "";
+                        return (
                           <div
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                              isDark ? "bg-slate-900" : "bg-slate-100"
+                            key={tx.id}
+                            className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                              isDark
+                                ? "bg-slate-900/80 border-slate-800/80"
+                                : "bg-white border-slate-200"
                             }`}
                           >
-                            {meta.icon}
-                          </div>
-                          <div className="min-w-0">
-                            <div className={`font-bold truncate ${isDark ? "text-slate-100" : "text-slate-900"}`}>
-                              {tx.description || meta.label}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div
+                                className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                                  isDark ? "bg-slate-950" : "bg-slate-100"
+                                }`}
+                              >
+                                {meta.icon}
+                              </div>
+                              <div className="min-w-0">
+                                <div className={`font-bold truncate ${isDark ? "text-slate-100" : "text-slate-900"}`}>
+                                  {tx.description || meta.label}
+                                </div>
+                                <div className={`text-[10px] ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                                  {dtLabel}
+                                </div>
+                              </div>
                             </div>
-                            <div className={`text-[10px] ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-                              {dtLabel}
-                            </div>
+                            <span className={`font-mono font-black shrink-0 tabular-nums ${meta.color}`}>
+                              {meta.sign}
+                              {formatWalletAmount(tx.amount, tx.currency)}
+                            </span>
                           </div>
-                        </div>
-                        <span className={`font-mono font-black shrink-0 tabular-nums ${meta.color}`}>
-                          {meta.sign}
-                          {formatWalletAmount(tx.amount, tx.currency)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

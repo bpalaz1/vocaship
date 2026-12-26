@@ -2482,6 +2482,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Lo sconto invito può essere usato una sola volta al primo pagamento PRO.",
     ru: "Скидку по приглашению можно использовать только один раз при первой оплате PRO.",
   },
+  wallet_other_currency_hint: {
+    tr: "Mevcut cüzdan kuru ({currency}): {amount}",
+    en: "Active wallet currency ({currency}): {amount}",
+    de: "Aktive Wallet-Währung ({currency}): {amount}",
+    es: "Moneda actual de la cartera ({currency}): {amount}",
+    fr: "Devise actuelle du portefeuille ({currency}) : {amount}",
+    it: "Valuta attuale del portafoglio ({currency}): {amount}",
+    ru: "Текущая валюта кошелька ({currency}): {amount}",
+  },
   ref_rate_monthly: {
     tr: "Aylık PRO: %30",
     en: "Monthly PRO: 30%",
