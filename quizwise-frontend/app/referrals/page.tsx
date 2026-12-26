@@ -64,6 +64,17 @@ interface ReferralSummary {
   referrals: ReferralItem[];
 }
 
+type ReferralCurrency = "TRY" | "USD" | "EUR";
+
+const REFERRAL_REWARD_BY_CURRENCY: Record<
+  ReferralCurrency,
+  { discountLabel: string; commissionLabel: string }
+> = {
+  TRY: { discountLabel: "14,90 ₺", commissionLabel: "40,23 ₺" },
+  USD: { discountLabel: "$0,80", commissionLabel: "$2,16" },
+  EUR: { discountLabel: "€0,80", commissionLabel: "€2,16" },
+};
+
 export default function ReferralsPage() {
   const { user, isGuest, openAuthModal } = useAuth();
   const { userProfile, setIsSettingsModalOpen, setSettingsInitialTab } = useProfile();
@@ -120,7 +131,14 @@ export default function ReferralsPage() {
     void loadSummary();
   }, [loadSummary]);
 
-  const activeCurrency = summary?.currency || preferredCurrency;
+  const activeCurrency: ReferralCurrency = (() => {
+    const raw = String(summary?.currency || preferredCurrency || "USD")
+      .trim()
+      .toUpperCase();
+    if (raw === "TRY" || raw === "EUR" || raw === "USD") return raw;
+    return "USD";
+  })();
+  const activeReward = REFERRAL_REWARD_BY_CURRENCY[activeCurrency];
   const minThreshold =
     summary?.min_withdrawal_threshold ??
     (activeCurrency === "TRY" ? 300 : 20);
@@ -390,10 +408,10 @@ export default function ReferralsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
-                {t("ref_badge_referrer_reward", "Davet Edene: Aylık Ücretin %30'u")} (40,23 TL / $2,16)
+                {t("ref_badge_referrer_reward", "Davet Edene: %30")} ({activeReward.commissionLabel})
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300">
-                {t("ref_badge_invitee_discount", "Arkadaşına: Aylık Ücretin %10'u İndirim")} (14,90 TL / $0,80)
+                {t("ref_badge_invitee_discount", "Arkadaşına: %10 İndirim")} ({activeReward.discountLabel})
               </span>
             </div>
           </div>
