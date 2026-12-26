@@ -24,6 +24,10 @@ import {
   Globe2,
   Mic,
   ArrowLeft,
+  Zap,
+  Terminal,
+  Send,
+  Link2,
 } from "lucide-react";
 import { API_BASE } from "../config";
 import { useAuth, getAuthToken } from "../context/AuthContext";
@@ -31,6 +35,7 @@ import { useAuth, getAuthToken } from "../context/AuthContext";
 const ADMIN_EMAIL = "bpalaz1@gmail.com";
 const MEMORY_STORAGE_KEY = "vocaship_hq_growth_memory";
 const LAST_CAMPAIGN_STORAGE_KEY = "vocaship_hq_last_campaign";
+const WEBHOOK_URL_STORAGE_KEY = "vocaship_hq_webhook_url";
 
 type TargetAudience = "students" | "teachers" | "professionals" | "global";
 type ChannelType =
@@ -40,7 +45,7 @@ type ChannelType =
   | "teacher_outreach"
   | "product_hunt_reddit";
 type StudioLanguage = "tr" | "en";
-type StudioTab = "video" | "outreach" | "memory";
+type StudioTab = "video" | "outreach" | "memory" | "automation";
 
 interface VideoScriptItem {
   id: string;
@@ -104,6 +109,16 @@ interface GrowthMemoryEntry {
   createdAt: string;
 }
 
+interface DispatchLogItem {
+  id: string;
+  label: string;
+  channel: string;
+  ok: boolean;
+  statusCode: number;
+  dispatchedAt: string;
+  note?: string;
+}
+
 const VOICE_OPTIONS: Record<StudioLanguage, Array<{ value: string; label: string }>> = {
   tr: [
     { value: "tr-TR-EmelNeural", label: "Emel (Kadın • TR)" },
@@ -155,6 +170,15 @@ export default function HqGrowthStudioPage() {
   const [memChannel, setMemChannel] = useState<string>("Reels / TikTok");
   const [memResultNote, setMemResultNote] = useState<string>("");
 
+  // Otomasyon & Webhook State'leri
+  const [webhookUrl, setWebhookUrl] = useState<string>("");
+  const [webhookSavedFlag, setWebhookSavedFlag] = useState<boolean>(false);
+  const [dispatchingMap, setDispatchingMap] = useState<Record<string, boolean>>({});
+  const [dispatchStatusMap, setDispatchStatusMap] = useState<
+    Record<string, { ok: boolean; text: string }>
+  >({});
+  const [dispatchLogs, setDispatchLogs] = useState<DispatchLogItem[]>([]);
+
   // Dil değişince varsayılan sesi uyarla
   useEffect(() => {
     const validList = VOICE_OPTIONS[studioLang].map((v) => v.value);
@@ -179,6 +203,10 @@ export default function HqGrowthStudioPage() {
         if (parsedLast && Array.isArray(parsedLast.video_scripts)) {
           setCampaign(parsedLast);
         }
+      }
+      const savedWebhook = localStorage.getItem(WEBHOOK_URL_STORAGE_KEY);
+      if (savedWebhook) {
+        setWebhookUrl(savedWebhook);
       }
     } catch {}
   }, []);
@@ -378,6 +406,142 @@ export default function HqGrowthStudioPage() {
   const handleDeleteMemoryEntry = (id: string) => {
     persistMemory(memoryEntries.filter((m) => m.id !== id));
   };
+
+  const handleSaveWebhookUrl = (nextUrl: string) => {
+    setWebhookUrl(nextUrl);
+    try {
+      const cleaned = nextUrl.trim();
+      if (cleaned) {
+        localStorage.setItem(WEBHOOK_URL_STORAGE_KEY, cleaned);
+      } else {
+        localStorage.removeItem(WEBHOOK_URL_STORAGE_KEY);
+      }
+      setWebhookSavedFlag(true);
+      setTimeout(() => setWebhookSavedFlag(false), 1800);
+    } catch {}
+  };
+
+  const handleDispatchWebhook = async (
+    key: string,
+    label: string,
+    payload: {
+      hook: string;
+      voiceover_text: string;
+      cta: string;
+      channel: string;
+      language: string;
+      title?: string;
+      kind?: string;
+      hashtags?: string[];
+    }
+  ) => {
+    setDispatchingMap((prev) => ({ ...prev, [key]: true }));
+    setDispatchStatusMap((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+
+    try {
+      const token = getAuthToken();
+      if (!token) {
+        throw new Error("Admin oturum anahtarı bulunamadı.");
+      }
+
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const url = cleanBase.endsWith("/api/v1")
+        ? `${cleanBase}/hq/dispatch-webhook`
+        : `${cleanBase}/api/v1/hq/dispatch-webhook`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          webhook_url: webhookUrl.trim() || undefined,
+          payload: {
+            ...payload,
+            timestamp: new Date().toISOString(),
+          },
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errText =
+          typeof data?.detail === "string"
+            ? data.detail
+            : "Webhook gönderilemedi. Otomasyon sekmesinden URL girin.";
+        setDispatchStatusMap((prev) => ({
+          ...prev,
+          [key]: { ok: false, text: errText },
+        }));
+        setDispatchLogs((prev) =>
+          [
+            {
+              id: `log-${Date.now()}`,
+              label,
+              channel: payload.channel,
+              ok: false,
+              statusCode: res.status,
+              dispatchedAt: new Date().toISOString(),
+              note: errText,
+            },
+            ...prev,
+          ].slice(0, 15)
+        );
+        return;
+      }
+
+      const isOk = Boolean(data?.ok);
+      const statusCode = Number(data?.status_code || res.status);
+      const msg = isOk
+        ? `Otomasyona gönderildi (HTTP ${statusCode})`
+        : `Webhook yanıt verdi (HTTP ${statusCode})`;
+
+      setDispatchStatusMap((prev) => ({
+        ...prev,
+        [key]: { ok: isOk, text: msg },
+      }));
+      setDispatchLogs((prev) =>
+        [
+          {
+            id: `log-${Date.now()}`,
+            label,
+            channel: payload.channel,
+            ok: isOk,
+            statusCode,
+            dispatchedAt: data?.dispatched_at || new Date().toISOString(),
+            note: data?.response_preview || undefined,
+          },
+          ...prev,
+        ].slice(0, 15)
+      );
+    } catch (err: any) {
+      const msg = err?.message || "Otomasyon bağlantısı başarısız.";
+      setDispatchStatusMap((prev) => ({
+        ...prev,
+        [key]: { ok: false, text: msg },
+      }));
+    } finally {
+      setDispatchingMap((prev) => ({ ...prev, [key]: false }));
+    }
+  };
+
+  const sampleScript = campaign?.video_scripts?.[0];
+  const ffmpegWithVideoCmd = useMemo(() => {
+    const hookVal = (sampleScript?.hook || "İngilizce kelimeleri 3 günde unutma!").replace(/"/g, '\\"');
+    const ctaVal = (sampleScript?.cta || "vocaship.com").replace(/"/g, '\\"');
+    return `python scripts/make_reel.py --audio vocaship-script-1.mp3 --video ekran_kaydi.mp4 --hook "${hookVal}" --cta "${ctaVal}" --out vocaship_reel_1.mp4`;
+  }, [sampleScript]);
+
+  const ffmpegAudioOnlyCmd = useMemo(() => {
+    const hookVal = (sampleScript?.hook || "İngilizce kelimeleri 3 günde unutma!").replace(/"/g, '\\"');
+    const ctaVal = (sampleScript?.cta || "vocaship.com").replace(/"/g, '\\"');
+    return `python scripts/make_reel.py --audio vocaship-script-1.mp3 --hook "${hookVal}" --cta "${ctaVal}" --out vocaship_reel_canvas.mp4`;
+  }, [sampleScript]);
 
   // Yükleniyor durumu
   if (isLoading || !isAuthReady) {
@@ -642,6 +806,30 @@ export default function HqGrowthStudioPage() {
               {memoryEntries.length}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("automation")}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
+              activeTab === "automation"
+                ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/25"
+                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+            }`}
+          >
+            <Zap className="w-4 h-4" />
+            <span>⚡ Otomasyon & Yayın</span>
+            {webhookUrl.trim() ? (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                  activeTab === "automation"
+                    ? "bg-slate-950/20 text-slate-950"
+                    : "bg-emerald-500/20 text-emerald-300"
+                }`}
+              >
+                Bağlı
+              </span>
+            ) : null}
+          </button>
         </div>
 
         {/* SEKME 1: VIDEO & SES STÜDYOSU */}
@@ -771,6 +959,47 @@ export default function HqGrowthStudioPage() {
                             )}
                           </button>
                         </div>
+
+                        <button
+                          type="button"
+                          disabled={Boolean(dispatchingMap[key])}
+                          onClick={() =>
+                            void handleDispatchWebhook(key, script.title, {
+                              hook: script.hook,
+                              voiceover_text: script.voiceover_text,
+                              cta: script.cta || "vocaship.com",
+                              channel: "reels_tiktok",
+                              language: studioLang,
+                              title: script.title,
+                              kind: "video_script",
+                            })
+                          }
+                          className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 disabled:opacity-50 text-amber-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          {dispatchingMap[key] ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Gönderiliyor...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Zap className="w-3.5 h-3.5" />
+                              <span>Otomasyona Gönder</span>
+                            </>
+                          )}
+                        </button>
+
+                        {dispatchStatusMap[key] && (
+                          <p
+                            className={`text-[11px] font-semibold rounded-lg px-2.5 py-1.5 border ${
+                              dispatchStatusMap[key].ok
+                                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                                : "bg-rose-500/15 border-rose-500/35 text-rose-300"
+                            }`}
+                          >
+                            {dispatchStatusMap[key].text}
+                          </p>
+                        )}
 
                         {audioErr && (
                           <p className="text-[11px] font-semibold text-rose-300 bg-rose-500/15 border border-rose-500/35 rounded-lg px-2.5 py-1.5">
@@ -1008,23 +1237,69 @@ export default function HqGrowthStudioPage() {
                           </div>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyText(key, fullCopy)}
-                          className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                        >
-                          {copiedId === key ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-300" />
-                              <span>Post Kopyalandı</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Postu Kopyala</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyText(key, fullCopy)}
+                            className="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            {copiedId === key ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-300" />
+                                <span>Post Kopyalandı</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Postu Kopyala</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={Boolean(dispatchingMap[key])}
+                            onClick={() =>
+                              void handleDispatchWebhook(key, post.headline, {
+                                hook: post.headline,
+                                voiceover_text: fullCopy,
+                                cta: "vocaship.com",
+                                channel: post.platform.toLowerCase().includes("linkedin")
+                                  ? "linkedin"
+                                  : "product_hunt_reddit",
+                                language: studioLang,
+                                title: post.headline,
+                                kind: "social_post",
+                                hashtags: post.hashtags,
+                              })
+                            }
+                            className="py-2.5 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 disabled:opacity-50 text-amber-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            {dispatchingMap[key] ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Gönderiliyor...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Zap className="w-3.5 h-3.5" />
+                                <span>Otomasyona Gönder</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {dispatchStatusMap[key] && (
+                          <p
+                            className={`text-[11px] font-semibold rounded-lg px-2.5 py-1.5 border ${
+                              dispatchStatusMap[key].ok
+                                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                                : "bg-rose-500/15 border-rose-500/35 text-rose-300"
+                            }`}
+                          >
+                            {dispatchStatusMap[key].text}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
@@ -1213,6 +1488,235 @@ export default function HqGrowthStudioPage() {
                     </div>
                   ))
                 )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* SEKME 4: OTOMASYON & YAYIN (n8n / Make.com + Yerel FFmpeg Şablonu) */}
+        {activeTab === "automation" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Sol 7 sütun: Webhook Ayarları & Gönderim Günlüğü */}
+            <section className="lg:col-span-7 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-sm font-black text-white flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-amber-400" />
+                  <span>n8n / Make.com Webhook Bağlantısı</span>
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Kendi n8n veya Make.com webhook URL&apos;ini buraya kaydet (<code className="text-amber-300">vocaship_hq_webhook_url</code>). Boş bırakırsan backend&apos;deki <code className="text-slate-300">HQ_AUTOMATION_WEBHOOK_URL</code> ortam değişkeni kullanılır.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#070A12] border border-slate-800 space-y-3">
+                <label className="text-[11px] font-bold text-slate-300 block">
+                  Otomasyon Webhook URL (POST)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={webhookUrl}
+                    onChange={(e) => setWebhookUrl(e.target.value)}
+                    placeholder="https://hook.eu2.make.com/... veya https://n8n.domain.com/webhook/..."
+                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-amber-500 text-xs font-mono text-white placeholder-slate-500 outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSaveWebhookUrl(webhookUrl)}
+                    className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition cursor-pointer whitespace-nowrap"
+                  >
+                    {webhookSavedFlag ? "✓ Kaydedildi" : "URL'yi Kaydet"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={Boolean(dispatchingMap["webhook-test"])}
+                    onClick={() =>
+                      void handleDispatchWebhook("webhook-test", "Test Sinyali", {
+                        hook: sampleScript?.hook || "VocaShip HQ Webhook Test Sinyali",
+                        voiceover_text:
+                          sampleScript?.voiceover_text ||
+                          "Bu mesaj VocaShip HQ Otomasyon & Yayın sekmesinden test amaçlı gönderildi.",
+                        cta: sampleScript?.cta || "vocaship.com",
+                        channel: channel === "all" ? "reels_tiktok" : channel,
+                        language: studioLang,
+                        title: sampleScript?.title || "HQ Webhook Test",
+                        kind: "test_ping",
+                      })
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    {dispatchingMap["webhook-test"] ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Gönderiliyor...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Test Payload Gönder</span>
+                      </>
+                    )}
+                  </button>
+
+                  {webhookUrl && (
+                    <button
+                      type="button"
+                      onClick={() => handleSaveWebhookUrl("")}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer"
+                    >
+                      Temizle
+                    </button>
+                  )}
+                </div>
+
+                {dispatchStatusMap["webhook-test"] && (
+                  <p
+                    className={`text-xs font-semibold rounded-xl px-3 py-2 border ${
+                      dispatchStatusMap["webhook-test"].ok
+                        ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                        : "bg-rose-500/15 border-rose-500/35 text-rose-300"
+                    }`}
+                  >
+                    {dispatchStatusMap["webhook-test"].text}
+                  </p>
+                )}
+              </div>
+
+              {/* Son Webhook Gönderimleri */}
+              <div className="space-y-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                  Oturum Gönderim Günlüğü ({dispatchLogs.length})
+                </h3>
+                {dispatchLogs.length === 0 ? (
+                  <div className="p-5 rounded-2xl bg-[#070A12] border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                    Henüz otomasyon gönderimi yapılmadı. Video Senaryosu veya Post kartlarındaki <strong>⚡ Otomasyona Gönder</strong> butonunu kullanın.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {dispatchLogs.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl bg-[#070A12] border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-white truncate">
+                            {item.label}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-400">
+                            {item.channel} •{" "}
+                            {new Date(item.dispatchedAt).toLocaleTimeString("tr-TR", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              second: "2-digit",
+                            })}
+                          </div>
+                          {item.note && (
+                            <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                              {item.note}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-black shrink-0 ${
+                            item.ok
+                              ? "bg-emerald-500/15 border border-emerald-500/35 text-emerald-300"
+                              : "bg-rose-500/15 border border-rose-500/35 text-rose-300"
+                          }`}
+                        >
+                          HTTP {item.statusCode}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Sağ 5 sütun: Yerel FFmpeg 9:16 Reels/Shorts Şablon Kartı */}
+            <section className="lg:col-span-5 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-sm font-black text-white flex items-center gap-2">
+                  <Terminal className="w-4 h-4 text-emerald-400" />
+                  <span>Yerel FFmpeg 9:16 Reel Şablonu</span>
+                </h2>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  İndirdiğin Edge-TTS MP3 dosyası ile kısa ekran kaydını <code className="text-emerald-300">vocab-backend/scripts/make_reel.py</code> üzerinden 1080×1920 dikey Reels/Shorts videosuna tek komutta dönüştür.
+                </p>
+              </div>
+
+              {/* Komut 1: Ekran Kaydı + MP3 */}
+              <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                    1. Ekran Kaydı + MP3 → 9:16 MP4
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyText("ffmpeg-video", ffmpegWithVideoCmd)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedId === "ffmpeg-video" ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        <span>Kopyalandı</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Kopyala</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-all leading-relaxed bg-slate-950/90 p-2.5 rounded-xl border border-slate-800/80">
+                  {ffmpegWithVideoCmd}
+                </pre>
+              </div>
+
+              {/* Komut 2: Sadece MP3 + Koyu Stüdyo Tuvali */}
+              <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">
+                    2. Sadece MP3 (Videousuz Tuval)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyText("ffmpeg-canvas", ffmpegAudioOnlyCmd)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedId === "ffmpeg-canvas" ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        <span>Kopyalandı</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Kopyala</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-all leading-relaxed bg-slate-950/90 p-2.5 rounded-xl border border-slate-800/80">
+                  {ffmpegAudioOnlyCmd}
+                </pre>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 text-[11px] text-indigo-200 space-y-1">
+                <div className="font-bold">Webhook JSON Şeması:</div>
+                <pre className="text-[10px] font-mono text-indigo-100/90 whitespace-pre-wrap">
+{`{
+  "hook": "...",
+  "voiceover_text": "...",
+  "cta": "vocaship.com",
+  "channel": "reels_tiktok | linkedin | ...",
+  "language": "tr | en",
+  "timestamp": "ISO-8601"
+}`}
+                </pre>
               </div>
             </section>
           </div>

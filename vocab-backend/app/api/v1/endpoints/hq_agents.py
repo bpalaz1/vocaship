@@ -6,10 +6,12 @@ VocaShip HQ - AI Büyüme & Medya Stüdyosu (Yalnızca Admin)
 from datetime import datetime, timezone
 import json
 import logging
+import os
 import re
 from typing import Any, Dict, List, Literal, Optional
 
 import edge_tts
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
@@ -37,6 +39,23 @@ class HqVoiceoverRequest(BaseModel):
     voice: Optional[str] = None
     language: Literal["tr", "en"] = "tr"
     rate: Optional[str] = "+0%"
+
+
+class HqDispatchWebhookPayload(BaseModel):
+    hook: str = ""
+    voiceover_text: str = ""
+    cta: str = "vocaship.com"
+    channel: str = "reels_tiktok"
+    language: str = "tr"
+    timestamp: Optional[str] = None
+    title: Optional[str] = None
+    kind: Optional[str] = None
+    hashtags: Optional[List[str]] = None
+
+
+class HqDispatchWebhookRequest(BaseModel):
+    webhook_url: Optional[str] = None
+    payload: HqDispatchWebhookPayload
 
 
 def _extract_json_object(raw_text: str) -> Dict[str, Any]:
@@ -643,3 +662,63 @@ async def generate_hq_voiceover(
             "X-HQ-Voice": resolved_voice,
         },
     )
+
+
+@router.post("/dispatch-webhook", status_code=status.HTTP_200_OK)
+async def dispatch_hq_webhook(
+    req: HqDispatchWebhookRequest,
+    _admin_user: dict = Depends(require_admin),
+):
+    """
+    Yalnızca Admin: Üretilen kampanya/senaryo/post verisini dış otomasyon aracına
+    (n8n, Make.com vb.) HTTP POST ile iletir.
+    """
+    target_url = (req.webhook_url or "").strip() or (
+        os.getenv("HQ_AUTOMATION_WEBHOOK_URL") or ""
+    ).strip()
+    if not target_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Webhook URL boş. Panelden n8n/Make.com webhook adresini girin veya HQ_AUTOMATION_WEBHOOK_URL tanımlayın.",
+        )
+    if not (target_url.startswith("https://") or target_url.startswith("http://")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Webhook URL http:// veya https:// ile başlamalıdır.",
+        )
+
+    body_dict = req.payload.model_dump()
+    if not body_dict.get("timestamp"):
+        body_dict["timestamp"] = datetime.now(timezone.utc).isoformat()
+    body_dict["source"] = "vocaship_hq"
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            resp = await client.post(
+                target_url,
+                json=body_dict,
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "VocaShip-HQ-Dispatcher/1.0",
+                },
+            )
+    except httpx.TimeoutException:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Webhook hedefi 15 saniye içinde yanıt vermedi.",
+        )
+    except httpx.RequestError as exc:
+        logger.warning(f"[HQ Webhook] Request error ({target_url}): {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Webhook bağlantısı kurulamadı: {exc}",
+        )
+
+    is_ok = 200 <= resp.status_code < 300
+    return {
+        "ok": is_ok,
+        "status_code": resp.status_code,
+        "target_url": target_url,
+        "dispatched_at": datetime.now(timezone.utc).isoformat(),
+        "response_preview": (resp.text or "")[:300],
+    }
