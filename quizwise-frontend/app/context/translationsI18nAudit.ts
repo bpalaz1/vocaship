@@ -51,6 +51,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Studio Crescita IA (HQ)",
     ru: "ИИ-студия роста (HQ)",
   },
+  nav_admin_boardroom: {
+    tr: "Yönetim Kurulu (AI Boardroom)",
+    en: "AI Boardroom",
+    de: "KI-Vorstand (Boardroom)",
+    es: "Junta Directiva IA (Boardroom)",
+    fr: "Conseil IA (Boardroom)",
+    it: "Consiglio IA (Boardroom)",
+    ru: "Совет директоров ИИ (Boardroom)",
+  },
 
   // =========================================================================
   // 2. COMMON ACTIONS

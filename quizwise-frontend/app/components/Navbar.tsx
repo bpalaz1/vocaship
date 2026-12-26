@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Globe2,
   Sparkles,
+  Landmark,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import LanguageSelector from "./LanguageSelector";
@@ -495,6 +496,14 @@ export default function Navbar() {
                           >
                             <Sparkles className="w-3.5 h-3.5 shrink-0 text-indigo-300" />
                             <span>{t("nav_admin_hq", "AI Büyüme & Medya Stüdyosu (HQ)")}</span>
+                          </Link>
+                          <Link
+                            href="/boardroom"
+                            onClick={() => setIsUserDropdownOpen(false)}
+                            className="w-full px-3 py-2.5 rounded-xl bg-fuchsia-500/10 hover:bg-fuchsia-500/20 border border-fuchsia-500/25 text-xs font-black text-fuchsia-300 hover:text-fuchsia-200 transition flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Landmark className="w-3.5 h-3.5 shrink-0 text-fuchsia-300" />
+                            <span>{t("nav_admin_boardroom", "Yönetim Kurulu (AI Boardroom)")}</span>
                           </Link>
                         </div>
                       )}

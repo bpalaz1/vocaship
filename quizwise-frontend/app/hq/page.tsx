@@ -28,11 +28,6 @@ import {
   Terminal,
   Send,
   Link2,
-  Landmark,
-  TrendingUp,
-  Cpu,
-  Briefcase,
-  Crown,
 } from "lucide-react";
 import { API_BASE } from "../config";
 import { useAuth, getAuthToken } from "../context/AuthContext";
@@ -41,7 +36,6 @@ const ADMIN_EMAIL = "bpalaz1@gmail.com";
 const MEMORY_STORAGE_KEY = "vocaship_hq_growth_memory";
 const LAST_CAMPAIGN_STORAGE_KEY = "vocaship_hq_last_campaign";
 const WEBHOOK_URL_STORAGE_KEY = "vocaship_hq_webhook_url";
-const LAST_BOARDROOM_STORAGE_KEY = "vocaship_hq_last_boardroom";
 
 type TargetAudience = "students" | "teachers" | "professionals" | "global";
 type ChannelType =
@@ -51,7 +45,7 @@ type ChannelType =
   | "teacher_outreach"
   | "product_hunt_reddit";
 type StudioLanguage = "tr" | "en";
-type StudioTab = "video" | "outreach" | "memory" | "automation" | "boardroom";
+type StudioTab = "video" | "outreach" | "memory" | "automation";
 
 interface VideoScriptItem {
   id: string;
@@ -125,40 +119,6 @@ interface DispatchLogItem {
   note?: string;
 }
 
-interface BoardExecutiveSection {
-  headline: string;
-  analysis: string;
-  recommendations: string[];
-}
-
-interface BoardMeetingReport {
-  success: boolean;
-  source?: string;
-  warning?: string | null;
-  generated_at?: string;
-  language?: StudioLanguage;
-  founder_question?: string | null;
-  metrics_snapshot: {
-    total_users: number;
-    pro_users: number;
-    free_users: number;
-    active_classes: number;
-    risk_level: "LOW" | "MEDIUM" | "HIGH" | string;
-    ai_circuit_open?: boolean;
-    blocked_ips_count?: number;
-    recent_critical_alerts?: number;
-  };
-  cfo: BoardExecutiveSection;
-  cmo: BoardExecutiveSection;
-  cto: BoardExecutiveSection;
-  coo: BoardExecutiveSection;
-  ceo: {
-    executive_summary: string;
-    top_3_priorities: string[];
-    risk_watch: string;
-  };
-}
-
 const VOICE_OPTIONS: Record<StudioLanguage, Array<{ value: string; label: string }>> = {
   tr: [
     { value: "tr-TR-EmelNeural", label: "Emel (Kadın • TR)" },
@@ -219,12 +179,6 @@ export default function HqGrowthStudioPage() {
   >({});
   const [dispatchLogs, setDispatchLogs] = useState<DispatchLogItem[]>([]);
 
-  // Yönetim Kurulu (AI Boardroom) State'leri
-  const [founderQuestion, setFounderQuestion] = useState<string>("");
-  const [boardLoading, setBoardLoading] = useState<boolean>(false);
-  const [boardError, setBoardError] = useState<string | null>(null);
-  const [boardReport, setBoardReport] = useState<BoardMeetingReport | null>(null);
-
   // Dil değişince varsayılan sesi uyarla
   useEffect(() => {
     const validList = VOICE_OPTIONS[studioLang].map((v) => v.value);
@@ -253,13 +207,6 @@ export default function HqGrowthStudioPage() {
       const savedWebhook = localStorage.getItem(WEBHOOK_URL_STORAGE_KEY);
       if (savedWebhook) {
         setWebhookUrl(savedWebhook);
-      }
-      const rawBoard = localStorage.getItem(LAST_BOARDROOM_STORAGE_KEY);
-      if (rawBoard) {
-        const parsedBoard = JSON.parse(rawBoard);
-        if (parsedBoard && parsedBoard.ceo && parsedBoard.metrics_snapshot) {
-          setBoardReport(parsedBoard);
-        }
       }
     } catch {}
   }, []);
@@ -583,86 +530,6 @@ export default function HqGrowthStudioPage() {
     }
   };
 
-  const handleRunBoardMeeting = async () => {
-    setBoardError(null);
-    setBoardLoading(true);
-    try {
-      const token = getAuthToken();
-      if (!token) {
-        setBoardError("Admin oturum anahtarı bulunamadı. Lütfen yeniden giriş yapın.");
-        return;
-      }
-
-      const cleanBase = API_BASE.replace(/\/+$/, "");
-      const url = cleanBase.endsWith("/api/v1")
-        ? `${cleanBase}/hq/board-meeting`
-        : `${cleanBase}/api/v1/hq/board-meeting`;
-
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          language: studioLang,
-          founder_question: founderQuestion.trim() || undefined,
-          growth_memory_notes: compiledLearningNotes || undefined,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const detail =
-          typeof data?.detail === "string"
-            ? data.detail
-            : data?.detail?.message || "Yönetim Kurulu toplantısı çalıştırılamadı.";
-        setBoardError(detail);
-        return;
-      }
-
-      setBoardReport(data as BoardMeetingReport);
-      try {
-        localStorage.setItem(LAST_BOARDROOM_STORAGE_KEY, JSON.stringify(data));
-      } catch {}
-    } catch (err: any) {
-      setBoardError(err?.message || "Sunucuya bağlanılamadı.");
-    } finally {
-      setBoardLoading(false);
-    }
-  };
-
-  const buildBoardMarkdownSummary = (report: BoardMeetingReport): string => {
-    const m = report.metrics_snapshot;
-    const lines = [
-      `# VocaShip Yönetim Kurulu Raporu`,
-      `Metrikler: Toplam ${m.total_users} | PRO ${m.pro_users} | Ücretsiz ${m.free_users} | Aktif Sınıf ${m.active_classes} | Risk ${m.risk_level}`,
-      "",
-      `## CEO Özet`,
-      report.ceo.executive_summary,
-      "Öncelikler:",
-      ...report.ceo.top_3_priorities.map((p, i) => `${i + 1}. ${p}`),
-      `Risk İzleme: ${report.ceo.risk_watch}`,
-      "",
-      `## CFO — ${report.cfo.headline}`,
-      report.cfo.analysis,
-      ...report.cfo.recommendations.map((r) => `- ${r}`),
-      "",
-      `## CMO — ${report.cmo.headline}`,
-      report.cmo.analysis,
-      ...report.cmo.recommendations.map((r) => `- ${r}`),
-      "",
-      `## CTO — ${report.cto.headline}`,
-      report.cto.analysis,
-      ...report.cto.recommendations.map((r) => `- ${r}`),
-      "",
-      `## COO — ${report.coo.headline}`,
-      report.coo.analysis,
-      ...report.coo.recommendations.map((r) => `- ${r}`),
-    ];
-    return lines.join("\n");
-  };
-
   const sampleScript = campaign?.video_scripts?.[0];
   const ffmpegWithVideoCmd = useMemo(() => {
     const hookVal = (sampleScript?.hook || "İngilizce kelimeleri 3 günde unutma!").replace(/"/g, '\\"');
@@ -969,32 +836,6 @@ export default function HqGrowthStudioPage() {
                 }`}
               >
                 Bağlı
-              </span>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("boardroom")}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
-              activeTab === "boardroom"
-                ? "bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white shadow-md shadow-fuchsia-600/25"
-                : "bg-[#0F172A] border border-slate-700/80 text-slate-200 hover:text-white"
-            }`}
-          >
-            <Landmark className="w-4 h-4" />
-            <span>🏛️ Yönetim Kurulu</span>
-            {boardReport?.metrics_snapshot?.risk_level ? (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                  boardReport.metrics_snapshot.risk_level === "HIGH"
-                    ? "bg-rose-500/25 text-rose-200"
-                    : boardReport.metrics_snapshot.risk_level === "MEDIUM"
-                    ? "bg-amber-500/25 text-amber-200"
-                    : "bg-emerald-500/25 text-emerald-200"
-                }`}
-              >
-                {boardReport.metrics_snapshot.risk_level}
               </span>
             ) : null}
           </button>
@@ -1887,324 +1728,6 @@ export default function HqGrowthStudioPage() {
                 </pre>
               </div>
             </section>
-          </div>
-        )}
-
-        {/* SEKME 5: YÖNETİM KURULU (AI BOARDROOM) */}
-        {activeTab === "boardroom" && (
-          <div className="space-y-5">
-            {/* Kurul Toplantı Kontrol Paneli */}
-            <section className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-4 shadow-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="space-y-1">
-                  <h2 className="text-base font-black text-white flex items-center gap-2">
-                    <Landmark className="w-5 h-5 text-fuchsia-400" />
-                    <span>🏛️ AI Yönetim Kurulu (CFO • CMO • CTO • COO • CEO)</span>
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Canlı Supabase kullanıcı/sınıf verilerini, <code className="text-amber-300">runtime_guard</code> risk durumunu ve 24 saatlik telemetriyi salt okunur analiz ederek haftalık yönetici raporu üretir.
-                  </p>
-                </div>
-
-                {boardReport && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleCopyText(
-                        "boardroom-full-md",
-                        buildBoardMarkdownSummary(boardReport)
-                      )
-                    }
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-100 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    {copiedId === "boardroom-full-md" ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Rapor Kopyalandı</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Raporu Kopyala</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-
-              <div className="flex flex-col lg:flex-row items-stretch lg:items-end gap-3">
-                <div className="flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Kurucunun Toplantıya Özel Sorusu (Opsiyonel)
-                    </label>
-                    {memoryEntries.length > 0 && (
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/35 text-violet-300">
-                        +{memoryEntries.length} growth_memory notu kurula aktarılacak
-                      </span>
-                    )}
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={founderQuestion}
-                    onChange={(e) => setFounderQuestion(e.target.value)}
-                    placeholder="Örn: Bu ay 500 PRO kullanıcıya çıkarsak odaklanmamız gereken ilk şey ne?"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/80 focus:border-fuchsia-500 text-xs text-slate-100 placeholder-slate-400 outline-none resize-none"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      "Bu ay 500 PRO kullanıcıya çıkarsak odaklanmamız gereken ilk şey ne?",
-                      "Ücretli dil kulüplerini büyütmek için ilk 7 günde ne yapmalıyız?",
-                      "Mevcut risk ve AI maliyet durumumuz ölçeklemeye hazır mı?",
-                    ].map((preset, pIdx) => (
-                      <button
-                        key={pIdx}
-                        type="button"
-                        onClick={() => setFounderQuestion(preset)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-[10px] font-semibold text-slate-200 transition cursor-pointer"
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={boardLoading}
-                  onClick={() => void handleRunBoardMeeting()}
-                  className="lg:w-60 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-emerald-600 hover:from-indigo-500 hover:via-fuchsia-500 hover:to-emerald-500 disabled:opacity-50 text-white font-black text-sm shadow-lg shadow-fuchsia-600/25 flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99] shrink-0"
-                >
-                  {boardLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Kurul Toplanıyor...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Landmark className="w-4 h-4" />
-                      <span>Kurulu Topla</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {boardError && (
-                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{boardError}</span>
-                </div>
-              )}
-
-              {boardReport?.warning && (
-                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs font-semibold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{boardReport.warning}</span>
-                </div>
-              )}
-            </section>
-
-            {!boardReport ? (
-              <div className="rounded-3xl bg-[#0F172A] border border-dashed border-slate-700/80 p-10 text-center space-y-2">
-                <Landmark className="w-9 h-9 text-fuchsia-400 mx-auto" />
-                <h3 className="text-base font-black text-white">Henüz kurul raporu oluşturulmadı</h3>
-                <p className="text-xs text-slate-300 max-w-lg mx-auto">
-                  Yukarıdan opsiyonel sorunu yazıp <strong>Kurulu Topla</strong> butonuna bastığında CFO, CMO, CTO, COO ve CEO canlı Supabase rakamlarıyla haftalık karar raporunu üretir.
-                </p>
-              </div>
-            ) : (
-              <>
-                {/* Canlı Metrik Özeti */}
-                <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <div className="rounded-2xl bg-[#0F172A] border border-slate-700/80 p-3.5 space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Toplam Kullanıcı
-                    </div>
-                    <div className="text-xl font-black font-mono text-white">
-                      {boardReport.metrics_snapshot.total_users}
-                    </div>
-                  </div>
-                  <div className="rounded-2xl bg-[#0F172A] border border-slate-700/80 p-3.5 space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      PRO Üye
-                    </div>
-                    <div className="text-xl font-black font-mono text-emerald-300">
-                      {boardReport.metrics_snapshot.pro_users}
-                    </div>
-                  </div>
-                  <div className="rounded-2xl bg-[#0F172A] border border-slate-700/80 p-3.5 space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Ücretsiz Üye
-                    </div>
-                    <div className="text-xl font-black font-mono text-indigo-300">
-                      {boardReport.metrics_snapshot.free_users}
-                    </div>
-                  </div>
-                  <div className="rounded-2xl bg-[#0F172A] border border-slate-700/80 p-3.5 space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Planlı/Canlı Sınıf
-                    </div>
-                    <div className="text-xl font-black font-mono text-sky-300">
-                      {boardReport.metrics_snapshot.active_classes}
-                    </div>
-                  </div>
-                  <div className="rounded-2xl bg-[#0F172A] border border-slate-700/80 p-3.5 space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      24s Uyarı / IP
-                    </div>
-                    <div className="text-sm font-black font-mono text-slate-100 pt-1">
-                      {boardReport.metrics_snapshot.recent_critical_alerts ?? 0} uyarı •{" "}
-                      {boardReport.metrics_snapshot.blocked_ips_count ?? 0} IP
-                    </div>
-                  </div>
-                  <div className="rounded-2xl bg-[#0F172A] border border-slate-700/80 p-3.5 space-y-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Risk Seviyesi
-                    </div>
-                    <div className="pt-0.5">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-mono text-xs font-black border ${
-                          boardReport.metrics_snapshot.risk_level === "HIGH"
-                            ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
-                            : boardReport.metrics_snapshot.risk_level === "MEDIUM"
-                            ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                            : "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                        }`}
-                      >
-                        {boardReport.metrics_snapshot.risk_level}
-                      </span>
-                    </div>
-                  </div>
-                </section>
-
-                {/* CEO Sentez Kartı */}
-                <section className="rounded-3xl bg-gradient-to-br from-[#0F172A] via-indigo-950/40 to-[#0F172A] border border-indigo-500/40 p-5 sm:p-6 space-y-4 shadow-xl">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-300">
-                        <Crown className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-base font-black text-white">CEO — Yönetici Özeti & Karar</h3>
-                        {boardReport.generated_at && (
-                          <p className="text-[10px] font-mono text-slate-300">
-                            {new Date(boardReport.generated_at).toLocaleString("tr-TR")} •{" "}
-                            {boardReport.source || "gemini"}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="text-sm text-slate-100 leading-relaxed bg-slate-900/70 border border-slate-700/80 rounded-2xl p-4">
-                    {boardReport.ceo.executive_summary}
-                  </p>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                    <div className="lg:col-span-8 space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Önümüzdeki 7 Gün İçin İlk 3 Öncelik
-                      </div>
-                      <ol className="space-y-2">
-                        {boardReport.ceo.top_3_priorities.map((prio, idx) => (
-                          <li
-                            key={idx}
-                            className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-900/70 border border-slate-700/80 text-xs text-slate-100 leading-relaxed"
-                          >
-                            <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-mono text-[11px] font-black flex items-center justify-center shrink-0 mt-0.5">
-                              {idx + 1}
-                            </span>
-                            <span>{prio}</span>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-
-                    <div className="lg:col-span-4 space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Risk İzleme Notu
-                      </div>
-                      <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-100 leading-relaxed h-full flex items-start gap-2">
-                        <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                        <span>{boardReport.ceo.risk_watch}</span>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-
-                {/* 2x2 C-Suite Kartları: CFO, CMO, CTO, COO */}
-                <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {[
-                    {
-                      key: "cfo",
-                      role: "CFO • Finans & Birim Ekonomi",
-                      icon: <Briefcase className="w-4 h-4 text-emerald-300" />,
-                      badgeClass: "bg-emerald-500/15 border-emerald-500/35 text-emerald-300",
-                      data: boardReport.cfo,
-                    },
-                    {
-                      key: "cmo",
-                      role: "CMO • Büyüme & Pazarlama",
-                      icon: <TrendingUp className="w-4 h-4 text-fuchsia-300" />,
-                      badgeClass: "bg-fuchsia-500/15 border-fuchsia-500/35 text-fuchsia-300",
-                      data: boardReport.cmo,
-                    },
-                    {
-                      key: "cto",
-                      role: "CTO • Teknoloji, Risk & Ölçek",
-                      icon: <Cpu className="w-4 h-4 text-sky-300" />,
-                      badgeClass: "bg-sky-500/15 border-sky-500/35 text-sky-300",
-                      data: boardReport.cto,
-                    },
-                    {
-                      key: "coo",
-                      role: "COO • Operasyon & Canlı Dersler",
-                      icon: <Calendar className="w-4 h-4 text-amber-300" />,
-                      badgeClass: "bg-amber-500/15 border-amber-500/35 text-amber-300",
-                      data: boardReport.coo,
-                    },
-                  ].map((exec) => (
-                    <article
-                      key={exec.key}
-                      className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-3 shadow-lg"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${exec.badgeClass}`}
-                        >
-                          {exec.icon}
-                          <span>{exec.role}</span>
-                        </span>
-                      </div>
-
-                      <h4 className="text-sm font-black text-white leading-snug">
-                        {exec.data.headline}
-                      </h4>
-
-                      <p className="text-xs text-slate-100 leading-relaxed bg-slate-900/70 border border-slate-700/80 rounded-2xl p-3.5">
-                        {exec.data.analysis}
-                      </p>
-
-                      <div className="space-y-1.5">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Aksiyon Önerileri
-                        </div>
-                        <ul className="space-y-1.5">
-                          {exec.data.recommendations.map((rec, rIdx) => (
-                            <li
-                              key={rIdx}
-                              className="text-xs text-slate-200 px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-700/80 leading-relaxed"
-                            >
-                              • {rec}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </article>
-                  ))}
-                </section>
-              </>
-            )}
           </div>
         )}
       </div>
