@@ -42,6 +42,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Centro di Controllo Admin",
     ru: "Центр управления админа",
   },
+  nav_admin_hq: {
+    tr: "AI Büyüme & Medya Stüdyosu (HQ)",
+    en: "AI Growth Studio (HQ)",
+    de: "KI-Wachstumsstudio (HQ)",
+    es: "Estudio de Crecimiento IA (HQ)",
+    fr: "Studio de Croissance IA (HQ)",
+    it: "Studio Crescita IA (HQ)",
+    ru: "ИИ-студия роста (HQ)",
+  },
 
   // =========================================================================
   // 2. COMMON ACTIONS

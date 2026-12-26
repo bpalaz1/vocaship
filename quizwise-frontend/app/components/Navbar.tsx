@@ -22,6 +22,7 @@ import {
   PenTool,
   ShieldCheck,
   Globe2,
+  Sparkles,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import LanguageSelector from "./LanguageSelector";
@@ -477,15 +478,25 @@ export default function Navbar() {
                         </div>
                       </div>
 
-                      {/* 🛡️ Gizli Admin Kontrol Merkezi Kısayolu (Yalnızca bpalaz1@gmail.com) */}
+                      {/* 🛡️ Gizli Admin Kontrol Merkezi & HQ Kısayolları (Yalnızca Admin) */}
                       {isSuperAdmin && (
-                        <Link
-                          href="/admin"
-                          onClick={() => setIsUserDropdownOpen(false)}
-                          className="w-full px-3 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-xs font-black text-rose-300 hover:text-rose-200 transition flex items-center gap-2.5 cursor-pointer"
-                        >
-                          <span>🛡️ {t("nav_admin_center", "Admin Kontrol Merkezi")}</span>
-                        </Link>
+                        <div className="space-y-1.5">
+                          <Link
+                            href="/admin"
+                            onClick={() => setIsUserDropdownOpen(false)}
+                            className="w-full px-3 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-xs font-black text-rose-300 hover:text-rose-200 transition flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <span>🛡️ {t("nav_admin_center", "Admin Kontrol Merkezi")}</span>
+                          </Link>
+                          <Link
+                            href="/hq"
+                            onClick={() => setIsUserDropdownOpen(false)}
+                            className="w-full px-3 py-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/25 text-xs font-black text-indigo-300 hover:text-indigo-200 transition flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 shrink-0 text-indigo-300" />
+                            <span>{t("nav_admin_hq", "AI Büyüme & Medya Stüdyosu (HQ)")}</span>
+                          </Link>
+                        </div>
                       )}
 
                       {/* 🎁 Davet Et & Kazan (Referans Programı) */}
