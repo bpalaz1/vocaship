@@ -646,3 +646,254 @@ async def clear_warnings(
             else "Temizlenecek aktif uyarı kaydı bulunamadı."
         ),
     }
+
+
+QUOTA_MONITOR_PLAN_LIMITS: Dict[str, Dict[str, Any]] = {
+    "basic": {"cards": 50, "ai_story": 1, "text": 1, "speaking": 1},
+    "plus": {"cards": 500, "ai_story": 5, "text": 5, "speaking": 3},
+    "pro": {"cards": "unlimited", "ai_story": "unlimited", "text": "unlimited", "speaking": "unlimited"},
+}
+
+_AI_ERROR_KEYWORDS = ("429", "401", "404", "503", "quota", "gemini")
+
+
+def _resolve_monitor_plan_tier(user_row: Dict[str, Any]) -> str:
+    role = str(user_row.get("role") or "user").lower().strip()
+    sub_status = str(user_row.get("subscription_status") or "").lower().strip()
+    plan_tier = str(user_row.get("plan_tier") or "").lower().strip()
+    if role == "admin" or bool(user_row.get("is_pro")) or plan_tier == "pro" or sub_status in ("active", "trial"):
+        return "pro"
+    if plan_tier == "plus":
+        return "plus"
+    return "basic"
+
+
+def _extract_error_status_code(event_type: str, message: str, metadata: Any) -> Optional[int]:
+    if isinstance(metadata, dict):
+        for k in ("status_code", "http_status", "code"):
+            val = metadata.get(k)
+            if isinstance(val, int) and val in (401, 403, 404, 429, 500, 502, 503, 504):
+                return val
+            if isinstance(val, str) and val.strip().isdigit():
+                num = int(val.strip())
+                if num in (401, 403, 404, 429, 500, 502, 503, 504):
+                    return num
+    blob = f"{event_type} {message}"
+    for code in (429, 401, 404, 503):
+        if str(code) in blob:
+            return code
+    return None
+
+
+@router.get("/quota-monitor", status_code=status.HTTP_200_OK)
+async def get_admin_quota_monitor(
+    db: Any = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """
+    Yalnızca Admin: Günlük AI kota tüketim özeti, kullanıcı bazlı sayaçlar ve
+    son 24 saatteki Gemini/kota hata kayıtlarını döner. Eksik tablo/sütunda asla 500 vermez.
+    """
+    now_utc = datetime.now(timezone.utc)
+    today_str = date.today().isoformat()
+    cutoff_24h = now_utc - timedelta(hours=24)
+
+    total_users = 0
+    total_ai_stories_today = 0
+    total_custom_texts_today = 0
+    total_speaking_sessions_today = 0
+    users_at_limit = 0
+    user_quotas: List[Dict[str, Any]] = []
+
+    try:
+        res = db.table("users").select("*").execute() if db is not None else None
+        users_rows = (res.data if res and res.data else []) or []
+        total_users = len(users_rows)
+
+        for u in users_rows:
+            uid = str(u.get("id") or "").strip()
+            if not uid:
+                continue
+            tier = _resolve_monitor_plan_tier(u)
+            limits = QUOTA_MONITOR_PLAN_LIMITS[tier]
+
+            last_reset = str(u.get("last_quota_reset_date") or "").strip()
+            is_reset_today = (not last_reset) or last_reset.startswith(today_str)
+
+            try:
+                stories_used = int(u.get("daily_ai_stories_used") or 0) if is_reset_today else 0
+            except Exception:
+                stories_used = 0
+            try:
+                texts_used = int(u.get("daily_custom_texts_used") or 0) if is_reset_today else 0
+            except Exception:
+                texts_used = 0
+            try:
+                speaking_used = int(u.get("daily_speaking_sessions_used") or 0) if is_reset_today else 0
+            except Exception:
+                speaking_used = 0
+
+            # Eğer last_quota_reset_date farklı güne aitse ama DB sayaçları bugün değişmiş olabilir; yalnızca >0 olanları say
+            if last_reset and not last_reset.startswith(today_str):
+                stories_used = 0
+                texts_used = 0
+                speaking_used = 0
+
+            total_ai_stories_today += max(0, stories_used)
+            total_custom_texts_today += max(0, texts_used)
+            total_speaking_sessions_today += max(0, speaking_used)
+
+            is_at_limit = False
+            is_near_limit = False
+            if tier != "pro":
+                story_lim = int(limits["ai_story"])
+                text_lim = int(limits["text"])
+                speak_lim = int(limits["speaking"])
+                if stories_used >= story_lim or texts_used >= text_lim or speaking_used >= speak_lim:
+                    is_at_limit = True
+                    users_at_limit += 1
+                elif stories_used > 0 or texts_used > 0 or speaking_used > 0:
+                    is_near_limit = True
+
+            total_used = stories_used + texts_used + speaking_used
+            if total_used > 0 or is_at_limit or is_near_limit:
+                user_quotas.append(
+                    {
+                        "user_id": uid,
+                        "email": str(u.get("email") or u.get("username") or uid),
+                        "username": str(u.get("username") or u.get("full_name") or ""),
+                        "plan_tier": tier,
+                        "daily_ai_stories_used": max(0, stories_used),
+                        "daily_custom_texts_used": max(0, texts_used),
+                        "daily_speaking_sessions_used": max(0, speaking_used),
+                        "is_at_limit": is_at_limit,
+                        "_sort_total": total_used,
+                    }
+                )
+
+        user_quotas.sort(
+            key=lambda row: (1 if row["is_at_limit"] else 0, row["_sort_total"]),
+            reverse=True,
+        )
+        user_quotas = user_quotas[:50]
+        for row in user_quotas:
+            row.pop("_sort_total", None)
+    except Exception:
+        total_users = 0
+        total_ai_stories_today = 0
+        total_custom_texts_today = 0
+        total_speaking_sessions_today = 0
+        users_at_limit = 0
+        user_quotas = []
+
+    recent_ai_errors: List[Dict[str, Any]] = []
+    try:
+        telemetry_rows = fetch_recent_telemetry(db, hours=24) if db is not None else []
+        for ev in telemetry_rows or []:
+            ev_dt = _parse_dt(ev.get("created_at"))
+            if ev_dt is not None and ev_dt < cutoff_24h:
+                continue
+            et_raw = str(ev.get("event_type") or "").strip()
+            et_low = et_raw.lower()
+            if et_low in ROUTINE_ADMIN_EVENTS:
+                continue
+            sev = str(ev.get("severity") or "info").lower().strip()
+            msg = str(ev.get("message") or "").strip()
+            blob_low = f"{et_low} {msg.lower()}"
+            has_keyword = any(kw in blob_low for kw in _AI_ERROR_KEYWORDS)
+            if sev in ("warning", "critical") or has_keyword:
+                meta = ev.get("metadata") if isinstance(ev.get("metadata"), dict) else {}
+                recent_ai_errors.append(
+                    {
+                        "id": str(ev.get("id") or f"err-{len(recent_ai_errors)}"),
+                        "created_at": str(ev.get("created_at") or now_utc.isoformat()),
+                        "severity": sev,
+                        "event_type": et_raw or "AI_ERROR",
+                        "message": msg or "AI / kota uyarısı kaydedildi.",
+                        "status_code": _extract_error_status_code(et_raw, msg, meta),
+                    }
+                )
+        recent_ai_errors.sort(key=lambda e: e["created_at"], reverse=True)
+        recent_ai_errors = recent_ai_errors[:30]
+    except Exception:
+        recent_ai_errors = []
+
+    return {
+        "summary": {
+            "total_users": total_users,
+            "total_ai_stories_today": total_ai_stories_today,
+            "total_custom_texts_today": total_custom_texts_today,
+            "total_speaking_sessions_today": total_speaking_sessions_today,
+            "users_at_limit": users_at_limit,
+        },
+        "plan_limits": QUOTA_MONITOR_PLAN_LIMITS,
+        "user_quotas": user_quotas,
+        "recent_ai_errors": recent_ai_errors,
+        "generated_at": now_utc.isoformat(),
+    }
+
+
+@router.post("/quota-monitor/reset/{user_id}", status_code=status.HTTP_200_OK)
+async def reset_user_daily_quota(
+    user_id: str,
+    db: Any = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+):
+    """
+    Yalnızca Admin: Belirtilen kullanıcının günlük AI hikaye, dış metin ve speaking sayaçlarını 0'a çeker.
+    """
+    clean_uid = (user_id or "").strip()
+    if not clean_uid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Geçerli bir user_id gereklidir.",
+        )
+
+    today_str = date.today().isoformat()
+    reset_payload = {
+        "daily_ai_stories_used": 0,
+        "daily_custom_texts_used": 0,
+        "daily_speaking_sessions_used": 0,
+        "last_quota_reset_date": today_str,
+    }
+    minimal_reset_payload = {
+        "daily_ai_stories_used": 0,
+        "daily_custom_texts_used": 0,
+        "daily_speaking_sessions_used": 0,
+    }
+
+    updated_primary = False
+    if db is not None:
+        for cand in (reset_payload, minimal_reset_payload):
+            try:
+                db.table("users").update(cand).eq("id", clean_uid).execute()
+                updated_primary = True
+                break
+            except Exception:
+                continue
+
+    try:
+        from app.services.quota_service import _local_quota_db
+
+        _local_quota_db.table("users").update(reset_payload).eq("id", clean_uid).execute()
+    except Exception:
+        pass
+
+    record_telemetry(
+        event_type="admin_quota_reset",
+        severity="info",
+        message=f"Admin tarafından {clean_uid} kullanıcısının günlük AI kotaları sıfırlandı.",
+        user_id=_get_field(_admin, "id") or None,
+        path=f"/api/v1/admin/quota-monitor/reset/{clean_uid}",
+        metadata={"target_user_id": clean_uid},
+    )
+
+    return {
+        "ok": True,
+        "user_id": clean_uid,
+        "updated_primary": updated_primary,
+        "daily_ai_stories_used": 0,
+        "daily_custom_texts_used": 0,
+        "daily_speaking_sessions_used": 0,
+        "message": "Kullanıcının günlük AI kotaları başarıyla sıfırlandı.",
+    }
