@@ -12,6 +12,7 @@ from app.api.v1 import router as api_v1_router
 from app.api.v1.endpoints.reading import router as reading_router
 from app.api.v1.endpoints.speaking import router as speaking_router
 from app.api.v1.endpoints import tts
+from app.api.v1.endpoints import hq_agents
 from app.core import database as db_module
 from app.core.runtime_guard import runtime_guard, AI_MAINTENANCE_MESSAGE
 from app.services.telemetry_service import record_telemetry
@@ -85,6 +86,8 @@ class RuntimeGuardMiddleware:
             low_path in ("/", "/health", "/api/v1/health")
             or low_path.startswith("/admin")
             or low_path.startswith("/api/v1/admin")
+            or low_path.startswith("/hq")
+            or low_path.startswith("/api/v1/hq")
         ):
             response_started = False
 
@@ -279,6 +282,8 @@ app.include_router(tts.router, prefix="/api/v1/speaking/tts", tags=["TTS"])
 app.include_router(tts.router, prefix="/speaking/tts", tags=["TTS"])
 app.include_router(tts.router, prefix="/api/v1/tts", tags=["TTS"])
 app.include_router(tts.router, prefix="/tts", tags=["TTS"])
+app.include_router(hq_agents.router, prefix="/api/v1/hq", tags=["HQ Growth Studio"])
+app.include_router(hq_agents.router, prefix="/hq", tags=["HQ Growth Studio"])
 
 
 @app.get("/")

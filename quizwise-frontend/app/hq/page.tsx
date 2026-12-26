@@ -1,0 +1,1223 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ShieldAlert,
+  Sparkles,
+  Rocket,
+  Video,
+  Volume2,
+  Download,
+  Copy,
+  Check,
+  Users,
+  Brain,
+  Calendar,
+  Plus,
+  Trash2,
+  Loader2,
+  AlertCircle,
+  Lock,
+  Play,
+  MessageSquare,
+  Globe2,
+  Mic,
+  ArrowLeft,
+} from "lucide-react";
+import { API_BASE } from "../config";
+import { useAuth, getAuthToken } from "../context/AuthContext";
+
+const ADMIN_EMAIL = "bpalaz1@gmail.com";
+const MEMORY_STORAGE_KEY = "vocaship_hq_growth_memory";
+const LAST_CAMPAIGN_STORAGE_KEY = "vocaship_hq_last_campaign";
+
+type TargetAudience = "students" | "teachers" | "professionals" | "global";
+type ChannelType =
+  | "all"
+  | "reels_tiktok"
+  | "linkedin"
+  | "teacher_outreach"
+  | "product_hunt_reddit";
+type StudioLanguage = "tr" | "en";
+type StudioTab = "video" | "outreach" | "memory";
+
+interface VideoScriptItem {
+  id: string;
+  title: string;
+  duration_sec: string;
+  hook: string;
+  voiceover_text: string;
+  screen_flow: string[];
+  cta: string;
+  suggested_voice?: string;
+}
+
+interface OutreachMessageItem {
+  id: string;
+  target_role: string;
+  channel_hint: string;
+  subject: string;
+  message: string;
+  follow_up_tip?: string;
+}
+
+interface SocialPostItem {
+  id: string;
+  platform: string;
+  headline: string;
+  body: string;
+  hashtags: string[];
+  best_time?: string;
+}
+
+interface ActionPlanDay {
+  day: string;
+  focus: string;
+  channel: string;
+  deliverable: string;
+  metric_to_track: string;
+}
+
+interface HqCampaignResult {
+  success: boolean;
+  source?: string;
+  warning?: string | null;
+  generated_at?: string;
+  params?: {
+    target_audience: TargetAudience;
+    channel: ChannelType;
+    language: StudioLanguage;
+    learning_notes?: string | null;
+  };
+  video_scripts: VideoScriptItem[];
+  outreach_messages: OutreachMessageItem[];
+  posts: SocialPostItem[];
+  action_plan: ActionPlanDay[];
+}
+
+interface GrowthMemoryEntry {
+  id: string;
+  topic: string;
+  channel: string;
+  resultNote: string;
+  createdAt: string;
+}
+
+const VOICE_OPTIONS: Record<StudioLanguage, Array<{ value: string; label: string }>> = {
+  tr: [
+    { value: "tr-TR-EmelNeural", label: "Emel (Kadın • TR)" },
+    { value: "tr-TR-AhmetNeural", label: "Ahmet (Erkek • TR)" },
+  ],
+  en: [
+    { value: "en-US-JennyNeural", label: "Jenny (Female • EN)" },
+    { value: "en-US-GuyNeural", label: "Guy (Male • EN)" },
+  ],
+};
+
+export default function HqGrowthStudioPage() {
+  const router = useRouter();
+  const { user, isGuest, isLoading, isAuthReady } = useAuth();
+
+  const isAdmin = Boolean(
+    user &&
+      !isGuest &&
+      (String(user.email || "").trim().toLowerCase() === ADMIN_EMAIL ||
+        String(user.role || "").trim().toLowerCase() === "admin")
+  );
+
+  // Üst Kontrol State'leri
+  const [targetAudience, setTargetAudience] = useState<TargetAudience>("students");
+  const [channel, setChannel] = useState<ChannelType>("all");
+  const [studioLang, setStudioLang] = useState<StudioLanguage>("tr");
+  const [selectedVoice, setSelectedVoice] = useState<string>("tr-TR-EmelNeural");
+  const [manualLearningNote, setManualLearningNote] = useState<string>("");
+
+  // Kampanya ve Sekme State'leri
+  const [activeTab, setActiveTab] = useState<StudioTab>("video");
+  const [generating, setGenerating] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [campaign, setCampaign] = useState<HqCampaignResult | null>(null);
+
+  // Kopyalama & Edge-TTS Seslendirme State'leri
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [voiceLoadingMap, setVoiceLoadingMap] = useState<Record<string, boolean>>({});
+  const [audioUrlMap, setAudioUrlMap] = useState<Record<string, string>>({});
+  const [audioErrorMap, setAudioErrorMap] = useState<Record<string, string>>({});
+  const audioUrlMapRef = useRef<Record<string, string>>({});
+
+  // Özel Metin Seslendirme (Tab 1 alt kutu)
+  const [customVoiceText, setCustomVoiceText] = useState<string>("");
+
+  // Ajan Performans Hafızası (localStorage: vocaship_hq_growth_memory)
+  const [memoryEntries, setMemoryEntries] = useState<GrowthMemoryEntry[]>([]);
+  const [memTopic, setMemTopic] = useState<string>("");
+  const [memChannel, setMemChannel] = useState<string>("Reels / TikTok");
+  const [memResultNote, setMemResultNote] = useState<string>("");
+
+  // Dil değişince varsayılan sesi uyarla
+  useEffect(() => {
+    const validList = VOICE_OPTIONS[studioLang].map((v) => v.value);
+    if (!validList.includes(selectedVoice)) {
+      setSelectedVoice(validList[0]);
+    }
+  }, [studioLang, selectedVoice]);
+
+  // localStorage'dan hafıza ve son kampanyayı yükle
+  useEffect(() => {
+    try {
+      const rawMem = localStorage.getItem(MEMORY_STORAGE_KEY);
+      if (rawMem) {
+        const parsed = JSON.parse(rawMem);
+        if (Array.isArray(parsed)) {
+          setMemoryEntries(parsed);
+        }
+      }
+      const rawLast = localStorage.getItem(LAST_CAMPAIGN_STORAGE_KEY);
+      if (rawLast) {
+        const parsedLast = JSON.parse(rawLast);
+        if (parsedLast && Array.isArray(parsedLast.video_scripts)) {
+          setCampaign(parsedLast);
+        }
+      }
+    } catch {}
+  }, []);
+
+  // Object URL temizliği
+  useEffect(() => {
+    audioUrlMapRef.current = audioUrlMap;
+  }, [audioUrlMap]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(audioUrlMapRef.current).forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      });
+    };
+  }, []);
+
+  const persistMemory = (next: GrowthMemoryEntry[]) => {
+    setMemoryEntries(next);
+    try {
+      localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  };
+
+  const compiledLearningNotes = useMemo(() => {
+    const parts: string[] = [];
+    if (manualLearningNote.trim()) {
+      parts.push(`[Haftalık Manuel Not]\n${manualLearningNote.trim()}`);
+    }
+    if (memoryEntries.length > 0) {
+      const memLines = memoryEntries.slice(0, 12).map((entry, idx) => {
+        return `${idx + 1}. [${entry.channel}] ${entry.topic} -> ${entry.resultNote}`;
+      });
+      parts.push(`[Kayıtlı İçerik Performans Hafızası]\n${memLines.join("\n")}`);
+    }
+    return parts.join("\n\n").trim();
+  }, [manualLearningNote, memoryEntries]);
+
+  const handleCopyText = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => {
+        setCopiedId((cur) => (cur === id ? null : cur));
+      }, 1800);
+    } catch {}
+  };
+
+  const handleRunAgentTeam = async () => {
+    setErrorMsg(null);
+    setGenerating(true);
+    try {
+      const token = getAuthToken();
+      if (!token) {
+        setErrorMsg("Admin oturum anahtarı bulunamadı. Lütfen yeniden giriş yapın.");
+        return;
+      }
+
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const url = cleanBase.endsWith("/api/v1")
+        ? `${cleanBase}/hq/generate-campaign`
+        : `${cleanBase}/api/v1/hq/generate-campaign`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          target_audience: targetAudience,
+          channel,
+          language: studioLang,
+          learning_notes: compiledLearningNotes || undefined,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const detail =
+          typeof data?.detail === "string"
+            ? data.detail
+            : data?.detail?.message || "Ajan ekibi çalıştırılamadı.";
+        setErrorMsg(detail);
+        return;
+      }
+
+      setCampaign(data as HqCampaignResult);
+      try {
+        localStorage.setItem(LAST_CAMPAIGN_STORAGE_KEY, JSON.stringify(data));
+      } catch {}
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Sunucuya bağlanılamadı.");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleGenerateVoiceover = async (
+    key: string,
+    text: string,
+    voiceOverride?: string
+  ) => {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+
+    setVoiceLoadingMap((prev) => ({ ...prev, [key]: true }));
+    setAudioErrorMap((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+
+    try {
+      const token = getAuthToken();
+      if (!token) {
+        throw new Error("Admin oturum anahtarı bulunamadı.");
+      }
+
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const url = cleanBase.endsWith("/api/v1")
+        ? `${cleanBase}/hq/voiceover`
+        : `${cleanBase}/api/v1/hq/voiceover`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          text: cleanText,
+          voice: voiceOverride || selectedVoice,
+          language: studioLang,
+          rate: "+0%",
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof errJson?.detail === "string"
+            ? errJson.detail
+            : "MP3 seslendirme üretilemedi."
+        );
+      }
+
+      const blob = await res.blob();
+      const nextObjectUrl = URL.createObjectURL(blob);
+
+      setAudioUrlMap((prev) => {
+        if (prev[key]) {
+          try {
+            URL.revokeObjectURL(prev[key]);
+          } catch {}
+        }
+        return { ...prev, [key]: nextObjectUrl };
+      });
+    } catch (err: any) {
+      setAudioErrorMap((prev) => ({
+        ...prev,
+        [key]: err?.message || "Seslendirme sırasında hata oluştu.",
+      }));
+    } finally {
+      setVoiceLoadingMap((prev) => ({ ...prev, [key]: false }));
+    }
+  };
+
+  const handleDownloadAudio = (key: string, fileSlug: string) => {
+    const objectUrl = audioUrlMap[key];
+    if (!objectUrl) return;
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = `${fileSlug}.mp3`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleAddMemoryEntry = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!memTopic.trim() || !memResultNote.trim()) return;
+    const entry: GrowthMemoryEntry = {
+      id: `mem-${Date.now()}`,
+      topic: memTopic.trim(),
+      channel: memChannel,
+      resultNote: memResultNote.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    persistMemory([entry, ...memoryEntries]);
+    setMemTopic("");
+    setMemResultNote("");
+  };
+
+  const handleDeleteMemoryEntry = (id: string) => {
+    persistMemory(memoryEntries.filter((m) => m.id !== id));
+  };
+
+  // Yükleniyor durumu
+  if (isLoading || !isAuthReady) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-200 flex items-center justify-center p-6">
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-400">
+          <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
+          <span>Yetki doğrulanıyor...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Yetkisiz Erişim Ekranı
+  if (!isAdmin) {
+    return (
+      <div className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-100 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl bg-[#0F172A] border border-slate-800 p-8 text-center space-y-4 shadow-2xl">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-black text-white">Yalnızca Yetkili Erişim</h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Bu stüdyo yalnızca VocaShip sistem yöneticisinin erişimine açıktır.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.replace("/")}
+            className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Ana Sayfaya Dön</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-[calc(100vh-64px)] bg-[#070A12] text-slate-100 py-5 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-5">
+        {/* ÜST BAŞLIK */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-indigo-600/25">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                  VocaShip HQ • AI Büyüme & Medya Stüdyosu
+                </h1>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-mono font-bold">
+                  <Lock className="w-3 h-3" />
+                  ADMIN HQ
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">
+                Çekimsiz Reels/Shorts senaryoları, Edge-TTS MP3 seslendirme, eğitmen davetleri ve öğrenen büyüme hafızası
+              </p>
+            </div>
+          </div>
+
+          {campaign?.generated_at && (
+            <div className="text-[11px] font-mono text-slate-400 px-3 py-1.5 rounded-xl bg-[#0F172A] border border-slate-800">
+              Son üretim:{" "}
+              <span className="text-emerald-300 font-bold">
+                {new Date(campaign.generated_at).toLocaleTimeString("tr-TR", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+              {campaign.source ? ` • ${campaign.source}` : ""}
+            </div>
+          )}
+        </header>
+
+        {/* ÜST KONTROL ÇUBUĞU */}
+        <section className="rounded-3xl bg-[#0F172A] border border-slate-800 p-4 sm:p-5 space-y-4 shadow-xl">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Hedef Kitle */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Hedef Kitle</span>
+              </label>
+              <select
+                value={targetAudience}
+                onChange={(e) => setTargetAudience(e.target.value as TargetAudience)}
+                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+              >
+                <option value="students">Öğrenciler (Students)</option>
+                <option value="teachers">Dil Eğitmenleri (Teachers)</option>
+                <option value="professionals">Profesyoneller (Professionals)</option>
+                <option value="global">Global Kitle (Global)</option>
+              </select>
+            </div>
+
+            {/* Kanal */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Globe2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Kanal Odağı</span>
+              </label>
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value as ChannelType)}
+                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+              >
+                <option value="all">Tüm Kanallar (Tam Paket)</option>
+                <option value="reels_tiktok">Reels / TikTok / Shorts</option>
+                <option value="linkedin">LinkedIn</option>
+                <option value="teacher_outreach">Eğitmen Daveti (DM)</option>
+                <option value="product_hunt_reddit">Product Hunt / Reddit</option>
+              </select>
+            </div>
+
+            {/* Dil */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
+                <span>İçerik Dili</span>
+              </label>
+              <select
+                value={studioLang}
+                onChange={(e) => setStudioLang(e.target.value as StudioLanguage)}
+                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+              >
+                <option value="tr">Türkçe (TR)</option>
+                <option value="en">English (EN)</option>
+              </select>
+            </div>
+
+            {/* Edge-TTS Ses Seçici */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Mic className="w-3.5 h-3.5 text-amber-400" />
+                <span>Edge-TTS Sesi</span>
+              </label>
+              <select
+                value={selectedVoice}
+                onChange={(e) => setSelectedVoice(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs font-bold text-white outline-none"
+              >
+                {VOICE_OPTIONS[studioLang].map((v) => (
+                  <option key={v.value} value={v.value}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Öğrenme Notu + Çalıştır Butonu */}
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-end gap-3">
+            <div className="flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Brain className="w-3.5 h-3.5 text-violet-400" />
+                  <span>Ajanlara Önceki Haftadan Not (Öğrenme Girdisi)</span>
+                </label>
+                {memoryEntries.length > 0 && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/35 text-violet-300">
+                    +{memoryEntries.length} hafıza kaydı otomatik beslenecek
+                  </span>
+                )}
+              </div>
+              <textarea
+                rows={2}
+                value={manualLearningNote}
+                onChange={(e) => setManualLearningNote(e.target.value)}
+                placeholder="Örn: Geçen hafta 'Anlıyorum ama konuşamıyorum' kancası 4.2K izlendi; eğitmen DM'lerinde %88 hakediş vurgusu en yüksek yanıtı aldı..."
+                className="w-full px-3.5 py-2 rounded-xl bg-[#070A12] border border-slate-800 focus:border-indigo-500 text-xs text-slate-100 placeholder-slate-500 outline-none resize-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => void handleRunAgentTeam()}
+              className="lg:w-64 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 hover:from-indigo-500 hover:via-violet-500 hover:to-emerald-500 disabled:opacity-50 text-white font-black text-sm shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99] shrink-0"
+            >
+              {generating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>4 Ajan Üretiyor...</span>
+                </>
+              ) : (
+                <>
+                  <Rocket className="w-4 h-4" />
+                  <span>Ajan Ekibini Çalıştır</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {campaign?.warning && (
+            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{campaign.warning}</span>
+            </div>
+          )}
+        </section>
+
+        {/* 3 SEKMELİ ÇALIŞMA ALANI */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab("video")}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
+              activeTab === "video"
+                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+            }`}
+          >
+            <Video className="w-4 h-4" />
+            <span>🎬 Video & Ses Stüdyosu</span>
+            {campaign?.video_scripts?.length ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-mono">
+                {campaign.video_scripts.length}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("outreach")}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
+              activeTab === "outreach"
+                ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/25"
+                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>🤝 Eğitmen Davet & Postlar</span>
+            {campaign ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-mono">
+                {(campaign.outreach_messages?.length || 0) + (campaign.posts?.length || 0)}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("memory")}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition cursor-pointer ${
+              activeTab === "memory"
+                ? "bg-violet-600 text-white shadow-md shadow-violet-600/25"
+                : "bg-[#0F172A] border border-slate-800 text-slate-300 hover:text-white"
+            }`}
+          >
+            <Brain className="w-4 h-4" />
+            <span>🧠 Ajan Hafızası & Plan</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-mono">
+              {memoryEntries.length}
+            </span>
+          </button>
+        </div>
+
+        {/* SEKME 1: VIDEO & SES STÜDYOSU */}
+        {activeTab === "video" && (
+          <div className="space-y-5">
+            {!campaign ? (
+              <div className="rounded-3xl bg-[#0F172A] border border-dashed border-slate-800 p-10 text-center space-y-2">
+                <Video className="w-8 h-8 text-indigo-400 mx-auto" />
+                <h2 className="text-base font-black text-white">Henüz kampanya üretilmedi</h2>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  Yukarıdan hedef kitle, kanal ve dili seçip <strong>Ajan Ekibini Çalıştır</strong> butonuna bastığında 3 adet çekimsiz Reels/Shorts senaryosu burada hazırlanır.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {campaign.video_scripts.map((script, idx) => {
+                  const key = script.id || `script-${idx + 1}`;
+                  const isVoiceLoading = Boolean(voiceLoadingMap[key]);
+                  const audioUrl = audioUrlMap[key];
+                  const audioErr = audioErrorMap[key];
+
+                  return (
+                    <article
+                      key={key}
+                      className="rounded-3xl bg-[#0F172A] border border-slate-800 p-5 flex flex-col justify-between gap-4 shadow-lg"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 text-[10px] font-mono font-bold">
+                            REEL #{idx + 1} • {script.duration_sec}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {selectedVoice}
+                          </span>
+                        </div>
+
+                        <h3 className="text-base font-black text-white leading-snug">
+                          {script.title}
+                        </h3>
+
+                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                            Hook (İlk 2 Saniye)
+                          </div>
+                          <p className="text-xs font-bold text-amber-100 leading-relaxed">
+                            “{script.hook}”
+                          </p>
+                        </div>
+
+                        <div className="p-3 rounded-2xl bg-[#070A12] border border-slate-800 space-y-1">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                            Seslendirme Metni (Edge-TTS Ready)
+                          </div>
+                          <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+                            {script.voiceover_text}
+                          </p>
+                        </div>
+
+                        {script.screen_flow?.length > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                              Ekran Kaydı Akışı
+                            </div>
+                            <ul className="space-y-1 text-[11px] text-slate-300">
+                              {script.screen_flow.map((step, sIdx) => (
+                                <li
+                                  key={sIdx}
+                                  className="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800/80"
+                                >
+                                  {step}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        <div className="text-[11px] font-semibold text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 rounded-xl px-3 py-2">
+                          CTA: {script.cta}
+                        </div>
+                      </div>
+
+                      {/* Aksiyonlar & Ses Oynatıcı */}
+                      <div className="space-y-2.5 pt-2 border-t border-slate-800">
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyText(key, script.voiceover_text)
+                            }
+                            className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            {copiedId === key ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>Kopyalandı</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Metni Kopyala</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isVoiceLoading}
+                            onClick={() =>
+                              void handleGenerateVoiceover(
+                                key,
+                                script.voiceover_text,
+                                selectedVoice
+                              )
+                            }
+                            className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            {isVoiceLoading ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Üretiliyor...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3.5 h-3.5" />
+                                <span>MP3 Seslendir</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {audioErr && (
+                          <p className="text-[11px] font-semibold text-rose-300 bg-rose-500/15 border border-rose-500/35 rounded-lg px-2.5 py-1.5">
+                            {audioErr}
+                          </p>
+                        )}
+
+                        {audioUrl && (
+                          <div className="p-2.5 rounded-xl bg-[#070A12] border border-emerald-500/35 space-y-2">
+                            <audio
+                              controls
+                              src={audioUrl}
+                              className="w-full h-8"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDownloadAudio(key, `vocaship-${key}`)
+                              }
+                              className="w-full py-1.5 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>MP3 Olarak İndir</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Hızlı Serbest Edge-TTS Kutusu */}
+            <section className="rounded-3xl bg-[#0F172A] border border-slate-800 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                  <Play className="w-4 h-4 text-emerald-400" />
+                  <span>Hızlı Serbest Metin Seslendirme (Edge-TTS MP3)</span>
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400">
+                  Aktif Ses: {selectedVoice}
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <textarea
+                  rows={2}
+                  value={customVoiceText}
+                  onChange={(e) => setCustomVoiceText(e.target.value)}
+                  placeholder="Kendi düzenlediğin herhangi bir video metnini buraya yapıştır ve anında MP3 seslendirme al..."
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#070A12] border border-slate-800 focus:border-emerald-500 text-xs text-slate-100 placeholder-slate-500 outline-none resize-none"
+                />
+                <button
+                  type="button"
+                  disabled={
+                    Boolean(voiceLoadingMap["custom-tts"]) || !customVoiceText.trim()
+                  }
+                  onClick={() =>
+                    void handleGenerateVoiceover(
+                      "custom-tts",
+                      customVoiceText,
+                      selectedVoice
+                    )
+                  }
+                  className="sm:w-48 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer shrink-0"
+                >
+                  {voiceLoadingMap["custom-tts"] ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Hazırlanıyor...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-4 h-4" />
+                      <span>MP3 Üret</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {audioErrorMap["custom-tts"] && (
+                <p className="text-xs text-rose-300 font-semibold">
+                  {audioErrorMap["custom-tts"]}
+                </p>
+              )}
+
+              {audioUrlMap["custom-tts"] && (
+                <div className="flex flex-col sm:flex-row items-center gap-3 p-3 rounded-xl bg-[#070A12] border border-emerald-500/35">
+                  <audio
+                    controls
+                    src={audioUrlMap["custom-tts"]}
+                    className="w-full sm:flex-1 h-9"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDownloadAudio("custom-tts", "vocaship-custom-voiceover")
+                    }
+                    className="w-full sm:w-auto px-4 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>MP3 İndir</span>
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* SEKME 2: EĞİTMEN DAVET & POSTLAR */}
+        {activeTab === "outreach" && (
+          <div className="space-y-5">
+            {!campaign ? (
+              <div className="rounded-3xl bg-[#0F172A] border border-dashed border-slate-800 p-10 text-center space-y-2">
+                <Users className="w-8 h-8 text-emerald-400 mx-auto" />
+                <h2 className="text-base font-black text-white">Henüz davet mesajı veya post yok</h2>
+                <p className="text-xs text-slate-400">
+                  Yukarıdan <strong>Ajan Ekibini Çalıştır</strong> butonuna bastığında eğitmen DM&apos;leri, LinkedIn postu ve Product Hunt/Reddit taslağı burada oluşur.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Sol: Eğitmen & Topluluk Davet Mesajları */}
+                <div className="space-y-4">
+                  <h2 className="text-sm font-black text-emerald-300 uppercase tracking-wider">
+                    Eğitmen & Topluluk Davet Mesajları ({campaign.outreach_messages.length})
+                  </h2>
+                  {campaign.outreach_messages.map((msg, idx) => {
+                    const key = msg.id || `outreach-${idx + 1}`;
+                    return (
+                      <div
+                        key={key}
+                        className="rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-black text-white">
+                            {msg.target_role}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold">
+                            {msg.channel_hint}
+                          </span>
+                        </div>
+
+                        {msg.subject && (
+                          <div className="text-[11px] text-slate-300 font-semibold">
+                            <span className="text-slate-500">Konu: </span>
+                            {msg.subject}
+                          </div>
+                        )}
+
+                        <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+                          {msg.message}
+                        </div>
+
+                        {msg.follow_up_tip && (
+                          <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+                            💡 Takip İpucu: {msg.follow_up_tip}
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyText(key, msg.message)}
+                          className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          {copiedId === key ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Mesaj Kopyalandı</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Mesajı Kopyala</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Sağ: LinkedIn & Product Hunt / Reddit Postları */}
+                <div className="space-y-4">
+                  <h2 className="text-sm font-black text-indigo-300 uppercase tracking-wider">
+                    Sosyal & Lansman Postları ({campaign.posts.length})
+                  </h2>
+                  {campaign.posts.map((post, idx) => {
+                    const key = post.id || `post-${idx + 1}`;
+                    const fullCopy = [
+                      post.headline,
+                      "",
+                      post.body,
+                      post.hashtags?.length ? `\n${post.hashtags.join(" ")}` : "",
+                    ]
+                      .filter((v) => v !== undefined)
+                      .join("\n")
+                      .trim();
+
+                    return (
+                      <div
+                        key={key}
+                        className="rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 text-[10px] font-mono font-bold">
+                            {post.platform}
+                          </span>
+                          {post.best_time && (
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              ⏰ {post.best_time}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="text-sm font-black text-white">
+                          {post.headline}
+                        </h3>
+
+                        <div className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 text-xs text-slate-200 leading-relaxed whitespace-pre-line">
+                          {post.body}
+                        </div>
+
+                        {post.hashtags?.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {post.hashtags.map((tag, tIdx) => (
+                              <span
+                                key={tIdx}
+                                className="px-2 py-0.5 rounded-md bg-slate-800 text-indigo-300 text-[11px] font-mono"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyText(key, fullCopy)}
+                          className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          {copiedId === key ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-300" />
+                              <span>Post Kopyalandı</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Postu Kopyala</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SEKME 3: AJAN HAFIZASI & 7 GÜNLÜK PLAN */}
+        {activeTab === "memory" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Sol 7 sütun: 7 Günlük Aksiyon Planı */}
+            <section className="lg:col-span-7 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-black text-white flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-indigo-400" />
+                  <span>7 Günlük Uygulanabilir Büyüme Planı</span>
+                </h2>
+                {campaign?.action_plan?.length ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const planText = campaign.action_plan
+                        .map(
+                          (d) =>
+                            `${d.day} | ${d.channel} | ${d.focus}: ${d.deliverable} (Metrik: ${d.metric_to_track})`
+                        )
+                        .join("\n");
+                      void handleCopyText("plan-7d", planText);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedId === "plan-7d" ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Kopyalandı</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Planı Kopyala</span>
+                      </>
+                    )}
+                  </button>
+                ) : null}
+              </div>
+
+              {!campaign?.action_plan?.length ? (
+                <div className="p-8 rounded-2xl bg-[#070A12] border border-dashed border-slate-800 text-center text-xs text-slate-400">
+                  7 günlük aksiyon tablosunu oluşturmak için yukarıdan <strong>Ajan Ekibini Çalıştır</strong> butonuna basın.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
+                        <th className="py-2.5 pr-3">Gün</th>
+                        <th className="py-2.5 pr-3">Kanal</th>
+                        <th className="py-2.5 pr-3">Odak & Çıktı</th>
+                        <th className="py-2.5">Metrik</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {campaign.action_plan.map((item, idx) => (
+                        <tr key={idx} className="hover:bg-slate-900/50 align-top">
+                          <td className="py-3 pr-3 font-mono font-black text-indigo-300 whitespace-nowrap">
+                            {item.day}
+                          </td>
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 text-[10px] font-bold">
+                              {item.channel}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-3 space-y-0.5">
+                            <div className="font-bold text-white">{item.focus}</div>
+                            <div className="text-[11px] text-slate-400">
+                              {item.deliverable}
+                            </div>
+                          </td>
+                          <td className="py-3 text-[11px] text-emerald-300 font-semibold">
+                            {item.metric_to_track}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {/* Sağ 5 sütun: Öğrenen Performans Hafızası (growth_memory) */}
+            <section className="lg:col-span-5 rounded-3xl bg-[#0F172A] border border-slate-800 p-5 space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-sm font-black text-white flex items-center gap-2">
+                  <Brain className="w-4 h-4 text-violet-400" />
+                  <span>İçerik Performans Hafızası (growth_memory)</span>
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Buraya eklediğin her performans notu <code className="text-violet-300">localStorage</code>&apos;da saklanır ve bir sonraki ajan üretiminde otomatik olarak <code>learning_notes</code> girdisine beslenir.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleAddMemoryEntry}
+                className="p-3.5 rounded-2xl bg-[#070A12] border border-slate-800 space-y-2.5"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={memTopic}
+                    onChange={(e) => setMemTopic(e.target.value)}
+                    placeholder="Konu / Hook (Örn: Odak Modu Reel)"
+                    className="px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-violet-500 text-xs text-white placeholder-slate-500 outline-none"
+                  />
+                  <select
+                    value={memChannel}
+                    onChange={(e) => setMemChannel(e.target.value)}
+                    className="px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-violet-500 text-xs font-bold text-white outline-none"
+                  >
+                    <option value="Reels / TikTok">Reels / TikTok</option>
+                    <option value="YouTube Shorts">YouTube Shorts</option>
+                    <option value="LinkedIn">LinkedIn</option>
+                    <option value="Eğitmen DM">Eğitmen DM</option>
+                    <option value="Product Hunt / Reddit">Product Hunt / Reddit</option>
+                  </select>
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={memResultNote}
+                  onChange={(e) => setMemResultNote(e.target.value)}
+                  placeholder="Sonuç & çıkarılan ders (Örn: 6.4K izlenme, 92 kayıt; 2. saniyede ürün ekranı açılınca tutunma 2 kat arttı)"
+                  className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-slate-800 focus:border-violet-500 text-xs text-white placeholder-slate-500 outline-none resize-none"
+                />
+
+                <button
+                  type="submit"
+                  disabled={!memTopic.trim() || !memResultNote.trim()}
+                  className="w-full py-2 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-45 text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Hafızaya Kaydet</span>
+                </button>
+              </form>
+
+              <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                {memoryEntries.length === 0 ? (
+                  <div className="p-6 rounded-2xl bg-[#070A12] border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                    Henüz performans kaydı yok. Yayınladığın içeriklerin sonuçlarını ekleyerek ajan ekibini eğit.
+                  </div>
+                ) : (
+                  memoryEntries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="p-3 rounded-2xl bg-[#070A12] border border-slate-800 flex items-start justify-between gap-2.5"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/35 text-violet-300 text-[10px] font-bold">
+                            {entry.channel}
+                          </span>
+                          <span className="text-xs font-bold text-white truncate">
+                            {entry.topic}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                          {entry.resultNote}
+                        </p>
+                        <div className="text-[10px] font-mono text-slate-500">
+                          {new Date(entry.createdAt).toLocaleDateString("tr-TR", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMemoryEntry(entry.id)}
+                        title="Kaydı Sil"
+                        className="p-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 transition cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
