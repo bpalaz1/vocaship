@@ -3,7 +3,7 @@ VocaShip HQ - AI Büyüme & Medya Stüdyosu (Yalnızca Admin)
 Çekim gerektirmeyen içerik üretimi (Gemini Flash) + Edge-TTS MP3 seslendirme.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
@@ -15,8 +15,11 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
-from app.api.v1.endpoints.admin import require_admin
+from app.api.v1.endpoints.admin import ROUTINE_ADMIN_EVENTS, require_admin
+from app.core.database import get_db
+from app.core.runtime_guard import runtime_guard
 from app.services.gemini_service import async_get_working_gemini_response
+from app.services.telemetry_service import fetch_recent_telemetry
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -56,6 +59,12 @@ class HqDispatchWebhookPayload(BaseModel):
 class HqDispatchWebhookRequest(BaseModel):
     webhook_url: Optional[str] = None
     payload: HqDispatchWebhookPayload
+
+
+class BoardMeetingRequest(BaseModel):
+    language: Literal["tr", "en"] = "tr"
+    founder_question: Optional[str] = Field(default=None, max_length=2000)
+    growth_memory_notes: Optional[str] = Field(default=None, max_length=4000)
 
 
 def _extract_json_object(raw_text: str) -> Dict[str, Any]:
@@ -721,4 +730,447 @@ async def dispatch_hq_webhook(
         "target_url": target_url,
         "dispatched_at": datetime.now(timezone.utc).isoformat(),
         "response_preview": (resp.text or "")[:300],
+    }
+
+
+def _collect_boardroom_metrics(db: Any) -> Dict[str, Any]:
+    """
+    Supabase ve runtime_guard üzerinden salt okunur canlı sistem metrikleri toplar.
+    Tablo/bağlantı hatasında asla exception fırlatmaz; güvenli 0/'bilinmiyor' fallback döndürür.
+    """
+    now_utc = datetime.now(timezone.utc)
+    cutoff_24h = now_utc - timedelta(hours=24)
+
+    total_users = 0
+    pro_users = 0
+    free_users = 0
+    users_data_status = "ok"
+
+    try:
+        if db is not None:
+            res = db.table("users").select("id, role, is_pro, plan_tier, subscription_status").execute()
+            rows = res.data or []
+            total_users = len(rows)
+            for u in rows:
+                role = str(u.get("role") or "user").lower().strip()
+                sub_status = str(u.get("subscription_status") or "").lower().strip()
+                plan_tier = str(u.get("plan_tier") or "").lower().strip()
+                is_pro_user = (
+                    role == "admin"
+                    or bool(u.get("is_pro"))
+                    or plan_tier == "pro"
+                    or sub_status in ("active", "trial")
+                )
+                if is_pro_user:
+                    pro_users += 1
+                else:
+                    free_users += 1
+        else:
+            users_data_status = "bilinmiyor"
+    except Exception as exc:
+        logger.warning(f"[HQ Boardroom] users metric fallback: {exc}")
+        users_data_status = "bilinmiyor"
+
+    active_classes = 0
+    classes_data_status = "ok"
+    try:
+        if db is not None:
+            sess_res = db.table("class_sessions").select("id, status").execute()
+            for s in sess_res.data or []:
+                st = str(s.get("status") or "").lower().strip()
+                if st in ("scheduled", "live"):
+                    active_classes += 1
+        else:
+            classes_data_status = "bilinmiyor"
+    except Exception as exc:
+        logger.warning(f"[HQ Boardroom] class_sessions metric fallback: {exc}")
+        classes_data_status = "bilinmiyor"
+
+    ai_circuit_open = False
+    blocked_ips_count = 0
+    ai_error_rate_1m = 0.0
+    try:
+        rg_status = runtime_guard.get_status() or {}
+        ai_circuit_open = bool(rg_status.get("ai_circuit_open", False))
+        blocked_ips_count = int(rg_status.get("blocked_ips_count", 0) or 0)
+        ai_error_rate_1m = float(rg_status.get("ai_error_rate_1m", 0.0) or 0.0)
+    except Exception as exc:
+        logger.warning(f"[HQ Boardroom] runtime_guard fallback: {exc}")
+
+    recent_critical_alerts = 0
+    recent_critical_only = 0
+    recent_warnings_only = 0
+    try:
+        telemetry_24h = fetch_recent_telemetry(db, hours=24) if db is not None else []
+        for ev in telemetry_24h or []:
+            raw_dt = str(ev.get("created_at") or "").strip()
+            if raw_dt:
+                try:
+                    iso_norm = raw_dt[:-1] + "+00:00" if raw_dt.endswith("Z") else raw_dt
+                    ev_dt = datetime.fromisoformat(iso_norm)
+                    if ev_dt.tzinfo is None:
+                        ev_dt = ev_dt.replace(tzinfo=timezone.utc)
+                    if ev_dt.astimezone(timezone.utc) < cutoff_24h:
+                        continue
+                except Exception:
+                    pass
+            et_norm = str(ev.get("event_type") or "").strip().lower()
+            if et_norm in ROUTINE_ADMIN_EVENTS:
+                continue
+            sev = str(ev.get("severity") or "").strip().lower()
+            if sev == "critical":
+                recent_critical_only += 1
+                recent_critical_alerts += 1
+            elif sev == "warning":
+                recent_warnings_only += 1
+                recent_critical_alerts += 1
+    except Exception as exc:
+        logger.warning(f"[HQ Boardroom] telemetry metric fallback: {exc}")
+
+    if ai_circuit_open or recent_critical_only > 0 or blocked_ips_count >= 5:
+        risk_level = "HIGH"
+    elif recent_warnings_only >= 3 or blocked_ips_count > 0 or ai_error_rate_1m >= 20.0:
+        risk_level = "MEDIUM"
+    else:
+        risk_level = "LOW"
+
+    return {
+        "total_users": total_users,
+        "pro_users": pro_users,
+        "free_users": free_users,
+        "active_classes": active_classes,
+        "risk_level": risk_level,
+        "ai_circuit_open": ai_circuit_open,
+        "blocked_ips_count": blocked_ips_count,
+        "ai_error_rate_1m": ai_error_rate_1m,
+        "recent_critical_alerts": recent_critical_alerts,
+        "recent_critical_only": recent_critical_only,
+        "recent_warnings_only": recent_warnings_only,
+        "users_data_status": users_data_status,
+        "classes_data_status": classes_data_status,
+    }
+
+
+def _build_fallback_board_report(
+    metrics: Dict[str, Any],
+    language: str,
+    founder_question: Optional[str] = None,
+) -> Dict[str, Any]:
+    total = metrics["total_users"]
+    pro = metrics["pro_users"]
+    free = metrics["free_users"]
+    classes = metrics["active_classes"]
+    risk = metrics["risk_level"]
+    alerts = metrics["recent_critical_alerts"]
+    circuit_open = metrics["ai_circuit_open"]
+    blocked = metrics["blocked_ips_count"]
+    conv_rate = round((pro / total) * 100.0, 1) if total > 0 else 0.0
+    q_note = (founder_question or "").strip()
+
+    if language == "tr":
+        return {
+            "metrics_snapshot": {
+                "total_users": total,
+                "pro_users": pro,
+                "free_users": free,
+                "active_classes": classes,
+                "risk_level": risk,
+                "ai_circuit_open": circuit_open,
+                "blocked_ips_count": blocked,
+                "recent_critical_alerts": alerts,
+            },
+            "cfo": {
+                "headline": f"PRO Dönüşüm Oranı %{conv_rate} ({pro}/{total})",
+                "analysis": (
+                    f"Toplam {total} kullanıcı içinde {pro} PRO ve {free} ücretsiz hesap bulunuyor. "
+                    "Mevcut aşamada en yüksek kaldıraç, ücretsiz kullanıcıların günlük AI/kulüp limitine takıldığı anlarda "
+                    "davet indirimiyle (ilk ayda %10) PRO geçişini hızlandırmak ve ücretli sınıf/kulüp komisyonlarını (%12) büyütmektir."
+                ),
+                "recommendations": [
+                    "Ücretsiz planda kota uyarısı gören kullanıcılara yıllık PRO tasarruf avantajını net göster.",
+                    "Bağımsız eğitmenlere %88 hakediş avantajıyla ücretli mini atölye açmaları için ilk 10 kişilik pilot programı başlat.",
+                ],
+            },
+            "cmo": {
+                "headline": f"Aktif {free} Ücretsiz Kullanıcı ve Organik Büyüme Fırsatı",
+                "analysis": (
+                    "Yeni kullanıcı ediniminde çekimsiz kısa ekran kaydı videoları (Reels/Shorts) ile doğrudan "
+                    "Okuma Odası → Speaking Odak Modu akışını göstermek en düşük maliyetli büyüme kanalıdır. "
+                    "Referans kodunun çift taraflı yapısı (%10 indirim / %30 komisyon) mevcut kullanıcıları dağıtım kanalına çevirir."
+                ),
+                "recommendations": [
+                    "Haftalık 3 adet 20 saniyelik Edge-TTS seslendirmeli ekran kaydı Reels içeriğini düzenli yayınla.",
+                    "Her hafta 15 bağımsız dil eğitmenine kişiselleştirilmiş Akıllı Tahta davet DM'i gönder.",
+                ],
+            },
+            "cto": {
+                "headline": f"Sistem Risk Seviyesi: {risk} • AI Devresi {'AÇIK' if circuit_open else 'KAPALI'}",
+                "analysis": (
+                    f"Son 24 saatte {alerts} adet kritik/uyarı telemetri kaydı ve {blocked} adet engellenmiş IP görünüyor. "
+                    "AI maliyetlerini kontrol altında tutmak için Gemini Flash zinciri ve günlük kota koruması devrede tutulmalıdır. "
+                    "Ölçekleme öncesi en kritik odak, canlı sınıf/tahta senkronizasyonu ve ödeme webhook güvenilirliğidir."
+                ),
+                "recommendations": [
+                    "AI devre kesici veya rate-limit uyarılarını haftalık takip edip kritik hataları kök nedeninde kapat.",
+                    "Ödeme (Paddle/cüzdan) ve referans komisyonu akışlarında uçtan uca izleme/test senaryolarını düzenli doğrula.",
+                ],
+            },
+            "coo": {
+                "headline": f"Aktif/Planlı Canlı Sınıf Sayısı: {classes}",
+                "analysis": (
+                    f"Sistemde şu an {classes} adet planlı veya canlı sınıf oturumu bulunuyor. "
+                    "Eğitmenlerin ilk odayı 2 dakika içinde açıp PDF/PPTX yükleyerek dersi sorunsuz bitirebilmesi "
+                    "tekrar eden oturum oranını ve platform içi cüzdan kullanımını doğrudan belirler."
+                ),
+                "recommendations": [
+                    "İlk canlı dersini açan eğitmenler için kısa 3 adımlı başlangıç kontrol listesi uygula.",
+                    "Haftalık kulüp takvimini boş bırakmayıp en az 2 sabit ücretsiz topluluk oturumuyla doluluğu koru.",
+                ],
+            },
+            "ceo": {
+                "executive_summary": (
+                    f"VocaShip şu an {total} kullanıcı ({pro} PRO / {free} ücretsiz), {classes} aktif/planlı sınıf ve "
+                    f"{risk} risk seviyesiyle ilerliyor. "
+                    + (f"Kurucunun sorusu ('{q_note[:120]}') doğrultusunda: " if q_note else "")
+                    + "Önümüzdeki 7 günde ana odak; ücretsiz kullanıcı aktivasyonu, eğitmen kaynaklı canlı sınıf sayısını artırma ve AI/sistem kararlılığını koruma olmalıdır."
+                ),
+                "top_3_priorities": [
+                    "Ücretsiz kullanıcıları ilk 48 saatte Okuma + Speaking Odak + 1 ücretsiz kulüp deneyimine taşıyıp PRO dönüşümünü artır.",
+                    "Eğitmen DM dalgası ile aktif/planlı canlı sınıf sayısını büyüt ve %88 hakediş hikayesini görünür kıl.",
+                    "HQ Video & Otomasyon hattıyla haftalık 3 çekimsiz Reels çıkarıp performans notlarını growth_memory içine kaydet.",
+                ],
+                "risk_watch": (
+                    "AI devresi açık görünüyor; öncelikle Gemini hata oranını ve 24 saatlik telemetri kayıtlarını inceleyin."
+                    if circuit_open or risk == "HIGH"
+                    else f"Anlık risk {risk}; son 24 saatte {alerts} uyarı ve {blocked} engelli IP izleniyor."
+                ),
+            },
+        }
+
+    return {
+        "metrics_snapshot": {
+            "total_users": total,
+            "pro_users": pro,
+            "free_users": free,
+            "active_classes": classes,
+            "risk_level": risk,
+            "ai_circuit_open": circuit_open,
+            "blocked_ips_count": blocked,
+            "recent_critical_alerts": alerts,
+        },
+        "cfo": {
+            "headline": f"PRO Conversion Rate: {conv_rate}% ({pro}/{total})",
+            "analysis": (
+                f"There are currently {pro} PRO and {free} free accounts out of {total} total users. "
+                "Near-term unit economics improve fastest by converting quota-hitting free users via the 10% first-month invite discount "
+                "and growing paid classroom/club GMV (12% platform fee)."
+            ),
+            "recommendations": [
+                "Highlight annual PRO savings clearly at daily AI and monthly club quota prompts.",
+                "Launch a pilot cohort of 10 independent language tutors leveraging the 88% revenue split.",
+            ],
+        },
+        "cmo": {
+            "headline": f"{free} Free Users Ready for Activation & Referral Loops",
+            "analysis": (
+                "Faceless 15-25s screen-recording Reels showcasing Reading Room to subtitle-free Speaking Focus mode "
+                "remain the highest-leverage organic acquisition channel. Two-sided referral rewards (10% off / 30% payout) turn users into advocates."
+            ),
+            "recommendations": [
+                "Ship 3 Edge-TTS narrated screen-capture Reels every week targeting clear pain points.",
+                "Run a focused DM campaign reaching 15 language tutors per week with a Smartboard teaser.",
+            ],
+        },
+        "cto": {
+            "headline": f"System Risk: {risk} • AI Circuit {'OPEN' if circuit_open else 'CLOSED'}",
+            "analysis": (
+                f"Telemetry recorded {alerts} critical/warning alerts in the past 24h and {blocked} blocked IPs. "
+                "Keep the Gemini Flash fallback chain and strict quota enforcement active to protect margins as concurrency grows."
+            ),
+            "recommendations": [
+                "Review 24h telemetry warnings weekly and eliminate recurring error paths.",
+                "Periodically verify end-to-end checkout, webhook, and referral reversal flows.",
+            ],
+        },
+        "coo": {
+            "headline": f"Scheduled/Live Class Sessions: {classes}",
+            "analysis": (
+                f"There are {classes} scheduled or live class sessions right now. "
+                "Smooth tutor onboarding—launching a room and loading PDF/PPTX slides within 2 minutes—drives repeat session retention."
+            ),
+            "recommendations": [
+                "Provide a lightweight 3-step launch checklist for first-time tutors.",
+                "Anchor the weekly calendar with at least 2 recurring free community club rooms.",
+            ],
+        },
+        "ceo": {
+            "executive_summary": (
+                f"VocaShip stands at {total} users ({pro} PRO / {free} free), {classes} scheduled/live classes, and {risk} risk level. "
+                + (f"Regarding the founder's question ('{q_note[:120]}'): " if q_note else "")
+                + "For the next 7 days, concentrate on first-session activation, tutor-led live room supply, and operational reliability."
+            ),
+            "top_3_priorities": [
+                "Guide free users through Reading + Speaking Focus + 1 free club within 48 hours to lift PRO conversion.",
+                "Expand active/scheduled live classes via direct tutor outreach emphasizing the 88% payout split.",
+                "Publish 3 faceless Reels via the HQ pipeline and log results into growth_memory for the next sprint.",
+            ],
+            "risk_watch": (
+                "AI circuit breaker is open; inspect Gemini error rates and 24h critical telemetry immediately."
+                if circuit_open or risk == "HIGH"
+                else f"Current risk is {risk} with {alerts} 24h alerts and {blocked} blocked IPs under watch."
+            ),
+        },
+    }
+
+
+def _normalize_c_suite_block(raw_block: Any, fallback_block: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(raw_block, dict):
+        return fallback_block
+    headline = str(raw_block.get("headline") or fallback_block.get("headline") or "").strip()
+    analysis = str(raw_block.get("analysis") or fallback_block.get("analysis") or "").strip()
+    raw_recs = raw_block.get("recommendations")
+    recs: List[str] = []
+    if isinstance(raw_recs, list):
+        recs = [str(x).strip() for x in raw_recs if str(x).strip()][:4]
+    if not recs:
+        recs = list(fallback_block.get("recommendations") or [])
+    return {
+        "headline": headline,
+        "analysis": analysis,
+        "recommendations": recs,
+    }
+
+
+def _normalize_board_report(
+    raw: Dict[str, Any],
+    metrics: Dict[str, Any],
+    language: str,
+    founder_question: Optional[str] = None,
+) -> Dict[str, Any]:
+    fb = _build_fallback_board_report(metrics, language, founder_question)
+    raw_ceo = raw.get("ceo") if isinstance(raw.get("ceo"), dict) else {}
+    raw_priorities = raw_ceo.get("top_3_priorities")
+    priorities: List[str] = []
+    if isinstance(raw_priorities, list):
+        priorities = [str(x).strip() for x in raw_priorities if str(x).strip()][:3]
+    if len(priorities) < 3:
+        for item in fb["ceo"]["top_3_priorities"][len(priorities) : 3]:
+            priorities.append(item)
+
+    return {
+        "metrics_snapshot": {
+            "total_users": int(metrics["total_users"]),
+            "pro_users": int(metrics["pro_users"]),
+            "free_users": int(metrics["free_users"]),
+            "active_classes": int(metrics["active_classes"]),
+            "risk_level": str(metrics["risk_level"]),
+            "ai_circuit_open": bool(metrics["ai_circuit_open"]),
+            "blocked_ips_count": int(metrics["blocked_ips_count"]),
+            "recent_critical_alerts": int(metrics["recent_critical_alerts"]),
+        },
+        "cfo": _normalize_c_suite_block(raw.get("cfo"), fb["cfo"]),
+        "cmo": _normalize_c_suite_block(raw.get("cmo"), fb["cmo"]),
+        "cto": _normalize_c_suite_block(raw.get("cto"), fb["cto"]),
+        "coo": _normalize_c_suite_block(raw.get("coo"), fb["coo"]),
+        "ceo": {
+            "executive_summary": str(raw_ceo.get("executive_summary") or fb["ceo"]["executive_summary"]).strip(),
+            "top_3_priorities": priorities,
+            "risk_watch": str(raw_ceo.get("risk_watch") or fb["ceo"]["risk_watch"]).strip(),
+        },
+    }
+
+
+@router.post("/board-meeting", status_code=status.HTTP_200_OK)
+async def run_hq_board_meeting(
+    payload: BoardMeetingRequest,
+    db: Any = Depends(get_db),
+    _admin_user: dict = Depends(require_admin),
+):
+    """
+    Yalnızca Admin: Canlı Supabase ve runtime_guard verilerini salt okunur okuyarak
+    5'li AI Yönetim Kurulu (CFO, CMO, CTO, COO, CEO) haftalık raporunu üretir.
+    """
+    metrics = _collect_boardroom_metrics(db)
+    lang_name = "Turkish" if payload.language == "tr" else "English"
+    founder_q = (payload.founder_question or "").strip()
+    growth_notes = (payload.growth_memory_notes or "").strip()
+
+    system_instruction = (
+        "You are VocaShip's 5-member Executive AI Boardroom (CFO, CMO, CTO, COO, CEO).\n"
+        "You advise the solo founder using live read-only platform metrics and growth memory notes.\n"
+        "Business context:\n"
+        "- VocaShip is an all-in-one language learning platform: CEFR AI Reading Room, SM-2 Smart Word Pool, "
+        "AI Speaking Studio (with subtitle-free Focus mode), Global Language Clubs, Interactive Smartboard "
+        "(PDF/PPTX/Word/Excel), QR Multiplayer Game Arena, and Paid Classrooms/Clubs (88% tutor / 12% platform split).\n"
+        "- Monetization: Free tier (daily AI quotas, 50 saved words, 1 free club/month) vs PRO ($7.99/mo or $59/yr; TRY 149/mo or 1099/yr).\n"
+        "- Referrals: Friend gets 10% off 1st-month fee; Referrer gets 30% of discounted 1st-month fee.\n\n"
+        "Rules:\n"
+        f"- Write EVERY text field strictly in {lang_name}.\n"
+        "- Ground every insight strictly in the provided live metrics (never invent fake revenue or fake user counts).\n"
+        "- Output ONLY valid JSON matching the exact schema requested. No markdown fences or extra commentary.\n"
+        "- Be direct, candid, prioritized, and actionable like a real startup board meeting."
+    )
+
+    prompt = f"""
+Live read-only metrics snapshot from Supabase & runtime_guard:
+{json.dumps(metrics, ensure_ascii=False, indent=2)}
+
+Founder's specific question for this board meeting:
+{founder_q if founder_q else "No specific question provided; deliver a crisp weekly executive review."}
+
+Growth studio performance memory notes (from previous marketing experiments):
+{growth_notes if growth_notes else "No growth memory entries logged yet."}
+
+Return a single JSON object with EXACTLY these top-level keys:
+{{
+  "metrics_snapshot": {{
+    "total_users": {metrics["total_users"]},
+    "pro_users": {metrics["pro_users"]},
+    "free_users": {metrics["free_users"]},
+    "active_classes": {metrics["active_classes"]},
+    "risk_level": "{metrics["risk_level"]}"
+  }},
+  "cfo": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
+  "cmo": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
+  "cto": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
+  "coo": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
+  "ceo": {{ "executive_summary": "...", "top_3_priorities": ["...", "...", "..."], "risk_watch": "..." }}
+}}
+
+Focus of each executive:
+- CFO: Unit economics, Free->PRO conversion, pricing, referral CAC/payback, 12% marketplace margin.
+- CMO: Organic growth, faceless Reels/Shorts hooks, teacher outreach, referral loops, using growth_memory notes.
+- CTO: AI circuit breaker, rate limits, blocked IPs, 24h alerts, scalability bottlenecks & reliability.
+- COO: Live classroom/club operations, active session count, tutor onboarding friction, weekly cadence.
+- CEO: Synthesize all 4 views, answer the founder's question directly, set the Top 3 priorities for the next 7 days, and flag the #1 risk.
+""".strip()
+
+    source = "gemini"
+    warning_msg: Optional[str] = None
+    try:
+        raw_reply = await async_get_working_gemini_response(
+            prompt=prompt,
+            json_mode=True,
+            system_instruction=system_instruction,
+            timeout_seconds=45.0,
+        )
+        parsed = _extract_json_object(raw_reply)
+        report = _normalize_board_report(parsed, metrics, payload.language, founder_q)
+    except Exception as exc:
+        logger.warning(f"[HQ Boardroom] Gemini fallback triggered: {exc}")
+        source = "fallback"
+        warning_msg = (
+            "Gemini yanıtı alınamadı veya zaman aşımına uğradı; canlı metriklerle hazırlanan özet şablon döndürüldü "
+            f"({type(exc).__name__})."
+        )
+        report = _build_fallback_board_report(metrics, payload.language, founder_q)
+
+    return {
+        "success": True,
+        "source": source,
+        "warning": warning_msg,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "language": payload.language,
+        "founder_question": founder_q or None,
+        **report,
     }
