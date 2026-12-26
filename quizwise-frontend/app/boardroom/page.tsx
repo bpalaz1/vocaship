@@ -20,6 +20,7 @@ import {
   Sparkles,
   ShieldCheck,
   MessageSquare,
+  BookOpen,
 } from "lucide-react";
 import { API_BASE } from "../config";
 import { useAuth, getAuthToken } from "../context/AuthContext";
@@ -65,6 +66,7 @@ interface BoardMeetingReport {
   cmo: BoardExecutiveSection;
   cto: BoardExecutiveSection;
   coo: BoardExecutiveSection;
+  cpo?: BoardExecutiveSection;
   ceo: {
     executive_summary: string;
     top_3_priorities: string[];
@@ -171,6 +173,14 @@ export default function AiBoardroomPage() {
       `## COO — ${report.coo.headline}`,
       report.coo.analysis,
       ...report.coo.recommendations.map((r) => `- ${r}`),
+      ...(report.cpo
+        ? [
+            "",
+            `## CPO (Pedagoji Direktörü) — ${report.cpo.headline}`,
+            report.cpo.analysis,
+            ...report.cpo.recommendations.map((r) => `- ${r}`),
+          ]
+        : []),
     ].join("\n");
   };
 
@@ -294,7 +304,7 @@ export default function AiBoardroomPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-300">
-                CEO, CFO, CMO, CTO ve COO ajanları — canlı Supabase verileri ve{" "}
+                CEO, CFO, CMO, CTO, COO ve CPO (Pedagoji) ajanları — canlı Supabase verileri ve{" "}
                 <code className="text-amber-300">runtime_guard</code> risk durumuyla haftalık karar raporu
               </p>
             </div>
@@ -469,11 +479,11 @@ export default function AiBoardroomPage() {
             <p className="text-xs text-slate-300 max-w-lg mx-auto leading-relaxed">
               {language === "tr" ? (
                 <>
-                  Opsiyonel sorunu yazıp <strong>Kurulu Topla</strong> butonuna bastığında CFO, CMO, CTO, COO ve CEO canlı Supabase metrikleriyle haftalık karar raporunu üretir.
+                  Opsiyonel sorunu yazıp <strong>Kurulu Topla</strong> butonuna bastığında CFO, CMO, CTO, COO, CPO (Pedagoji) ve CEO canlı Supabase metrikleriyle haftalık karar raporunu üretir.
                 </>
               ) : (
                 <>
-                  Add an optional question and click <strong>Convene Board</strong> to generate a weekly executive review from CFO, CMO, CTO, COO, and CEO using live Supabase metrics.
+                  Add an optional question and click <strong>Convene Board</strong> to generate a weekly executive review from CFO, CMO, CTO, COO, CPO (Pedagogy), and CEO using live Supabase metrics.
                 </>
               )}
             </p>
@@ -608,7 +618,7 @@ export default function AiBoardroomPage() {
               </div>
             </section>
 
-            {/* 2x2 C-SUITE KARTLARI: CFO, CMO, CTO, COO */}
+            {/* C-SUITE KARTLARI: CFO, CMO, CTO, COO + CPO (Pedagoji & Ürün) */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {[
                 {
@@ -618,6 +628,7 @@ export default function AiBoardroomPage() {
                   badgeClass:
                     "bg-emerald-500/15 border-emerald-500/35 text-emerald-300",
                   data: boardReport.cfo,
+                  spanFull: false,
                 },
                 {
                   key: "cmo",
@@ -626,6 +637,7 @@ export default function AiBoardroomPage() {
                   badgeClass:
                     "bg-fuchsia-500/15 border-fuchsia-500/35 text-fuchsia-300",
                   data: boardReport.cmo,
+                  spanFull: false,
                 },
                 {
                   key: "cto",
@@ -633,6 +645,7 @@ export default function AiBoardroomPage() {
                   icon: <Cpu className="w-4 h-4 text-sky-300" />,
                   badgeClass: "bg-sky-500/15 border-sky-500/35 text-sky-300",
                   data: boardReport.cto,
+                  spanFull: false,
                 },
                 {
                   key: "coo",
@@ -641,11 +654,27 @@ export default function AiBoardroomPage() {
                   badgeClass:
                     "bg-amber-500/15 border-amber-500/35 text-amber-300",
                   data: boardReport.coo,
+                  spanFull: false,
                 },
+                ...(boardReport.cpo
+                  ? [
+                      {
+                        key: "cpo",
+                        role: "📚 CPO • Pedagoji & Ürün Direktörü",
+                        icon: <BookOpen className="w-4 h-4 text-cyan-300" />,
+                        badgeClass:
+                          "bg-cyan-500/15 border-cyan-500/35 text-cyan-300",
+                        data: boardReport.cpo,
+                        spanFull: true,
+                      },
+                    ]
+                  : []),
               ].map((exec) => (
                 <article
                   key={exec.key}
-                  className="rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-3 shadow-lg"
+                  className={`rounded-3xl bg-[#0F172A] border border-slate-700/80 p-5 space-y-3 shadow-lg ${
+                    exec.spanFull ? "lg:col-span-2" : ""
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span

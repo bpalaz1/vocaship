@@ -927,6 +927,19 @@ def _build_fallback_board_report(
                     "Haftalık kulüp takvimini boş bırakmayıp en az 2 sabit ücretsiz topluluk oturumuyla doluluğu koru.",
                 ],
             },
+            "cpo": {
+                "headline": "Okuma → SM-2 → Speaking/Writing Kapalı Öğrenme Döngüsü Değerlendirmesi",
+                "analysis": (
+                    "VocaShip'in pedagojik gücü, öğrencinin Okuma Odası'nda CEFR seviyesine uygun içerikte yakaladığı "
+                    "kelimeleri SM-2 aralıklı tekrarla pekiştirip aynı gün Speaking Studio (altyazısız Odak modu) ve "
+                    "Writing Studio içinde aktif üretime çevirmesidir. Bilişsel yükü düşürmek için tek ekranda net "
+                    "bir sonraki adım yönlendirmesi kritik önem taşır."
+                ),
+                "recommendations": [
+                    "Hikaye veya Speaking oturumu sonunda öğrencinin zayıf kaldığı 3-5 kelimeyi tek tıkla SM-2 tekrarına yönlendir.",
+                    "CEFR seviye uyumunu korumak için A1–B2 geçişlerinde bilişsel yükü artıran karmaşık metinleri kısa parçalara böl.",
+                ],
+            },
             "ceo": {
                 "executive_summary": (
                     f"VocaShip şu an {total} kullanıcı ({pro} PRO / {free} ücretsiz), {classes} aktif/planlı sınıf ve "
@@ -1003,6 +1016,18 @@ def _build_fallback_board_report(
                 "Anchor the weekly calendar with at least 2 recurring free community club rooms.",
             ],
         },
+        "cpo": {
+            "headline": "Closed-Loop Pedagogy Review: Reading → SM-2 → Speaking/Writing",
+            "analysis": (
+                "VocaShip's core pedagogical advantage is turning passive words discovered in CEFR-graded Reading Room stories "
+                "into SM-2 spaced repetition items and activating them immediately in Speaking Studio (Focus mode) and Writing Studio. "
+                "Reducing cognitive load with a clear single next step keeps learners progressing consistently."
+            ),
+            "recommendations": [
+                "Surface a one-tap review prompt linking the top 3-5 unfamiliar words after each Reading or Speaking session.",
+                "Keep CEFR progression smooth by chunking higher-complexity passages into shorter, low-friction comprehension steps.",
+            ],
+        },
         "ceo": {
             "executive_summary": (
                 f"VocaShip stands at {total} users ({pro} PRO / {free} free), {classes} scheduled/live classes, and {risk} risk level. "
@@ -1072,6 +1097,7 @@ def _normalize_board_report(
         "cmo": _normalize_c_suite_block(raw.get("cmo"), fb["cmo"]),
         "cto": _normalize_c_suite_block(raw.get("cto"), fb["cto"]),
         "coo": _normalize_c_suite_block(raw.get("coo"), fb["coo"]),
+        "cpo": _normalize_c_suite_block(raw.get("cpo"), fb["cpo"]),
         "ceo": {
             "executive_summary": str(raw_ceo.get("executive_summary") or fb["ceo"]["executive_summary"]).strip(),
             "top_3_priorities": priorities,
@@ -1088,7 +1114,7 @@ async def run_hq_board_meeting(
 ):
     """
     Yalnızca Admin: Canlı Supabase ve runtime_guard verilerini salt okunur okuyarak
-    5'li AI Yönetim Kurulu (CFO, CMO, CTO, COO, CEO) haftalık raporunu üretir.
+    6'lı AI Yönetim Kurulu (CFO, CMO, CTO, COO, CPO, CEO) haftalık raporunu üretir.
     """
     metrics = _collect_boardroom_metrics(db)
     lang_name = "Turkish" if payload.language == "tr" else "English"
@@ -1096,11 +1122,11 @@ async def run_hq_board_meeting(
     growth_notes = (payload.growth_memory_notes or "").strip()
 
     system_instruction = (
-        "You are VocaShip's 5-member Executive AI Boardroom (CFO, CMO, CTO, COO, CEO).\n"
+        "You are VocaShip's 6-member Executive AI Boardroom (CFO, CMO, CTO, COO, CPO/Pedagogy Director, CEO).\n"
         "You advise the solo founder using live read-only platform metrics and growth memory notes.\n"
         "Business context:\n"
         "- VocaShip is an all-in-one language learning platform: CEFR AI Reading Room, SM-2 Smart Word Pool, "
-        "AI Speaking Studio (with subtitle-free Focus mode), Global Language Clubs, Interactive Smartboard "
+        "AI Speaking Studio (with subtitle-free Focus mode), Writing Studio, Global Language Clubs, Interactive Smartboard "
         "(PDF/PPTX/Word/Excel), QR Multiplayer Game Arena, and Paid Classrooms/Clubs (88% tutor / 12% platform split).\n"
         "- Monetization: Free tier (daily AI quotas, 50 saved words, 1 free club/month) vs PRO ($7.99/mo or $59/yr; TRY 149/mo or 1099/yr).\n"
         "- Referrals: Friend gets 10% off 1st-month fee; Referrer gets 30% of discounted 1st-month fee.\n\n"
@@ -1134,6 +1160,7 @@ Return a single JSON object with EXACTLY these top-level keys:
   "cmo": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
   "cto": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
   "coo": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
+  "cpo": {{ "headline": "...", "analysis": "...", "recommendations": ["...", "..."] }},
   "ceo": {{ "executive_summary": "...", "top_3_priorities": ["...", "...", "..."], "risk_watch": "..." }}
 }}
 
@@ -1142,7 +1169,8 @@ Focus of each executive:
 - CMO: Organic growth, faceless Reels/Shorts hooks, teacher outreach, referral loops, using growth_memory notes.
 - CTO: AI circuit breaker, rate limits, blocked IPs, 24h alerts, scalability bottlenecks & reliability.
 - COO: Live classroom/club operations, active session count, tutor onboarding friction, weekly cadence.
-- CEO: Synthesize all 4 views, answer the founder's question directly, set the Top 3 priorities for the next 7 days, and flag the #1 risk.
+- CPO (Pedagogy & Product Director): Learner experience across the closed loop (Reading Room -> SM-2 -> Speaking/Writing), cognitive load, CEFR alignment, and retention-driven pedagogy improvements.
+- CEO: Synthesize all 5 views, answer the founder's question directly, set the Top 3 priorities for the next 7 days, and flag the #1 risk.
 """.strip()
 
     source = "gemini"
