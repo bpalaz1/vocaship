@@ -690,8 +690,6 @@ def get_referral_summary(
     release_due_locked_referrals(db=db, user_id=clean_uid)
 
     referral_code = ensure_user_referral_code(clean_uid, db=db)
-    base_url = (os.getenv("REFERRAL_BASE_URL") or "https://vocaship.com").strip().rstrip("/")
-    invite_link = f"{base_url}/?ref={referral_code}"
 
     default_cur = (currency or "TRY").strip().upper()
     if default_cur not in WITHDRAWAL_MIN_THRESHOLDS:
@@ -745,7 +743,6 @@ def get_referral_summary(
     return {
         "user_id": clean_uid,
         "referral_code": referral_code,
-        "invite_link": invite_link,
         "total_invited": len(rows),
         "pending_count": pending_count,
         "pending_amount": pending_total,

@@ -83,7 +83,6 @@ export default function ReferralsPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
-  const [codeCopied, setCodeCopied] = useState<boolean>(false);
   const [withdrawing, setWithdrawing] = useState<boolean>(false);
   const [withdrawFeedback, setWithdrawFeedback] = useState<{
     type: "success" | "error";
@@ -135,47 +134,34 @@ export default function ReferralsPage() {
     Math.round((availableAmount / Math.max(1, minThreshold)) * 100)
   );
 
-  const inviteLink =
-    summary?.invite_link ||
-    (summary?.referral_code
-      ? `https://vocaship.com/?ref=${summary.referral_code}`
-      : "");
+  const referralCode = (summary?.referral_code || "").trim();
 
-  const shareText = t(
-    "ref_share_text",
-    "VocaShip ile akıllı kelime havuzu, AI okuma ve canlı dil kulüplerine katıl! Davet linkimle kayıt ol:"
-  );
+  const shareMessage = referralCode
+    ? t(
+        "ref_share_text",
+        "VocaShip'te ilk PRO aboneliğin için davet kodum: {code}",
+        { code: referralCode }
+      )
+    : "";
 
-  const handleCopyLink = async () => {
-    if (!inviteLink) return;
+  const handleCopyCode = async () => {
+    if (!referralCode) return;
     try {
-      await navigator.clipboard.writeText(inviteLink);
+      await navigator.clipboard.writeText(referralCode);
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {}
   };
 
-  const handleCopyCode = async () => {
-    const code = summary?.referral_code?.trim();
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      setCodeCopied(true);
-      setTimeout(() => setCodeCopied(false), 2000);
-    } catch {}
-  };
-
   const handleShareWhatsApp = () => {
-    if (!inviteLink) return;
-    const url = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${inviteLink}`)}`;
+    if (!referralCode) return;
+    const url = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const handleShareTelegram = () => {
-    if (!inviteLink) return;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(
-      inviteLink
-    )}&text=${encodeURIComponent(shareText)}`;
+    if (!referralCode) return;
+    const url = `https://t.me/share/url?text=${encodeURIComponent(shareMessage)}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
@@ -387,7 +373,7 @@ export default function ReferralsPage() {
           </div>
         )}
 
-        {/* 1. DAVET LİNKİ KARTI */}
+        {/* 1. DAVET KODU KARTI */}
         <section
           className={`rounded-3xl border p-5 sm:p-6 shadow-lg space-y-4 ${
             isDark
@@ -399,7 +385,7 @@ export default function ReferralsPage() {
             <div className="flex items-center gap-2">
               <Share2 className="w-4 h-4 text-indigo-500" />
               <h2 className="text-sm sm:text-base font-black">
-                {t("ref_invite_card_title", "Kişisel Davet Linkin")}
+                {t("ref_invite_card_title", "Kişisel Davet Kodun")}
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
@@ -409,55 +395,36 @@ export default function ReferralsPage() {
               <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300">
                 {t("ref_rate_yearly", "Yıllık PRO: %15")}
               </span>
-              {summary?.referral_code && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyCode()}
-                  title={t("ref_code_copy_title", "Sadece davet kodunu kopyala")}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-800 dark:text-amber-300 font-mono transition cursor-pointer active:scale-95"
-                >
-                  {codeCopied ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-500" />
-                      <span>{t("copied", "Kopyalandı!")}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{summary.referral_code}</span>
-                      <Copy className="w-3 h-3 opacity-80" />
-                    </>
-                  )}
-                </button>
-              )}
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div
-              className={`flex-1 px-4 py-3 rounded-2xl border font-mono text-xs sm:text-sm truncate select-all ${
+              data-testid="referral-code-box"
+              className={`flex-1 px-5 py-3 rounded-2xl border font-mono text-lg sm:text-xl font-black tracking-[0.18em] text-center sm:text-left select-all ${
                 isDark
-                  ? "bg-slate-950/90 border-slate-800 text-indigo-200"
+                  ? "bg-slate-950/90 border-slate-800 text-amber-300"
                   : "bg-slate-50 border-slate-300 text-slate-900"
               }`}
             >
-              {inviteLink || (loading ? "..." : "https://vocaship.com/?ref=...")}
+              {referralCode || (loading ? "..." : "VCA-XXXX")}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => void handleCopyLink()}
-                disabled={!inviteLink}
+                onClick={() => void handleCopyCode()}
+                disabled={!referralCode}
                 className="flex-1 sm:flex-initial px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition cursor-pointer active:scale-95 disabled:opacity-50"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? t("copied", "Kopyalandı") : t("btn_copy_link", "Linki Kopyala")}</span>
+                <span>{copied ? t("copied", "Kopyalandı") : t("btn_copy_code", "Kodu Kopyala")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleShareWhatsApp}
-                disabled={!inviteLink}
+                disabled={!referralCode}
                 title="WhatsApp"
                 className="px-3.5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer active:scale-95 disabled:opacity-50"
               >
@@ -467,7 +434,7 @@ export default function ReferralsPage() {
               <button
                 type="button"
                 onClick={handleShareTelegram}
-                disabled={!inviteLink}
+                disabled={!referralCode}
                 title="Telegram"
                 className="px-3.5 py-3 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black flex items-center gap-1.5 transition cursor-pointer active:scale-95 disabled:opacity-50"
               >
