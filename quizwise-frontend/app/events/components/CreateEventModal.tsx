@@ -128,7 +128,7 @@ export default function CreateEventModal({
 }: CreateEventModalProps) {
   const { user } = useAuth();
   const { userProfile } = useProfile();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { isDark } = useAppTheme();
 
   const hostId = String(user?.id || userProfile?.id || "").trim();
@@ -514,6 +514,7 @@ export default function CreateEventModal({
           price: safePrice,
           currency: safeCurrency,
           linked_class_id: linkedClassId || null,
+          ui_lang: language || "en",
         }),
       });
     } catch (err) {
@@ -625,7 +626,7 @@ export default function CreateEventModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className={`w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto ${
+        className={`w-full max-w-2xl rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[95vh] my-auto ${
           isDark
             ? "bg-slate-900 border-slate-800 text-slate-100"
             : "bg-white border-slate-300 text-slate-900"
@@ -633,7 +634,7 @@ export default function CreateEventModal({
       >
         {/* ÜST BAŞLIK & ADIM GÖSTERGESİ */}
         <div
-          className={`px-5 sm:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0 ${
+          className={`px-5 sm:px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0 ${
             isDark
               ? "border-slate-800 bg-slate-950/70"
               : "border-slate-200 bg-slate-50"
@@ -641,7 +642,7 @@ export default function CreateEventModal({
         >
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+              className={`w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0 ${
                 isDark
                   ? "bg-indigo-500/20 border-indigo-500/35 text-indigo-300"
                   : "bg-indigo-100 border-indigo-300 text-indigo-700"
@@ -703,10 +704,10 @@ export default function CreateEventModal({
         )}
 
         {/* GÖVDE İÇERİĞİ */}
-        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-3.5 space-y-3">
           {errorMsg && (
             <div
-              className={`rounded-xl p-3.5 border font-semibold text-xs sm:text-sm flex items-start gap-2.5 ${
+              className={`rounded-xl p-2.5 border font-semibold text-xs sm:text-sm flex items-start gap-2.5 ${
                 isDark
                   ? "bg-rose-950/60 border-rose-800 text-rose-200"
                   : "bg-rose-50 border-rose-300 text-rose-900"
@@ -1270,19 +1271,19 @@ export default function CreateEventModal({
           {/* ADIM 3: KATILIM MODELİ & ÖĞRENCİ BULMA HUNİSİ                   */}
           {/* =============================================================== */}
           {step === 3 && (
-            <div className="space-y-5 animate-in fade-in duration-150">
+            <div className="space-y-3 animate-in fade-in duration-150">
               {/* Katılım Ücreti Seçenekleri (Ücretsiz vs Serbest Bilet Ücreti) */}
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <label className={`text-xs font-bold block ${labelCls}`}>
                   {t("ev_create_fee_label", "Katılım Ücreti")}
                 </label>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {/* Seçenek 1: Ücretsiz */}
                   <button
                     type="button"
                     onClick={() => setIsPaidTicket(false)}
-                    className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer space-y-1.5 ${
+                    className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer space-y-1 ${
                       !isPaidTicket
                         ? isDark
                           ? "border-emerald-500/70 bg-emerald-950/30 shadow-md"
@@ -1317,7 +1318,7 @@ export default function CreateEventModal({
                   <button
                     type="button"
                     onClick={() => setIsPaidTicket(true)}
-                    className={`p-4 rounded-2xl border-2 text-left transition cursor-pointer space-y-1.5 ${
+                    className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer space-y-1 ${
                       isPaidTicket
                         ? isDark
                           ? "border-amber-500/75 bg-amber-950/25 shadow-md"
@@ -1352,7 +1353,7 @@ export default function CreateEventModal({
                 {/* Ücretli Bilet Tutar & Para Birimi Alanı */}
                 {isPaidTicket && (
                   <div
-                    className={`p-4 rounded-2xl border space-y-3 animate-in fade-in duration-150 ${
+                    className={`p-3 rounded-2xl border space-y-2.5 animate-in fade-in duration-150 ${
                       isDark
                         ? "bg-amber-500/10 border-amber-500/35"
                         : "bg-amber-50 border-amber-300"
@@ -1437,7 +1438,7 @@ export default function CreateEventModal({
 
               {/* Öğrenci Bulma Hunisi (linked_class_id) */}
               <div
-                className={`p-4 rounded-2xl border space-y-3 ${
+                className={`p-3 rounded-2xl border space-y-2 ${
                   isDark
                     ? "bg-slate-950/80 border-indigo-500/30"
                     : "bg-indigo-50/60 border-indigo-200"
@@ -1492,7 +1493,7 @@ export default function CreateEventModal({
               </div>
 
               {/* Kısa Özet Kutusu */}
-              <div className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${subBoxCls}`}>
+              <div className={`p-2.5 rounded-2xl border text-xs space-y-1 ${subBoxCls}`}>
                 <div className={`font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>{title.trim()}</div>
                 <div className={`flex flex-wrap items-center gap-2 text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {(() => {
@@ -1653,7 +1654,7 @@ export default function CreateEventModal({
         {/* ALT AKSİYON ÇUBUĞU (ADIM 1-3) */}
         {step < 4 && (
           <div
-            className={`px-5 sm:px-6 py-4 border-t flex items-center justify-between gap-3 shrink-0 ${
+            className={`px-5 sm:px-6 py-3 border-t flex items-center justify-between gap-3 shrink-0 ${
               isDark
                 ? "border-slate-800 bg-slate-950/70"
                 : "border-slate-200 bg-slate-50"

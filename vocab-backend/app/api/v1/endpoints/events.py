@@ -469,6 +469,7 @@ async def create_event(
             title=payload.title,
             prompts=payload.discussion_prompts,
             reading_text=payload.reading_text,
+            ui_lang=payload.ui_lang or "en",
         )
     except ValueError as mod_err:
         raise HTTPException(

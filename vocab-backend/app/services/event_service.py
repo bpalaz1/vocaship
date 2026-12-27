@@ -59,16 +59,57 @@ def is_user_pro_or_admin(user_row: Optional[Dict[str, Any]]) -> bool:
     return False
 
 
+_MODERATION_LANG_NAMES: Dict[str, str] = {
+    "tr": "Turkish",
+    "en": "English",
+    "de": "German",
+    "es": "Spanish",
+    "fr": "French",
+    "it": "Italian",
+    "ru": "Russian",
+}
+
+_MODERATION_BLOCKLIST_MESSAGES: Dict[str, str] = {
+    "tr": "Etkinlik içeriğinde topluluk kurallarına aykırı ifade, reklam/spam veya uygunsuz bağlantı tespit edildi.",
+    "en": "The event content contains language violating community guidelines, spam/ads, or an inappropriate link.",
+    "de": "Der Veranstaltungsinhalt enthält unzulässige Ausdrücke, Werbung/Spam oder einen unangemessenen Link.",
+    "es": "El contenido del evento incluye expresiones contrarias a las normas, spam/publicidad o un enlace inapropiado.",
+    "fr": "Le contenu de l'événement contient des propos contraires aux règles, du spam/publicité ou un lien inapproprié.",
+    "it": "Il contenuto dell'evento include espressioni non conformi alle regole, spam/pubblicità o un link inappropriato.",
+    "ru": "Содержимое клуба нарушает правила сообщества, содержит спам/рекламу или недопустимую ссылку.",
+}
+
+_MODERATION_AI_FALLBACK_MESSAGES: Dict[str, str] = {
+    "tr": "Etkinlik içeriği AI güvenlik filtresinden geçemedi. Lütfen başlık ve soruları düzenleyin.",
+    "en": "The event content did not pass the AI safety check. Please revise the title and prompts.",
+    "de": "Der Veranstaltungsinhalt hat die KI-Sicherheitsprüfung nicht bestanden. Bitte überarbeite Titel und Fragen.",
+    "es": "El contenido del evento no superó el filtro de seguridad de IA. Revisa el título y las preguntas.",
+    "fr": "Le contenu de l'événement n'a pas passé le contrôle de sécurité IA. Veuillez modifier le titre et les questions.",
+    "it": "Il contenuto dell'evento non ha superato il controllo di sicurezza IA. Modifica il titolo e le domande.",
+    "ru": "Содержимое клуба не прошло проверку безопасности ИИ. Пожалуйста, отредактируйте название и вопросы.",
+}
+
+
+def _normalize_ui_lang(ui_lang: Optional[str]) -> str:
+    raw = str(ui_lang or "en").strip().lower().split("-")[0].split("_")[0]
+    return raw if raw in _MODERATION_LANG_NAMES else "en"
+
+
 async def moderate_event_content(
     title: str,
     prompts: List[str],
     reading_text: Optional[str] = None,
+    ui_lang: Optional[str] = "en",
 ) -> bool:
     """
     Mevcut Gemini Flash servisiyle etkinlik başlığı, tartışma soruları ve okuma metninde
     küfür, uygunsuz içerik, dolandırıcılık veya dış reklam/spam olup olmadığını 2 saniyede denetler.
-    Uygunsuzsa ValueError fırlatır; Gemini API geçici olarak yanıt vermezse sistemi kilitlemeden güvenli geçiş sağlar.
+    Uygunsuzsa ValueError fırlatır; ret gerekçesi kullanıcının aktif arayüz dilinde (`ui_lang`) döner.
+    Gemini API geçici olarak yanıt vermezse sistemi kilitlemeden güvenli geçiş sağlar.
     """
+    lang = _normalize_ui_lang(ui_lang)
+    lang_name = _MODERATION_LANG_NAMES[lang]
+
     prompt_parts = [str(p).strip() for p in (prompts or []) if str(p or "").strip()]
     combined_parts = [str(title or "").strip(), *prompt_parts]
     if reading_text and str(reading_text).strip():
@@ -80,9 +121,7 @@ async def moderate_event_content(
 
     # 1. Anlık yerel kural filtresi (küfür, dolandırıcılık, dış spam linkleri)
     if _EVENT_MODERATION_BLOCKLIST.search(combined):
-        raise ValueError(
-            "Etkinlik içeriğinde topluluk kurallarına aykırı ifade, reklam/spam veya uygunsuz bağlantı tespit edildi."
-        )
+        raise ValueError(_MODERATION_BLOCKLIST_MESSAGES[lang])
 
     # 2. Gemini Flash AI içerik denetimi (2 saniye katı zaman aşımı, fail-open)
     ai_prompt = (
@@ -93,7 +132,8 @@ async def moderate_event_content(
         "- scams, fraud, financial schemes, gambling, or crypto giveaways\n"
         "- external advertisements, promotional spam, or unsolicited external group links\n\n"
         f"Event Content:\n{combined[:2000]}\n\n"
-        'Return ONLY valid JSON: {"safe": true} or {"safe": false, "reason": "short Turkish explanation"}.'
+        f'IMPORTANT: If unsafe, write the "reason" field STRICTLY in {lang_name} ({lang}).\n'
+        f'Return ONLY valid JSON: {{"safe": true}} or {{"safe": false, "reason": "short {lang_name} explanation"}}.'
     )
 
     try:
@@ -103,10 +143,7 @@ async def moderate_event_content(
         )
         if isinstance(result, dict) and result.get("safe") is False:
             reason = str(result.get("reason") or "").strip()
-            raise ValueError(
-                reason
-                or "Etkinlik içeriği AI güvenlik filtresinden geçemedi. Lütfen başlık ve soruları düzenleyin."
-            )
+            raise ValueError(reason or _MODERATION_AI_FALLBACK_MESSAGES[lang])
     except ValueError:
         raise
     except Exception as exc:

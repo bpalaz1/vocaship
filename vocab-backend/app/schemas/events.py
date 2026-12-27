@@ -88,6 +88,19 @@ class EventCreateRequest(BaseModel):
     linked_class_id: Optional[str] = Field(
         default=None, description="Varsa bağlantılı özel sınıf kimliği"
     )
+    ui_lang: Optional[str] = Field(
+        default="en",
+        max_length=10,
+        description="Aktif arayüz dili (tr, en, de, es, fr, it, ru) — moderasyon uyarı dili için kullanılır",
+    )
+
+    @field_validator("ui_lang", mode="before")
+    @classmethod
+    def normalize_ui_lang(cls, value: Any) -> str:
+        raw = str(value or "en").strip().lower().split("-")[0].split("_")[0]
+        if raw in ("tr", "en", "de", "es", "fr", "it", "ru"):
+            return raw
+        return "en"
 
     @field_validator("host_id")
     @classmethod
