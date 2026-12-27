@@ -498,7 +498,7 @@ async def generate_hq_campaign(
         "About VocaShip:\n"
         "- All-in-one language learning platform: CEFR-graded AI Reading Room, SM-2 Smart Word Pool, "
         "AI Speaking Studio (with subtitle-free Focus mode), Global Language Clubs, Interactive Smartboard "
-        "(PDF/PPTX/Word/Excel + virtual background), Multiplayer QR Game Arena (Co-op Boss Raid, Gold Quest, Speed Recall), "
+        "(PDF/PPTX/Word/Excel + virtual background), Multiplayer QR Game Arena (Co-op Boss Raid, Treasure Raid, Speed Recall), "
         "and Paid Classrooms/Clubs where tutors keep 88% of revenue.\n"
         "- Referrals: Friend gets 10% off 1st-month fee; Referrer earns 30% of discounted 1st-month fee.\n\n"
         "Rules:\n"

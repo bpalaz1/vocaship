@@ -119,7 +119,7 @@ class QueryBuilder:
                     row_data["created_at"] = now_iso
                 if self.table == "users" and not row_data.get("email"):
                     uname = row_data.get("username") or row_data["id"]
-                    row_data["email"] = f"{uname}@vorego.local"
+                    row_data["email"] = f"{uname}@vocaship.local"
 
                 # Serialize JSON fields
                 serialized = self.client.serialize_row(self.table, row_data)

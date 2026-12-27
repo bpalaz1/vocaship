@@ -1719,6 +1719,12 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 </button>
               </div>
             )}
+            <p className="mt-3 text-[10px] leading-relaxed text-center text-slate-500 dark:text-slate-400">
+              {t(
+                "legal_exam_disclaimer",
+                "VocaShip bağımsız bir eğitim platformudur; adı geçen sınav kuruluşlarıyla resmî bağlantısı yoktur."
+              )}
+            </p>
           </form>
         </div>
       </div>

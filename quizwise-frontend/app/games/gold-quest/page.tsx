@@ -77,7 +77,7 @@ function GoldQuestContent() {
         body: JSON.stringify({
           action: "gold_quest_win",
           custom_xp: amount,
-          description: `Gold Quest: ${label}`,
+          description: `Treasure Raid: ${label}`,
         }),
       });
       triggerFloatingXP(amount, label);

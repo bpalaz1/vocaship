@@ -470,11 +470,11 @@ const PART_A_DATA: Record<string, [string, string, string, string, string]> = {
     "Une fois votre design terminé dans le studio et Next / Done validé, votre avatar est enregistré automatiquement.",
   ],
   av_rpm_loading: [
-    "Ready Player Me 3D Avatar Stüdyosu Yükleniyor...",
-    "Loading Ready Player Me 3D Avatar Studio...",
-    "Ready Player Me 3D-Avatar-Studio wird geladen...",
-    "Cargando estudio 3D Ready Player Me...",
-    "Chargement du studio 3D Ready Player Me...",
+    "3D Avatar Stüdyosu Yükleniyor...",
+    "Loading 3D Avatar Studio...",
+    "3D-Avatar-Studio wird geladen...",
+    "Cargando estudio de avatares 3D...",
+    "Chargement du studio d'avatar 3D...",
   ],
   av_rpm_loading_sub: [
     "Kamera izni vererek fotoğrafınızdan saniyeler içinde 3D avatar oluşturabilirsiniz.",
@@ -506,11 +506,11 @@ const PART_A_DATA: Record<string, [string, string, string, string, string]> = {
     'Prenez un selfie ou importez une photo ; en cliquant sur « Next / Done », votre avatar 3D rejoint la scène.',
   ],
   av_rpm_title: [
-    "Ready Player Me • 3D Avatar Stüdyosu",
-    "Ready Player Me • 3D Avatar Studio",
-    "Ready Player Me • 3D-Avatar-Studio",
-    "Ready Player Me • Estudio de avatares 3D",
-    "Ready Player Me • Studio d'avatar 3D",
+    "VocaShip • 3D Avatar Stüdyosu",
+    "VocaShip • 3D Avatar Studio",
+    "VocaShip • 3D-Avatar-Studio",
+    "VocaShip • Estudio de avatares 3D",
+    "VocaShip • Studio d'avatar 3D",
   ],
   av_save_3d_profile: [
     "3D Karakteri Profilime Kaydet ➔",
@@ -776,7 +776,7 @@ const PART_A_DATA: Record<string, [string, string, string, string, string]> = {
     "Ouvrez des coffres, obtenez des multiplicateurs x2 et pillez l'or des autres.",
   ],
   brd_host_m2_t: ["Hazine Avı & Sandık", "Treasure Hunt & Chests", "Schatzsuche & Truhen", "Caza del tesoro y cofres", "Chasse au trésor & coffres"],
-  brd_host_m2_tag: ["Hazine Avı", "Gold Quest", "Schatzsuche", "Búsqueda de oro", "Chasse au trésor"],
+  brd_host_m2_tag: ["Hazine Avı", "Gold Rush", "Schatzsuche", "Búsqueda de oro", "Chasse au trésor"],
   brd_host_m3_d: [
     "5 saniyelik seri refleks turlarıyla anlık hız ve dikkat yarışı.",
     "Instant speed & focus battle with rapid 5-second reflex rounds.",

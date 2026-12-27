@@ -3453,6 +3453,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Contenuto o comportamento inappropriato",
     ru: "Недопустимый контент или поведение",
   },
+  legal_exam_disclaimer: {
+    tr: "VocaShip bağımsız bir eğitim platformudur; adı geçen sınav kuruluşlarıyla resmî bağlantısı yoktur.",
+    en: "VocaShip is an independent educational platform and is not officially affiliated with any referenced examination boards.",
+    de: "VocaShip ist eine unabhängige Bildungsplattform und steht in keiner offiziellen Verbindung zu genannten Prüfungsorganisationen.",
+    es: "VocaShip es una plataforma educativa independiente y no está afiliada oficialmente a ninguna entidad examinadora mencionada.",
+    fr: "VocaShip est une plateforme éducative indépendante et n'est officiellement affiliée à aucun organisme d'examen mentionné.",
+    it: "VocaShip è una piattaforma educativa indipendente e non è ufficialmente affiliata agli enti d'esame menzionati.",
+    ru: "VocaShip — независимая образовательная платформа, не связанная официально с упоминаемыми экзаменационными организациями.",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

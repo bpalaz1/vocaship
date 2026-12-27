@@ -7,7 +7,7 @@ router = APIRouter(prefix="/import", tags=["Importer"])
 
 @router.post("/quizlet/preview", response_model=ImportPreviewResponse)
 async def preview_quizlet_import(payload: QuizletImportRequest):
-    """Quizlet metnini ayristirip onizleme listesi dondurur."""
+    """Kopyalanan kelime listesi metnini ayristirip onizleme listesi dondurur."""
     cards = parse_quizlet_text(
         raw_text=payload.raw_text,
         term_sep=payload.term_separator,

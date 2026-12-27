@@ -269,7 +269,7 @@ export default function LiveGameJoinOverlay({
             "brd_host_m2_d",
             "Sandık açma, 2x altın çarpanı ve arkadaşlarından altın yağmalama mücadelesi."
           ),
-          badge: "GOLD QUEST",
+          badge: "GOLD RUSH",
           gradient: "from-amber-500 to-orange-600",
         };
       case "speed_recall":

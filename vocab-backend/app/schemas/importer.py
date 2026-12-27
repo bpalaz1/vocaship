@@ -9,7 +9,7 @@ class ParsedItem(BaseModel):
 
 
 class QuizletImportRequest(BaseModel):
-    raw_text: str = Field(..., description="Quizlet'ten kopyalanan ham metin")
+    raw_text: str = Field(..., description="Kopyalanan ham kelime listesi metni")
     term_separator: str = Field(default="\t", description="Kelime ve anlam arasindaki ayirici (varsayilan TAB)")
     row_separator: str = Field(default="\n", description="Satir ayirici (varsayilan yeni satir)")
     deck_id: Optional[str] = Field(default=None, description="Hedef deste ID'si")

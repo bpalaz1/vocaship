@@ -307,7 +307,7 @@ const PART_C_DATA: Record<string, [string, string, string, string, string]> = {
     "Des mots vous attendent aujourd'hui. Choisissez un paquet et révisez en 3D.",
   ],
   tab_boss_fight: ["Boss Fight", "Boss Fight", "Bosskampf", "Boss Fight", "Boss Fight"],
-  tab_treasure_hunt: ["Hazine Avı", "Gold Quest", "Schatzsuche", "Búsqueda de Oro", "Chasse au Trésor"],
+  tab_treasure_hunt: ["Hazine Avı", "Treasure Raid", "Schatzsuche", "Búsqueda de Oro", "Chasse au Trésor"],
   tree_career_branches: ["Mesleki Uzmanlık Dalları", "Career Specialization Branches", "Berufliche Fachbereiche", "Ramas profesionales", "Filières professionnelles"],
   tree_personal_folders: ["Kişisel Klasörlerim", "My Personal Folders", "Meine persönlichen Ordner", "Mis carpetas personales", "Mes dossiers personnels"],
   unit_min_short: ["dk", "m", "Min.", "min", "min"],
@@ -341,7 +341,7 @@ const PART_C_DATA: Record<string, [string, string, string, string, string]> = {
   exp_arc_title: ["Oyun & Sınıf Modu", "Game & Classroom Mode", "Spiel- & Klassenmodus", "Modo juego y clase", "Mode jeu et classe"],
   exp_arc_desc: [
     "Hazine Avı, Boss Fight canavar savaşı, sınıf içi canlı yarışma ve gizemli sandıklar.",
-    "Gold Quest, Boss Fight monster raids, live classroom competitions, and mystery chests.",
+    "Treasure Raid, Boss Fight monster raids, live classroom competitions, and mystery chests.",
     "Goldsuche, Bosskampf-Raids, Live-Klassenwettbewerbe und Geheimtruhen.",
     "Búsqueda de Oro, batallas Boss Fight, competiciones en clase y cofres misteriosos.",
     "Chasse au Trésor, combats Boss Fight, défis en classe et coffres mystères.",

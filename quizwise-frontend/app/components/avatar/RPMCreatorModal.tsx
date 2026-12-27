@@ -167,7 +167,7 @@ export default function RPMCreatorModal({
             </div>
             <div>
               <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
-                <span>{t("av_rpm_title", "Ready Player Me • 3D Avatar Stüdyosu")}</span>
+                <span>{t("av_rpm_title", "VocaShip • 3D Avatar Stüdyosu")}</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                   {t("av_rpm_badge", "Fotoğraftan 3D'ye")}
                 </span>
@@ -229,13 +229,13 @@ export default function RPMCreatorModal({
           </div>
         </div>
 
-        {/* ORTA ALAN: READY PLAYER ME IFRAME STÜDYOSU */}
+        {/* ORTA ALAN: 3D AVATAR IFRAME STÜDYOSU */}
         <div className="relative flex-1 w-full bg-slate-950 overflow-hidden">
           {!iframeLoaded && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/90 z-10">
               <Loader2 className="w-8 h-8 text-emerald-400 animate-spin" />
               <p className="text-xs font-bold text-slate-200">
-                {t("av_rpm_loading", "Ready Player Me 3D Avatar Stüdyosu Yükleniyor...")}
+                {t("av_rpm_loading", "3D Avatar Stüdyosu Yükleniyor...")}
               </p>
               <p className="text-[11px] text-slate-500">
                 {t("av_rpm_loading_sub", "Kamera izni vererek fotoğrafınızdan saniyeler içinde 3D avatar oluşturabilirsiniz.")}
@@ -247,7 +247,7 @@ export default function RPMCreatorModal({
             ref={iframeRef}
             data-testid="rpm-studio-iframe"
             src="https://readyplayer.me/avatar?frameApi"
-            title="Ready Player Me 3D Avatar Creator"
+            title="3D Avatar Creator"
             allow="camera *; microphone *; clipboard-write"
             onLoad={() => setIframeLoaded(true)}
             className="w-full h-full border-0 rounded-b-2xl"

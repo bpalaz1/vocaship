@@ -549,7 +549,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_paddle_opening: "Güvenli Ödeme Penceresi Açılıyor...",
     wallet_paddle_provider_note: "USD ve EUR yüklemeleri resmi Paddle Overlay Checkout pop-up penceresinde işlenir.",
     wallet_try_provider_note: "Kart bilgileri yalnızca güvenli TRY ödeme pop-up penceresinde istenir.",
-    wallet_popup_try_title: "Güvenli TRY Ödeme (iyzico / Sandbox)",
+    wallet_popup_try_title: "Güvenli TRY Ödeme",
   },
 
   en: {
@@ -1099,7 +1099,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_paddle_opening: "Opening Secure Checkout...",
     wallet_paddle_provider_note: "USD and EUR top-ups open in the official Paddle Overlay Checkout pop-up.",
     wallet_try_provider_note: "Card details are entered only inside the secure TRY payment pop-up.",
-    wallet_popup_try_title: "Secure TRY Payment (iyzico / Sandbox)",
+    wallet_popup_try_title: "Secure TRY Checkout",
   },
 
   de: {
@@ -1649,7 +1649,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_paddle_opening: "Zahlungsfenster wird geöffnet...",
     wallet_paddle_provider_note: "USD- und EUR-Aufladungen öffnen das offizielle Paddle Overlay-Pop-up.",
     wallet_try_provider_note: "Kartendaten werden nur im separaten TRY-Zahlungs-Pop-up eingegeben.",
-    wallet_popup_try_title: "Sichere TRY-Zahlung (iyzico / Sandbox)",
+    wallet_popup_try_title: "Sichere TRY-Zahlung",
   },
 
   es: {
@@ -2199,7 +2199,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_paddle_opening: "Abriendo ventana de pago...",
     wallet_paddle_provider_note: "Las recargas en USD y EUR se abren en el pop-up oficial de Paddle.",
     wallet_try_provider_note: "Los datos de la tarjeta solo se solicitan en el pop-up seguro de TRY.",
-    wallet_popup_try_title: "Pago Seguro TRY (iyzico / Sandbox)",
+    wallet_popup_try_title: "Pago Seguro TRY",
   },
 
   fr: {
@@ -2749,7 +2749,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_paddle_opening: "Ouverture du paiement...",
     wallet_paddle_provider_note: "Les rechargements USD et EUR s'ouvrent dans le pop-up officiel Paddle.",
     wallet_try_provider_note: "La carte est saisie uniquement dans le pop-up de paiement sécurisé TRY.",
-    wallet_popup_try_title: "Paiement Sécurisé TRY (iyzico / Sandbox)",
+    wallet_popup_try_title: "Paiement Sécurisé TRY",
   },
 
   it: {
@@ -3299,7 +3299,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_paddle_opening: "Apertura finestra di pagamento...",
     wallet_paddle_provider_note: "Le ricariche USD ed EUR si aprono nel pop-up ufficiale Paddle.",
     wallet_try_provider_note: "I dati della carta vengono chiesti solo nel pop-up sicuro TRY.",
-    wallet_popup_try_title: "Pagamento Sicuro TRY (iyzico / Sandbox)",
+    wallet_popup_try_title: "Pagamento Sicuro TRY",
   },
 
   ru: {
@@ -3849,6 +3849,6 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     wallet_paddle_opening: "Открытие окна оплаты...",
     wallet_paddle_provider_note: "Пополнения в USD и EUR открываются в официальном окне Paddle.",
     wallet_try_provider_note: "Данные карты вводятся только в отдельном защищённом окне TRY.",
-    wallet_popup_try_title: "Безопасная оплата TRY (iyzico / Sandbox)",
+    wallet_popup_try_title: "Безопасная оплата TRY",
   },
 };
