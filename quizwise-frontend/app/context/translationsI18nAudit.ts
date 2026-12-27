@@ -3363,6 +3363,42 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Pagamento sicuro",
     ru: "Безопасная оплата",
   },
+  splash_clubs_title: {
+    tr: "Kulüpler",
+    en: "Clubs",
+    de: "Clubs",
+    es: "Clubes",
+    fr: "Clubs",
+    it: "Club",
+    ru: "Клубы",
+  },
+  splash_clubs_desc: {
+    tr: "Canlı Konuşma & Okuma",
+    en: "Live Speaking & Reading",
+    de: "Live Sprechen & Lesen",
+    es: "Conversación y Lectura en Vivo",
+    fr: "Oral & Lecture en Direct",
+    it: "Conversazione e Lettura Live",
+    ru: "Живой разговор и чтение",
+  },
+  splash_subtitle: {
+    tr: "Kelime havuzun, okuma odan, konuşma stüdyon, oyun arenan, sınıfın ve kulüplerin tek bir akıllı gemide seni bekliyor.",
+    en: "Your word pool, reading room, speaking studio, game arena, classroom, and clubs await you on one smart ship.",
+    de: "Dein Wortpool, Leseraum, Sprechstudio, Spielarena, Klassenzimmer und Clubs erwarten dich auf einem smarten Schiff.",
+    es: "Tu banco de palabras, sala de lectura, estudio de conversación, arena de juegos, aula y clubes te esperan en un solo barco inteligente.",
+    fr: "Votre banque de mots, salle de lecture, studio oral, arène de jeu, classe et clubs vous attendent sur un seul navire intelligent.",
+    it: "Il tuo pool di parole, sala lettura, studio di conversazione, arena giochi, classe e club ti aspettano su un'unica nave intelligente.",
+    ru: "Словарь, читальный зал, разговорная студия, игровая арена, класс и клубы ждут вас на одном умном корабле.",
+  },
+  welcome_subtitle_full: {
+    tr: "Kelime havuzun, okuma odan, konuşma stüdyon, oyun arenan, sınıfın ve kulüplerin tek bir akıllı gemide seni bekliyor.",
+    en: "Your word pool, reading room, speaking studio, game arena, classroom, and clubs await you on one smart ship.",
+    de: "Dein Wortpool, Leseraum, Sprechstudio, Spielarena, Klassenzimmer und Clubs erwarten dich auf einem smarten Schiff.",
+    es: "Tu banco de palabras, sala de lectura, estudio de conversación, arena de juegos, aula y clubes te esperan en un solo barco inteligente.",
+    fr: "Votre banque de mots, salle de lecture, studio oral, arène de jeu, classe et clubs vous attendent sur un seul navire intelligent.",
+    it: "Il tuo pool di parole, sala lettura, studio di conversazione, arena giochi, classe e club ti aspettano su un'unica nave intelligente.",
+    ru: "Словарь, читальный зал, разговорная студия, игровая арена, класс и клубы ждут вас на одном умном корабле.",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

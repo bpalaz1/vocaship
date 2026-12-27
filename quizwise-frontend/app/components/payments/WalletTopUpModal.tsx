@@ -103,14 +103,32 @@ function normalizeCurrency(raw?: string | null): WalletCurrency {
   return "TRY";
 }
 
+function isProfileTurkey(
+  profile?: { country?: string | null; country_code?: string | null } | null
+): boolean {
+  const userCountry = String(profile?.country || profile?.country_code || "")
+    .trim()
+    .toUpperCase();
+  if (userCountry !== "") {
+    return (
+      userCountry === "TR" ||
+      userCountry === "TURKIYE" ||
+      userCountry === "TÜRKİYE" ||
+      userCountry === "TÜRKIYE" ||
+      userCountry === "TURKEY"
+    );
+  }
+  return detectDefaultCurrency() === "TRY";
+}
+
 function getSmartDefaultCurrency(
   propCurrency?: string | null,
-  uiLang?: string | null
+  uiLang?: string | null,
+  profile?: { country?: string | null; country_code?: string | null } | null
 ): WalletCurrency {
   if (propCurrency) return normalizeCurrency(propCurrency);
-  const detected = detectDefaultCurrency();
+  if (isProfileTurkey(profile)) return "TRY";
   const lang = String(uiLang || "").trim().toLowerCase();
-  if (lang === "tr" || detected === "TRY") return "TRY";
   if (lang === "de" || lang === "fr" || lang === "es" || lang === "it") {
     return "EUR";
   }
@@ -135,7 +153,7 @@ export default function WalletTopUpModal({
   const wasOpenRef = useRef<boolean>(false);
 
   const [selectedCurrency, setSelectedCurrency] = useState<WalletCurrency>(() =>
-    getSmartDefaultCurrency(currency, language)
+    getSmartDefaultCurrency(currency, language, userProfile as { country?: string | null; country_code?: string | null } | null)
   );
   const [amountInput, setAmountInput] = useState<string>("");
 
@@ -213,7 +231,9 @@ export default function WalletTopUpModal({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       setToast(null);
-      setSelectedCurrency(getSmartDefaultCurrency(currency, language));
+      setSelectedCurrency(
+        getSmartDefaultCurrency(currency, language, userProfile as { country?: string | null; country_code?: string | null } | null)
+      );
       setAmountInput(
         suggestedAmount && suggestedAmount > 0 ? String(suggestedAmount) : ""
       );
@@ -226,7 +246,7 @@ export default function WalletTopUpModal({
         }
       });
     }
-  }, [isOpen, currency, language, suggestedAmount, fetchWallet, userProfile?.full_name, user?.fullName, user?.username]);
+  }, [isOpen, currency, language, suggestedAmount, fetchWallet, userProfile, user?.fullName, user?.username]);
 
   const parsedAmount = (() => {
     const normalized = amountInput.trim().replace(",", ".");
@@ -296,20 +316,19 @@ export default function WalletTopUpModal({
 
   const isAmountValid =
     Number.isFinite(parsedAmount) && parsedAmount > 0 && parsedAmount <= 100000;
-  const detectedDefaultCur = detectDefaultCurrency();
+  const profileCountryObj = userProfile as
+    | { country?: string | null; country_code?: string | null }
+    | null;
+  const isTurkey = isProfileTurkey(profileCountryObj);
   const hasTryBalance =
     (balancesByCurrency?.TRY?.available ?? 0) > 0 ||
     (balancesByCurrency?.TRY?.locked ?? 0) > 0 ||
     (normalizeCurrency(wallet?.currency) === "TRY" &&
       ((wallet?.available_balance ?? 0) > 0 || (wallet?.locked_balance ?? 0) > 0));
-  const showTry =
-    currency === "TRY" ||
-    language === "tr" ||
-    detectedDefaultCur === "TRY" ||
-    hasTryBalance;
+  const showTry = isTurkey || hasTryBalance;
   const effectiveCurrency: WalletCurrency =
     !showTry && selectedCurrency === "TRY"
-      ? getSmartDefaultCurrency(undefined, language)
+      ? getSmartDefaultCurrency(undefined, language, profileCountryObj)
       : selectedCurrency;
   const availableCurrencies: WalletCurrency[] = showTry
     ? ["TRY", "USD", "EUR"]

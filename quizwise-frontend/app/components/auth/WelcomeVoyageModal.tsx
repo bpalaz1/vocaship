@@ -315,14 +315,14 @@ export default function WelcomeVoyageModal({
 
           {/* MERKEZ SÜTUN: Taç Rozet + VocaShip Logosu & Sloganı */}
           <div className="md:col-span-4 flex flex-col items-center justify-center text-center px-2">
-            <span className="-mt-4 sm:-mt-6 mb-7 sm:mb-9 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm sm:text-base font-bold tracking-wide bg-emerald-950/70 border border-emerald-400/40 text-emerald-300 shadow-lg shadow-emerald-500/10">
+            <span className="-mt-3 sm:-mt-4 mb-4 sm:mb-5 inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm sm:text-base font-bold tracking-wide bg-emerald-950/70 border border-emerald-400/40 text-emerald-300 shadow-lg shadow-emerald-500/10">
               <span className="text-base sm:text-lg leading-none">✨</span>
               <span>
                 {t("welcome_badge", "✨ Yeni Nesil Akıllı Dil Platformu").replace(/^✨\s*/, "")}
               </span>
             </span>
 
-            <div className="animate-[shipFloat_5s_ease-in-out_infinite] mb-3 w-24 h-24 rounded-3xl bg-[#111827] border border-emerald-400/35 p-2 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.22)]">
+            <div className="animate-[shipFloat_5s_ease-in-out_infinite] mb-2.5 w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#111827] border border-emerald-400/35 p-2 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.22)]">
               <VocaShipLogo
                 variant="icon"
                 className="w-full h-full"
@@ -332,9 +332,33 @@ export default function WelcomeVoyageModal({
             <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-white leading-none">
               Voca<span className="text-[#10B981]">Ship</span>
             </h1>
-            <p className="mt-2 text-sm sm:text-lg font-extrabold bg-gradient-to-r from-emerald-300 via-sky-300 to-indigo-300 bg-clip-text text-transparent tracking-wide">
+            <p className="mt-1.5 text-sm sm:text-lg font-extrabold bg-gradient-to-r from-emerald-300 via-sky-300 to-indigo-300 bg-clip-text text-transparent tracking-wide">
               Sail to Fluency.
             </p>
+
+            {/* 7. Kulüpler Kartı (Küresel Dil Kulüpleri) */}
+            <div className="mt-4 w-full max-w-[270px] flex flex-col gap-1.5 p-3 rounded-2xl bg-slate-900/80 backdrop-blur-md border border-violet-500/40 text-left text-slate-100 shadow-2xl card-float-b">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/35 text-xs font-bold text-violet-200">
+                  🌍 {t("splash_clubs_title", "Kulüpler")}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-black tracking-wider text-emerald-300">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                  </span>
+                  LIVE
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white truncate">
+                  {t("splash_clubs_desc", "Canlı Konuşma & Okuma")}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-violet-500/15 border border-violet-400/30 font-mono text-[10px] font-bold text-violet-200 shrink-0">
+                  CLB-XXXX
+                </span>
+              </div>
+            </div>
           </div>
 
           {/* SAĞ SÜTUN: Reading Room + Writing Studio + Game Arena */}
@@ -473,8 +497,8 @@ export default function WelcomeVoyageModal({
       <div className="w-full max-w-6xl flex flex-col items-center gap-3 mt-4 pb-6 shrink-0">
         <p className="text-sm sm:text-base text-slate-200 font-medium text-center leading-relaxed max-w-3xl px-4">
           {t(
-            "welcome_subtitle_full",
-            "Kelime havuzun, okuma odan, konuşma stüdyon, oyun arenan ve sınıfın tek bir akıllı gemide seni bekliyor."
+            "splash_subtitle",
+            "Kelime havuzun, okuma odan, konuşma stüdyon, oyun arenan, sınıfın ve kulüplerin tek bir akıllı gemide seni bekliyor."
           )}
         </p>
 
