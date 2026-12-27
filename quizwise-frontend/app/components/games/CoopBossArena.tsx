@@ -1498,7 +1498,7 @@ export default function CoopBossArena({
                         onChange={(e) => {
                           if (e.target.value) loadDeckById(e.target.value);
                         }}
-                        aria-label="Aktif Deste"
+                        aria-label={t("active_deck_label", "Aktif Deste")}
                         className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-800 dark:text-slate-200 outline-none cursor-pointer max-w-[180px]"
                       >
                         {availableDecks.map((d) => (

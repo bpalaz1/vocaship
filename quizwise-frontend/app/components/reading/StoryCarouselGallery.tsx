@@ -12,6 +12,11 @@ import { useUserStories, CustomStory } from "../../context/UserStoriesContext";
 import { autoAssignCover, autoAssignGradient } from "../../utils/autoCover";
 import StoryVectorCover from "./StoryVectorCover";
 import {
+  localizeStoryLevelBadge,
+  localizeStoryReadTime,
+  localizeStoryCategoryLabel,
+} from "./storyCardI18n";
+import {
   Search,
   X,
   ChevronDown,
@@ -55,7 +60,13 @@ function StoryCard({
   onDelete,
   isUserStory,
 }: StoryCardProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const lvlStr = String(story?.level || story?.cefr || "B").toUpperCase();
+  const tier: "A" | "B" | "C" = lvlStr.startsWith("A")
+    ? "A"
+    : lvlStr.startsWith("C")
+    ? "C"
+    : "B";
 
   // İlk 2 hedef kelime
   const previewWords = (story.target_vocabulary || []).slice(0, 2);
@@ -101,7 +112,7 @@ function StoryCard({
                 : "bg-slate-900/90 text-indigo-300 border border-slate-700/80"
             }`}
           >
-            {story.cefr || story.level || "B1"}
+            {localizeStoryLevelBadge(story, "B1", t)}
           </span>
           {isUserStory && (
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-600/90 text-white backdrop-blur-sm shadow-sm">
@@ -134,7 +145,8 @@ function StoryCard({
           <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/90 text-slate-200 border border-slate-700/80 backdrop-blur-sm text-[10px] font-medium shadow-sm">
             <Clock className="w-3 h-3 text-amber-400" />
             <span>
-              {story.readTime || "2 dk"} • {story.wordCount || 150}k
+              {localizeStoryReadTime(story.readTime, tier, t)} • {story.wordCount || 150}{" "}
+              {t("unit_words_short", "k")}
             </span>
           </div>
         </div>
@@ -162,7 +174,7 @@ function StoryCard({
               isUserStory ? "text-amber-400" : "text-indigo-400"
             }`}
           >
-            {story.topic || story.categoryName || (isUserStory ? t("custom_story_label", "Özel Hikaye") : t("general_story_label", "Genel"))}
+            {localizeStoryCategoryLabel(story, isUserStory, t, language)}
           </span>
           <h3 className="text-sm font-bold text-white group-hover:text-indigo-300 transition-colors line-clamp-1">
             {story.title}

@@ -718,7 +718,9 @@ function SmartBoardConsoleInner({
   const handleCloneIncomingDeck = useCallback(async (deck: SharedDeckPayload) => {
     const token = getAuthToken();
     if (!token) {
-      setCloneIncomingDeckError("Desteyi eklemek için hesabınıza giriş yapmalısınız.");
+      setCloneIncomingDeckError(
+        t("board_clone_login_err", "Desteyi eklemek için hesabınıza giriş yapmalısınız.")
+      );
       return;
     }
     setIsCloningIncomingDeck(true);
@@ -737,15 +739,17 @@ function SmartBoardConsoleInner({
       );
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Deste eklenemedi.");
+        throw new Error(err.detail || t("board_clone_err", "Deste eklenemedi."));
       }
       setClonedIncomingDeckId(deck.deckId);
     } catch (err: any) {
-      setCloneIncomingDeckError(err?.message || "Deste kütüphaneye eklenemedi.");
+      setCloneIncomingDeckError(
+        err?.message || t("board_clone_err", "Deste kütüphaneye eklenemedi.")
+      );
     } finally {
       setIsCloningIncomingDeck(false);
     }
-  }, []);
+  }, [t]);
 
   // 5b. Canlı El Kaldırma (Raise Hand) ve Eğitmen Söz Verme Durumları
   const [raisedHands, setRaisedHands] = useState<Record<string, RaisedHandEntry>>({});

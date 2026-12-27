@@ -1,12 +1,37 @@
 type TranslateFn = (key: string, fallback?: string) => string;
 
+function normalizeTr(value: string): string {
+  return String(value || "")
+    .trim()
+    .toLocaleLowerCase("tr-TR")
+    .replace(/\u0307/g, "");
+}
+
 const TOPIC_TO_KEY_MAP: Record<string, string> = {
   "günlük yaşam": "story_cat_daily",
   "daily life": "story_cat_daily",
+  "günlük yaşam & ulaşım": "story_cat_daily_transport",
+  "kafe kültürü": "story_cat_cafe_culture",
   "macera & kültür": "story_cat_adventure",
   "adventure & culture": "story_cat_adventure",
+  "macera & dostluk": "story_cat_adventure_friendship",
+  "adventure & friendship": "story_cat_adventure_friendship",
+  "mekanik ejderha & dostluk": "story_cat_mech_dragon_friendship",
   "felsefe & ileri düşünce": "story_cat_philosophy",
   "philosophy & ideas": "story_cat_philosophy",
+  "kuantum felsefesi": "story_cat_quantum_philosophy",
+  "zaman felsefesi": "story_cat_time_philosophy",
+  "felsefe & yapay zekâ": "story_cat_ai_philosophy",
+  "felsefe & yapay zeka": "story_cat_ai_philosophy",
+  "siyaset felsefesi & yapay zekâ": "story_cat_political_ai_philosophy",
+  "siyaset felsefesi & yapay zeka": "story_cat_political_ai_philosophy",
+  "sanat & kültür": "story_cat_art_culture",
+  "tarih & el yazmaları": "story_cat_history_manuscripts",
+  "tarih & zanaat": "story_cat_history_craft",
+  "spor & doğa": "story_cat_sports_nature",
+  "meteoroloji & doğa": "story_cat_weather_nature",
+  "bilişsel bilim & teknoloji": "story_cat_cognitive_science",
+  "dilbilim & antropoloji": "story_cat_linguistics_anthro",
   "kids & masallar": "read_cat_kids",
   "mitoloji & efsaneler": "read_cat_mythology",
   "arkeoloji & bilim tarihi": "read_cat_archaeology",
@@ -38,6 +63,54 @@ const CATEGORY_TO_KEY_MAP: Record<string, string> = {
   finance: "read_cat_finance",
 };
 
+function resolveCefrBandKey(rawValue: string): "level_beginner" | "level_intermediate" | "level_advanced" | null {
+  const upper = String(rawValue || "").trim().toUpperCase();
+  const norm = normalizeTr(rawValue);
+
+  if (
+    upper === "A1" ||
+    upper === "A2" ||
+    upper === "A1-A2" ||
+    upper.startsWith("A1 ") ||
+    upper.startsWith("A2 ") ||
+    upper.startsWith("A1-A2") ||
+    norm.includes("başlangıç") ||
+    norm.includes("baslangic") ||
+    norm.includes("beginner") ||
+    norm.includes("elementary")
+  ) {
+    return "level_beginner";
+  }
+
+  if (
+    upper === "B1" ||
+    upper === "B2" ||
+    upper === "B1-B2" ||
+    upper.startsWith("B1 ") ||
+    upper.startsWith("B2 ") ||
+    upper.startsWith("B1-B2") ||
+    norm.includes("orta") ||
+    norm.includes("intermediate")
+  ) {
+    return "level_intermediate";
+  }
+
+  if (
+    upper === "C1" ||
+    upper === "C2" ||
+    upper === "C1-C2" ||
+    upper.startsWith("C1 ") ||
+    upper.startsWith("C2 ") ||
+    upper.startsWith("C1-C2") ||
+    norm.includes("ileri") ||
+    norm.includes("advanced")
+  ) {
+    return "level_advanced";
+  }
+
+  return null;
+}
+
 export function localizeStoryLevelBadge(
   story: any,
   tierFallback: string,
@@ -46,31 +119,28 @@ export function localizeStoryLevelBadge(
   const raw = String(story?.cefr || story?.level || tierFallback || "").trim();
   if (!raw) return tierFallback;
 
-  // Replace hardcoded Turkish proficiency suffixes with localized labels
-  const cefrMatch = raw.match(/^(A1-A2|B1-B2|C1-C2|A1|A2|B1|B2|C1|C2)\s+(.+)$/i);
-  if (cefrMatch) {
-    const code = cefrMatch[1].toUpperCase();
-    const rest = cefrMatch[2].trim().toLowerCase();
-    if (rest.includes("başlangıç") || rest.includes("beginner")) {
-      return `${code} ${t("level_beginner", "Başlangıç")}`;
-    }
-    if (rest.includes("orta") || rest.includes("intermediate")) {
-      return `${code} ${t("level_intermediate", "Orta")}`;
-    }
-    if (rest.includes("ileri") || rest.includes("advanced")) {
-      return `${code} ${t("level_advanced", "İleri")}`;
-    }
+  const codeMatch = raw.match(/^(A1-A2|B1-B2|C1-C2|A1|A2|B1|B2|C1|C2)\b/i);
+  const bandKey = resolveCefrBandKey(raw);
+
+  if (codeMatch && bandKey) {
+    const code = codeMatch[1].toUpperCase();
+    const fallbackLabel =
+      bandKey === "level_beginner"
+        ? "Başlangıç"
+        : bandKey === "level_intermediate"
+        ? "Orta"
+        : "İleri";
+    return `${code} ${t(bandKey, fallbackLabel)}`;
   }
 
-  const lower = raw.toLowerCase();
-  if (lower === "başlangıç" || lower === "beginner") {
-    return t("level_beginner", "Başlangıç");
-  }
-  if (lower === "orta" || lower === "intermediate") {
-    return t("level_intermediate", "Orta");
-  }
-  if (lower === "ileri" || lower === "advanced") {
-    return t("level_advanced", "İleri");
+  if (bandKey) {
+    const fallbackLabel =
+      bandKey === "level_beginner"
+        ? "Başlangıç"
+        : bandKey === "level_intermediate"
+        ? "Orta"
+        : "İleri";
+    return t(bandKey, fallbackLabel);
   }
 
   return raw;
@@ -96,6 +166,22 @@ export function localizeStoryReadTime(
   return trimmed;
 }
 
+export function getLocalizedCategoryLabel(
+  catOrTopic: string | undefined | null,
+  t: TranslateFn
+): string {
+  const raw = String(catOrTopic || "").trim();
+  if (!raw) return "";
+  const norm = normalizeTr(raw);
+  if (TOPIC_TO_KEY_MAP[norm]) {
+    return t(TOPIC_TO_KEY_MAP[norm], raw);
+  }
+  if (CATEGORY_TO_KEY_MAP[norm]) {
+    return t(CATEGORY_TO_KEY_MAP[norm], raw);
+  }
+  return raw;
+}
+
 export function localizeStoryCategoryLabel(
   story: any,
   isUserStory: boolean | undefined,
@@ -103,18 +189,16 @@ export function localizeStoryCategoryLabel(
   language?: string
 ): string {
   const rawTopic = String(story?.topic || "").trim();
-  const lowerTopic = rawTopic.toLowerCase();
+  const normTopic = normalizeTr(rawTopic);
 
-  // Exact topic match (e.g. "Günlük Yaşam", "Macera & Kültür", "Felsefe & İleri Düşünce")
-  if (lowerTopic && TOPIC_TO_KEY_MAP[lowerTopic]) {
-    const key = TOPIC_TO_KEY_MAP[lowerTopic];
-    return t(key, rawTopic);
+  if (normTopic && TOPIC_TO_KEY_MAP[normTopic]) {
+    return t(TOPIC_TO_KEY_MAP[normTopic], rawTopic);
   }
 
-  const rawCat = String(story?.category || "").trim().toLowerCase();
+  const rawCat = normalizeTr(String(story?.category || ""));
   if (rawCat && CATEGORY_TO_KEY_MAP[rawCat]) {
-    // Non-Turkish UI: show localized category label instead of untranslated Turkish topic
-    if (language && language !== "tr" && rawTopic && /[ğüşöçıİĞÜŞÖÇ]/.test(rawTopic)) {
+    // Non-Turkish UI: translate Turkish topics via their parent category label
+    if (language && language !== "tr" && rawTopic && /[ğüşöçıİĞÜŞÖÇâÂîÎûÛ]/.test(rawTopic)) {
       return t(CATEGORY_TO_KEY_MAP[rawCat], rawTopic);
     }
     if (!rawTopic) {
@@ -123,7 +207,9 @@ export function localizeStoryCategoryLabel(
   }
 
   if (rawTopic) return rawTopic;
-  if (story?.categoryName) return String(story.categoryName);
+  if (story?.categoryName) {
+    return getLocalizedCategoryLabel(String(story.categoryName), t);
+  }
   return isUserStory
     ? t("custom_story_label", "Özel Hikaye")
     : t("general_story_label", "Genel Okuma");

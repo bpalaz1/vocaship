@@ -170,7 +170,7 @@ export default function DashboardSidebar({
             type="button"
             onClick={onCloseMobile}
             className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            aria-label="Kapat"
+            aria-label={t("close", "Kapat")}
           >
             <X className="w-5 h-5" />
           </button>

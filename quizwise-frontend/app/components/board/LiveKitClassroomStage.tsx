@@ -1010,10 +1010,10 @@ export function TeamsParticipantGallery({
               ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-sm ring-1 ring-emerald-400/40"
               : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
           }`}
-          title={isMicEnabled ? "Mikrofonu Kapat" : "Mikrofonu Aç"}
+          title={isMicEnabled ? t("mic_mute_tooltip", "Mikrofonu Kapat") : t("mic_unmute_tooltip", "Mikrofonu Aç")}
         >
           {isMicEnabled ? <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <MicOff className="w-3.5 h-3.5 shrink-0" />}
-          <span>Mikrofon</span>
+          <span>{t("mic_label_short", "Mikrofon")}</span>
         </button>
 
         <button
@@ -1024,10 +1024,10 @@ export function TeamsParticipantGallery({
               ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-sm ring-1 ring-emerald-400/40"
               : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
           }`}
-          title={isCameraEnabled ? "Kamerayı Kapat" : "Kamerayı Aç"}
+          title={isCameraEnabled ? t("cam_off_tooltip", "Kamerayı Kapat") : t("cam_on_tooltip", "Kamerayı Aç")}
         >
           {isCameraEnabled ? <Video className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <VideoOff className="w-3.5 h-3.5 shrink-0" />}
-          <span>Kamera</span>
+          <span>{t("cam_label_short", "Kamera")}</span>
         </button>
 
         <button

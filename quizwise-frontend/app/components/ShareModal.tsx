@@ -135,7 +135,7 @@ export default function ShareModal({
                 <button
                     onClick={onClose}
                     className="absolute top-5 right-5 p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition"
-                    title="Kapat"
+                    title={t("close", "Kapat")}
                 >
                     <X className="w-5 h-5" />
                 </button>

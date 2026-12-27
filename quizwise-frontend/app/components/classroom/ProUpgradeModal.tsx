@@ -82,7 +82,7 @@ export default function ProUpgradeModal({
               ? "bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white"
               : "bg-slate-200 hover:bg-slate-300 text-slate-600 hover:text-slate-900"
           }`}
-          aria-label="Kapat"
+          aria-label={t("close", "Kapat")}
         >
           <X className="w-4 h-4" />
         </button>

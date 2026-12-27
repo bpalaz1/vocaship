@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import { X } from "lucide-react";
+import { useLanguage } from "../../context/LanguageContext";
 
 export interface MobileDrawerSheetProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ export default function MobileDrawerSheet({
   children,
   maxHeightClass = "max-h-[88vh]",
 }: MobileDrawerSheetProps) {
+  const { t } = useLanguage();
   // ESC tuşu ile kapatma ve arka plan kaydırmasını kilitleme
   useEffect(() => {
     if (!isOpen) return;
@@ -71,7 +73,7 @@ export default function MobileDrawerSheet({
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
-              title="Kapat"
+              title={t("close", "Kapat")}
             >
               <X className="w-4 h-4" />
             </button>

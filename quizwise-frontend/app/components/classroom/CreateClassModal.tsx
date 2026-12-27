@@ -1183,8 +1183,8 @@ export default function CreateClassModal({
                 >
                   <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-bold text-inherit">Düzenli / Çoklu Ders</div>
-                    <div className="text-[10px] text-inherit opacity-80">Haftalık tekrar serisi</div>
+                    <div className="text-xs font-bold text-inherit">{t("cls_cm_recurring_title", "Düzenli / Çoklu Ders")}</div>
+                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_recurring_sub", "Haftalık tekrar serisi")}</div>
                   </div>
                 </button>
               </div>
@@ -1193,7 +1193,7 @@ export default function CreateClassModal({
                 <div className="grid grid-cols-1 sm:grid-cols-[1.45fr_1fr_1fr] gap-2">
                   <div className="space-y-1 col-span-1">
                     <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
-                      {scheduleType === "recurring" ? "Başlangıç" : t("cls_cm_date_lbl", "Tarih")}
+                      {scheduleType === "recurring" ? t("cls_cm_start_lbl", "Başlangıç") : t("cls_cm_date_lbl", "Tarih")}
                     </label>
                     <div className="relative">
                       <select

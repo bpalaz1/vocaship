@@ -302,7 +302,7 @@ export default function PaddleCheckoutListener() {
         type="button"
         onClick={() => setSuccessToast(null)}
         className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition cursor-pointer"
-        aria-label="Kapat"
+        aria-label={t("close", "Kapat")}
       >
         <X className="w-4 h-4" />
       </button>
