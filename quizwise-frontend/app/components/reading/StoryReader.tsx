@@ -210,7 +210,7 @@ export default function StoryReader({
     onCompleteStory,
     onShareStory,
 }: StoryReaderProps) {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const router = useRouter();
 
     // Kullanıcı Hikayeleri Kaydetme & Toast
@@ -2442,11 +2442,18 @@ export default function StoryReader({
                     contextSentence={activeSentence}
                     decks={decks}
                     selectedDeckId={selectedDeckId}
-                    initialTranslation={
-                        story.target_vocabulary?.find(
+                    initialTranslation={(() => {
+                        const matched: any = story.target_vocabulary?.find(
                             (v) => cleanWord(v.word).toLowerCase() === cleanWord(selectedWord).toLowerCase()
-                        )?.turkish_meaning
-                    }
+                        );
+                        if (!matched) return undefined;
+                        if (language === "tr") return matched.turkish_meaning;
+                        return (
+                            matched.meanings?.[language] ||
+                            matched.translations?.[language] ||
+                            undefined
+                        );
+                    })()}
                     onClose={() => setSelectedWord(null)}
                     onCardSaved={(saved) => {
                         setSavedWords((prev) => new Set(prev).add(saved));

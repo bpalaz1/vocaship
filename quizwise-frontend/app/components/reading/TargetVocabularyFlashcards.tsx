@@ -23,9 +23,122 @@ export interface TargetVocabularyItem {
   phonetic?: string;
   meaning?: string;
   turkish_meaning?: string;
+  meanings?: Record<string, string>;
   translations?: Record<string, string>;
+  definition?: string;
   context_sentence?: string;
   example?: string;
+}
+
+const TURKISH_CHARS_RE = /[ğüşöçıİĞÜŞÖÇ]/;
+const NON_TR_MEANING_CACHE = new Map<string, string>();
+const NON_TR_INFLIGHT = new Map<string, Promise<string>>();
+
+async function fetchNonTrMeaning(word: string, targetUiLang: string): Promise<string> {
+  const cleanW = word.trim();
+  const lang = targetUiLang.trim().toLowerCase();
+  if (!cleanW || !lang || lang === "tr") return "";
+
+  const cacheKey = `${lang}:${cleanW.toLowerCase()}`;
+  const cached = NON_TR_MEANING_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const existing = NON_TR_INFLIGHT.get(cacheKey);
+  if (existing) return existing;
+
+  const task = (async () => {
+    let resolved = "";
+
+    // 1. Primary: Backend /api/v1/ai/enrich
+    try {
+      const cleanBase = (API_BASE || "").replace(/\/+$/, "");
+      const enrichUrl = cleanBase.endsWith("/api/v1")
+        ? `${cleanBase}/ai/enrich`
+        : `${cleanBase}/api/v1/ai/enrich`;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
+      try {
+        const res = await fetch(enrichUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            word: cleanW,
+            target_lang: "en",
+            native_lang: lang,
+          }),
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const json = await res.json().catch(() => ({}));
+          const firstMeaning = Array.isArray(json?.meanings) ? json.meanings[0] : null;
+          const candidate =
+            json?.translation ||
+            json?.meaning ||
+            (typeof firstMeaning === "string"
+              ? firstMeaning
+              : firstMeaning?.translation || (lang === "en" ? firstMeaning?.definition : "")) ||
+            "";
+          const str = String(candidate || "").trim();
+          if (
+            str &&
+            str.toLowerCase() !== cleanW.toLowerCase() &&
+            !TURKISH_CHARS_RE.test(str)
+          ) {
+            resolved = str;
+          }
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    } catch {}
+
+    // 2. Free Fallback: DictionaryAPI (for EN) or MyMemory (for DE/ES/FR/IT/RU)
+    if (!resolved) {
+      if (lang === "en") {
+        try {
+          const dictRes = await fetch(
+            `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanW)}`
+          );
+          if (dictRes.ok) {
+            const arr = await dictRes.json().catch(() => []);
+            const def = arr?.[0]?.meanings?.[0]?.definitions?.[0]?.definition;
+            if (typeof def === "string" && def.trim()) {
+              resolved = def.trim();
+            }
+          }
+        } catch {}
+      } else {
+        try {
+          const mmRes = await fetch(
+            `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanW)}&langpair=en|${encodeURIComponent(lang)}`
+          );
+          if (mmRes.ok) {
+            const mmJson = await mmRes.json().catch(() => ({}));
+            const translated = String(mmJson?.responseData?.translatedText || "").trim();
+            if (
+              translated &&
+              translated.toLowerCase() !== cleanW.toLowerCase() &&
+              !translated.toLowerCase().includes("mymemory warning") &&
+              !TURKISH_CHARS_RE.test(translated)
+            ) {
+              resolved = translated;
+            }
+          }
+        } catch {}
+      }
+    }
+
+    if (resolved) {
+      NON_TR_MEANING_CACHE.set(cacheKey, resolved);
+    }
+    return resolved;
+  })().finally(() => {
+    NON_TR_INFLIGHT.delete(cacheKey);
+  });
+
+  NON_TR_INFLIGHT.set(cacheKey, task);
+  return task;
 }
 
 interface TargetVocabularyFlashcardsProps {
@@ -51,16 +164,54 @@ function SingleFlashcard({
 }: SingleFlashcardProps) {
   const { t, currentLang } = useTranslation();
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
+  const [translatedMeaning, setTranslatedMeaning] = useState<string>("");
+  const [isTranslating, setIsTranslating] = useState<boolean>(false);
 
   // Parent "Reveal All / Hide All" override
   const displayedRevealed = forceRevealed !== null ? forceRevealed : isRevealed;
 
-  const meaningText =
+  const isTurkishUi = currentLang === "tr";
+  const cacheKey = `${currentLang}:${item.word.toLowerCase().trim()}`;
+
+  const preloadedLocalized =
+    (item.meanings && item.meanings[currentLang]) ||
     (item.translations && item.translations[currentLang]) ||
-    item.turkish_meaning ||
-    item.meaning ||
+    NON_TR_MEANING_CACHE.get(cacheKey) ||
+    (currentLang === "en" && item.definition ? item.definition : "") ||
     "";
+
+  const meaningText = isTurkishUi
+    ? item.turkish_meaning || item.meaning || ""
+    : preloadedLocalized ||
+      translatedMeaning ||
+      (!TURKISH_CHARS_RE.test(String(item.meaning || "")) ? String(item.meaning || "") : "");
   const exampleSentence = item.context_sentence || item.example || "";
+
+  React.useEffect(() => {
+    if (isTurkishUi || !displayedRevealed) return;
+    if (preloadedLocalized || translatedMeaning) return;
+
+    let cancelled = false;
+    setIsTranslating(true);
+    fetchNonTrMeaning(item.word, currentLang)
+      .then((res) => {
+        if (!cancelled && res) {
+          setTranslatedMeaning(res);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsTranslating(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isTurkishUi, displayedRevealed, preloadedLocalized, translatedMeaning, item.word, currentLang]);
+
+  // Dil değiştiğinde önceki dilin state'ini sıfırla
+  React.useEffect(() => {
+    setTranslatedMeaning("");
+  }, [currentLang, item.word]);
 
   // Seçilen arayüz diline göre renkli anlam metni
   const getLanguageColorClass = () => {
@@ -114,20 +265,14 @@ function SingleFlashcard({
           : "bg-slate-900/80 border-slate-800 hover:border-indigo-500/50 hover:bg-slate-900/95 hover:-translate-y-0.5"
       }`}
     >
-      {/* Üst Kısım: Kelime, Fonetik, Telaffuz ve Desteye Ekle */}
-      <div className="space-y-2 mb-3">
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          {/* Kelime & Fonetik & Ses Butonu */}
-          <div className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1">
-            <h4 className="text-base sm:text-lg font-black text-white group-hover:text-indigo-200 transition tracking-wide truncate max-w-full">
+      {/* Üst Kısım: Düzenli 2 Satırlı Yapı (Uzun buton metinleri fonetik rozetinin üzerine binmez) */}
+      <div className="flex flex-col gap-2 mb-3">
+        {/* Satır 1: Kelime & Ses + Sağda Desteye Ekle Butonu */}
+        <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h4 className="text-base sm:text-lg font-black text-white group-hover:text-indigo-200 transition tracking-wide break-words">
               {item.word}
             </h4>
-
-            {item.phonetic && (
-              <span className="text-xs text-indigo-400/90 font-mono bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20">
-                {item.phonetic}
-              </span>
-            )}
 
             <button
               type="button"
@@ -139,32 +284,37 @@ function SingleFlashcard({
             </button>
           </div>
 
-          {/* "+ Desteme Ekle" Butonu */}
           <button
             type="button"
             onClick={handleAddToDeck}
             disabled={isSaved}
-            className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1 transition shrink-0 whitespace-nowrap cursor-pointer active:scale-95 ${
+            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition shrink-0 cursor-pointer active:scale-95 max-w-full ${
               isSaved
                 ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-default"
-                : "bg-slate-800/90 hover:bg-indigo-600 text-slate-300 hover:text-white border border-slate-700 hover:border-indigo-500/50 shadow-sm"
+                : "bg-slate-800/90 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 hover:border-indigo-500/50 shadow-sm"
             }`}
             title={isSaved ? t("added_to_deck_badge", "Desteye Eklendi") : t("add_to_deck", "+ Desteme Ekle")}
           >
             {isSaved ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="hidden sm:inline">{t("added_to_deck_badge", "Desteye Eklendi").replace(/^[✓✔]\s*/, "")}</span>
-                <span className="sm:hidden">{t("added_short_badge", "Eklendi")}</span>
+                <span className="truncate">{t("added_short_badge", "Eklendi")}</span>
               </>
             ) : (
               <>
                 <PlusCircle className="w-3.5 h-3.5 text-indigo-400 group-hover:text-white shrink-0" />
-                <span>{t("add_to_deck", "+ Desteme Ekle").replace(/^\+\s*/, "")}</span>
+                <span className="truncate">{t("add_to_deck", "+ Desteme Ekle").replace(/^\+\s*/, "")}</span>
               </>
             )}
           </button>
         </div>
+
+        {/* Satır 2: Fonetik Rozeti (Ayrı satırda, asla çakışmaz) */}
+        {item.phonetic && (
+          <span className="w-fit text-xs text-indigo-300 font-mono bg-indigo-500/15 px-2.5 py-0.5 rounded-md border border-indigo-500/25">
+            {item.phonetic}
+          </span>
+        )}
       </div>
 
       {/* Alt Kısım: Gizli / Açılır Anlam & Örnek Cümle */}
@@ -178,9 +328,16 @@ function SingleFlashcard({
         ) : (
           /* AÇILMIŞ CEVAP: Renkli Anlam Metni & Örnek Cümle */
           <div className="space-y-2 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between gap-2">
-              <span className={`text-xs sm:text-sm font-bold border px-2.5 py-1 rounded-lg ${getLanguageColorClass()}`}>
-                {meaningText || t("no_meaning", "Anlamı bulunamadı")}
+            <div className="flex items-start justify-between gap-2">
+              <span className={`text-xs sm:text-sm font-bold border px-2.5 py-1 rounded-lg flex items-center gap-1.5 ${getLanguageColorClass()}`}>
+                {isTranslating && !meaningText ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>{t("loading", "Yükleniyor...")}</span>
+                  </>
+                ) : (
+                  <span>{meaningText || t("no_meaning", "Anlamı bulunamadı")}</span>
+                )}
               </span>
 
               <button

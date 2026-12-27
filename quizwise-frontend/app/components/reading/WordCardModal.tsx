@@ -237,7 +237,7 @@ export default function WordCardModal({
                 if (!json || typeof json !== "object") return;
                 const firstMeaning = Array.isArray(json.meanings) ? json.meanings[0] : null;
                 const rawTr =
-                    json.turkish_meaning ||
+                    (nativeLang === "tr" ? json.turkish_meaning : "") ||
                     json.meaning ||
                     json.translation ||
                     (typeof firstMeaning === "string"
