@@ -645,20 +645,20 @@ export default function CreateClassModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="relative w-full max-w-lg rounded-3xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-100 my-auto"
+        className="relative w-full max-w-2xl max-h-[95vh] flex flex-col rounded-3xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-100 my-auto"
       >
         {/* Parıltı Efektleri */}
         <div className="absolute -top-24 -right-24 w-52 h-52 rounded-full bg-indigo-500/15 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-52 h-52 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
 
         {/* Modal Üst Başlığı */}
-        <div className="relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-200 dark:border-slate-800/80">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30">
-              <School className="w-5 h-5" />
+        <div className="relative z-10 shrink-0 flex items-center justify-between px-4 sm:px-5 pt-3.5 pb-2.5 border-b border-slate-200 dark:border-slate-800/80">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30 shrink-0">
+              <School className="w-4.5 h-4.5" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                 {createdClassData
                   ? t("cls_cm_ready_title", "🎉 Sınıfınız Hazır!")
                   : wizardStep === 2
@@ -690,7 +690,7 @@ export default function CreateClassModal({
         {/* BAŞARILI DURUM: DAVET LİNKİ PAYLAŞIM KUTUSU                               */}
         {/* ========================================================================= */}
         {createdClassData ? (
-          <div className="p-6 space-y-5 animate-in zoom-in-95 duration-200">
+          <div className="p-4 sm:p-5 space-y-3 overflow-y-auto animate-in zoom-in-95 duration-200">
             <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/30 space-y-2 text-center">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-500/30">
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -784,7 +784,7 @@ export default function CreateClassModal({
           /* ========================================================================= */
           /* ADIM 2: EĞİTMEN IBAN BİLGİLERİ SAYFASI (SADECE ÜCRETLİ SEÇİLDİYSE)        */
           /* ========================================================================= */
-            <form onSubmit={handleStep2ConfirmAndCreate} className="p-6 space-y-4 animate-in fade-in duration-150">
+            <form onSubmit={handleStep2ConfirmAndCreate} className="p-4 sm:p-5 space-y-3 overflow-y-auto animate-in fade-in duration-150">
               {/* Adım Göstergesi */}
               <div className="flex items-center gap-2 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
@@ -1136,7 +1136,7 @@ export default function CreateClassModal({
           /* ========================================================================= */
           /* ADIM 1: SINIF DETAYLARI, ZAMANLAMA VE FİYATLANDIRMA                       */
           /* ========================================================================= */
-          <form onSubmit={handleStep1Submit} className="p-6 space-y-4">
+          <form onSubmit={handleStep1Submit} className="p-4 sm:p-5 space-y-3 overflow-y-auto">
             {/* Ücretli seçildiğinde 2 Adımlı Sihirbaz Göstergesi */}
             {isPaid && (
               <div className="flex items-center gap-2 text-[11px] font-bold">
@@ -1151,8 +1151,8 @@ export default function CreateClassModal({
               </div>
             )}
             {/* 1. Sınıf / Ders Adı */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-900 dark:text-slate-200">
+            <div>
+              <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                 {t("cls_cm_title_lbl", "Sınıf / Ders Başlığı")}
               </label>
               <input
@@ -1161,20 +1161,20 @@ export default function CreateClassModal({
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
                 placeholder={t("cls_cm_title_ph", "Örn: IELTS Okuma & Kelime Grubu veya Ahmet ile Birebir")}
-                className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white focus:border-indigo-500 rounded-xl px-3 py-2 text-xs sm:text-sm placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
 
             {/* 2. Zamanlama Tipi: Tek Seferlik Ders vs Düzenli / Çoklu Ders */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-900 dark:text-slate-200 flex items-center justify-between">
+            <div className="space-y-2.5">
+              <label className="mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200 flex items-center justify-between">
                 <span>{t("cls_cm_sched_model", "Zamanlama Tipi")}</span>
                 <span className="text-[10px] text-slate-600 dark:text-slate-400 font-normal">
                   {t("cls_cm_local_time", "Yerel Saat:")} {userTimezone}
                 </span>
               </label>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setScheduleType("one_time")}
@@ -1213,9 +1213,9 @@ export default function CreateClassModal({
               </div>
 
               <div className="space-y-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
-                <div className="grid grid-cols-1 sm:grid-cols-[1.45fr_1fr_1fr] gap-2">
-                  <div className="space-y-1 col-span-1">
-                    <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                <div className="grid grid-cols-1 sm:grid-cols-[1.45fr_1fr_1fr] gap-2.5">
+                  <div className="col-span-1">
+                    <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                       {scheduleType === "recurring" ? t("cls_cm_start_lbl", "Başlangıç") : t("cls_cm_date_lbl", "Tarih")}
                     </label>
                     <div className="relative">
@@ -1224,7 +1224,7 @@ export default function CreateClassModal({
                         aria-label={t("cls_cm_date_lbl", "Tarih")}
                         value={startDate}
                         onChange={(e) => setStartDate(e.target.value)}
-                        className="w-full h-9 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 py-2 text-xs sm:text-sm font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
                       >
                         {dateOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -1236,15 +1236,15 @@ export default function CreateClassModal({
                     </div>
                   </div>
 
-                  <div className="space-y-1 col-span-1">
-                    <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_time_lbl", "Saat")}</label>
+                  <div className="col-span-1">
+                    <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_time_lbl", "Saat")}</label>
                     <div className="relative">
                       <select
                         required
                         aria-label={t("cls_cm_time_lbl", "Saat")}
                         value={startTime}
                         onChange={(e) => setStartTime(e.target.value)}
-                        className="w-full h-9 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 py-2 text-xs sm:text-sm font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
                       >
                         {timeOptions.map((slot) => (
                           <option key={slot} value={slot}>
@@ -1256,14 +1256,14 @@ export default function CreateClassModal({
                     </div>
                   </div>
 
-                  <div className="space-y-1 col-span-1">
-                    <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_duration", "Süre")}</label>
+                  <div className="col-span-1">
+                    <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">{t("cls_cm_duration", "Süre")}</label>
                     <div className="relative">
                       <select
                         aria-label={t("cls_cm_duration", "Süre")}
                         value={durationMinutes}
                         onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                        className="w-full h-9 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 text-xs font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg pl-2.5 pr-7 py-2 text-xs sm:text-sm font-medium appearance-none cursor-pointer focus:outline-none focus:border-indigo-500"
                       >
                         <option value={30}>30 {t("cls_min_short", "dk")}</option>
                         <option value={45}>45 {t("cls_min_short", "dk")}</option>
@@ -1276,15 +1276,15 @@ export default function CreateClassModal({
                 </div>
 
                 {scheduleType === "recurring" && (
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div>
+                      <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                         {t("cls_cm_recurring_day_lbl", "Haftalık Tekrar Günü")}
                       </label>
                       <select
                         value={recurringDay}
                         onChange={(e) => setRecurringDay(Number(e.target.value))}
-                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-2 text-xs sm:text-sm focus:outline-none"
                       >
                         {WEEKDAY_OPTIONS.map((w) => (
                           <option key={w.value} value={w.value}>
@@ -1297,14 +1297,14 @@ export default function CreateClassModal({
                       </select>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
+                    <div>
+                      <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                         {t("cls_cm_total_weeks_lbl", "Toplam Süre (Hafta)")}
                       </label>
                       <select
                         value={recurringWeeks}
                         onChange={(e) => setRecurringWeeks(Number(e.target.value))}
-                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                        className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-2 text-xs sm:text-sm focus:outline-none"
                       >
                         {[2, 3, 4, 6, 8, 12].map((w) => (
                           <option key={w} value={w}>
@@ -1322,9 +1322,9 @@ export default function CreateClassModal({
             </div>
 
             {/* 2.5 Ders İçeriği ve Hedef Kitle */}
-            <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+            <div className="space-y-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/60 dark:border-slate-800/80">
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                   {t("cls_cm_short_desc", "Kısa Ders İçeriği")}
                 </label>
                 <textarea
@@ -1332,12 +1332,12 @@ export default function CreateClassModal({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={t("cls_cm_short_desc_ph", "Bu derste hangi konuları işleyeceksiniz?")}
-                  className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none"
+                  className="w-full min-h-[52px] bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs sm:text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+              <div>
+                <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                   {t("cls_cm_who_join", "Kimler Katılmalı")}
                 </label>
                 <input
@@ -1345,22 +1345,22 @@ export default function CreateClassModal({
                   value={targetAudience}
                   onChange={(e) => setTargetAudience(e.target.value)}
                   placeholder={t("cls_cm_who_join_ph", "Örn: B1-B2 seviyesinde konuşma pratiği yapmak isteyenler")}
-                  className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs sm:text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />
               </div>
             </div>
 
             {/* 3. Katılım & Ödeme Modeli (Ücretsiz vs Ücretli + Çift Ödeme Seçeneği) */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-900 dark:text-slate-200">
+              <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                 {t("cls_cm_pricing_hdr", "Ücret & Ödeme Modeli")}
               </label>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsPaid(false)}
-                  className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
+                  className={`p-2.5 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
                     !isPaid
                       ? "bg-emerald-100 border-emerald-500 text-emerald-950 dark:bg-emerald-600/20 dark:border-emerald-500 dark:text-emerald-300 ring-2 ring-emerald-500/40"
                       : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
@@ -1379,7 +1379,7 @@ export default function CreateClassModal({
                     setIsPaid(true);
                     setErrorMessage(null);
                   }}
-                  className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
+                  className={`p-2.5 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
                     isPaid
                       ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-300 ring-2 ring-indigo-500/40"
                       : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
@@ -1395,10 +1395,10 @@ export default function CreateClassModal({
 
               {/* Ücretli Seçildiğinde Para Birimi, Ödeme Seçeneği, Tutarlar & AML Limitleri */}
               {isPaid && (
-                <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/80 dark:border-slate-800 animate-in fade-in">
+                <div className="space-y-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 dark:bg-slate-950/80 dark:border-slate-800 animate-in fade-in">
                   {/* Para Birimi */}
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <label className="text-xs font-semibold text-slate-900 dark:text-slate-200">
                       {t("cls_cm_currency_lbl", "Para Birimi")}
                     </label>
                     <select
@@ -1414,7 +1414,7 @@ export default function CreateClassModal({
                           if (monthlyPrice < 5 || monthlyPrice > 1000) setMonthlyPrice(50);
                         }
                       }}
-                      className="bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none"
+                      className="bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none"
                     >
                       <option value="TRY">TRY (₺)</option>
                       <option value="USD">USD ($)</option>
@@ -1423,11 +1423,11 @@ export default function CreateClassModal({
                   </div>
 
                   {/* Öğrenci Ödeme Seçeneği (Tekli Seçim) */}
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-semibold text-slate-900 dark:text-slate-200 block">
+                  <div>
+                    <label className="block mb-1 text-xs font-semibold text-slate-900 dark:text-slate-200">
                       {t("cls_cm_student_pay_opt", "Öğrenci Ödeme Seçeneği")}
                     </label>
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="grid grid-cols-2 gap-2.5 text-xs">
                       {[
                         { id: "per_session" as const, label: t("cls_cm_per_session_opt", "Ders Başına Ödeme") },
                         { id: "monthly" as const, label: t("cls_cm_monthly_opt", "Aylık Tek Ödeme") },
@@ -1468,10 +1468,10 @@ export default function CreateClassModal({
                   </div>
 
                   {/* Fiyat Inputları (Seçilmeyen alan pasif / disabled görünür) */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
                       <label
-                        className={`text-[10px] font-semibold block ${
+                        className={`block mb-1 text-xs font-semibold ${
                           billingModel === "per_session"
                             ? "text-slate-900 dark:text-slate-200"
                             : "text-slate-400 dark:text-slate-500"
@@ -1490,7 +1490,7 @@ export default function CreateClassModal({
                         step="any"
                         value={billingModel === "per_session" ? price : 0}
                         onChange={(e) => setPrice(Number(e.target.value))}
-                        className={`w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none transition ${
+                        className={`w-full border rounded-xl px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none transition ${
                           billingModel === "per_session"
                             ? "bg-white border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white focus:border-indigo-500"
                             : "opacity-40 cursor-not-allowed bg-slate-900/30 border-slate-300/60 dark:border-slate-800/60 text-slate-500 dark:text-slate-500"
@@ -1498,9 +1498,9 @@ export default function CreateClassModal({
                       />
                     </div>
 
-                    <div className="space-y-1">
+                    <div>
                       <label
-                        className={`text-[10px] font-semibold block ${
+                        className={`block mb-1 text-xs font-semibold ${
                           billingModel === "monthly"
                             ? "text-slate-900 dark:text-slate-200"
                             : "text-slate-400 dark:text-slate-500"
@@ -1519,7 +1519,7 @@ export default function CreateClassModal({
                         step="any"
                         value={billingModel === "monthly" ? monthlyPrice : 0}
                         onChange={(e) => setMonthlyPrice(Number(e.target.value))}
-                        className={`w-full border rounded-xl px-3 py-2 text-xs font-bold focus:outline-none transition ${
+                        className={`w-full border rounded-xl px-3 py-2 text-xs sm:text-sm font-bold focus:outline-none transition ${
                           billingModel === "monthly"
                             ? "bg-white border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white focus:border-indigo-500"
                             : "opacity-40 cursor-not-allowed bg-slate-900/30 border-slate-300/60 dark:border-slate-800/60 text-slate-500 dark:text-slate-500"
@@ -1541,7 +1541,7 @@ export default function CreateClassModal({
 
             {/* Ücretli Sınıf Bilgilendirmesi (Otomatik geçiş yok — sonraki adımda IBAN sayfası açılır) */}
             {isPaid && (
-              <div className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 text-indigo-900 dark:text-indigo-200 text-[11px] flex items-center gap-2">
+              <div className="p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 text-indigo-900 dark:text-indigo-200 text-[11px] flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                 <span>
                   {t(
@@ -1554,18 +1554,18 @@ export default function CreateClassModal({
 
             {/* Hata Mesajı */}
             {errorMessage && (
-              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs font-semibold break-words animate-in fade-in">
+              <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs font-semibold break-words animate-in fade-in">
                 {errorMessage}
               </div>
             )}
 
             {/* Alt Butonlar */}
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
+            <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-sm font-semibold transition cursor-pointer"
               >
                 {t("cancel", "Vazgeç")}
               </button>
@@ -1573,7 +1573,7 @@ export default function CreateClassModal({
               <button
                 type="submit"
                 disabled={isSubmitting || !className.trim() || Boolean(amlValidationError)}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-sm shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
               >
                 {isSubmitting ? (
                   <>
