@@ -22,6 +22,8 @@ import {
   localizeStoryLevelBadge,
   localizeStoryReadTime,
   localizeStoryCategoryLabel,
+  getLocalizedWordPreviewMeaning,
+  localizeStorySummary,
 } from "./storyCardI18n";
 import {
   BookOpen,
@@ -413,7 +415,7 @@ function StoryCardItem({
             {story.title}
           </h3>
           <p className={`text-xs line-clamp-2 leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-            {story.desc || (story.content ? story.content.slice(0, 110) + "..." : "")}
+            {localizeStorySummary(story, language)}
           </p>
         </div>
 
@@ -422,11 +424,11 @@ function StoryCardItem({
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             {previewWords.map((v: any, idx: number) => {
               const wordText = typeof v === "string" ? v : v.word;
-              const trMeaning = typeof v === "object" ? v.turkish_meaning : "";
+              const previewMeaning = getLocalizedWordPreviewMeaning(v, language);
               return (
                 <span
                   key={idx}
-                  title={trMeaning ? `${wordText}: ${trMeaning}` : wordText}
+                  title={previewMeaning ? `${wordText}: ${previewMeaning}` : wordText}
                   className={`text-[10px] font-mono px-2 py-0.5 rounded-md border transition-colors ${
                     isDark
                       ? "bg-slate-800/90 border-slate-700/80 text-slate-300 group-hover:border-indigo-500/40"
@@ -434,8 +436,8 @@ function StoryCardItem({
                   }`}
                 >
                   <strong className={isDark ? "text-indigo-300" : "text-indigo-700"}>{wordText}</strong>
-                  {trMeaning && (
-                    <span className={isDark ? "text-slate-400" : "text-slate-600"}> • {trMeaning}</span>
+                  {previewMeaning && (
+                    <span className={isDark ? "text-slate-400" : "text-slate-600"}> • {previewMeaning}</span>
                   )}
                 </span>
               );

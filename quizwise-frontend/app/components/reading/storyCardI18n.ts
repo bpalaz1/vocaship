@@ -214,3 +214,71 @@ export function localizeStoryCategoryLabel(
     ? t("custom_story_label", "Özel Hikaye")
     : t("general_story_label", "Genel Okuma");
 }
+
+const TURKISH_CHARS_RE = /[ğüşöçıİĞÜŞÖÇ]/;
+
+export function getLocalizedWordPreviewMeaning(
+  vocabItem: any,
+  language?: string
+): string {
+  if (!vocabItem || typeof vocabItem !== "object") return "";
+  const lang = String(language || "tr").trim().toLowerCase();
+
+  if (lang === "tr") {
+    return String(vocabItem.turkish_meaning || vocabItem.meaning || "").trim();
+  }
+
+  // Non-TR languages: prefer language-specific meaning or English definition; NEVER leak Turkish meaning
+  const langSpecific =
+    vocabItem.meanings && typeof vocabItem.meanings === "object"
+      ? String(vocabItem.meanings[lang] || "").trim()
+      : "";
+  if (langSpecific && !TURKISH_CHARS_RE.test(langSpecific)) {
+    return langSpecific;
+  }
+
+  const def = String(vocabItem.definition || "").trim();
+  if (def && !TURKISH_CHARS_RE.test(def)) {
+    return def;
+  }
+
+  return "";
+}
+
+export function localizeStorySummary(story: any, language?: string): string {
+  const lang = String(language || "tr").trim().toLowerCase();
+  const rawDesc = String(story?.desc || story?.summary || story?.description || "").trim();
+  const rawContent = String(story?.content || "").trim();
+
+  if (lang === "tr") {
+    return rawDesc || (rawContent ? rawContent.slice(0, 110) + "..." : "");
+  }
+
+  // Non-TR UI: check localized summary maps first
+  const localizedMapDesc =
+    story?.descriptions && typeof story.descriptions === "object"
+      ? String(story.descriptions[lang] || story.descriptions.en || "").trim()
+      : "";
+  if (localizedMapDesc && !TURKISH_CHARS_RE.test(localizedMapDesc)) {
+    return localizedMapDesc;
+  }
+
+  const enDesc = String(story?.desc_en || story?.summary_en || "").trim();
+  if (enDesc && !TURKISH_CHARS_RE.test(enDesc)) {
+    return enDesc;
+  }
+
+  // If existing desc has no Turkish diacritics, use it directly
+  if (rawDesc && !TURKISH_CHARS_RE.test(rawDesc)) {
+    return rawDesc;
+  }
+
+  // Fallback to English opening excerpt of story.content so Turkish summaries never leak on non-TR UI
+  if (rawContent) {
+    const firstPara = rawContent.split(/\r?\n/)[0]?.trim() || rawContent;
+    return firstPara.length > 125 ? firstPara.slice(0, 122).trimEnd() + "..." : firstPara;
+  }
+
+  return rawDesc;
+}
+

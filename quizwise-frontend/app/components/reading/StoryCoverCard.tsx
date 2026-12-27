@@ -9,6 +9,8 @@ import {
   localizeStoryLevelBadge,
   localizeStoryReadTime,
   localizeStoryCategoryLabel,
+  getLocalizedWordPreviewMeaning,
+  localizeStorySummary,
 } from "./storyCardI18n";
 
 export interface StoryCoverCardProps {
@@ -128,7 +130,7 @@ export default function StoryCoverCard({
           </h4>
 
           <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-            {story.desc || story.content?.slice(0, 90) + "..."}
+            {localizeStorySummary(story, language)}
           </p>
         </div>
 
@@ -137,12 +139,17 @@ export default function StoryCoverCard({
           <div className="flex flex-wrap gap-1 pt-1">
             {previewWords.map((item: any, idx: number) => {
               const word = typeof item === "string" ? item : item.word;
+              const previewMeaning = getLocalizedWordPreviewMeaning(item, language);
               return (
                 <span
                   key={idx}
+                  title={previewMeaning ? `${word}: ${previewMeaning}` : word}
                   className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-indigo-300 border border-slate-700/60 font-mono"
                 >
                   {word}
+                  {previewMeaning && (
+                    <span className="text-slate-400"> • {previewMeaning}</span>
+                  )}
                 </span>
               );
             })}
