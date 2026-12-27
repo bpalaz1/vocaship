@@ -69,13 +69,13 @@ const AML_LIMITS: Record<
 };
 
 const WEEKDAY_OPTIONS = [
-  { value: 1, label: "Pazartesi" },
-  { value: 2, label: "Salı" },
-  { value: 3, label: "Çarşamba" },
-  { value: 4, label: "Perşembe" },
-  { value: 5, label: "Cuma" },
-  { value: 6, label: "Cumartesi" },
-  { value: 0, label: "Pazar" },
+  { value: 1, key: "weekday_mon", label: "Pazartesi" },
+  { value: 2, key: "weekday_tue", label: "Salı" },
+  { value: 3, key: "weekday_wed", label: "Çarşamba" },
+  { value: 4, key: "weekday_thu", label: "Perşembe" },
+  { value: 5, key: "weekday_fri", label: "Cuma" },
+  { value: 6, key: "weekday_sat", label: "Cumartesi" },
+  { value: 0, key: "weekday_sun", label: "Pazar" },
 ];
 
 export default function CreateClassModal({
@@ -406,7 +406,7 @@ export default function CreateClassModal({
     if (!userId) {
       setErrorMessage(
         t(
-          "cls_cm_err_auth",
+          "cls_cm_err_db_auth",
           "Sınıf kaydedilirken veritabanı yetki hatası oluştu. Lütfen oturumunuzu yenileyip tekrar deneyin."
         )
       );
@@ -482,10 +482,15 @@ export default function CreateClassModal({
             ? String(errData.detail[0]?.msg || JSON.stringify(errData.detail))
             : typeof errData?.detail === "object" && errData?.detail !== null
             ? JSON.stringify(errData.detail)
-            : errData?.detail || errData?.message || rawText.slice(0, 200) || "Boş yanıt";
+            : errData?.detail || errData?.message || rawText.slice(0, 200) || "Empty response";
           const errorSummary = `HTTP ${res.status} (${res.statusText || "Error"}) [${targetUrl}] - ${detailStr}`;
           console.warn("[CreateClassModal] Class creation failed:", errorSummary);
-          setErrorMessage(`Sınıf kaydedilemedi: ${errorSummary}`);
+          setErrorMessage(
+            t("cls_cm_err_save_failed", "Sınıf kaydedilemedi: {error}").replace(
+              "{error}",
+              String(errorSummary)
+            )
+          );
         }
       }
     } catch (err) {
@@ -698,9 +703,17 @@ export default function CreateClassModal({
 
               <p className="text-xs text-slate-700 dark:text-slate-300">
                 {createdClassData.billing_model === "both"
-                  ? `💰 Ders Başı: ${createdClassData.price} ${createdClassData.currency} • Aylık: ${createdClassData.monthly_price} ${createdClassData.currency}`
+                  ? t(
+                      "cls_cm_paid_both_badge",
+                      "💰 Ders Başı: {price} {currency} • Aylık: {monthly} {currency}"
+                    )
+                      .replace("{price}", String(createdClassData.price))
+                      .replace("{monthly}", String(createdClassData.monthly_price))
+                      .replace(/\{currency\}/g, String(createdClassData.currency))
                   : createdClassData.billing_model === "monthly" || Number(createdClassData.monthly_price) > 0
-                  ? `💰 Aylık Paket: ${createdClassData.monthly_price || createdClassData.price} ${createdClassData.currency}`
+                  ? t("cls_cm_paid_monthly_badge", "💰 Aylık Paket: {price} {currency}")
+                      .replace("{price}", String(createdClassData.monthly_price || createdClassData.price))
+                      .replace("{currency}", String(createdClassData.currency))
                   : Number(createdClassData.price) > 0
                   ? t("cls_cm_paid_badge", "💰 Ücretli Bilet: {price} {currency}")
                       .replace("{price}", String(createdClassData.price))
@@ -708,7 +721,10 @@ export default function CreateClassModal({
                   : t("cls_cm_free_badge", "🟢 Ücretsiz Katılım")}
                 {" • "}
                 {scheduleType === "recurring"
-                  ? `${createdClassData.sessions?.length || recurringWeeks} Haftalık Oturum`
+                  ? t("cls_cm_weekly_sessions_short_fmt", "{weeks} Haftalık Oturum").replace(
+                      /\{weeks\}/g,
+                      String(createdClassData.sessions?.length || recurringWeeks)
+                    )
                   : `${startDate} ${startTime}`}
               </p>
             </div>
@@ -825,7 +841,10 @@ export default function CreateClassModal({
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400">
                           {scheduleType === "recurring"
-                            ? `${recurringWeeks} Haftalık Oturum • ${durationMinutes} ${t("cls_min_short", "dk")}`
+                            ? `${t("cls_cm_weekly_sessions_short_fmt", "{weeks} Haftalık Oturum").replace(
+                                /\{weeks\}/g,
+                                String(recurringWeeks)
+                              )} • ${durationMinutes} ${t("cls_min_short", "dk")}`
                             : `${startDate} • ${startTime} (${durationMinutes} ${t("cls_min_short", "dk")})`}
                         </div>
                       </div>
@@ -1167,8 +1186,12 @@ export default function CreateClassModal({
                 >
                   <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-bold text-inherit">Tek Seferlik Ders</div>
-                    <div className="text-[10px] text-inherit opacity-80">Tek tarih ve saat</div>
+                    <div className="text-xs font-bold text-inherit">
+                      {t("class_schedule_single_title", "Tek Seferlik Ders")}
+                    </div>
+                    <div className="text-[10px] text-inherit opacity-80">
+                      {t("class_schedule_single_sub", "Tek tarih ve saat")}
+                    </div>
                   </div>
                 </button>
 
@@ -1256,7 +1279,7 @@ export default function CreateClassModal({
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                     <div className="space-y-1">
                       <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
-                        Haftalık Tekrar Günü
+                        {t("cls_cm_recurring_day_lbl", "Haftalık Tekrar Günü")}
                       </label>
                       <select
                         value={recurringDay}
@@ -1265,7 +1288,10 @@ export default function CreateClassModal({
                       >
                         {WEEKDAY_OPTIONS.map((w) => (
                           <option key={w.value} value={w.value}>
-                            Her {w.label}
+                            {t("cls_cm_every_day_fmt", "Her {day}").replace(
+                              "{day}",
+                              t(w.key, w.label)
+                            )}
                           </option>
                         ))}
                       </select>
@@ -1273,7 +1299,7 @@ export default function CreateClassModal({
 
                     <div className="space-y-1">
                       <label className="text-[10px] font-semibold text-slate-900 dark:text-slate-200">
-                        Toplam Süre (Hafta)
+                        {t("cls_cm_total_weeks_lbl", "Toplam Süre (Hafta)")}
                       </label>
                       <select
                         value={recurringWeeks}
@@ -1282,7 +1308,10 @@ export default function CreateClassModal({
                       >
                         {[2, 3, 4, 6, 8, 12].map((w) => (
                           <option key={w} value={w}>
-                            {w} Hafta ({w} Oturum)
+                            {t("cls_cm_weeks_sessions_fmt", "{weeks} Hafta ({weeks} Oturum)").replace(
+                              /\{weeks\}/g,
+                              String(w)
+                            )}
                           </option>
                         ))}
                       </select>
@@ -1448,7 +1477,10 @@ export default function CreateClassModal({
                             : "text-slate-400 dark:text-slate-500"
                         }`}
                       >
-                        Ders Başı Ücret ({currency})
+                        {t("cls_cm_per_session_price_lbl", "Ders Başı Ücret ({currency})").replace(
+                          "{currency}",
+                          currency
+                        )}
                       </label>
                       <input
                         type="number"
@@ -1474,7 +1506,10 @@ export default function CreateClassModal({
                             : "text-slate-400 dark:text-slate-500"
                         }`}
                       >
-                        Aylık Tek Ödeme ({currency})
+                        {t("cls_cm_monthly_price_lbl", "Aylık Tek Ödeme ({currency})").replace(
+                          "{currency}",
+                          currency
+                        )}
                       </label>
                       <input
                         type="number"
@@ -1509,7 +1544,10 @@ export default function CreateClassModal({
               <div className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 text-indigo-900 dark:text-indigo-200 text-[11px] flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                 <span>
-                  Devam ettiğinizde <strong>Eğitmen IBAN Bilgileri</strong> adımına geçeceksiniz; sınıfınız IBAN onayından sonra oluşturulacaktır.
+                  {t(
+                    "cls_cm_iban_next_note",
+                    "Devam ettiğinizde Eğitmen IBAN Bilgileri adımına geçeceksiniz; sınıfınız IBAN onayından sonra oluşturulacaktır."
+                  )}
                 </span>
               </div>
             )}
@@ -1544,7 +1582,7 @@ export default function CreateClassModal({
                   </>
                 ) : isPaid ? (
                   <>
-                    <span>Devam Et</span>
+                    <span>{t("btn_continue", "Devam Et")}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </>
                 ) : (
