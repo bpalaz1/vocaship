@@ -140,8 +140,8 @@ export function useSessionCountdown({
     const mm = String(mins).padStart(2, "0");
     const timeStr =
       days > 0
-        ? `${days}${dUnit} ${hh}${hUnit} ${mm}${mUnit}`
-        : `${hh}${hUnit} ${mm}${mUnit}`;
+        ? `${days} ${dUnit} ${hh} ${hUnit} ${mm} ${mUnit}`
+        : `${hh} ${hUnit} ${mm} ${mUnit}`;
     countdownText = `⏳ ${startsInLabel} ${timeStr}`;
   } else if (diffMs > 0) {
     phase = "soon";
@@ -150,7 +150,7 @@ export function useSessionCountdown({
     const secs = totalSec % 60;
     const mm = String(mins).padStart(2, "0");
     const ss = String(secs).padStart(2, "0");
-    countdownText = `⏳ ${startsInLabel} ${mm}${mUnit} ${ss}${sUnit}`;
+    countdownText = `⏳ ${startsInLabel} ${mm} ${mUnit} ${ss} ${sUnit}`;
   } else {
     phase = "ended";
     countdownText = "";

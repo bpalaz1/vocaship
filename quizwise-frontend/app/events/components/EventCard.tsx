@@ -554,7 +554,7 @@ export default function EventCard({
                   : "bg-indigo-100 border-indigo-200 text-indigo-700"
               }`}
             >
-              {(event.host_name || "V").slice(0, 1)}
+              {(event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü") || "V").slice(0, 1)}
             </div>
             <span
               className={`font-semibold truncate ${

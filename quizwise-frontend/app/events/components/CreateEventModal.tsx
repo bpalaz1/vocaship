@@ -327,7 +327,7 @@ export default function CreateEventModal({
               )
               .map((c: any) => ({
                 id: String(c.id),
-                name: String(c.name || "Özel Sınıf"),
+                name: String(c.name || t("ev_room_private_class", "Özel Sınıf")),
                 code: String(c.invite_slug || c.code || ""),
                 price: Number(c.price || c.monthly_price || 0),
                 currency: String(c.currency || "TRY"),
@@ -605,7 +605,14 @@ export default function CreateEventModal({
 
   const whatsappShareUrl = createdEvent
     ? `https://wa.me/?text=${encodeURIComponent(
-        `🌍 "${createdEvent.title}" dil kulübüme katıl! Seviye: ${createdEvent.cefr_level} • Dil: ${createdEvent.target_lang}\nDavet linki: ${inviteUrl}`
+        t(
+          "ev_share_wa_text",
+          "🌍 \"{title}\" dil kulübüme katıl! Seviye: {level} • Dil: {lang}\nDavet linki: {url}"
+        )
+          .replace("{title}", createdEvent.title)
+          .replace("{level}", createdEvent.cefr_level)
+          .replace("{lang}", createdEvent.target_lang)
+          .replace("{url}", inviteUrl)
       )}`
     : "#";
 

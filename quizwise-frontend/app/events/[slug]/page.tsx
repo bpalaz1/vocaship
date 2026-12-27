@@ -750,7 +750,7 @@ function ClubLiveStage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           user_id: userId,
-          reason: reportReason.trim() || "Uygunsuz içerik veya davranış",
+          reason: reportReason.trim() || t("ev_report_default_reason", "Uygunsuz içerik veya davranış"),
         }),
       });
       if (res.ok) {
@@ -2953,7 +2953,7 @@ export default function EventRoomPage() {
                   <span className={`inline-flex items-center gap-1 font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>
                     <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
                     <span>
-                      {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")} • ★{" "}
+                      {event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü")} • ★{" "}
                       {Number(event.host_rating || 0).toFixed(1)}
                     </span>
                   </span>

@@ -133,11 +133,13 @@ export function normalizeEventItem(raw: any): EventItem {
   return {
     id: String(raw?.id || ""),
     host_id: String(raw?.host_id || hostObj?.id || ""),
-    host_name:
-      raw?.host_name ||
-      hostObj?.full_name ||
-      hostObj?.username ||
-      "VocaShip Organizatörü",
+    host_name: (() => {
+      const candidate = String(
+        raw?.host_name || hostObj?.full_name || hostObj?.username || ""
+      ).trim();
+      if (!candidate || candidate === "VocaShip Organizatörü") return "";
+      return candidate;
+    })(),
     host_username: raw?.host_username || hostObj?.username || "",
     host_rating: Number(raw?.host_rating ?? hostObj?.avg_host_rating ?? 0),
     title: String(raw?.title || "Dil Kulübü"),

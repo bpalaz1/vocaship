@@ -131,7 +131,7 @@ export default function EventCompletionModal({
                 .filter((d: any) => d && d.id)
                 .map((d: any) => ({
                   id: String(d.id),
-                  title: String(d.title || "İsimsiz Deste"),
+                  title: String(d.title || t("ev_untitled_deck", "İsimsiz Deste")),
                   card_count: Number(d.card_count ?? 0),
                 }))
             );
@@ -301,7 +301,7 @@ export default function EventCompletionModal({
                   <span>{t("ev_done_rate_host", "Organizatörü Değerlendir")}</span>
                 </h3>
                 <span className={`text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                  {event.host_name || event.host_username || t("ev_room_role_host", "Organizatör")}
+                  {event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü")}
                 </span>
               </div>
 

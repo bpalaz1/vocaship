@@ -463,7 +463,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
     clean_hid = str(host_id or "").strip()
     fallback = {
         "id": clean_hid,
-        "full_name": "VocaShip Organizatörü",
+        "full_name": "",
         "username": "",
         "avg_host_rating": 0.0,
         "avatar_url": None,
@@ -478,7 +478,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
             u = res.data[0]
             return {
                 "id": clean_hid,
-                "full_name": str(u.get("full_name") or u.get("username") or "VocaShip Organizatörü"),
+                "full_name": str(u.get("full_name") or u.get("username") or "").strip(),
                 "username": str(u.get("username") or ""),
                 "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
                 "avatar_url": u.get("avatar_url"),
@@ -587,7 +587,7 @@ def fetch_bulk_host_summaries(
     result: Dict[str, Dict[str, Any]] = {
         hid: {
             "id": hid,
-            "full_name": "VocaShip Organizatörü",
+            "full_name": "",
             "username": "",
             "avg_host_rating": 0.0,
             "avatar_url": None,
@@ -626,7 +626,7 @@ def fetch_bulk_host_summaries(
             continue
         result[hid] = {
             "id": hid,
-            "full_name": str(u.get("full_name") or u.get("username") or "VocaShip Organizatörü"),
+            "full_name": str(u.get("full_name") or u.get("username") or "").strip(),
             "username": str(u.get("username") or ""),
             "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
             "avatar_url": u.get("avatar_url"),
@@ -671,7 +671,7 @@ def enrich_and_rank_events(
         hid = str(ev.get("host_id") or "").strip()
         host_info = host_cache.get(hid) or {
             "id": hid,
-            "full_name": "VocaShip Organizatörü",
+            "full_name": "",
             "username": "",
             "avg_host_rating": 0.0,
             "avatar_url": None,

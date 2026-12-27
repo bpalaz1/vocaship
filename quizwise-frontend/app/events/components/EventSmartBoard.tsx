@@ -1416,7 +1416,7 @@ export default function EventSmartBoard({
                     >
                       <UniversalFileStageContent
                         fileType={activeFileType}
-                        fileName={pdfFilename || "Doküman"}
+                        fileName={pdfFilename || t("ev_board_default_doc", "Doküman")}
                         wordHtml={wordHtml}
                         excelSheets={excelSheets}
                         excelSheetsHtml={excelSheetsHtml}
@@ -1433,7 +1433,7 @@ export default function EventSmartBoard({
                   <img
                     key={activeRemotePdfUrl || pdfFilename || "ev-pdf"}
                     src={pdfPages[currentPage - 1]}
-                    alt={`PDF Sayfa ${currentPage}`}
+                    alt={`${t("ev_board_pdf_page", "PDF Sayfa")} ${currentPage}`}
                     draggable={false}
                     className="w-full h-full block bg-white pointer-events-none select-none"
                   />
