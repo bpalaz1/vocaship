@@ -19,6 +19,11 @@ import { autoAssignCover, autoAssignGradient } from "../../utils/autoCover";
 import { getReadingProgressPrefix } from "../../utils/readingStorage";
 import { useTranslation, useLanguage } from "../../context/LanguageContext";
 import {
+  localizeStoryLevelBadge,
+  localizeStoryReadTime,
+  localizeStoryCategoryLabel,
+} from "./storyCardI18n";
+import {
   BookOpen,
   Sparkles,
   Clock,
@@ -241,12 +246,12 @@ function StoryCardItem({
   isUserStory,
   isLocked,
 }: StoryCardProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { isDark } = useAppTheme();
   const [imgError, setImgError] = useState(false);
 
   const tier = getStoryTier(story);
-  const readTime = getStoryReadTime(story, tier);
+  const readTime = localizeStoryReadTime(story?.readTime, tier, t);
   const coverUrl = getStoryCover(story);
 
   // İlk 3 hedef kelime
@@ -334,7 +339,7 @@ function StoryCardItem({
             className={`text-[10px] sm:text-[11px] font-bold px-2.5 py-1 rounded-lg backdrop-blur-md shadow-md border flex items-center gap-1.5 ${tierBadgeConfig.badgeBg}`}
           >
             <span>{tierBadgeConfig.dot}</span>
-            <span>{story.cefr || tierBadgeConfig.label}</span>
+            <span>{localizeStoryLevelBadge(story, tierBadgeConfig.label, t)}</span>
           </span>
 
           {isUserStory && (
@@ -370,7 +375,9 @@ function StoryCardItem({
             <Clock className="w-3 h-3 text-amber-400" />
             <span>{readTime}</span>
             {story.wordCount && (
-              <span className="text-slate-400 font-mono">• {story.wordCount}k</span>
+              <span className="text-slate-400 font-mono">
+                • {story.wordCount} {t("unit_words_short", "k")}
+              </span>
             )}
           </div>
         </div>
@@ -400,7 +407,7 @@ function StoryCardItem({
                 : isDark ? "text-indigo-400" : "text-indigo-700"
             }`}
           >
-            {story.topic || story.categoryName || (isUserStory ? t("custom_story_label", "Özel Hikaye") : t("general_story_label", "Genel Okuma"))}
+            {localizeStoryCategoryLabel(story, isUserStory, t, language)}
           </span>
           <h3 className={`text-sm sm:text-base font-bold transition-colors line-clamp-1 ${isDark ? "text-white group-hover:text-indigo-300" : "text-slate-900 group-hover:text-indigo-700"}`}>
             {story.title}
@@ -830,32 +837,32 @@ export default function ReadingRoom({
         /* KATALOG VİTRİNİ GÖRÜNÜMÜ                                                  */
         /* ========================================================================= */
         <div className="space-y-4">
-          {/* 1. KOMPAKT VE TEK SATIRLIK ÜST ŞERİT (TOP BAR) */}
-          <div data-theme-preserve="dark" className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl backdrop-blur-md">
+          {/* 1. KOMPAKT VE ESNEK ÜST ŞERİT (TOP BAR) */}
+          <div data-theme-preserve="dark" className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl backdrop-blur-md">
             {/* Sol: Başlık + Toplam Hikaye Rozeti + Günlük AI Hikaye Kotası */}
-            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0 shrink-0 flex-wrap">
+              <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2 whitespace-nowrap">
                 <span className="text-indigo-400">📖</span>
                 <span>{t("nav_reading", "Okuma Odası")}</span>
               </h1>
-              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 whitespace-nowrap shrink-0">
                 {allAvailableStories.length} {t("read_story_unit", "Hikaye")}
               </span>
               {!user && isGuest ? (
-                <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 font-bold text-[11px] flex items-center gap-1 shadow-sm">
+                <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 font-bold text-[11px] flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0">
                   {t("read_guest_badge", "🧭 Misafir • 3 Vitrin Hikayesi")}
                 </span>
               ) : planTier === "pro" ? (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-extrabold text-[11px] flex items-center gap-1 shadow-sm">
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-extrabold text-[11px] flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0">
                   👑 {t("read_plan_pro", "PRO • Sınırsız AI")}
                 </span>
               ) : null}
             </div>
 
             {/* Orta/Sağ: Arama + Seviye Filtre Hapları + Eylem Butonları */}
-            <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap flex-1 justify-end">
+            <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1 justify-end">
               {/* Hızlı Arama Kutusu */}
-              <div className="relative flex-1 sm:flex-none sm:w-52 lg:w-60 min-w-[170px]">
+              <div className="relative w-full sm:w-52 lg:w-56 min-w-[160px] max-w-full shrink-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"

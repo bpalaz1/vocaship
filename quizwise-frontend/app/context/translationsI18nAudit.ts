@@ -2837,6 +2837,82 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Sessione di vocaboli misti",
     ru: "Смешанная словарная сессия",
   },
+
+  // =========================================================================
+  // 10. READING ROOM STORY CARDS (LEVELS, UNITS, CATEGORIES)
+  // =========================================================================
+  level_beginner: {
+    tr: "Başlangıç",
+    en: "Beginner",
+    de: "Anfänger",
+    es: "Principiante",
+    fr: "Débutant",
+    it: "Principiante",
+    ru: "Начальный",
+  },
+  level_intermediate: {
+    tr: "Orta",
+    en: "Intermediate",
+    de: "Mittelstufe",
+    es: "Intermedio",
+    fr: "Intermédiaire",
+    it: "Intermedio",
+    ru: "Средний",
+  },
+  level_advanced: {
+    tr: "İleri",
+    en: "Advanced",
+    de: "Fortgeschritten",
+    es: "Avanzado",
+    fr: "Avancé",
+    it: "Avanzato",
+    ru: "Продвинутый",
+  },
+  unit_min_short: {
+    tr: "dk",
+    en: "min",
+    de: "Min.",
+    es: "min",
+    fr: "min",
+    it: "min",
+    ru: "мин",
+  },
+  unit_words_short: {
+    tr: "k",
+    en: "w",
+    de: "W.",
+    es: "p",
+    fr: "m",
+    it: "p",
+    ru: "сл.",
+  },
+  story_cat_daily: {
+    tr: "GÜNLÜK YAŞAM",
+    en: "DAILY LIFE",
+    de: "ALLTAG",
+    es: "VIDA DIARIA",
+    fr: "VIE QUOTIDIENNE",
+    it: "VITA QUOTIDIANA",
+    ru: "ПОВСЕДНЕВНАЯ ЖИЗНЬ",
+  },
+  story_cat_adventure: {
+    tr: "MACERA & KÜLTÜR",
+    en: "ADVENTURE & CULTURE",
+    de: "ABENTEUER & KULTUR",
+    es: "AVENTURA Y CULTURA",
+    fr: "AVENTURE & CULTURE",
+    it: "AVVENTURA E CULTURA",
+    ru: "ПРИКЛЮЧЕНИЯ И КУЛЬТУРА",
+  },
+  story_cat_philosophy: {
+    tr: "FELSEFE & İLERİ DÜŞÜNCE",
+    en: "PHILOSOPHY & IDEAS",
+    de: "PHILOSOPHIE & DENKEN",
+    es: "FILOSOFÍA E IDEAS",
+    fr: "PHILOSOPHIE & IDÉES",
+    it: "FILOSOFIA E IDEE",
+    ru: "ФИЛОСОФИЯ И МЫШЛЕНИЕ",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

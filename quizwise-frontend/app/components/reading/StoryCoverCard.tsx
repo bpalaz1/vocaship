@@ -5,6 +5,11 @@ import { CuratedStory } from "../../data/stories/types";
 import StoryVectorCover from "./StoryVectorCover";
 import { Clock, CheckCircle2, Sparkles, BookOpen, ArrowRight } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
+import {
+  localizeStoryLevelBadge,
+  localizeStoryReadTime,
+  localizeStoryCategoryLabel,
+} from "./storyCardI18n";
 
 export interface StoryCoverCardProps {
   story: CuratedStory | any;
@@ -23,7 +28,13 @@ export default function StoryCoverCard({
   progressPercent,
   className = "",
 }: StoryCoverCardProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const levelStr = String(story?.level || story?.cefr || "B").toUpperCase();
+  const tier: "A" | "B" | "C" = levelStr.startsWith("A")
+    ? "A"
+    : levelStr.startsWith("C")
+    ? "C"
+    : "B";
 
   const previewWords = (story.target_vocabulary || []).slice(0, 3);
   const targetWordsCount =
@@ -65,7 +76,7 @@ export default function StoryCoverCard({
             {story.level?.startsWith("⭐") ? (
               <span>{story.level}</span>
             ) : (
-              <span>{story.cefr || story.level || "B1"}</span>
+              <span>{localizeStoryLevelBadge(story, "B1", t)}</span>
             )}
           </span>
           {story.isCareerCase && (
@@ -79,7 +90,7 @@ export default function StoryCoverCard({
         <div className="absolute top-2.5 right-2.5 z-10">
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md backdrop-blur-md bg-black/60 text-slate-300 border border-white/10 flex items-center gap-1 shadow-sm">
             <Clock className="w-3 h-3 text-amber-400" />
-            <span>{story.readTime || "2 dk"}</span>
+            <span>{localizeStoryReadTime(story.readTime, tier, t)}</span>
           </span>
         </div>
 
@@ -107,7 +118,9 @@ export default function StoryCoverCard({
         <div className="space-y-1.5">
           <div className="flex items-center gap-1 text-[11px] font-mono text-slate-400">
             <BookOpen className="w-3 h-3 text-indigo-400 shrink-0" />
-            <span className="truncate">{story.topic || story.categoryName || t("read_english_reading", "İngilizce Okuma")}</span>
+            <span className="truncate">
+              {localizeStoryCategoryLabel(story, story.isUserStory, t, language)}
+            </span>
           </div>
 
           <h4 className="text-sm font-bold text-white group-hover:text-indigo-300 transition-colors line-clamp-1">
@@ -145,8 +158,10 @@ export default function StoryCoverCard({
         <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
           <span className="font-mono">
             {typeof story.wordCount === "number"
-              ? `${story.wordCount} Kelime`
-              : story.wordCount || "~100 Kelime"}
+              ? `${story.wordCount} ${t("unit_words_short", "k")}`
+              : story.wordCount
+              ? String(story.wordCount).replace(/kelime/gi, t("unit_words_short", "k"))
+              : `~100 ${t("unit_words_short", "k")}`}
           </span>
 
           <span className="font-bold text-indigo-400 group-hover:text-indigo-300 group-hover:translate-x-1 transition-all flex items-center gap-1">
