@@ -3354,6 +3354,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "💰 A lezione: {price} {currency} • Mensile: {monthly} {currency}",
     ru: "💰 За урок: {price} {currency} • В месяц: {monthly} {currency}",
   },
+  wallet_secure_badge: {
+    tr: "Güvenli Ödeme",
+    en: "Secure Checkout",
+    de: "Sichere Zahlung",
+    es: "Pago seguro",
+    fr: "Paiement sécurisé",
+    it: "Pagamento sicuro",
+    ru: "Безопасная оплата",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

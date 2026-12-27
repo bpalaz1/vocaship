@@ -103,6 +103,20 @@ function normalizeCurrency(raw?: string | null): WalletCurrency {
   return "TRY";
 }
 
+function getSmartDefaultCurrency(
+  propCurrency?: string | null,
+  uiLang?: string | null
+): WalletCurrency {
+  if (propCurrency) return normalizeCurrency(propCurrency);
+  const detected = detectDefaultCurrency();
+  const lang = String(uiLang || "").trim().toLowerCase();
+  if (lang === "tr" || detected === "TRY") return "TRY";
+  if (lang === "de" || lang === "fr" || lang === "es" || lang === "it") {
+    return "EUR";
+  }
+  return "USD";
+}
+
 export default function WalletTopUpModal({
   isOpen,
   onClose,
@@ -121,7 +135,7 @@ export default function WalletTopUpModal({
   const wasOpenRef = useRef<boolean>(false);
 
   const [selectedCurrency, setSelectedCurrency] = useState<WalletCurrency>(() =>
-    currency ? normalizeCurrency(currency) : detectDefaultCurrency()
+    getSmartDefaultCurrency(currency, language)
   );
   const [amountInput, setAmountInput] = useState<string>("");
 
@@ -199,9 +213,7 @@ export default function WalletTopUpModal({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       setToast(null);
-      setSelectedCurrency(
-        currency ? normalizeCurrency(currency) : detectDefaultCurrency()
-      );
+      setSelectedCurrency(getSmartDefaultCurrency(currency, language));
       setAmountInput(
         suggestedAmount && suggestedAmount > 0 ? String(suggestedAmount) : ""
       );
@@ -214,7 +226,7 @@ export default function WalletTopUpModal({
         }
       });
     }
-  }, [isOpen, currency, suggestedAmount, fetchWallet, userProfile?.full_name, user?.fullName, user?.username]);
+  }, [isOpen, currency, language, suggestedAmount, fetchWallet, userProfile?.full_name, user?.fullName, user?.username]);
 
   const parsedAmount = (() => {
     const normalized = amountInput.trim().replace(",", ".");
@@ -284,24 +296,42 @@ export default function WalletTopUpModal({
 
   const isAmountValid =
     Number.isFinite(parsedAmount) && parsedAmount > 0 && parsedAmount <= 100000;
-  const curSymbol = getCurrencySymbol(selectedCurrency);
+  const detectedDefaultCur = detectDefaultCurrency();
+  const hasTryBalance =
+    (balancesByCurrency?.TRY?.available ?? 0) > 0 ||
+    (balancesByCurrency?.TRY?.locked ?? 0) > 0 ||
+    (normalizeCurrency(wallet?.currency) === "TRY" &&
+      ((wallet?.available_balance ?? 0) > 0 || (wallet?.locked_balance ?? 0) > 0));
+  const showTry =
+    currency === "TRY" ||
+    language === "tr" ||
+    detectedDefaultCur === "TRY" ||
+    hasTryBalance;
+  const effectiveCurrency: WalletCurrency =
+    !showTry && selectedCurrency === "TRY"
+      ? getSmartDefaultCurrency(undefined, language)
+      : selectedCurrency;
+  const availableCurrencies: WalletCurrency[] = showTry
+    ? ["TRY", "USD", "EUR"]
+    : ["USD", "EUR"];
+  const curSymbol = getCurrencySymbol(effectiveCurrency);
   const primaryWalletCurrency: WalletCurrency = normalizeCurrency(
-    wallet?.currency || selectedCurrency
+    wallet?.currency || effectiveCurrency
   );
   const hasMultiCurrencyBalances = Boolean(balancesByCurrency);
-  const selectedCurrencyEntry = balancesByCurrency?.[selectedCurrency];
+  const selectedCurrencyEntry = balancesByCurrency?.[effectiveCurrency];
   const displayedAvailableBalance = hasMultiCurrencyBalances
     ? Number(selectedCurrencyEntry?.available ?? 0)
-    : selectedCurrency === primaryWalletCurrency
+    : effectiveCurrency === primaryWalletCurrency
     ? Number(wallet?.available_balance ?? 0)
     : 0;
   const displayedLockedBalance = hasMultiCurrencyBalances
     ? Number(selectedCurrencyEntry?.locked ?? 0)
-    : selectedCurrency === primaryWalletCurrency
+    : effectiveCurrency === primaryWalletCurrency
     ? Number(wallet?.locked_balance ?? 0)
     : 0;
   const showDifferentWalletCurrencyHint = Boolean(
-    wallet && !hasMultiCurrencyBalances && selectedCurrency !== primaryWalletCurrency
+    wallet && !hasMultiCurrencyBalances && effectiveCurrency !== primaryWalletCurrency
   );
 
   const handleAmountChange = (rawVal: string) => {
@@ -337,8 +367,8 @@ export default function WalletTopUpModal({
       return;
     }
 
-    // DURUM A: TRY -> Ayrı TRY (iyzico / Sandbox) Ödeme Pop-Up Penceresini Aç
-    if (selectedCurrency === "TRY") {
+    // DURUM A: TRY -> Ayrı TRY Ödeme Pop-Up Penceresini Aç
+    if (effectiveCurrency === "TRY") {
       setTryPopupError(null);
       setTryCardNumber("");
       setTryCardExpiry("");
@@ -358,7 +388,7 @@ export default function WalletTopUpModal({
         body: JSON.stringify({
           user_id: walletUserId,
           amount: Math.round(parsedAmount * 100) / 100,
-          currency: selectedCurrency,
+          currency: effectiveCurrency,
           email,
         }),
       });
@@ -583,7 +613,7 @@ export default function WalletTopUpModal({
                   <div className={`text-xl sm:text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
                     {loading && !wallet
                       ? "..."
-                      : formatWalletAmount(displayedAvailableBalance, selectedCurrency)}
+                      : formatWalletAmount(displayedAvailableBalance, effectiveCurrency)}
                   </div>
                 </div>
 
@@ -602,7 +632,7 @@ export default function WalletTopUpModal({
                   <div className={`text-xl sm:text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
                     {loading && !wallet
                       ? "..."
-                      : formatWalletAmount(displayedLockedBalance, selectedCurrency)}
+                      : formatWalletAmount(displayedLockedBalance, effectiveCurrency)}
                   </div>
                 </div>
               </div>
@@ -657,115 +687,84 @@ export default function WalletTopUpModal({
                 </h3>
                 <span
                   data-testid="wallet-provider-badge"
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
-                    selectedCurrency === "TRY"
-                      ? isDark
-                        ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
-                        : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                      : isDark
-                      ? "bg-indigo-500/15 border-indigo-500/35 text-indigo-300"
-                      : "bg-indigo-100 border-indigo-300 text-indigo-800"
+                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                    isDark
+                      ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
                   }`}
                 >
-                  {selectedCurrency === "TRY" ? "iyzico / Sandbox Pop-Up" : "Paddle Overlay Pop-Up"}
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
+                  <span>{t("wallet_secure_badge", "Güvenli Ödeme")}</span>
                 </span>
               </div>
 
-              {/* 1. Para Birimi Seçici: TRY (₺) | USD ($) | EUR (€) */}
+              {/* Serbest Tutar Girişi + Entegre Para Birimi Combobox */}
               <div className="space-y-1">
                 <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
-                  {t("wallet_currency_label", "Para Birimi")}
+                  {t("wallet_custom_amount", "Yüklenecek Tutar")} ({effectiveCurrency})
                 </label>
-                <div className="relative z-10 grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    data-testid="wallet-cur-TRY"
-                    onClick={() => {
-                      setSelectedCurrency("TRY");
-                      setToast(null);
-                    }}
-                    className={`py-1.5 px-2.5 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
-                      selectedCurrency === "TRY"
-                        ? "bg-emerald-600 border-emerald-500 text-white shadow-sm shadow-emerald-600/25"
-                        : isDark
-                        ? "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white"
-                        : "bg-white border-slate-300 text-slate-800 hover:border-emerald-400"
-                    }`}
-                  >
-                    TRY (₺)
-                  </button>
+                <div className="flex items-stretch gap-2">
+                  <div className="relative flex-1 min-w-0">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={amountInput}
+                      onChange={(e) => handleAmountChange(e.target.value)}
+                      placeholder={t("wallet_amount_placeholder", "Örn: 120 veya 250.50")}
+                      className={`w-full px-3 py-2.5 pr-9 rounded-xl border text-sm font-mono font-bold focus:outline-none focus:border-indigo-500 ${
+                        isDark
+                          ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
+                          : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                      }`}
+                    />
+                    <span
+                      className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-black font-mono ${
+                        isDark ? "text-slate-400" : "text-slate-500"
+                      }`}
+                    >
+                      {curSymbol}
+                    </span>
+                  </div>
 
-                  <button
-                    type="button"
-                    data-testid="wallet-cur-USD"
-                    onClick={() => {
-                      setSelectedCurrency("USD");
-                      setToast(null);
-                    }}
-                    className={`py-1.5 px-2.5 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
-                      selectedCurrency === "USD"
-                        ? "bg-indigo-600 border-indigo-500 text-white shadow-sm shadow-indigo-600/25"
-                        : isDark
-                        ? "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white"
-                        : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400"
-                    }`}
-                  >
-                    USD ($)
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="wallet-cur-EUR"
-                    onClick={() => {
-                      setSelectedCurrency("EUR");
-                      setToast(null);
-                    }}
-                    className={`py-1.5 px-2.5 rounded-xl border text-xs font-black transition cursor-pointer select-none ${
-                      selectedCurrency === "EUR"
-                        ? "bg-indigo-600 border-indigo-500 text-white shadow-sm shadow-indigo-600/25"
-                        : isDark
-                        ? "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white"
-                        : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400"
-                    }`}
-                  >
-                    EUR (€)
-                  </button>
-                </div>
-              </div>
-
-              {/* 2. Serbest Tutar Girişi */}
-              <div className="space-y-1">
-                <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
-                  {t("wallet_custom_amount", "Yüklenecek Tutar")} ({selectedCurrency})
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={amountInput}
-                    onChange={(e) => handleAmountChange(e.target.value)}
-                    placeholder={t("wallet_amount_placeholder", "Örn: 120 veya 250.50")}
-                    className={`w-full px-3 py-2.5 pr-10 rounded-xl border text-sm font-mono font-bold focus:outline-none focus:border-indigo-500 ${
-                      isDark
-                        ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
-                        : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
-                    }`}
-                  />
-                  <span
-                    className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-black font-mono ${
-                      isDark ? "text-slate-300" : "text-slate-600"
-                    }`}
-                  >
-                    {curSymbol}
-                  </span>
+                  <div className="relative shrink-0">
+                    <select
+                      data-testid="wallet-currency-select"
+                      aria-label={t("wallet_currency_label", "Para Birimi")}
+                      value={effectiveCurrency}
+                      onChange={(e) => {
+                        setSelectedCurrency(normalizeCurrency(e.target.value));
+                        setToast(null);
+                      }}
+                      className={`h-full appearance-none pl-3 pr-8 py-2.5 rounded-xl border text-xs sm:text-sm font-black cursor-pointer focus:outline-none focus:border-indigo-500 transition ${
+                        effectiveCurrency === "TRY"
+                          ? isDark
+                            ? "bg-emerald-950/50 border-emerald-500/50 text-emerald-200"
+                            : "bg-emerald-50 border-emerald-400 text-emerald-900"
+                          : isDark
+                          ? "bg-indigo-950/50 border-indigo-500/50 text-indigo-200"
+                          : "bg-indigo-50 border-indigo-400 text-indigo-900"
+                      }`}
+                    >
+                      {availableCurrencies.map((cur) => (
+                        <option key={cur} value={cur} className={isDark ? "bg-slate-900 text-white" : "bg-white text-slate-900"}>
+                          {getCurrencySymbol(cur)} {cur}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 ${
+                        isDark ? "text-slate-300" : "text-slate-600"
+                      }`}
+                    />
+                  </div>
                 </div>
               </div>
 
               <p className={`text-[11px] flex items-center gap-1.5 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                 <Lock className="w-3 h-3 text-emerald-500 shrink-0" />
                 <span>
-                  {selectedCurrency === "TRY"
+                  {effectiveCurrency === "TRY"
                     ? t("wallet_card_popup_hint", "Kart bilgileri yalnızca güvenli ödeme penceresinde girilir.")
                     : t("wallet_paddle_provider_note", "USD ve EUR yüklemeleri resmi Paddle Overlay Checkout pop-up penceresinde işlenir.")}
                 </span>
@@ -804,7 +803,7 @@ export default function WalletTopUpModal({
                     <Lock className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       {t("wallet_open_payment_btn", "Güvenli Ödeme Penceresini Aç")}
-                      {isAmountValid ? ` (${formatWalletAmount(parsedAmount, selectedCurrency)})` : ""}
+                      {isAmountValid ? ` (${formatWalletAmount(parsedAmount, effectiveCurrency)})` : ""}
                     </span>
                   </>
                 )}
