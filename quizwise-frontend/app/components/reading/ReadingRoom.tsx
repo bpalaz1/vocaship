@@ -767,7 +767,7 @@ export default function ReadingRoom({
     let analyzedVocab = sampleTokens.slice(0, 4).map((w) => ({
       word: w.toLowerCase(),
       phonetic: "",
-      turkish_meaning: "Detay görmek için tıklayın",
+      turkish_meaning: "",
     }));
     let analyzedQuestions = buildDynamicEnglishQuestions(finalContent, finalTitle, sampleTokens);
 

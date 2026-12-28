@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
+import { getLocalizedWordPreviewMeaning } from "./storyCardI18n";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { extractErrorMessage } from "../../utils/errorMessage";
@@ -70,7 +71,7 @@ export default function StoryGeneratorModal({
   onBrowsePresetStories,
   decks = [],
 }: StoryGeneratorModalProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, handleQuotaErrorResponse } = useAuth();
   const { userProfile } = useProfile();
 
@@ -170,7 +171,7 @@ export default function StoryGeneratorModal({
             id: c.id || c.word,
             word: c.word,
             phonetic: c.phonetic,
-            turkish_meaning: c.meaning || "Detay görmek için tıklayın",
+            turkish_meaning: c.meaning || "",
           }));
           setDeckCards(parsedCards);
           if (sourceTab === "decks") {
@@ -238,7 +239,7 @@ export default function StoryGeneratorModal({
               ? typeof c.meanings[0] === "string"
                 ? c.meanings[0]
                 : c.meanings[0].translation || c.meanings[0].meaning || c.meanings[0].definition
-              : "Tekrar bekleyen kart",
+              : "",
         }));
         setDueCards(list);
         setSelectedWords(list.slice(0, 6).map((w) => w.word));
@@ -272,7 +273,7 @@ export default function StoryGeneratorModal({
             .map((item: any, idx: number) => ({
               id: typeof item === "string" ? `local-weak-${idx}` : item.id || `local-weak-${idx}`,
               word: typeof item === "string" ? item : item.word,
-              turkish_meaning: typeof item === "string" ? "Tekrar bekleyen kart" : item.meaning || "Tekrar bekleyen kart",
+              turkish_meaning: typeof item === "string" ? "" : item.meaning || "",
             }));
           if (list.length > 0) {
             setDueCards(list);
@@ -436,7 +437,7 @@ export default function StoryGeneratorModal({
             : selectedWords.map((w) => ({
                 word: w,
                 phonetic: "",
-                turkish_meaning: "Detayları incelemek için tıklayın",
+                turkish_meaning: "",
                 context_sentence: `This example showcases how ${w} is applied in authentic dialogue.`,
               })),
         comprehension_questions:
@@ -530,7 +531,7 @@ export default function StoryGeneratorModal({
       target_vocabulary: words.map((w) => ({
         word: w,
         phonetic: "",
-        turkish_meaning: "Detay görmek için tıklayın",
+        turkish_meaning: "",
         context_sentence: `In this narrative, ${w} highlights purposeful action.`,
       })),
       comprehension_questions: [
@@ -737,12 +738,13 @@ export default function StoryGeneratorModal({
                     const isSelected = selectedWords.some(
                       (w) => w.toLowerCase() === c.word.trim().toLowerCase()
                     );
+                    const previewMeaning = getLocalizedWordPreviewMeaning(c, language);
                     return (
                       <button
                         key={c.id}
                         type="button"
                         onClick={() => toggleWord(c.word)}
-                        title={c.turkish_meaning}
+                        title={previewMeaning || c.word}
                         className={`text-xs font-mono px-3 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
                           isSelected
                             ? "bg-indigo-600 text-white border-indigo-500 shadow-sm shadow-indigo-600/30 scale-102"
@@ -751,13 +753,13 @@ export default function StoryGeneratorModal({
                       >
                         {isSelected && <Check className="w-3 h-3 text-indigo-200" />}
                         <span>{c.word}</span>
-                        {c.turkish_meaning && (
+                        {previewMeaning && (
                           <span
                             className={`text-[10px] font-sans ${
                               isSelected ? "text-indigo-200" : "text-slate-500"
                             }`}
                           >
-                            • {c.turkish_meaning}
+                            • {previewMeaning}
                           </span>
                         )}
                       </button>
@@ -824,15 +826,18 @@ export default function StoryGeneratorModal({
                       >
                         {isSelected && <Check className="w-3 h-3 text-slate-950 stroke-[3]" />}
                         <span>{c.word}</span>
-                        {c.turkish_meaning && (
-                          <span
-                            className={`text-[10px] font-sans ${
-                              isSelected ? "text-slate-800" : "text-amber-400/70"
-                            }`}
-                          >
-                            • {c.turkish_meaning}
-                          </span>
-                        )}
+                        {(() => {
+                          const previewMeaning = getLocalizedWordPreviewMeaning(c, language);
+                          return previewMeaning ? (
+                            <span
+                              className={`text-[10px] font-sans ${
+                                isSelected ? "text-slate-800" : "text-amber-400/70"
+                              }`}
+                            >
+                              • {previewMeaning}
+                            </span>
+                          ) : null;
+                        })()}
                       </button>
                     );
                   })}
