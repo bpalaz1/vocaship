@@ -26,6 +26,21 @@ IN_MEMORY_WALLETS: Dict[str, Dict[str, Any]] = {}
 IN_MEMORY_WALLET_TXS: List[Dict[str, Any]] = []
 # Aynı süreçte eşzamanlı frontend confirm + Paddle webhook çağrılarını serileştirir
 _PADDLE_TOPUP_LOCK = threading.Lock()
+_WITHDRAW_LOCK = threading.Lock()
+MIN_WITHDRAWAL_BY_CURRENCY: Dict[str, float] = {
+    "TRY": 300.0,
+    "USD": 20.0,
+    "EUR": 20.0,
+}
+
+
+class WalletWithdrawRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    currency: Literal["TRY", "USD", "EUR"] = Field(default="TRY")
+    amount: float = Field(..., gt=0, le=1000000)
+    account_holder: str = Field(..., min_length=2, max_length=160)
+    iban_or_account: str = Field(..., min_length=6, max_length=64)
+    national_id: Optional[str] = Field(default=None, max_length=20)
 
 
 # =========================================================================
@@ -1684,4 +1699,304 @@ def purchase_pro_with_wallet(
         "wallet": updated_wallet,
         "transaction": tx,
         **({"referral_warning": referral_warning} if referral_warning else {}),
+    }
+
+
+def _mask_iban(raw_iban: Optional[str]) -> str:
+    clean = re.sub(r"\s+", "", str(raw_iban or "")).upper()
+    if len(clean) <= 6:
+        return clean
+    return f"{clean[:4]} •••• •••• {clean[-4:]}"
+
+
+def _compute_payout_summary(user_id: str, db: Any = None) -> Dict[str, Any]:
+    """
+    Yalnızca platform içi kazançlardan (instructor_earning + kilidi açılmış referans komisyonları)
+    önceki payout_withdrawal taleplerini düşerek para birimi bazlı çekilebilir hakedişi hesaplar.
+    """
+    clean_uid = str(user_id or "").strip()
+    currencies = ("TRY", "USD", "EUR")
+    earned: Dict[str, float] = {c: 0.0 for c in currencies}
+    withdrawn: Dict[str, float] = {c: 0.0 for c in currencies}
+    withdrawal_rows: List[Dict[str, Any]] = []
+    seen_tx_ids: set[str] = set()
+    seen_ref_ids: set[str] = set()
+
+    def _consume_wallet_tx(row: Dict[str, Any]) -> None:
+        rid = str(row.get("id") or "")
+        if rid:
+            if rid in seen_tx_ids:
+                return
+            seen_tx_ids.add(rid)
+        tx_type = str(row.get("tx_type") or "").strip().lower()
+        tx_status = str(row.get("status") or "").strip().lower()
+        cur = str(row.get("currency") or "TRY").strip().upper()
+        if cur not in earned:
+            cur = "TRY"
+        amt = max(0.0, _round_money(row.get("amount") or 0))
+        if tx_type in ("instructor_earning", "referral_earning", "referral_commission"):
+            if tx_status in ("completed", "available", "paid", ""):
+                earned[cur] = _round_money(earned[cur] + amt)
+                ref_id = str(row.get("reference_id") or "").strip()
+                if ref_id and tx_type != "instructor_earning":
+                    seen_ref_ids.add(ref_id)
+        elif tx_type == "payout_withdrawal":
+            withdrawal_rows.append(dict(row))
+            if tx_status not in ("rejected", "cancelled", "failed"):
+                withdrawn[cur] = _round_money(withdrawn[cur] + amt)
+
+    # 1. Bellek içi wallet_transactions
+    for item in IN_MEMORY_WALLET_TXS:
+        if str(item.get("user_id") or "").strip() == clean_uid:
+            _consume_wallet_tx(item)
+
+    active_db = db if db is not None else get_db()
+    # 2. Uzak DB wallet_transactions (varsa)
+    if active_db is not None and clean_uid:
+        try:
+            res = (
+                active_db.table("wallet_transactions")
+                .select("*")
+                .eq("user_id", clean_uid)
+                .order("created_at", desc=True)
+                .limit(500)
+                .execute()
+            )
+            for row in (res.data or []):
+                _consume_wallet_tx(dict(row))
+        except Exception as exc:
+            logger.debug(f"[Payout Summary] wallet_transactions fallback: {exc}")
+
+    # 3. Kilidi açılmış referans komisyonları (referrals tablosu, status='available')
+    try:
+        from app.api.v1.endpoints.referrals import _load_referrals_rows
+
+        ref_rows = _load_referrals_rows(db=active_db, referrer_id=clean_uid)
+        for r in ref_rows:
+            r_id = str(r.get("id") or "").strip()
+            if r_id and r_id in seen_ref_ids:
+                continue
+            r_status = str(r.get("status") or "").strip().lower()
+            if r_status == "available":
+                cur = str(r.get("currency") or "TRY").strip().upper()
+                if cur not in earned:
+                    cur = "TRY"
+                amt = max(0.0, _round_money(r.get("commission_amount") or 0))
+                earned[cur] = _round_money(earned[cur] + amt)
+    except Exception as exc:
+        logger.debug(f"[Payout Summary] referrals lookup notice: {exc}")
+
+    withdrawable_by_currency: Dict[str, float] = {
+        c: max(0.0, _round_money(earned[c] - withdrawn[c]))
+        for c in currencies
+    }
+
+    withdrawal_rows.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+    pending_requests = [
+        {
+            "id": str(w.get("id") or ""),
+            "amount": _round_money(w.get("amount") or 0),
+            "currency": str(w.get("currency") or "TRY").upper(),
+            "status": str(w.get("status") or "pending").lower(),
+            "description": str(w.get("description") or ""),
+            "created_at": str(w.get("created_at") or ""),
+        }
+        for w in withdrawal_rows[:20]
+    ]
+
+    # Kayıtlı ödeme profili (maskelenmiş)
+    payout_profile: Optional[Dict[str, Any]] = None
+    try:
+        from app.api.v1.endpoints.payments import get_user_payout_profile
+
+        prof = get_user_payout_profile(clean_uid, db=active_db)
+        if prof:
+            raw_iban = str(prof.get("iban") or prof.get("payout_email") or "").strip()
+            payout_profile = {
+                "account_holder": str(prof.get("legal_full_name") or prof.get("full_name") or "").strip(),
+                "iban_masked": _mask_iban(raw_iban),
+                "country_code": str(prof.get("country_code") or prof.get("country") or "TR").upper(),
+                "has_national_id": bool(str(prof.get("identity_number") or "").strip()),
+            }
+    except Exception as exc:
+        logger.debug(f"[Payout Summary] payout_profile notice: {exc}")
+
+    return {
+        "user_id": clean_uid,
+        "earned_by_currency": earned,
+        "withdrawn_by_currency": withdrawn,
+        "withdrawable_by_currency": withdrawable_by_currency,
+        "withdrawable_balance": withdrawable_by_currency,
+        "min_limits": MIN_WITHDRAWAL_BY_CURRENCY,
+        "payout_profile": payout_profile,
+        "pending_requests": pending_requests,
+    }
+
+
+def _save_payout_profile_for_withdrawal(
+    user_id: str,
+    currency: str,
+    account_holder: str,
+    iban_clean: str,
+    national_id_clean: Optional[str],
+    db: Any = None,
+) -> None:
+    is_tr = currency == "TRY"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    profile_payload: Dict[str, Any] = {
+        "user_id": user_id,
+        "full_name": account_holder,
+        "legal_full_name": account_holder,
+        "iban": iban_clean,
+        "country": "TR" if is_tr else "GLOBAL",
+        "country_code": "TR" if is_tr else "INTL",
+        "payout_method": "iban_tr" if is_tr else "intl_bank",
+        "updated_at": now_iso,
+    }
+    if is_tr and national_id_clean:
+        profile_payload["identity_number"] = national_id_clean
+
+    try:
+        from app.api.v1.endpoints.payments import IN_MEMORY_PAYOUT_PROFILES
+
+        IN_MEMORY_PAYOUT_PROFILES[user_id] = dict(profile_payload)
+    except Exception:
+        pass
+
+    active_db = db if db is not None else get_db()
+    if active_db is None:
+        return
+    candidate = dict(profile_payload)
+    for _ in range(5):
+        if not candidate:
+            return
+        try:
+            active_db.table("payout_profiles").upsert(candidate, on_conflict="user_id").execute()
+            return
+        except Exception as exc:
+            err_s = str(exc)
+            removed = None
+            for col in ("legal_full_name", "country_code", "payout_method", "identity_number", "updated_at"):
+                if col in candidate and (f"'{col}'" in err_s or f'"{col}"' in err_s):
+                    removed = col
+                    break
+            if removed:
+                candidate.pop(removed, None)
+                continue
+            logger.debug(f"[Withdraw] payout_profiles upsert fallback: {exc}")
+            return
+
+
+@router.get("/payout-summary", status_code=status.HTTP_200_OK)
+def get_payout_summary(
+    user_id: str = Query(..., description="Kullanıcı benzersiz kimliği"),
+    db: Any = Depends(get_db),
+):
+    """
+    Yalnızca eğitmen (%88) ve kilidi açılmış referans kazançlarından önceki çekim taleplerini
+    düşerek para birimi bazlı çekilebilir hakediş özetini döndürür.
+    """
+    clean_uid = str(user_id or "").strip()
+    if not clean_uid:
+        raise HTTPException(status_code=400, detail="user_id parametresi zorunludur.")
+    return _compute_payout_summary(clean_uid, db=db)
+
+
+@router.post("/withdraw", status_code=status.HTTP_200_OK)
+def request_wallet_withdrawal(
+    payload: WalletWithdrawRequest,
+    db: Any = Depends(get_db),
+):
+    """
+    Eğitmen (%88) ve kilidi açılmış referans kazançları için para çekme talebi oluşturur.
+    Kartla yüklenen bakiyeler çekilemez.
+    """
+    clean_uid = payload.user_id.strip()
+    if not clean_uid:
+        raise HTTPException(status_code=400, detail="user_id zorunludur.")
+
+    currency = str(payload.currency or "TRY").strip().upper()
+    if currency not in MIN_WITHDRAWAL_BY_CURRENCY:
+        raise HTTPException(status_code=400, detail="Desteklenmeyen para birimi.")
+
+    amount = _round_money(payload.amount)
+    min_limit = MIN_WITHDRAWAL_BY_CURRENCY[currency]
+    if amount < min_limit:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Minimum çekim tutarı {min_limit:.0f} {currency} olmalıdır.",
+        )
+
+    account_holder = payload.account_holder.strip()
+    if len(account_holder) < 2:
+        raise HTTPException(status_code=400, detail="Hesap sahibi ad soyad zorunludur.")
+
+    iban_clean = re.sub(r"\s+", "", payload.iban_or_account or "").upper()
+    national_id_clean = re.sub(r"\s+", "", str(payload.national_id or ""))
+
+    if currency == "TRY":
+        if not re.match(r"^TR[0-9]{24}$", iban_clean):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="TRY çekimi için IBAN 'TR' ile başlamalı ve 26 karakter olmalıdır.",
+            )
+        if not re.match(r"^[0-9]{11}$", national_id_clean):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="TRY çekimi için T.C. Kimlik No 11 haneli rakam olmalıdır.",
+            )
+    else:
+        if len(iban_clean) < 6:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Geçerli bir IBAN veya banka hesap numarası girin.",
+            )
+
+    with _WITHDRAW_LOCK:
+        summary = _compute_payout_summary(clean_uid, db=db)
+        withdrawable = _round_money(summary["withdrawable_by_currency"].get(currency, 0.0))
+        if amount > withdrawable:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail="Çekilebilir hakediş bakiyeniz yetersiz.",
+            )
+
+        _save_payout_profile_for_withdrawal(
+            user_id=clean_uid,
+            currency=currency,
+            account_holder=account_holder,
+            iban_clean=iban_clean,
+            national_id_clean=national_id_clean or None,
+            db=db,
+        )
+
+        # Cüzdan bakiyesini (aynı para birimindeyse) düşür; negatif olmasını engelle
+        wallet = get_or_create_wallet(clean_uid, db=db, default_currency=currency)
+        if str(wallet.get("currency") or "").upper() == currency and wallet["available_balance"] > 0:
+            wallet["available_balance"] = max(0.0, _round_money(wallet["available_balance"] - amount))
+            wallet = _persist_wallet(wallet, db=db)
+
+        tx = _insert_wallet_tx(
+            {
+                "id": str(uuid.uuid4()),
+                "user_id": clean_uid,
+                "tx_type": "payout_withdrawal",
+                "amount": amount,
+                "currency": currency,
+                "status": "pending",
+                "provider": "bank_payout",
+                "reference_id": f"wdr_{uuid.uuid4().hex[:12]}",
+                "description": f"Hakediş Çekim Talebi ({_mask_iban(iban_clean)})",
+            },
+            db=db,
+        )
+
+        updated_summary = _compute_payout_summary(clean_uid, db=db)
+
+    return {
+        "success": True,
+        "message": "Talebiniz alındı ve incelemeye gönderildi.",
+        "transaction": tx,
+        "wallet": wallet,
+        "payout_summary": updated_summary,
     }

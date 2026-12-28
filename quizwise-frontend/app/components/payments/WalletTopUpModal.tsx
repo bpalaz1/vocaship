@@ -176,6 +176,65 @@ export default function WalletTopUpModal({
   const [trySubmitting, setTrySubmitting] = useState(false);
 
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [modalTab, setModalTab] = useState<"topup" | "withdraw">("topup");
+  const [withdrawableByCurrency, setWithdrawableByCurrency] = useState<
+    Record<WalletCurrency, number>
+  >({ TRY: 0, USD: 0, EUR: 0 });
+  const [withdrawRequests, setWithdrawRequests] = useState<
+    Array<{
+      id: string;
+      amount: number;
+      currency: string;
+      status: string;
+      description?: string;
+      created_at?: string;
+    }>
+  >([]);
+  const [withdrawAmountInput, setWithdrawAmountInput] = useState<string>("");
+  const [payoutHolder, setPayoutHolder] = useState<string>("");
+  const [payoutIban, setPayoutIban] = useState<string>("");
+  const [payoutNationalId, setPayoutNationalId] = useState<string>("");
+  const [payoutMaskedHint, setPayoutMaskedHint] = useState<string>("");
+  const [payoutLoading, setPayoutLoading] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawToast, setWithdrawToast] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const fetchPayoutSummary = useCallback(async () => {
+    if (!walletUserId) return;
+    setPayoutLoading(true);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const res = await fetch(
+        `${cleanBase}/api/v1/wallet/payout-summary?user_id=${encodeURIComponent(walletUserId)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const wb = data?.withdrawable_by_currency || data?.withdrawable_balance || {};
+        setWithdrawableByCurrency({
+          TRY: Number(wb.TRY ?? 0) || 0,
+          USD: Number(wb.USD ?? 0) || 0,
+          EUR: Number(wb.EUR ?? 0) || 0,
+        });
+        setWithdrawRequests(Array.isArray(data?.pending_requests) ? data.pending_requests : []);
+        if (data?.payout_profile) {
+          if (data.payout_profile.account_holder) {
+            setPayoutHolder((prev) => prev || String(data.payout_profile.account_holder));
+          }
+          if (data.payout_profile.iban_masked) {
+            setPayoutMaskedHint(String(data.payout_profile.iban_masked));
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[WalletTopUpModal] Payout summary yüklenemedi:", err);
+    } finally {
+      setPayoutLoading(false);
+    }
+  }, [walletUserId]);
 
   const fetchWallet = useCallback(async () => {
     if (!walletUserId) return;
@@ -231,14 +290,20 @@ export default function WalletTopUpModal({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       setToast(null);
+      setWithdrawToast(null);
+      setModalTab("topup");
+      setWithdrawAmountInput("");
       setSelectedCurrency(
         getSmartDefaultCurrency(currency, language, userProfile as { country?: string | null; country_code?: string | null } | null)
       );
       setAmountInput(
         suggestedAmount && suggestedAmount > 0 ? String(suggestedAmount) : ""
       );
-      setTryCardHolder(userProfile?.full_name || user?.fullName || user?.username || "");
+      const defaultName = userProfile?.full_name || user?.fullName || user?.username || "";
+      setTryCardHolder(defaultName);
+      setPayoutHolder(defaultName);
       void fetchWallet();
+      void fetchPayoutSummary();
 
       getOrInitPaddle().then((instance) => {
         if (instance) {
@@ -246,7 +311,7 @@ export default function WalletTopUpModal({
         }
       });
     }
-  }, [isOpen, currency, language, suggestedAmount, fetchWallet, userProfile, user?.fullName, user?.username]);
+  }, [isOpen, currency, language, suggestedAmount, fetchWallet, fetchPayoutSummary, userProfile, user?.fullName, user?.username]);
 
   const parsedAmount = (() => {
     const normalized = amountInput.trim().replace(",", ".");
@@ -352,6 +417,85 @@ export default function WalletTopUpModal({
   const showDifferentWalletCurrencyHint = Boolean(
     wallet && !hasMultiCurrencyBalances && effectiveCurrency !== primaryWalletCurrency
   );
+
+  const withdrawMinLimit = effectiveCurrency === "TRY" ? 300 : 20;
+  const currentWithdrawable = Number(withdrawableByCurrency[effectiveCurrency] ?? 0);
+  const parsedWithdrawAmount = parseFloat(withdrawAmountInput.replace(",", "."));
+  const cleanIban = payoutIban.replace(/\s+/g, "").toUpperCase();
+  const cleanNationalId = payoutNationalId.replace(/\D/g, "");
+  const isWithdrawIbanValid =
+    effectiveCurrency === "TRY"
+      ? /^TR[0-9]{24}$/.test(cleanIban)
+      : cleanIban.length >= 6;
+  const isWithdrawIdValid =
+    effectiveCurrency === "TRY" ? /^[0-9]{11}$/.test(cleanNationalId) : true;
+  const canSubmitWithdraw =
+    !withdrawing &&
+    Number.isFinite(parsedWithdrawAmount) &&
+    parsedWithdrawAmount >= withdrawMinLimit &&
+    parsedWithdrawAmount <= currentWithdrawable &&
+    payoutHolder.trim().length >= 2 &&
+    isWithdrawIbanValid &&
+    isWithdrawIdValid;
+
+  const handleWithdrawSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWithdrawToast(null);
+    if (!walletUserId || !canSubmitWithdraw) return;
+
+    setWithdrawing(true);
+    try {
+      const cleanBase = API_BASE.replace(/\/+$/, "");
+      const res = await fetch(`${cleanBase}/api/v1/wallet/withdraw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: walletUserId,
+          currency: effectiveCurrency,
+          amount: parsedWithdrawAmount,
+          account_holder: payoutHolder.trim(),
+          iban_or_account: cleanIban,
+          national_id: effectiveCurrency === "TRY" ? cleanNationalId : null,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg =
+          (typeof data?.detail === "string" && data.detail) ||
+          (typeof data?.message === "string" && data.message) ||
+          t("wallet_withdraw_error", "Talep oluşturulamadı.");
+        setWithdrawToast({ type: "error", text: msg });
+        return;
+      }
+      if (data?.wallet) {
+        setWallet(data.wallet);
+        dispatchWalletUpdated(data.wallet);
+      }
+      const sum = data?.payout_summary;
+      if (sum) {
+        const wb = sum.withdrawable_by_currency || {};
+        setWithdrawableByCurrency({
+          TRY: Number(wb.TRY ?? 0) || 0,
+          USD: Number(wb.USD ?? 0) || 0,
+          EUR: Number(wb.EUR ?? 0) || 0,
+        });
+        setWithdrawRequests(Array.isArray(sum.pending_requests) ? sum.pending_requests : []);
+      }
+      setWithdrawAmountInput("");
+      setWithdrawToast({
+        type: "success",
+        text: t("wallet_withdraw_success", "Talebiniz alındı ve incelemeye gönderildi."),
+      });
+      void fetchWallet();
+    } catch {
+      setWithdrawToast({
+        type: "error",
+        text: t("wallet_withdraw_error", "Bağlantı hatası. Lütfen tekrar deneyin."),
+      });
+    } finally {
+      setWithdrawing(false);
+    }
+  };
 
   const handleAmountChange = (rawVal: string) => {
     // Serbest rakam ve ondalık nokta/virgül girişi (tamamen silinebilir)
@@ -614,6 +758,311 @@ export default function WalletTopUpModal({
 
           {/* Gövde (Tek Ekrana Sığan Kompakt Düzen) */}
           <div className="p-4 sm:p-5 space-y-3 max-h-[88vh] overflow-y-auto">
+            {/* 2'li Sekme Geçişi: Bakiye Yükle | Para Çek */}
+            <div
+              className={`grid grid-cols-2 gap-1 p-1 rounded-2xl border ${
+                isDark
+                  ? "bg-slate-950/80 border-slate-800"
+                  : "bg-slate-100 border-slate-200"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setModalTab("topup");
+                  setWithdrawToast(null);
+                }}
+                className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  modalTab === "topup"
+                    ? isDark
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "bg-white text-emerald-700 shadow-sm"
+                    : isDark
+                    ? "text-slate-400 hover:text-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t("wallet_tab_topup", "Bakiye Yükle")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalTab("withdraw");
+                  setToast(null);
+                  void fetchPayoutSummary();
+                }}
+                className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  modalTab === "withdraw"
+                    ? isDark
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "bg-white text-indigo-700 shadow-sm"
+                    : isDark
+                    ? "text-slate-400 hover:text-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>{t("wallet_tab_withdraw", "Para Çek")}</span>
+              </button>
+            </div>
+
+            {modalTab === "withdraw" ? (
+              <div className="space-y-3">
+                {/* Çekilebilir Hakediş Özeti */}
+                <div
+                  className={`p-3 rounded-2xl border space-y-1.5 ${
+                    isDark
+                      ? "bg-indigo-950/30 border-indigo-500/35"
+                      : "bg-indigo-50 border-indigo-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
+                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t("wallet_withdrawable_label", "Çekilebilir Hakediş")}</span>
+                    </span>
+                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                      isDark ? "bg-slate-900 border-indigo-500/30 text-indigo-200" : "bg-white border-indigo-300 text-indigo-800"
+                    }`}>
+                      {effectiveCurrency}
+                    </span>
+                  </div>
+                  <div className={`text-xl sm:text-2xl font-black font-mono tabular-nums ${isDark ? "text-white" : "text-slate-900"}`}>
+                    {payoutLoading
+                      ? "..."
+                      : formatWalletAmount(currentWithdrawable, effectiveCurrency)}
+                  </div>
+                  <p className={`text-[11px] leading-snug ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                    {t(
+                      "wallet_withdraw_note",
+                      "Kartla yüklenen bakiyeler çekilemez; yalnızca eğitmen (%88) ve onaylı referans kazançları çekilebilir."
+                    )}
+                  </p>
+                  <p className={`text-[10px] font-medium ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                    {t(
+                      "wallet_withdraw_min_info",
+                      "Alt limit: 300 TRY / 20 USD / 20 EUR • Referans kazançları 14 gün sonra çekime açılır."
+                    )}
+                  </p>
+                </div>
+
+                {/* Para Çekme Formu */}
+                <form
+                  onSubmit={handleWithdrawSubmit}
+                  className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                    isDark
+                      ? "bg-slate-950/60 border-slate-800"
+                      : "bg-slate-50 border-slate-200"
+                  }`}
+                >
+                  {/* Tutar + Para Birimi Combobox */}
+                  <div className="space-y-1">
+                    <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                      {t("wallet_tab_withdraw", "Para Çek")} ({effectiveCurrency} • min {withdrawMinLimit})
+                    </label>
+                    <div className="flex items-stretch gap-2">
+                      <div className="relative flex-1 min-w-0">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={withdrawAmountInput}
+                          onChange={(e) => {
+                            const sanitized = e.target.value.replace(/[^0-9.,]/g, "");
+                            if (sanitized.split(/[.,]/).length <= 2) setWithdrawAmountInput(sanitized);
+                          }}
+                          placeholder={`${withdrawMinLimit}`}
+                          className={`w-full px-3 py-2 pr-8 rounded-xl border text-sm font-mono font-bold focus:outline-none focus:border-indigo-500 ${
+                            isDark
+                              ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
+                              : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                          }`}
+                        />
+                        <span className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-black font-mono ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                          {curSymbol}
+                        </span>
+                      </div>
+                      <div className="relative shrink-0">
+                        <select
+                          aria-label={t("wallet_currency_label", "Para Birimi")}
+                          value={effectiveCurrency}
+                          onChange={(e) => {
+                            setSelectedCurrency(normalizeCurrency(e.target.value));
+                            setWithdrawToast(null);
+                          }}
+                          className={`h-full appearance-none pl-3 pr-7 py-2 rounded-xl border text-xs font-black cursor-pointer focus:outline-none focus:border-indigo-500 ${
+                            isDark
+                              ? "bg-indigo-950/50 border-indigo-500/50 text-indigo-200"
+                              : "bg-indigo-50 border-indigo-400 text-indigo-900"
+                          }`}
+                        >
+                          {availableCurrencies.map((cur) => (
+                            <option key={cur} value={cur} className={isDark ? "bg-slate-900 text-white" : "bg-white text-slate-900"}>
+                              {getCurrencySymbol(cur)} {cur}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className={`w-3.5 h-3.5 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 ${isDark ? "text-slate-300" : "text-slate-600"}`} />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Hesap Sahibi Ad Soyad */}
+                  <div className="space-y-1">
+                    <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                      {t("wallet_payout_account_holder", "Hesap Sahibi Ad Soyad")}
+                    </label>
+                    <input
+                      type="text"
+                      value={payoutHolder}
+                      onChange={(e) => setPayoutHolder(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:border-indigo-500 ${
+                        isDark
+                          ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
+                          : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                      }`}
+                    />
+                  </div>
+
+                  {/* IBAN / Hesap No */}
+                  <div className="space-y-1">
+                    <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                      {t("wallet_payout_iban", "IBAN (TR - 26 hane) / Hesap No")}
+                    </label>
+                    <input
+                      type="text"
+                      value={payoutIban}
+                      onChange={(e) => setPayoutIban(e.target.value.toUpperCase())}
+                      placeholder={
+                        effectiveCurrency === "TRY"
+                          ? payoutMaskedHint || "TR00 0000 0000 0000 0000 0000 00"
+                          : payoutMaskedHint || "IBAN / Account Number"
+                      }
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-mono font-semibold focus:outline-none focus:border-indigo-500 ${
+                        isDark
+                          ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
+                          : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                      }`}
+                    />
+                  </div>
+
+                  {/* T.C. Kimlik No (Yalnızca TRY için) */}
+                  {effectiveCurrency === "TRY" && (
+                    <div className="space-y-1">
+                      <label className={`text-[11px] font-semibold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                        {t("wallet_payout_tckn", "T.C. Kimlik No (11 hane)")}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={11}
+                        value={payoutNationalId}
+                        onChange={(e) => setPayoutNationalId(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                        placeholder="11111111111"
+                        className={`w-full px-3 py-2 rounded-xl border text-xs font-mono font-semibold focus:outline-none focus:border-indigo-500 ${
+                          isDark
+                            ? "bg-slate-900 border-slate-800 text-white placeholder-slate-500"
+                            : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                        }`}
+                      />
+                    </div>
+                  )}
+
+                  {withdrawToast && (
+                    <div
+                      className={`p-2.5 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                        withdrawToast.type === "success"
+                          ? "bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
+                          : "bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300"
+                      }`}
+                    >
+                      {withdrawToast.type === "success" ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>{withdrawToast.text}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={!canSubmitWithdraw}
+                    className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                  >
+                    {withdrawing ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    ) : (
+                      <ArrowUpRight className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{t("wallet_withdraw_submit", "Para Çekme Talebi Oluştur")}</span>
+                  </button>
+                </form>
+
+                {/* Bekleyen / Geçmiş Çekim Talepleri */}
+                <div
+                  className={`rounded-2xl border p-3 space-y-2 ${
+                    isDark ? "bg-slate-950/50 border-slate-800" : "bg-slate-50 border-slate-200"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs font-extrabold">
+                    <span className={isDark ? "text-slate-200" : "text-slate-800"}>
+                      {t("wallet_withdraw_requests_title", "Çekim Talepleri")}
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${isDark ? "bg-slate-800 text-slate-300" : "bg-slate-200 text-slate-700"}`}>
+                      {withdrawRequests.length}
+                    </span>
+                  </div>
+                  {withdrawRequests.length === 0 ? (
+                    <p className={`text-[11px] ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                      {t("wallet_withdraw_requests_empty", "Henüz para çekme talebiniz yok.")}
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                      {withdrawRequests.map((req) => {
+                        const st = String(req.status || "pending").toLowerCase();
+                        const badgeClass =
+                          st === "approved" || st === "completed" || st === "paid"
+                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                            : st === "rejected" || st === "cancelled"
+                            ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300"
+                            : "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300";
+                        const statusLabel =
+                          st === "approved" || st === "completed" || st === "paid"
+                            ? t("wallet_status_approved", "Onaylandı")
+                            : st === "rejected" || st === "cancelled"
+                            ? t("wallet_status_rejected", "Reddedildi")
+                            : t("wallet_status_pending", "Beklemede");
+                        return (
+                          <div
+                            key={req.id}
+                            className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                              isDark ? "bg-slate-900/80 border-slate-800" : "bg-white border-slate-200"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className={`font-mono font-black ${isDark ? "text-white" : "text-slate-900"}`}>
+                                {formatWalletAmount(req.amount, req.currency)}
+                              </div>
+                              {req.description && (
+                                <div className={`text-[10px] truncate ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                                  {req.description}
+                                </div>
+                              )}
+                            </div>
+                            <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${badgeClass}`}>
+                              {statusLabel}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+            <>
             {/* Bakiye Özet Kartları (Seçili Para Birimine Senkronize) */}
             <div className="space-y-1.5">
               <div className="grid grid-cols-2 gap-2.5">
@@ -932,6 +1381,8 @@ export default function WalletTopUpModal({
                 </div>
               )}
             </div>
+            </>
+            )}
           </div>
         </div>
       </div>
