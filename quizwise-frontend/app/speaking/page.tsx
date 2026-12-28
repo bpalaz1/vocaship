@@ -2428,7 +2428,7 @@ function SpeakingContent() {
         setSelectedTargetDeckId(createdDeck.id);
       } else {
         const matchedDeck = userDecks.find((d) => d.id === targetDeckId);
-        targetDeckTitle = matchedDeck?.title || "Deste";
+        targetDeckTitle = matchedDeck?.title || t("speak_default_deck", "Deste");
         targetDeckFolderId = matchedDeck?.folder_id || selectedFolderId || null;
       }
 
@@ -2473,11 +2473,17 @@ function SpeakingContent() {
 
       if (savedCount > 0) {
         const resolvedFolderName = targetDeckFolderId
-          ? folderNameById.get(String(targetDeckFolderId)) || "Klasör"
-          : "Genel";
+          ? folderNameById.get(String(targetDeckFolderId)) || t("speak_default_folder", "Klasör")
+          : t("speak_default_general", "Genel");
         setWordsSavedStatus({
           type: "success",
-          text: `✓ ${savedCount} kelime [${resolvedFolderName} → ${targetDeckTitle}] içine kaydedildi!`,
+          text: t(
+            "speak_words_saved_toast",
+            "✓ {count} kelime [{folder} → {deck}] içine kaydedildi!"
+          )
+            .replace("{count}", String(savedCount))
+            .replace("{folder}", resolvedFolderName)
+            .replace("{deck}", targetDeckTitle),
         });
         if (typeof window !== "undefined") {
           window.dispatchEvent(new Event("vocaship-decks-updated"));

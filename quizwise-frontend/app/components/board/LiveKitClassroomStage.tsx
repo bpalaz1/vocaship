@@ -688,7 +688,7 @@ export function TeamsParticipantGallery({
     const isTeacher = isTeacherIdentity(p, role);
     const isSpeaking = Boolean(p.isSpeaking);
     const hasVideo = isTrackReference(trackRef) && !trackRef.publication.isMuted;
-    const displayName = p.name || p.identity || "Katılımcı";
+    const displayName = p.name || p.identity || t("stage_participant_default", "Katılımcı");
     const isMutedAudio = !p.isMicrophoneEnabled;
     const isPinned = pinnedIdentity === p.identity;
     const handEntry = !isTeacher ? raisedHands[p.identity] : undefined;
@@ -821,10 +821,10 @@ export function TeamsParticipantGallery({
                 onGrantSpeak?.(p.identity);
               }}
               className="flex-1 py-1 px-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black shadow-md transition cursor-pointer flex items-center justify-center gap-1 active:scale-95"
-              title="Öğrenciye Söz Ver"
+              title={t("stage_grant_speak_title", "Öğrenciye Söz Ver")}
             >
               <Mic className="w-3 h-3 shrink-0" />
-              <span className="truncate">Söz Ver</span>
+              <span className="truncate">{t("stage_grant_speak_short", "Söz Ver")}</span>
             </button>
             <button
               type="button"
@@ -833,8 +833,8 @@ export function TeamsParticipantGallery({
                 onLowerHand?.(p.identity);
               }}
               className="p-1 rounded-lg bg-slate-900/90 hover:bg-rose-600 border border-slate-700 text-slate-200 hover:text-white transition cursor-pointer shadow-md active:scale-95"
-              title="Eli İndir"
-              aria-label="Eli İndir"
+              title={t("stage_lower_hand", "Eli İndir")}
+              aria-label={t("stage_lower_hand", "Eli İndir")}
             >
               <X className="w-3 h-3" />
             </button>
@@ -891,7 +891,7 @@ export function TeamsParticipantGallery({
                     ? "bg-indigo-600 text-white"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                 }`}
-                title="Izgara Görünümü"
+                title={t("stage_grid_view", "Izgara Görünümü")}
               >
                 <LayoutGrid className="w-3 h-3" />
               </button>
@@ -903,7 +903,7 @@ export function TeamsParticipantGallery({
                     ? "bg-indigo-600 text-white"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                 }`}
-                title="Konuşan Görünümü"
+                title={t("stage_speaker_view", "Konuşan Görünümü")}
               >
                 <UserCheck className="w-3 h-3" />
               </button>
@@ -911,7 +911,11 @@ export function TeamsParticipantGallery({
                 type="button"
                 onClick={() => setCollapsed((prev) => !prev)}
                 className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                title={collapsed ? "Galeriyi Aç" : "Galeriyi Daralt"}
+                title={
+                  collapsed
+                    ? t("stage_expand_gallery", "Galeriyi Aç")
+                    : t("stage_collapse_gallery", "Galeriyi Daralt")
+                }
               >
                 {collapsed ? (
                   <ChevronUp className="w-3.5 h-3.5" />

@@ -1,6 +1,11 @@
 "use client";
 
 import React from "react";
+import { useLanguage } from "../../context/LanguageContext";
+import {
+  localizeStoryLevelBadge,
+  getLocalizedCategoryLabel,
+} from "./storyCardI18n";
 import {
   Rocket,
   Sparkles,
@@ -383,17 +388,24 @@ const THEME_CONFIGS: Record<CoverTheme, ThemeConfig> = {
 };
 
 export default function StoryVectorCover(props: StoryVectorCoverProps) {
+  const { t } = useLanguage();
   const themeKey = resolveTheme(props);
   const theme = THEME_CONFIGS[themeKey];
 
-  // Seviye metni: Props'tan gelen cefr / level varsa kullan, yoksa tema varsayılanı
-  const levelLabel = props.cefr
-    ? `${props.cefr}`
-    : props.level
-    ? `${props.level}`
-    : theme.defaultLevelText;
+  // Seviye metni: CEFR/seviye kodunu aktif arayüz diline göre çevir (ör. C1 İleri -> C1 Avanzado)
+  const levelLabel =
+    props.cefr || props.level
+      ? localizeStoryLevelBadge(
+          { cefr: props.cefr, level: props.level },
+          theme.defaultLevelText,
+          t
+        )
+      : theme.defaultLevelText;
 
-  const topicLabel = props.topic || theme.defaultCategoryText;
+  const topicLabel =
+    getLocalizedCategoryLabel(props.topic, t) ||
+    getLocalizedCategoryLabel(props.category, t) ||
+    theme.defaultCategoryText;
 
   return (
     <div
