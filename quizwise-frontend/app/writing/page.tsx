@@ -85,8 +85,69 @@ function readProfileTargetLevel(
 interface TargetWordInfo {
   word: string;
   meaning?: string;
+  turkish_meaning?: string;
+  definition_en?: string;
+  meanings?: Record<string, string>;
   example?: string;
   phonetic?: string;
+}
+
+const WR_TURKISH_CHARS_RE = /[ğüşöçıİĞÜŞÖÇ]/;
+
+function isValidWritingMeaning(
+  raw: string | undefined | null,
+  word: string,
+  lang: string
+): boolean {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  const cleanWord = String(word || "").trim().toLowerCase();
+  if (
+    lower.includes("detay görmek için") ||
+    lower.includes("detayları incelemek için") ||
+    lower.includes("click to view") ||
+    lower.includes("metinden seçilen hedef kelime") ||
+    lower.includes("tekrar bekleyen kart") ||
+    lower.includes("konuşma bağlamından çıkarılan kelime") ||
+    lower.includes("mymemory warning") ||
+    (cleanWord && lower === cleanWord)
+  ) {
+    return false;
+  }
+  if (lang !== "tr" && WR_TURKISH_CHARS_RE.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+function getLocalizedTargetMeaning(
+  item: TargetWordInfo | null | undefined,
+  lang: string,
+  cache: Record<string, string>
+): string {
+  if (!item || !item.word) return "";
+  const activeLang = String(lang || "tr").trim().toLowerCase();
+  const wKey = item.word.trim().toLowerCase();
+  const cached = cache[`${wKey}:${activeLang}`];
+  if (isValidWritingMeaning(cached, item.word, activeLang)) {
+    return cached.trim();
+  }
+
+  if (activeLang === "tr") {
+    const trCandidate = String(item.turkish_meaning || item.meaning || "").trim();
+    return isValidWritingMeaning(trCandidate, item.word, "tr") ? trCandidate : "";
+  }
+
+  if (activeLang === "en") {
+    const enCandidate = String(item.definition_en || item.meanings?.en || "").trim();
+    return isValidWritingMeaning(enCandidate, item.word, "en") ? enCandidate : "";
+  }
+
+  const langMapCandidate = String(item.meanings?.[activeLang] || "").trim();
+  return isValidWritingMeaning(langMapCandidate, item.word, activeLang)
+    ? langMapCandidate
+    : "";
 }
 
 interface WritingCorrection {
@@ -873,6 +934,8 @@ function WritingStudioContent() {
   const [sourceContext, setSourceContext] = useState<string>("");
   const [targetWords, setTargetWords] = useState<TargetWordInfo[]>([]);
   const [selectedWordPopup, setSelectedWordPopup] = useState<TargetWordInfo | null>(null);
+  const [meaningCache, setMeaningCache] = useState<Record<string, string>>({});
+  const [isLoadingPopupMeaning, setIsLoadingPopupMeaning] = useState<boolean>(false);
   const [refreshIndexBySource, setRefreshIndexBySource] = useState<Record<SourceType, number>>({
     story: 0,
     speaking: 0,
@@ -1008,6 +1071,9 @@ function WritingStudioContent() {
         return rawVocab.slice(0, 5).map((v: any) => ({
           word: typeof v === "string" ? v : v.word,
           meaning: typeof v === "string" ? "" : v.turkish_meaning || v.meaning || "",
+          turkish_meaning: typeof v === "string" ? "" : v.turkish_meaning || "",
+          definition_en: typeof v === "string" ? "" : v.definition_en || v.definition || "",
+          meanings: typeof v === "string" ? undefined : v.meanings,
           example: typeof v === "string" ? "" : v.context_sentence || v.example || "",
         })).filter((v) => v.word);
       }
@@ -1140,11 +1206,17 @@ function WritingStudioContent() {
             ? fullVocab.slice(0, 5).map((v: any) => ({
                 word: v.word,
                 meaning: v.turkish_meaning || v.meaning || "",
+                turkish_meaning: v.turkish_meaning || "",
+                definition_en: v.definition_en || v.definition || "",
+                meanings: v.meanings,
                 example: v.context_sentence || v.example || "",
               }))
             : (Array.isArray(ctx.target_vocabulary) ? ctx.target_vocabulary : []).slice(0, 5).map((w: any) => ({
                 word: typeof w === "string" ? w : w.word,
                 meaning: typeof w === "string" ? "" : w.turkish_meaning || w.meaning || "",
+                turkish_meaning: typeof w === "string" ? "" : w.turkish_meaning || "",
+                definition_en: typeof w === "string" ? "" : w.definition_en || w.definition || "",
+                meanings: typeof w === "string" ? undefined : w.meanings,
               }));
           setTargetWords(list);
           return;
@@ -1180,6 +1252,9 @@ function WritingStudioContent() {
             .map((v: any) => ({
               word: v.word,
               meaning: v.turkish_meaning || v.meaning || "",
+              turkish_meaning: v.turkish_meaning || "",
+              definition_en: v.definition_en || v.definition || "",
+              meanings: v.meanings,
               example: v.example_sentence || v.example || "",
             }));
           setTargetWords(list);
@@ -1200,6 +1275,9 @@ function WritingStudioContent() {
       const mapped: TargetWordInfo[] = (cards || []).map((c: any) => ({
         word: c.word,
         meaning: c.meaning || "",
+        turkish_meaning: c.turkish_meaning || (c.native_lang === "tr" ? c.meaning || "" : ""),
+        definition_en: c.definition_en || c.definition || "",
+        meanings: c.meanings && !Array.isArray(c.meanings) ? c.meanings : undefined,
         phonetic: c.phonetic || "",
       }));
       setDeckAllCards(mapped);
@@ -1208,6 +1286,134 @@ function WritingStudioContent() {
       setTargetWords([]);
     }
   }, []);
+
+  const resolvedPopupMeaning = useMemo(
+    () => getLocalizedTargetMeaning(selectedWordPopup, language, meaningCache),
+    [selectedWordPopup, language, meaningCache]
+  );
+
+  // Seçili hedef kelimenin anlamını aktif arayüz diline göre çözümle (TR sızıntısı yok)
+  useEffect(() => {
+    if (!selectedWordPopup?.word) {
+      setIsLoadingPopupMeaning(false);
+      return;
+    }
+    const activeLang = String(language || "tr").trim().toLowerCase();
+    const cleanW = selectedWordPopup.word.trim();
+    const cacheKey = `${cleanW.toLowerCase()}:${activeLang}`;
+
+    const existing = getLocalizedTargetMeaning(selectedWordPopup, activeLang, meaningCache);
+    if (existing) {
+      setIsLoadingPopupMeaning(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingPopupMeaning(true);
+
+    const fetchPopupMeaning = async () => {
+      let resolved = "";
+      const enrichUrl = `${API_BASE.replace(/\/+$/, "")}/api/v1/ai/enrich`;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const tryFreeDictionaryEn = async (): Promise<string> => {
+        try {
+          const dictRes = await fetch(
+            `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanW.toLowerCase())}`
+          );
+          if (!dictRes.ok) return "";
+          const arr = await dictRes.json().catch(() => []);
+          const exact = Array.isArray(arr)
+            ? arr.find(
+                (e: any) =>
+                  String(e?.word || "").trim().toLowerCase() === cleanW.toLowerCase()
+              )
+            : null;
+          if (!exact) return "";
+          const def = exact.meanings?.[0]?.definitions?.[0]?.definition || "";
+          if (typeof def === "string" && def.trim()) return def.trim();
+          const syn = exact.meanings?.[0]?.synonyms?.[0] || "";
+          return typeof syn === "string" ? syn.trim() : "";
+        } catch {
+          return "";
+        }
+      };
+
+      const tryBackendEnrich = async (): Promise<string> => {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 7000);
+          try {
+            const res = await fetch(enrichUrl, {
+              method: "POST",
+              headers,
+              signal: controller.signal,
+              body: JSON.stringify({
+                word: cleanW,
+                target_lang: "en",
+                native_lang: activeLang,
+              }),
+            });
+            if (!res.ok) return "";
+            const json = await res.json().catch(() => ({}));
+            const returnedWord = String(json?.word || "").trim().toLowerCase();
+            if (returnedWord && returnedWord !== cleanW.toLowerCase()) return "";
+            const firstMeaning = Array.isArray(json?.meanings) ? json.meanings[0] : null;
+            const candidate =
+              activeLang === "en"
+                ? firstMeaning?.definition || json?.definition || json?.translation || json?.meaning || ""
+                : json?.translation ||
+                  json?.meaning ||
+                  (typeof firstMeaning === "string"
+                    ? firstMeaning
+                    : firstMeaning?.translation || "") ||
+                  "";
+            const str = String(candidate || "").trim();
+            return isValidWritingMeaning(str, cleanW, activeLang) ? str : "";
+          } finally {
+            clearTimeout(timer);
+          }
+        } catch {
+          return "";
+        }
+      };
+
+      const tryMyMemory = async (): Promise<string> => {
+        try {
+          const mmRes = await fetch(
+            `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanW)}&langpair=en|${encodeURIComponent(activeLang)}`
+          );
+          if (!mmRes.ok) return "";
+          const mmJson = await mmRes.json().catch(() => ({}));
+          const str = String(mmJson?.responseData?.translatedText || "").trim();
+          return isValidWritingMeaning(str, cleanW, activeLang) ? str : "";
+        } catch {
+          return "";
+        }
+      };
+
+      if (activeLang === "en") {
+        resolved = await tryFreeDictionaryEn();
+        if (!resolved) resolved = await tryBackendEnrich();
+      } else {
+        resolved = await tryBackendEnrich();
+        if (!resolved) resolved = await tryMyMemory();
+      }
+
+      if (!cancelled) {
+        if (resolved) {
+          setMeaningCache((prev) => ({ ...prev, [cacheKey]: resolved }));
+        }
+        setIsLoadingPopupMeaning(false);
+      }
+    };
+
+    void fetchPopupMeaning();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedWordPopup, language, meaningCache, token]);
 
   const loadFromDeck = useCallback(async () => {
     setSourceType("deck");
@@ -1754,11 +1960,20 @@ function WritingStudioContent() {
             )}
 
             {selectedWordPopup && (
-              <div className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-indigo-500/40 text-xs space-y-0.5 animate-in fade-in duration-150">
+              <div className="px-2.5 py-1.5 rounded-xl bg-slate-100 border border-indigo-300 dark:bg-slate-900 dark:border-indigo-500/40 text-xs space-y-0.5 animate-in fade-in duration-150">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-indigo-800 dark:text-indigo-300">{selectedWordPopup.word}</span>
-                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold truncate">
-                    {selectedWordPopup.meaning || t("wr_meaning_hint_fallback", "Anlam için yazmaya devam edin")}
+                  <span className="font-bold text-indigo-800 dark:text-indigo-300 shrink-0">{selectedWordPopup.word}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold truncate inline-flex items-center gap-1 min-w-0">
+                    {isLoadingPopupMeaning && !resolvedPopupMeaning ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                        <span>...</span>
+                      </>
+                    ) : (
+                      <span className="truncate">
+                        {resolvedPopupMeaning || t("wr_meaning_hint_fallback", "Anlam için yazmaya devam edin")}
+                      </span>
+                    )}
                   </span>
                 </div>
                 {selectedWordPopup.example && (
