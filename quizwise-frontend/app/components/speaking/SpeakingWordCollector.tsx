@@ -130,9 +130,9 @@ export default function SpeakingWordCollector({
         const token =
           typeof window !== "undefined"
             ? localStorage.getItem("vocaship_token") ||
-              localStorage.getItem("access_token") ||
-              localStorage.getItem("token") ||
-              null
+            localStorage.getItem("access_token") ||
+            localStorage.getItem("token") ||
+            null
             : null;
         const res = await fetch(`${API_BASE}/api/v1/decks/cards`, {
           method: "POST",
@@ -253,13 +253,12 @@ export default function SpeakingWordCollector({
             {words.map((item) => (
               <div
                 key={item.id}
-                className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
-                  item.isSaved
+                className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${item.isSaved
                     ? "bg-slate-950/40 border-slate-800/60 opacity-60"
                     : item.selected
-                    ? "bg-indigo-950/30 border-indigo-500/40 shadow-sm"
-                    : "bg-slate-950/70 border-slate-800 hover:border-slate-700"
-                }`}
+                      ? "bg-indigo-950/30 border-indigo-500/40 shadow-sm"
+                      : "bg-slate-950/70 border-slate-800 hover:border-slate-700"
+                  }`}
               >
                 {/* Sol Taraf: Onay Kutusu + Kelime + Anlam */}
                 <div className="flex items-center gap-3 min-w-0">

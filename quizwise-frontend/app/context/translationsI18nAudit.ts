@@ -3912,6 +3912,24 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "La richiesta al server è scaduta. Riprova.",
     ru: "Время ожидания ответа сервера истекло. Попробуйте ещё раз.",
   },
+  settings_support_label: {
+    tr: "Destek & İletişim",
+    en: "Support & Contact",
+    de: "Support & Kontakt",
+    es: "Soporte y Contacto",
+    fr: "Support & Contact",
+    it: "Supporto e Contatti",
+    ru: "Поддержка и контакты",
+  },
+  settings_email_copied: {
+    tr: "Kopyalandı",
+    en: "Copied",
+    de: "Kopiert",
+    es: "Copiado",
+    fr: "Copié",
+    it: "Copiato",
+    ru: "Скопировано",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

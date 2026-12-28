@@ -28,6 +28,7 @@ import {
   Trophy,
   Landmark,
   Mail,
+  Copy,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -101,6 +102,15 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
 
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [supportEmailCopied, setSupportEmailCopied] = useState(false);
+
+  const handleCopySupportEmail = async () => {
+    try {
+      await navigator.clipboard.writeText("info@vocaship.com");
+      setSupportEmailCopied(true);
+      setTimeout(() => setSupportEmailCopied(false), 2000);
+    } catch {}
+  };
 
   // Sekme 4: Ödeme & Hakediş Profili ve Ödemeler (Ülke Bazlı Para Birimi & Form)
   const [payoutCountryCode, setPayoutCountryCode] = useState<string>(() =>
@@ -1719,7 +1729,39 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 </button>
               </div>
             )}
-            <p className="mt-3 text-[10px] leading-relaxed text-center text-slate-500 dark:text-slate-400">
+            <div className="mt-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("settings_support_label", "Destek & İletişim")}</span>
+              </span>
+              <span className="inline-flex items-center gap-2">
+                <a
+                  href="mailto:info@vocaship.com"
+                  className="font-mono font-semibold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 transition underline-offset-2 hover:underline"
+                >
+                  info@vocaship.com
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleCopySupportEmail()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                >
+                  {supportEmailCopied ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-500" />
+                      <span>{t("settings_email_copied", "Kopyalandı")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>{t("copy", "Kopyala")}</span>
+                    </>
+                  )}
+                </button>
+              </span>
+            </div>
+
+            <p className="mt-2.5 text-[10px] leading-relaxed text-center text-slate-500 dark:text-slate-400">
               {t(
                 "legal_exam_disclaimer",
                 "VocaShip bağımsız bir eğitim platformudur; adı geçen sınav kuruluşlarıyla resmî bağlantısı yoktur."
