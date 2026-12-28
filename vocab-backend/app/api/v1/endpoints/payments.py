@@ -1521,53 +1521,86 @@ async def paddle_webhook_endpoint(
     pro_expires_at: Optional[str] = None
 
     try:
-        if event_type in ("transaction.completed", "subscription.activated"):
-            # Cüzdan bakiye yükleme webhook'unu PRO abonelik olarak işaretleme
-            if tx_kind != "wallet_topup":
-                wh_ref_code = str(custom_data.get("ref_code") or "").strip().upper()
-                if wh_ref_code and user_id:
-                    try:
-                        from app.api.v1.endpoints.referrals import apply_referral_code_for_user
-                        _, _, wh_cur_pre = _extract_paddle_plan_and_amount(data)
-                        apply_referral_code_for_user(
-                            user_id=user_id,
-                            ref_code=wh_ref_code,
-                            currency=wh_cur_pre,
-                            db=db,
-                        )
-                    except Exception as wh_ref_pre_exc:
-                        print(f"[Paddle Webhook] Pre-link ref_code notice: {wh_ref_pre_exc}")
+        # Cüzdan bakiye yükleme webhook'ları: YALNIZCA 'transaction.completed' olayında idempotent bakiye ekle.
+        # 'transaction.paid' veya 'transaction.updated' olaylarında tekrar yükleme yapma.
+        if tx_kind == "wallet_topup":
+            if event_type == "transaction.completed":
+                from app.api.v1.endpoints.wallet import credit_paddle_wallet_topup
 
-                pro_expires_at = _compute_paddle_pro_expires_at(db, user_id, data)
-                updates: Dict[str, Any] = {
-                    "is_pro": True,
-                    "is_educator": True,
-                    "plan_tier": "pro",
-                    "subscription_status": "active",
-                    "pro_expires_at": pro_expires_at,
-                    "lemon_customer_id": customer_id,
-                    "lemon_subscription_id": subscription_id,
-                }
-                _update_user_subscription(
+                paddle_tx_id = str(data.get("id") or "").strip()
+                if not paddle_tx_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Paddle wallet_topup webhook olayında transaction id eksik.",
+                    )
+                result = credit_paddle_wallet_topup(
+                    tx_data=data,
+                    clean_tx_id=paddle_tx_id,
+                    expected_user_id=user_id,
                     db=db,
-                    updates=updates,
-                    user_id=user_id,
-                    subscription_id=subscription_id,
                 )
-                if user_id:
-                    try:
-                        from app.api.v1.endpoints.referrals import credit_referral_on_first_pro_payment
-                        ref_period, ref_gross, ref_currency = _extract_paddle_plan_and_amount(data)
-                        credit_referral_on_first_pro_payment(
-                            referred_user_id=user_id,
-                            plan_period=ref_period,
-                            gross_amount=ref_gross,
-                            currency=ref_currency,
-                            transaction_id=str(data.get("id") or subscription_id or ""),
-                            db=db,
-                        )
-                    except Exception as ref_exc:
-                        print(f"[Paddle Webhook] Referral credit notice: {ref_exc}")
+                return {
+                    "success": True,
+                    "status": result.get("status", "already_processed"),
+                    "already_processed": bool(result.get("already_processed")),
+                    "event_type": event_type,
+                    "tx_kind": "wallet_topup",
+                    "transaction_id": paddle_tx_id,
+                    "user_id": user_id,
+                }
+            return {
+                "success": True,
+                "status": "ignored",
+                "event_type": event_type,
+                "tx_kind": "wallet_topup",
+                "user_id": user_id,
+            }
+
+        if event_type in ("transaction.completed", "subscription.activated"):
+            wh_ref_code = str(custom_data.get("ref_code") or "").strip().upper()
+            if wh_ref_code and user_id:
+                try:
+                    from app.api.v1.endpoints.referrals import apply_referral_code_for_user
+                    _, _, wh_cur_pre = _extract_paddle_plan_and_amount(data)
+                    apply_referral_code_for_user(
+                        user_id=user_id,
+                        ref_code=wh_ref_code,
+                        currency=wh_cur_pre,
+                        db=db,
+                    )
+                except Exception as wh_ref_pre_exc:
+                    print(f"[Paddle Webhook] Pre-link ref_code notice: {wh_ref_pre_exc}")
+
+            pro_expires_at = _compute_paddle_pro_expires_at(db, user_id, data)
+            updates: Dict[str, Any] = {
+                "is_pro": True,
+                "is_educator": True,
+                "plan_tier": "pro",
+                "subscription_status": "active",
+                "pro_expires_at": pro_expires_at,
+                "lemon_customer_id": customer_id,
+                "lemon_subscription_id": subscription_id,
+            }
+            _update_user_subscription(
+                db=db,
+                updates=updates,
+                user_id=user_id,
+                subscription_id=subscription_id,
+            )
+            if user_id:
+                try:
+                    from app.api.v1.endpoints.referrals import credit_referral_on_first_pro_payment
+                    ref_period, ref_gross, ref_currency = _extract_paddle_plan_and_amount(data)
+                    credit_referral_on_first_pro_payment(
+                        referred_user_id=user_id,
+                        plan_period=ref_period,
+                        gross_amount=ref_gross,
+                        currency=ref_currency,
+                        transaction_id=str(data.get("id") or subscription_id or ""),
+                        db=db,
+                    )
+                except Exception as ref_exc:
+                    print(f"[Paddle Webhook] Referral credit notice: {ref_exc}")
         elif event_type == "subscription.canceled":
             _update_user_subscription(
                 db=db,

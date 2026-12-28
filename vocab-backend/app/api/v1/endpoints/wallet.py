@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import threading
 import urllib.error
 import urllib.request
 import uuid
@@ -23,6 +24,8 @@ router = APIRouter()
 # Bellek içi yedek depolar (uzak DB tablosu henüz oluşturulmamışsa bile kesintisiz çalışır)
 IN_MEMORY_WALLETS: Dict[str, Dict[str, Any]] = {}
 IN_MEMORY_WALLET_TXS: List[Dict[str, Any]] = []
+# Aynı süreçte eşzamanlı frontend confirm + Paddle webhook çağrılarını serileştirir
+_PADDLE_TOPUP_LOCK = threading.Lock()
 
 
 # =========================================================================
@@ -772,9 +775,9 @@ def _find_existing_topup_by_ref(reference_id: str, db: Any = None) -> Optional[D
     if not clean_ref:
         return None
     for item in IN_MEMORY_WALLET_TXS:
-        if (
+        if str(item.get("reference_id") or "").strip() == clean_ref and (
             str(item.get("tx_type") or "").lower() == "top_up"
-            and str(item.get("reference_id") or "").strip() == clean_ref
+            or str(item.get("provider") or "").lower() == "paddle"
         ):
             return dict(item)
     active_db = db if db is not None else get_db()
@@ -783,16 +786,211 @@ def _find_existing_topup_by_ref(reference_id: str, db: Any = None) -> Optional[D
             res = (
                 active_db.table("wallet_transactions")
                 .select("*")
-                .eq("tx_type", "top_up")
                 .eq("reference_id", clean_ref)
-                .limit(1)
+                .limit(5)
                 .execute()
             )
-            if res.data and len(res.data) > 0:
-                return dict(res.data[0])
+            for row in (res.data or []):
+                if (
+                    str(row.get("tx_type") or "").lower() == "top_up"
+                    or str(row.get("provider") or "").lower() == "paddle"
+                ):
+                    return dict(row)
         except Exception as exc:
             logger.debug(f"[Wallet Ref Lookup] DB notice: {exc}")
     return None
+
+
+def _is_unique_violation(exc: Exception) -> bool:
+    msg = str(exc or "").lower()
+    return (
+        "23505" in msg
+        or "duplicate key" in msg
+        or "unique constraint" in msg
+        or "unique index" in msg
+    )
+
+
+def _insert_wallet_tx_strict(tx: Dict[str, Any], db: Any = None) -> tuple[Dict[str, Any], bool]:
+    """
+    wallet_transactions kaydını DB unique kısıtına duyarlı şekilde ekler.
+    Dönüş: (kayıt, is_duplicate). Duplicate algılanırsa bellek içi listeye eklemez.
+    """
+    record = dict(tx)
+    if not record.get("id"):
+        record["id"] = str(uuid.uuid4())
+    if not record.get("created_at"):
+        record["created_at"] = datetime.now(timezone.utc).isoformat()
+
+    active_db = db if db is not None else get_db()
+    if active_db is not None:
+        try:
+            active_db.table("wallet_transactions").insert(record).execute()
+        except Exception as exc:
+            if _is_unique_violation(exc):
+                logger.info(
+                    "[Wallet Tx Strict Insert] Duplicate reference_id prevented: %s",
+                    record.get("reference_id"),
+                )
+                return record, True
+            logger.debug(f"[Wallet Tx Strict Insert] DB insert fallback: {exc}")
+
+    IN_MEMORY_WALLET_TXS.insert(0, record)
+    return record, False
+
+
+def _extract_paddle_topup_amount_and_currency(tx_data: Dict[str, Any]) -> tuple[float, str]:
+    """
+    Cüzdan yükleme için Paddle'dan NET (KDV hariç istenen) bakiye tutarını okur.
+    Öncelik sırası:
+      1. details.totals.subtotal (vergi hariç ara toplam, minor unit / 100)
+      2. items[0].price.unit_price.amount (oturum oluşturulurken gönderilen birim fiyat, / 100)
+      3. custom_data.topup_amount (kullanıcının istediği net tutar)
+      4. Yalnızca yukarıdakiler yoksa son çare: details.totals.total / grand_total
+    """
+    custom_data = tx_data.get("custom_data") or {}
+    confirmed_currency = str(
+        tx_data.get("currency_code") or custom_data.get("topup_currency") or "USD"
+    ).strip().upper()
+
+    confirmed_amount = 0.0
+    totals = ((tx_data.get("details") or {}).get("totals")) or {}
+    subtotal_minor = totals.get("subtotal")
+    if subtotal_minor is not None:
+        try:
+            confirmed_amount = _round_money(float(subtotal_minor) / 100.0)
+        except Exception:
+            confirmed_amount = 0.0
+
+    if confirmed_amount <= 0:
+        items = tx_data.get("items") or []
+        if isinstance(items, list) and len(items) > 0:
+            unit_minor = ((items[0].get("price") or {}).get("unit_price") or {}).get("amount")
+            if unit_minor is not None:
+                try:
+                    confirmed_amount = _round_money(float(unit_minor) / 100.0)
+                except Exception:
+                    confirmed_amount = 0.0
+
+    if confirmed_amount <= 0 and custom_data.get("topup_amount"):
+        confirmed_amount = _round_money(custom_data.get("topup_amount"))
+
+    if confirmed_amount <= 0:
+        fallback_minor = totals.get("total") or totals.get("grand_total")
+        if fallback_minor is not None:
+            try:
+                confirmed_amount = _round_money(float(fallback_minor) / 100.0)
+            except Exception:
+                confirmed_amount = 0.0
+
+    return confirmed_amount, confirmed_currency
+
+
+def credit_paddle_wallet_topup(
+    tx_data: Dict[str, Any],
+    clean_tx_id: str,
+    expected_user_id: Optional[str] = None,
+    db: Any = None,
+) -> Dict[str, Any]:
+    """
+    Hem /wallet/top-up/confirm-paddle hem de /payments/paddle/webhook (yalnızca transaction.completed)
+    tarafından çağrılan tek merkezli, idempotent ve thread-safe cüzdan yükleme yardımcısı.
+    """
+    tx_id = str(clean_tx_id or tx_data.get("id") or "").strip()
+    if not tx_id:
+        raise HTTPException(status_code=400, detail="transaction_id zorunludur.")
+
+    custom_data = tx_data.get("custom_data") or {}
+    custom_uid = str(custom_data.get("user_id") or "").strip()
+    clean_expected = str(expected_user_id or "").strip()
+
+    if clean_expected and custom_uid and custom_uid != clean_expected:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işlem başka bir kullanıcı hesabına aittir.",
+        )
+
+    target_uid = custom_uid or clean_expected
+    if not target_uid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Paddle işleminde user_id bulunamadı.",
+        )
+
+    confirmed_amount, confirmed_currency = _extract_paddle_topup_amount_and_currency(tx_data)
+    if confirmed_amount <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Paddle işleminden geçerli bakiye tutarı okunamadı.",
+        )
+
+    with _PADDLE_TOPUP_LOCK:
+        existing_tx = _find_existing_topup_by_ref(tx_id, db=db)
+        if existing_tx:
+            wallet = get_or_create_wallet(
+                target_uid,
+                db=db,
+                default_currency=str(existing_tx.get("currency") or confirmed_currency),
+            )
+            return {
+                "success": True,
+                "status": "already_processed",
+                "already_processed": True,
+                "transaction": existing_tx,
+                "wallet": wallet,
+                "available_balance": wallet["available_balance"],
+                "locked_balance": wallet["locked_balance"],
+                "currency": wallet["currency"],
+            }
+
+        # Önce unique reference_id ile hareketi kaydet; çoklu worker yarışında ikinci istek bakiye artıramasın
+        tx, is_duplicate = _insert_wallet_tx_strict(
+            {
+                "id": str(uuid.uuid4()),
+                "user_id": target_uid,
+                "tx_type": "top_up",
+                "amount": confirmed_amount,
+                "currency": confirmed_currency,
+                "status": "completed",
+                "provider": "paddle",
+                "reference_id": tx_id,
+                "description": f"Paddle ile Cüzdan Bakiye Yükleme ({confirmed_amount:.2f} {confirmed_currency})",
+            },
+            db=db,
+        )
+        if is_duplicate:
+            dup_tx = _find_existing_topup_by_ref(tx_id, db=db) or tx
+            wallet = get_or_create_wallet(
+                target_uid,
+                db=db,
+                default_currency=str(dup_tx.get("currency") or confirmed_currency),
+            )
+            return {
+                "success": True,
+                "status": "already_processed",
+                "already_processed": True,
+                "transaction": dup_tx,
+                "wallet": wallet,
+                "available_balance": wallet["available_balance"],
+                "locked_balance": wallet["locked_balance"],
+                "currency": wallet["currency"],
+            }
+
+        wallet = get_or_create_wallet(target_uid, db=db, default_currency=confirmed_currency)
+        wallet["available_balance"] = _round_money(wallet["available_balance"] + confirmed_amount)
+        wallet["currency"] = confirmed_currency
+        updated_wallet = _persist_wallet(wallet, db=db)
+
+        return {
+            "success": True,
+            "status": "credited",
+            "already_processed": False,
+            "transaction": tx,
+            "wallet": updated_wallet,
+            "available_balance": updated_wallet["available_balance"],
+            "locked_balance": updated_wallet["locked_balance"],
+            "currency": updated_wallet["currency"],
+        }
 
 
 @router.post("/top-up/paddle-session", status_code=status.HTTP_200_OK)
@@ -922,12 +1120,13 @@ def confirm_paddle_wallet_topup(
     if not clean_uid or not clean_tx_id:
         raise HTTPException(status_code=400, detail="user_id ve transaction_id zorunludur.")
 
-    # 1. Çift yükleme (idempotency) koruması
+    # 1. Çift yükleme (idempotency) koruması — hızlı ön kontrol
     existing_tx = _find_existing_topup_by_ref(clean_tx_id, db=db)
     if existing_tx:
         wallet = get_or_create_wallet(clean_uid, db=db, default_currency=str(existing_tx.get("currency") or "USD"))
         return {
             "success": True,
+            "status": "already_processed",
             "already_processed": True,
             "transaction": existing_tx,
             "wallet": wallet,
@@ -983,77 +1182,13 @@ def confirm_paddle_wallet_topup(
             detail=f"Paddle işlemi henüz tamamlanmamış (status={tx_status or 'unknown'}).",
         )
 
-    custom_data = tx_data.get("custom_data") or {}
-    custom_uid = str(custom_data.get("user_id") or "").strip()
-    if custom_uid and custom_uid != clean_uid:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bu işlem başka bir kullanıcı hesabına aittir.",
-        )
-
-    target_uid = custom_uid or clean_uid
-    confirmed_currency = str(
-        tx_data.get("currency_code") or custom_data.get("topup_currency") or "USD"
-    ).strip().upper()
-
-    # Tutar okuma sırası: details.totals.subtotal -> items[0].price.unit_price.amount -> custom_data.topup_amount
-    confirmed_amount = 0.0
-    totals = ((tx_data.get("details") or {}).get("totals")) or {}
-    raw_minor = totals.get("subtotal") or totals.get("total")
-    if raw_minor is not None:
-        try:
-            confirmed_amount = _round_money(float(raw_minor) / 100.0)
-        except Exception:
-            confirmed_amount = 0.0
-
-    if confirmed_amount <= 0:
-        items = tx_data.get("items") or []
-        if isinstance(items, list) and len(items) > 0:
-            unit_minor = ((items[0].get("price") or {}).get("unit_price") or {}).get("amount")
-            if unit_minor is not None:
-                try:
-                    confirmed_amount = _round_money(float(unit_minor) / 100.0)
-                except Exception:
-                    confirmed_amount = 0.0
-
-    if confirmed_amount <= 0 and custom_data.get("topup_amount"):
-        confirmed_amount = _round_money(custom_data.get("topup_amount"))
-
-    if confirmed_amount <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Paddle işleminden geçerli bakiye tutarı okunamadı.",
-        )
-
-    wallet = get_or_create_wallet(target_uid, db=db, default_currency=confirmed_currency)
-    wallet["available_balance"] = _round_money(wallet["available_balance"] + confirmed_amount)
-    wallet["currency"] = confirmed_currency
-    updated_wallet = _persist_wallet(wallet, db=db)
-
-    tx = _insert_wallet_tx(
-        {
-            "id": str(uuid.uuid4()),
-            "user_id": target_uid,
-            "tx_type": "top_up",
-            "amount": confirmed_amount,
-            "currency": confirmed_currency,
-            "status": "completed",
-            "provider": "paddle",
-            "reference_id": clean_tx_id,
-            "description": f"Paddle ile Cüzdan Bakiye Yükleme ({confirmed_amount:.2f} {confirmed_currency})",
-        },
+    # 2. Thread-safe + unique reference_id kontrollü tek seferlik bakiye yükleme (subtotal öncelikli)
+    return credit_paddle_wallet_topup(
+        tx_data=tx_data,
+        clean_tx_id=clean_tx_id,
+        expected_user_id=clean_uid,
         db=db,
     )
-
-    return {
-        "success": True,
-        "already_processed": False,
-        "transaction": tx,
-        "wallet": updated_wallet,
-        "available_balance": updated_wallet["available_balance"],
-        "locked_balance": updated_wallet["locked_balance"],
-        "currency": updated_wallet["currency"],
-    }
 
 
 def _find_existing_active_booking(
