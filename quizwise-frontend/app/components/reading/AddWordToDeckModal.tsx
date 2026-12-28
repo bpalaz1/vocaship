@@ -5,6 +5,7 @@ import { X, Folder, Layers, Plus, Check, Loader2 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { extractErrorMessage } from "../../utils/errorMessage";
 import { useTranslation } from "../../context/LanguageContext";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { fetchDecksList, fetchFoldersList, DeckItem, FolderItem } from "../../utils/activeDeckStore";
 import { rewardReadingWordAdded } from "../../utils/rewardEngine";
 
@@ -31,6 +32,7 @@ export default function AddWordToDeckModal({
   onSuccess,
 }: AddWordToDeckModalProps) {
   const { t, currentLang } = useTranslation();
+  const { openAuthModal } = useAuth();
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [decks, setDecks] = useState<DeckItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,9 +56,13 @@ export default function AddWordToDeckModal({
 
     const loadData = async () => {
       try {
+        const token = getAuthToken();
+        const authHeaders: Record<string, string> = token
+          ? { Authorization: `Bearer ${token}` }
+          : {};
         const [fRes, dRes] = await Promise.all([
-          fetch(`${API_BASE}/api/v1/folders`).catch(() => null),
-          fetch(`${API_BASE}/api/v1/decks`).catch(() => null),
+          fetch(`${API_BASE}/api/v1/folders`, { headers: authHeaders }).catch(() => null),
+          fetch(`${API_BASE}/api/v1/decks`, { headers: authHeaders }).catch(() => null),
         ]);
 
         let folderList: FolderItem[] = [];
@@ -134,9 +140,13 @@ export default function AddWordToDeckModal({
     try {
       const targetFolder =
         selectedFolderId !== "all" && selectedFolderId !== "none" ? selectedFolderId : null;
+      const token = getAuthToken();
       const res = await fetch(`${API_BASE}/api/v1/decks`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           title: cleanTitle,
           folder_id: targetFolder,
@@ -167,13 +177,25 @@ export default function AddWordToDeckModal({
       setErrorMsg(t("select_deck_warning", "Lütfen önce kelimelerin kaydedileceği bir deste seçin veya oluşturun."));
       return;
     }
+    const token = getAuthToken();
+    if (!token) {
+      setErrorMsg(
+        t("read_auth_required_add_card", "Kart eklemek için lütfen giriş yapın.")
+      );
+      openAuthModal?.("login");
+      return;
+    }
+
     setSaving(true);
     setErrorMsg(null);
     try {
       const meaningVal = wordItem.translation.trim() || wordItem.word.trim();
       const res = await fetch(`${API_BASE}/api/v1/decks/cards`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           deck_id: selectedDeckId,
           word: wordItem.word.trim(),
@@ -205,6 +227,17 @@ export default function AddWordToDeckModal({
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        const detailErr =
+          typeof err?.detail === "object" && err?.detail
+            ? String(err.detail.error || "")
+            : "";
+        if (res.status === 401 || detailErr === "AUTH_REQUIRED") {
+          setErrorMsg(
+            t("read_auth_required_add_card", "Kart eklemek için lütfen giriş yapın.")
+          );
+          openAuthModal?.("login");
+          return;
+        }
         setErrorMsg(extractErrorMessage(err, t("read_card_add_failed", "Kart eklenemedi.")));
         return;
       }

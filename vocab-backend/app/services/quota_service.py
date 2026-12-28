@@ -117,23 +117,40 @@ class ProRequiredException(HTTPException):
 
 def _extract_token_payload(request: Request) -> Optional[Dict[str, Any]]:
     auth_header = request.headers.get("Authorization") or ""
-    if auth_header.startswith("Bearer "):
-        token = auth_header.split(" ", 1)[1].strip()
-        if token:
-            try:
-                claims = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-                jti = claims.get("jti")
-                uid = claims.get("sub")
-                if jti and uid:
-                    from app.api.v1.endpoints.auth import is_session_active, SessionRevokedException
-                    if not is_session_active(str(uid), str(jti)):
-                        raise SessionRevokedException()
-                return claims
-            except HTTPException:
-                raise
-            except Exception as exc:
-                logger.debug(f"[Quota] JWT decode uyarısı: {exc}")
-    return None
+    if not auth_header.startswith("Bearer "):
+        logger.warning(
+            "[Quota Auth] Missing Bearer header on %s %s",
+            request.method,
+            request.url.path,
+        )
+        return None
+    token = auth_header.split(" ", 1)[1].strip()
+    if not token:
+        logger.warning(
+            "[Quota Auth] Empty Bearer token on %s %s",
+            request.method,
+            request.url.path,
+        )
+        return None
+    try:
+        claims = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+        jti = claims.get("jti")
+        uid = claims.get("sub")
+        if jti and uid:
+            from app.api.v1.endpoints.auth import is_session_active, SessionRevokedException
+            if not is_session_active(str(uid), str(jti)):
+                raise SessionRevokedException()
+        return claims
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning(
+            "[Quota Auth] JWT decode failed on %s %s: %s",
+            request.method,
+            request.url.path,
+            exc,
+        )
+        return None
 
 
 def get_user_record_from_request(request: Request) -> Optional[Dict[str, Any]]:
@@ -587,6 +604,11 @@ def check_and_consume_quota(
     """
     user_row = get_user_record_from_request(request)
     if not user_row:
+        logger.warning(
+            "[Quota Auth] AUTH_REQUIRED returned for quota_type=%s path=%s (user record not resolved)",
+            quota_type,
+            request.url.path,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
