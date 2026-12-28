@@ -24,6 +24,7 @@ import {
   Globe2,
   Sparkles,
   Landmark,
+  Wallet,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import LanguageSelector from "./LanguageSelector";
@@ -383,20 +384,7 @@ export default function Navbar() {
                   </button>
                 )
               ) : (
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                  {/* Ön Ödemeli Cüzdan Bakiye Rozeti (Profil Menüsünün Solunda) */}
-                  <button
-                    type="button"
-                    data-testid="navbar-wallet-badge"
-                    onClick={() => setIsWalletModalOpen(true)}
-                    title={t("wallet_modal_title", "VocaShip Cüzdan & Bakiye")}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 text-[11px] sm:text-xs font-black font-mono tabular-nums transition active:scale-95 cursor-pointer whitespace-nowrap shadow-sm"
-                  >
-                    <span>💳</span>
-                    <span>{formatWalletAmount(walletBalance, displayWalletCurrency)}</span>
-                  </button>
-
-                  <div className="relative shrink-0 overflow-visible" ref={userDropdownRef}>
+                <div className="relative shrink-0 overflow-visible" ref={userDropdownRef}>
                   <button
                     type="button"
                     data-testid="navbar-user-capsule"
@@ -517,6 +505,25 @@ export default function Navbar() {
                         <span>🎁 {t("nav_refer_and_earn", "Davet Et & Kazan")}</span>
                       </Link>
 
+                      {/* 💳 Cüzdan & Bakiye */}
+                      <button
+                        type="button"
+                        data-testid="navbar-wallet-dropdown-item"
+                        onClick={() => {
+                          setIsUserDropdownOpen(false);
+                          setIsWalletModalOpen(true);
+                        }}
+                        className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-emerald-500/15 hover:text-white transition flex items-center justify-between gap-2 cursor-pointer text-left"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Wallet className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                          <span className="truncate">{t("wallet_title", "Cüzdan & Bakiye")}</span>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black font-mono tabular-nums shrink-0">
+                          {formatWalletAmount(walletBalance, displayWalletCurrency)}
+                        </span>
+                      </button>
+
                       {/* 👤 Profil & Hesap Ayarları */}
                       <button
                         type="button"
@@ -573,7 +580,6 @@ export default function Navbar() {
                     </div>
                   )}
                 </div>
-                </div>
               )}
 
               {/* Mobil Hamburger Menü Butonu */}
@@ -619,6 +625,25 @@ export default function Navbar() {
                   className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>👑 {t("nav_upgrade_pro", "PRO'ya Yükselt")}</span>
+                </button>
+              )}
+
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setIsWalletModalOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-900 text-left cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="truncate">{t("wallet_title", "Cüzdan & Bakiye")}</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black font-mono tabular-nums shrink-0">
+                    {formatWalletAmount(walletBalance, displayWalletCurrency)}
+                  </span>
                 </button>
               )}
 
