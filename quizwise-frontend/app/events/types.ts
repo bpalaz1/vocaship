@@ -39,6 +39,7 @@ export interface EventItem {
   id: string;
   host_id: string;
   host_name?: string;
+  host_initials?: string;
   host_username?: string;
   host_rating?: number;
   title: string;
@@ -140,6 +141,7 @@ export function normalizeEventItem(raw: any): EventItem {
       if (!candidate || candidate === "VocaShip Organizatörü") return "";
       return candidate;
     })(),
+    host_initials: String(raw?.host_initials || hostObj?.initials || "").trim(),
     host_username: raw?.host_username || hostObj?.username || "",
     host_rating: Number(raw?.host_rating ?? hostObj?.avg_host_rating ?? 0),
     title: String(raw?.title || "Dil Kulübü"),

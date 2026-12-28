@@ -458,12 +458,28 @@ def fetch_event_attendee_stats(db: Any, event_id: str) -> Dict[str, Any]:
     }
 
 
+def _resolve_host_name_and_initials(u: Dict[str, Any]) -> Tuple[str, str]:
+    full_name = str(
+        u.get("full_name") or u.get("name") or u.get("username") or ""
+    ).strip()
+    if not full_name:
+        return "", ""
+    parts = [p for p in full_name.split() if p]
+    initials = (
+        f"{parts[0][0]}{parts[1][0]}".upper()
+        if len(parts) >= 2
+        else full_name[:2].upper()
+    )
+    return full_name, initials
+
+
 def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
-    """Organizatörün vitrin özetini (full_name, username, avg_host_rating) döner."""
+    """Organizatörün vitrin özetini (full_name, initials, username, avg_host_rating) döner."""
     clean_hid = str(host_id or "").strip()
     fallback = {
         "id": clean_hid,
         "full_name": "",
+        "initials": "",
         "username": "",
         "avg_host_rating": 0.0,
         "avatar_url": None,
@@ -476,9 +492,11 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
         res = db.table("users").select("*").eq("id", clean_hid).limit(1).execute()
         if res.data:
             u = res.data[0]
+            host_name, host_initials = _resolve_host_name_and_initials(u)
             return {
                 "id": clean_hid,
-                "full_name": str(u.get("full_name") or u.get("username") or "").strip(),
+                "full_name": host_name,
+                "initials": host_initials,
                 "username": str(u.get("username") or ""),
                 "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
                 "avatar_url": u.get("avatar_url"),
@@ -588,6 +606,7 @@ def fetch_bulk_host_summaries(
         hid: {
             "id": hid,
             "full_name": "",
+            "initials": "",
             "username": "",
             "avg_host_rating": 0.0,
             "avatar_url": None,
@@ -624,9 +643,11 @@ def fetch_bulk_host_summaries(
         hid = str(u.get("id") or "").strip()
         if not hid or hid not in result:
             continue
+        host_name, host_initials = _resolve_host_name_and_initials(u)
         result[hid] = {
             "id": hid,
-            "full_name": str(u.get("full_name") or u.get("username") or "").strip(),
+            "full_name": host_name,
+            "initials": host_initials,
             "username": str(u.get("username") or ""),
             "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
             "avatar_url": u.get("avatar_url"),
@@ -699,9 +720,12 @@ def enrich_and_rank_events(
             "total_attendees": total_attendees,
             "spots_remaining": max(0, max_participants - speaker_count),
             "quality_score": quality_score,
+            "host_name": host_info["full_name"],
+            "host_initials": host_info.get("initials", ""),
             "host": {
                 "id": host_info["id"],
                 "full_name": host_info["full_name"],
+                "initials": host_info.get("initials", ""),
                 "username": host_info["username"],
                 "avg_host_rating": avg_rating,
                 "avatar_url": host_info.get("avatar_url"),

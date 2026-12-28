@@ -537,7 +537,10 @@ async def create_event(
     created.setdefault("speaker_count", 0)
     created.setdefault("listener_count", 0)
     created.setdefault("total_attendees", 0)
-    created["host"] = fetch_host_summary(write_db, payload.host_id)
+    created_host = fetch_host_summary(write_db, payload.host_id)
+    created["host"] = created_host
+    created["host_name"] = created_host.get("full_name", "")
+    created["host_initials"] = created_host.get("initials", "")
     return created
 
 
@@ -1180,7 +1183,8 @@ def get_event_by_invite_slug(
         "topic_tag": topic_v,
         "topic_tags": tags_v,
         "host": host_info,
-        "host_name": host_info.get("full_name"),
+        "host_name": host_info.get("full_name") or "",
+        "host_initials": host_info.get("initials") or "",
         "host_username": host_info.get("username"),
         "host_rating": host_info.get("avg_host_rating", 0.0),
         "max_listeners": max_listeners,

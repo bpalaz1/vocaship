@@ -1617,9 +1617,38 @@ function WritingStudioContent() {
     const timer = setTimeout(() => controller.abort(), 10000);
 
     try {
+      const authToken = token || getAuthToken();
+      const analyzeHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (authToken) analyzeHeaders["Authorization"] = `Bearer ${authToken}`;
+
+      const extractErrorMessage = (payload: any, fallback: string): string => {
+        if (!payload) return fallback;
+        if (typeof payload === "string") return payload;
+        if (typeof payload.message === "string") return payload.message;
+        if (typeof payload.error === "string") return payload.error;
+        if (typeof payload.detail === "string") return payload.detail;
+        if (Array.isArray(payload.detail)) {
+          return payload.detail
+            .map((d: any) => d?.msg || (typeof d === "string" ? d : JSON.stringify(d)))
+            .join(" • ");
+        }
+        if (payload.detail && typeof payload.detail === "object") {
+          return (
+            payload.detail.message ||
+            payload.detail.error ||
+            JSON.stringify(payload.detail)
+          );
+        }
+        try {
+          return JSON.stringify(payload);
+        } catch {
+          return fallback;
+        }
+      };
+
       const res = await fetch(`${API_BASE}/api/v1/writing/analyze`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: analyzeHeaders,
         signal: controller.signal,
         body: JSON.stringify({
           text: text.trim(),
@@ -1634,8 +1663,20 @@ function WritingStudioContent() {
       clearTimeout(timer);
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.detail || t("wr_err_analyze_failed", "Metin analiz edilirken bir hata oluştu."));
+        const errPayload = await res.json().catch(() => null);
+        const fallbackMsg = t("wr_err_analyze_failed", "Metin analiz edilirken bir hata oluştu.");
+        const errText = extractErrorMessage(errPayload, fallbackMsg);
+        const isAuthErr =
+          res.status === 401 ||
+          errPayload?.error === "AUTH_REQUIRED" ||
+          errPayload?.detail === "AUTH_REQUIRED" ||
+          (typeof errPayload?.detail === "object" && errPayload?.detail?.error === "AUTH_REQUIRED");
+        if (isAuthErr) {
+          openRegistrationGate(
+            t("read_auth_required_add_card", "Devam etmek için lütfen giriş yapın.")
+          );
+        }
+        throw new Error(errText);
       }
 
       const data: WritingAnalysisResult = await res.json();

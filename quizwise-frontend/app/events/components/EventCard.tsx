@@ -554,7 +554,19 @@ export default function EventCard({
                   : "bg-indigo-100 border-indigo-200 text-indigo-700"
               }`}
             >
-              {(event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü") || "V").slice(0, 1)}
+              {(() => {
+                if (event.host_initials) return event.host_initials.slice(0, 2).toUpperCase();
+                const label = (
+                  event.host_name ||
+                  event.host_username ||
+                  t("events_default_host", "VocaShip Organizatörü") ||
+                  "V"
+                ).trim();
+                const parts = label.split(/\s+/).filter(Boolean);
+                return parts.length >= 2
+                  ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+                  : label.slice(0, 2).toUpperCase();
+              })()}
             </div>
             <span
               className={`font-semibold truncate ${

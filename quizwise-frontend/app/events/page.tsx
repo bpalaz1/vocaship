@@ -1141,7 +1141,7 @@ export default function EventsDiscoverPage() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                 {favoriteActiveEvents.map((ev) => (
                   <EventCard
                     key={`fav-tab-${ev.id}`}
@@ -1612,7 +1612,7 @@ export default function EventsDiscoverPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
               {favoriteActiveEvents.map((ev) => (
                 <EventCard
                   key={`fav-sec-${ev.id}`}
