@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Volume2, Plus, Check, X, Loader2, ArrowLeft, Languages, Folder } from "lucide-react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { playNeuralTTS } from "../../utils/tts";
 import PronunciationCoach from "../PronunciationCoach";
 import { rewardReadingWordAdded } from "../../utils/rewardEngine";
@@ -87,6 +88,7 @@ export default function WordCardModal({
     onCardSaved,
 }: WordCardModalProps) {
     const { t, language } = useLanguage();
+    const { openAuthModal } = useAuth();
     const [loading, setLoading] = useState(false);
     const [nativeLang, setNativeLang] = useState<string>(() => language || "tr");
     const [data, setData] = useState<{
@@ -105,14 +107,19 @@ export default function WordCardModal({
     const [targetDeck, setTargetDeck] = useState(selectedDeckId || (decks[0]?.id ?? ""));
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
 
     useEffect(() => {
         let active = true;
         const loadFoldersAndDecks = async () => {
             try {
+                const token = getAuthToken();
+                const reqHeaders: Record<string, string> = token
+                    ? { Authorization: `Bearer ${token}` }
+                    : {};
                 const [fRes, dRes] = await Promise.all([
-                    fetch(`${API_BASE}/api/v1/folders`).catch(() => null),
-                    fetch(`${API_BASE}/api/v1/decks`).catch(() => null),
+                    fetch(`${API_BASE}/api/v1/folders`, { headers: reqHeaders }).catch(() => null),
+                    fetch(`${API_BASE}/api/v1/decks`, { headers: reqHeaders }).catch(() => null),
                 ]);
                 let fList: FolderItem[] = fRes && fRes.ok ? await fRes.json().catch(() => []) : [];
                 let dList: Deck[] = dRes && dRes.ok ? await dRes.json().catch(() => []) : [];
@@ -272,10 +279,7 @@ export default function WordCardModal({
                 if (json.source) resolvedSource = String(json.source);
             };
 
-            const authToken =
-                typeof window !== "undefined"
-                    ? localStorage.getItem("vorego_auth_token") || localStorage.getItem("token")
-                    : null;
+            const authToken = getAuthToken();
             const authHeaders: Record<string, string> = { "Content-Type": "application/json" };
             if (authToken) authHeaders["Authorization"] = `Bearer ${authToken}`;
 
@@ -445,10 +449,18 @@ export default function WordCardModal({
     };
 
     const handleSaveToDeck = async () => {
+        setSaveError(null);
         if (!targetDeck) {
-            alert(t("read_select_deck_alert", "Lütfen bir deste seçin!"));
+            setSaveError(t("read_select_deck_alert", "Lütfen bir deste seçin!"));
             return;
         }
+        const token = getAuthToken();
+        if (!token) {
+            setSaveError(t("read_auth_required_add_card", "Kart eklemek için lütfen giriş yapın."));
+            openAuthModal?.("login");
+            return;
+        }
+
         setSaving(true);
         try {
             const wordKey = word.trim().toLowerCase();
@@ -482,7 +494,10 @@ export default function WordCardModal({
 
             const res = await fetch(`${API_BASE}/api/v1/decks/cards`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                },
                 body: JSON.stringify(payload),
             });
 
@@ -496,10 +511,38 @@ export default function WordCardModal({
                 }, 600);
             } else {
                 const errJson = await res.json().catch(() => null);
-                alert(t("read_card_add_failed", "Kart eklenemedi:") + " " + (errJson?.detail ? JSON.stringify(errJson.detail) : res.statusText));
+                const rawErr = String(errJson?.error || errJson?.detail || "").trim();
+                const isAuthErr =
+                    res.status === 401 ||
+                    rawErr === "AUTH_REQUIRED" ||
+                    (typeof errJson?.detail === "object" && errJson?.detail?.error === "AUTH_REQUIRED");
+                if (isAuthErr) {
+                    setSaveError(
+                        t("read_auth_required_add_card", "Kart eklemek için lütfen giriş yapın.")
+                    );
+                    openAuthModal?.("login");
+                } else {
+                    const cleanMsg =
+                        typeof errJson?.detail === "string"
+                            ? errJson.detail
+                            : typeof errJson?.message === "string"
+                            ? errJson.message
+                            : typeof errJson?.detail?.message === "string"
+                            ? errJson.detail.message
+                            : res.statusText || "";
+                    setSaveError(
+                        cleanMsg
+                            ? `${t("read_card_add_failed", "Kart eklenemedi:")} ${cleanMsg}`
+                            : t("read_card_add_failed", "Kart eklenemedi")
+                    );
+                }
             }
         } catch (err: any) {
-            alert(t("read_server_conn_err", "Sunucuya bağlanılamadı:") + " " + err.message);
+            setSaveError(
+                err?.message
+                    ? `${t("read_server_conn_err", "Sunucuya bağlanılamadı:")} ${err.message}`
+                    : t("read_server_conn_err", "Sunucuya bağlanılamadı")
+            );
         } finally {
             setSaving(false);
         }
@@ -657,6 +700,15 @@ export default function WordCardModal({
                             )}
                         </select>
                     </div>
+
+                    {saveError && (
+                        <div
+                            role="alert"
+                            className="p-2.5 rounded-xl border text-xs font-semibold bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-950/60 dark:border-rose-700/70 dark:text-rose-200"
+                        >
+                            {saveError}
+                        </div>
+                    )}
 
                     <div className="flex flex-col gap-2 pt-1">
                         <button

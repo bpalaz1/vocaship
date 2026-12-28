@@ -3615,6 +3615,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Finanza e tech",
     ru: "Финансы и ИТ",
   },
+  read_auth_required_add_card: {
+    tr: "Kart eklemek için lütfen giriş yapın.",
+    en: "Please log in to add cards to your deck.",
+    de: "Bitte melde dich an, um Karten zu deinem Stapel hinzuzufügen.",
+    es: "Inicia sesión para añadir tarjetas a tu mazo.",
+    fr: "Veuillez vous connecter pour ajouter des cartes à votre paquet.",
+    it: "Accedi per aggiungere carte al tuo mazzo.",
+    ru: "Войдите в аккаунт, чтобы добавлять карточки в колоду.",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];
