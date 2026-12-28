@@ -3903,6 +3903,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Impossibile creare la richiesta di prelievo. Controlla i dati e riprova.",
     ru: "Не удалось создать заявку на вывод. Проверьте данные и повторите попытку.",
   },
+  events_timeout_error: {
+    tr: "Sunucu yanıtı zaman aşımına uğradı. Lütfen tekrar deneyin.",
+    en: "Server request timed out. Please try again.",
+    de: "Zeitüberschreitung bei der Serveranfrage. Bitte versuche es erneut.",
+    es: "La solicitud al servidor expiró. Inténtalo de nuevo.",
+    fr: "La requête au serveur a expiré. Veuillez réessayer.",
+    it: "La richiesta al server è scaduta. Riprova.",
+    ru: "Время ожидания ответа сервера истекло. Попробуйте ещё раз.",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

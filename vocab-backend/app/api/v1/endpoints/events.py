@@ -2,6 +2,7 @@ import logging
 import os
 import re
 import tempfile
+import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -42,6 +43,19 @@ from app.services.event_service import (
 )
 
 logger = logging.getLogger("vocaship.events.api")
+
+# Kısa süreli bellek içi TTL önbelleği (20 sn): tekrarlı / eşzamanlı vitrin isteklerini hızlandırır
+_EVENTS_CACHE_LOCK = threading.Lock()
+_EVENTS_CACHE_TTL_SEC = 20.0
+_DISCOVER_CACHE: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
+_MY_EVENTS_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+
+
+def invalidate_events_cache() -> None:
+    """Yeni kulüp oluşturulduğunda, iptal edildiğinde veya güncellendiğinde vitrin önbelleğini temizler."""
+    with _EVENTS_CACHE_LOCK:
+        _DISCOVER_CACHE.clear()
+        _MY_EVENTS_CACHE.clear()
 
 router = APIRouter()
 
@@ -541,6 +555,7 @@ async def create_event(
     created["host"] = created_host
     created["host_name"] = created_host.get("full_name", "")
     created["host_initials"] = created_host.get("initials", "")
+    invalidate_events_cache()
     return created
 
 
@@ -574,13 +589,33 @@ def discover_events(
     - Kalite skoru (avg_host_rating * 2 + speaker_count) ve yaklaşan saate göre sıralar.
     - İlk 4 etkinliği 'recommended', tüm eşleşenleri 'events' olarak döndürür.
     """
+    clean_uid_for_discover = str(user_id or "").strip()
+    cache_key = (
+        (target_lang or "").strip().upper(),
+        (cefr_level or "").strip().upper(),
+        (club_type or "").strip().lower(),
+        (time_filter or "all").strip().lower(),
+        (age_group or "all").strip().lower(),
+        (topic_tag or topic or "general").strip().lower(),
+        bool(only_free),
+        bool(has_spots),
+        int(max_duration) if max_duration is not None else 0,
+        (price_filter or pricing or "all").strip().lower(),
+        (search or "").strip().lower(),
+        clean_uid_for_discover.lower(),
+    )
+    now_mono = time.monotonic()
+    with _EVENTS_CACHE_LOCK:
+        cached = _DISCOVER_CACHE.get(cache_key)
+        if cached and (now_mono - cached[0]) < _EVENTS_CACHE_TTL_SEC:
+            return cached[1]
+
     run_stale_events_cleanup(db)
 
     raw_events: List[Dict[str, Any]] = _select_active_events_bulk(
         db, _PUBLIC_SHOWCASE_STATUSES
     )
 
-    clean_uid_for_discover = str(user_id or "").strip()
     host_active_events: List[Dict[str, Any]] = []
     if clean_uid_for_discover and clean_uid_for_discover.lower() not in ("none", "null", "undefined"):
         host_active_events = _select_active_events_bulk(
@@ -877,13 +912,18 @@ def discover_events(
         if str(item.get("visibility_status") or "").strip().lower() in _PUBLIC_SHOWCASE_STATUSES
     ][:4]
 
-    return {
+    payload_out = {
         "recommended": public_recommended,
         "events": ranked,
         "my_events": enriched_my_events,
         "favorite_events": favorite_events,
         "total": len(ranked),
     }
+    with _EVENTS_CACHE_LOCK:
+        if len(_DISCOVER_CACHE) > 256:
+            _DISCOVER_CACHE.clear()
+        _DISCOVER_CACHE[cache_key] = (time.monotonic(), payload_out)
+    return payload_out
 
 
 # =========================================================================
@@ -900,14 +940,21 @@ def get_my_managed_events(
     durumdaki tüm kulüpleri created_at azalan sırayla ve speaker_count / listener_count
     bilgileriyle döndürür. Önce süresi dolan etkinlikleri otomatik pasif arşive geçirir.
     """
-    run_stale_events_cleanup(db)
-
     clean_uid = str(user_id or "").strip()
     if not clean_uid or clean_uid.lower() in ("none", "null", "undefined"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Geçerli bir user_id parametresi zorunludur.",
         )
+
+    uid_cache_key = clean_uid.lower()
+    now_mono = time.monotonic()
+    with _EVENTS_CACHE_LOCK:
+        cached_my = _MY_EVENTS_CACHE.get(uid_cache_key)
+        if cached_my and (now_mono - cached_my[0]) < _EVENTS_CACHE_TTL_SEC:
+            return cached_my[1]
+
+    run_stale_events_cleanup(db)
 
     active_rows = _select_active_events_bulk(
         db, _ACTIVE_EVENT_STATUSES, host_id=clean_uid
@@ -950,11 +997,16 @@ def get_my_managed_events(
             "is_favorite": True,
         })
 
-    return {
+    my_payload = {
         "events": enriched,
         "count": len(enriched),
         "max_active": _MAX_ACTIVE_EVENTS_PER_HOST,
     }
+    with _EVENTS_CACHE_LOCK:
+        if len(_MY_EVENTS_CACHE) > 256:
+            _MY_EVENTS_CACHE.clear()
+        _MY_EVENTS_CACHE[uid_cache_key] = (time.monotonic(), my_payload)
+    return my_payload
 
 
 # =========================================================================
@@ -2602,7 +2654,9 @@ def cancel_event(
     if isinstance(payload, dict):
         body_actor = payload.get("user_id") or payload.get("host_id")
     actor = body_actor or user_id
-    return _cancel_host_event_impl(event_id=event_id, acting_user_id=actor, db=db)
+    res = _cancel_host_event_impl(event_id=event_id, acting_user_id=actor, db=db)
+    invalidate_events_cache()
+    return res
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_200_OK)
@@ -2612,4 +2666,6 @@ def delete_or_cancel_event(
     db: Any = Depends(get_db),
 ):
     """DELETE /api/v1/events/{event_id} ile kulübü iptal eder (visibility_status = 'expired')."""
-    return _cancel_host_event_impl(event_id=event_id, acting_user_id=user_id, db=db)
+    res = _cancel_host_event_impl(event_id=event_id, acting_user_id=user_id, db=db)
+    invalidate_events_cache()
+    return res

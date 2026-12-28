@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -577,68 +577,166 @@ export default function EventsDiscoverPage() {
   const [payoutRefreshKey, setPayoutRefreshKey] = useState<number>(0);
   const [showProClassModal, setShowProClassModal] = useState<boolean>(false);
 
-  const loadClubsData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      // Clubs, Recommended ve My Managed Clubs verilerini tek turda paralel (Promise.all) çek
-      const [discoverResult, managedResult] = await Promise.all([
-        fetchDiscoverEvents({
-          target_lang: targetLang,
-          cefr_level: cefrLevel,
-          club_type: clubType,
-          time_filter: timeFilter,
-          age_group: ageGroupFilter,
-          topic_tag: topicTagFilter,
-          only_free: onlyFree,
-          price_filter: onlyFree ? "free" : onlyPaid ? "paid" : "all",
-          has_spots: hasSpots,
-          max_duration: maxDuration,
-          search: debouncedSearch,
-          user_id: currentUserId || undefined,
-        }),
-        currentUserId
-          ? fetchMyManagedEvents(currentUserId).catch((err) => {
-              console.warn("[EventsPage] Yönettiğim kulüpler alınamadı:", err);
-              return null;
-            })
-          : Promise.resolve(null),
-      ]);
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const fetchSeqRef = useRef<number>(0);
 
-      setRecommended(discoverResult.recommended.slice(0, 4));
-      setEvents(discoverResult.events);
-      if (Array.isArray(discoverResult.favorite_events)) {
-        setFavoriteEvents(discoverResult.favorite_events);
-      } else {
-        setFavoriteEvents(
-          discoverResult.events.filter(
+  // Stale-while-revalidate: sayfa açılışında son önbelleğe alınan kulüp listesini anında göster
+  const eventsCacheKey = useMemo(
+    () => `vocaship_events_cache_v1_${currentUserId || "anon"}`,
+    [currentUserId]
+  );
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(eventsCacheKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        ts?: number;
+        events?: EventItem[];
+        recommended?: EventItem[];
+        favorite_events?: EventItem[];
+        my_events?: EventItem[];
+        max_active?: number;
+      };
+      // 10 dakikadan taze önbellek varsa kartları hemen göster (arka planda tazelenecek)
+      if (parsed?.ts && Date.now() - parsed.ts < 10 * 60 * 1000 && Array.isArray(parsed.events)) {
+        setEvents(parsed.events);
+        if (Array.isArray(parsed.recommended)) setRecommended(parsed.recommended);
+        if (Array.isArray(parsed.favorite_events)) setFavoriteEvents(parsed.favorite_events);
+        if (Array.isArray(parsed.my_events)) setMyEvents(parsed.my_events);
+        if (typeof parsed.max_active === "number") setMaxManagedQuota(parsed.max_active);
+        setLoading(false);
+      }
+    } catch {}
+  }, [eventsCacheKey]);
+
+  const loadClubsData = useCallback(async () => {
+    // Önceki devam eden isteği iptal et
+    if (activeAbortRef.current) {
+      activeAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
+    const mySeq = ++fetchSeqRef.current;
+    const timeoutHandle = setTimeout(() => controller.abort(), 10000);
+
+    const hasFiltersActive =
+      clubType !== "all" ||
+      targetLang !== "ALL" ||
+      cefrLevel !== "ALL" ||
+      ageGroupFilter !== "all" ||
+      topicTagFilter !== "general" ||
+      onlyFree ||
+      onlyPaid ||
+      hasSpots ||
+      maxDuration !== null ||
+      timeFilter !== "all" ||
+      Boolean(debouncedSearch);
+
+    // İlk yüklemede önbellek yoksa skeleton göster; varsa arka planda sessizce tazele
+    setErrorMsg(null);
+    setLoading((prev) => (prev ? true : false));
+
+    const discoverPromise = fetchDiscoverEvents(
+      {
+        target_lang: targetLang,
+        cefr_level: cefrLevel,
+        club_type: clubType,
+        time_filter: timeFilter,
+        age_group: ageGroupFilter,
+        topic_tag: topicTagFilter,
+        only_free: onlyFree,
+        price_filter: onlyFree ? "free" : onlyPaid ? "paid" : "all",
+        has_spots: hasSpots,
+        max_duration: maxDuration,
+        search: debouncedSearch,
+        user_id: currentUserId || undefined,
+      },
+      controller.signal
+    ).then((discoverResult) => {
+      if (fetchSeqRef.current !== mySeq) return discoverResult;
+      const nextRec = discoverResult.recommended.slice(0, 5);
+      const nextEvents = discoverResult.events;
+      const nextFavs = Array.isArray(discoverResult.favorite_events)
+        ? discoverResult.favorite_events
+        : discoverResult.events.filter(
             (ev) =>
               Boolean(ev.in_calendar ?? ev.is_favorite) &&
               (!currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase())
-          )
-        );
-      }
+          );
 
-      if (!currentUserId) {
+      setRecommended(nextRec);
+      setEvents(nextEvents);
+      setFavoriteEvents(nextFavs);
+      if (currentUserId && Array.isArray(discoverResult.my_events)) {
+        setMyEvents((prev) => (prev.length > 0 ? prev : discoverResult.my_events || []));
+      } else if (!currentUserId) {
         setMyEvents([]);
-      } else if (managedResult) {
-        setMyEvents(managedResult.events);
-        setMaxManagedQuota(managedResult.max_active || 3);
-      } else if (Array.isArray(discoverResult.my_events)) {
-        setMyEvents(discoverResult.my_events);
       }
-    } catch (err) {
-      console.warn("[EventsPage] Keşif verisi alınamadı:", err);
-      setErrorMsg(t("events_load_error", "Kulüpler şu an yüklenemedi. Lütfen birazdan tekrar deneyin."));
-      setRecommended([]);
-      setEvents([]);
-    } finally {
+      // Ana kulüp listesi gelir gelmez skeleton'ı hemen kapat (ikincil veriler bloklamasın)
       setLoading(false);
+
+      if (!hasFiltersActive) {
+        try {
+          window.localStorage.setItem(
+            eventsCacheKey,
+            JSON.stringify({
+              ts: Date.now(),
+              events: nextEvents,
+              recommended: nextRec,
+              favorite_events: nextFavs,
+              my_events: discoverResult.my_events || [],
+            })
+          );
+        } catch {}
+      }
+      return discoverResult;
+    });
+
+    const managedPromise = currentUserId
+      ? fetchMyManagedEvents(currentUserId, controller.signal).then((managedResult) => {
+          if (fetchSeqRef.current !== mySeq) return managedResult;
+          setMyEvents(managedResult.events);
+          setMaxManagedQuota(managedResult.max_active || 3);
+          return managedResult;
+        })
+      : Promise.resolve(null);
+
+    try {
+      const results = await Promise.allSettled([discoverPromise, managedPromise]);
+      if (fetchSeqRef.current !== mySeq) return;
+
+      const discoverOutcome = results[0];
+      if (discoverOutcome.status === "rejected") {
+        const err = discoverOutcome.reason;
+        const isAbort = err?.name === "AbortError";
+        console.warn("[EventsPage] Keşif verisi alınamadı:", err);
+        setEvents((prev) => {
+          if (prev.length === 0) {
+            setErrorMsg(
+              isAbort
+                ? t("events_timeout_error", "Sunucu yanıtı zaman aşımına uğradı. Lütfen tekrar deneyin.")
+                : t("events_load_error", "Kulüpler şu an yüklenemedi. Lütfen birazdan tekrar deneyin.")
+            );
+          }
+          return prev;
+        });
+      }
+    } finally {
+      clearTimeout(timeoutHandle);
+      if (fetchSeqRef.current === mySeq) {
+        setLoading(false);
+      }
     }
-  }, [targetLang, cefrLevel, clubType, timeFilter, ageGroupFilter, topicTagFilter, onlyFree, onlyPaid, hasSpots, maxDuration, debouncedSearch, currentUserId, t]);
+  }, [targetLang, cefrLevel, clubType, timeFilter, ageGroupFilter, topicTagFilter, onlyFree, onlyPaid, hasSpots, maxDuration, debouncedSearch, currentUserId, eventsCacheKey, t]);
 
   useEffect(() => {
     void loadClubsData();
+    return () => {
+      if (activeAbortRef.current) {
+        activeAbortRef.current.abort();
+      }
+    };
   }, [loadClubsData]);
 
   const handleCopyManagedInvite = async (ev: EventItem) => {
@@ -1741,7 +1839,7 @@ export default function EventsDiscoverPage() {
         {/* =================================================================== */}
         {/* 3. İKİ BÖLÜMLÜ VİTRİN YERLEŞİMİ                                     */}
         {/* =================================================================== */}
-        {loading ? (
+        {loading && filteredEvents.length === 0 ? (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {[1, 2, 3].map((idx) => (

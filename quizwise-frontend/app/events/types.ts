@@ -310,7 +310,8 @@ export function mapProfileLevelToCefrBand(rawLevel?: string | null): CefrBand {
  * Küresel kulüp vitrini keşif API çağrısı (GET /api/v1/events/discover).
  */
 export async function fetchDiscoverEvents(
-  params: DiscoverEventsParams = {}
+  params: DiscoverEventsParams = {},
+  signal?: AbortSignal
 ): Promise<DiscoverEventsResponse> {
   const query = new URLSearchParams();
   if (params.target_lang && params.target_lang !== "ALL") {
@@ -361,9 +362,9 @@ export async function fetchDiscoverEvents(
 
   const res = await resilientFetch(url, {
     method: "GET",
-    timeoutMs: 30000,
-    retries: 2,
-    retryDelayMs: 1500,
+    timeoutMs: 10000,
+    retries: 0,
+    signal,
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
   });
@@ -398,7 +399,10 @@ export async function fetchDiscoverEvents(
 /**
  * Organizatörün yönettiği aktif kulüpleri getirir (GET /api/v1/events/my-events).
  */
-export async function fetchMyManagedEvents(userId: string): Promise<{
+export async function fetchMyManagedEvents(
+  userId: string,
+  signal?: AbortSignal
+): Promise<{
   events: EventItem[];
   count: number;
   max_active: number;
@@ -411,9 +415,9 @@ export async function fetchMyManagedEvents(userId: string): Promise<{
   const url = `${base}/api/v1/events/my-events?user_id=${encodeURIComponent(cleanUid)}`;
   const res = await resilientFetch(url, {
     method: "GET",
-    timeoutMs: 30000,
-    retries: 2,
-    retryDelayMs: 1500,
+    timeoutMs: 10000,
+    retries: 0,
+    signal,
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
   });
