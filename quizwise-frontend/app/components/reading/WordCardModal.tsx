@@ -26,13 +26,16 @@ interface WordCardModalProps {
     onCardSaved: (word: string) => void;
 }
 
+const TURKISH_CHARS_RE = /[ğüşöçıİĞÜŞÖÇ]/;
+
 export const TRANSLATION_LANGUAGES = [
+    { code: "en", label: "English", flag: "EN" },
     { code: "tr", label: "Türkçe", flag: "🇹🇷" },
-    { code: "de", label: "Almanca", flag: "🇩🇪" },
-    { code: "es", label: "İspanyolca", flag: "🇪🇸" },
-    { code: "fr", label: "Fransızca", flag: "🇫🇷" },
-    { code: "it", label: "İtalyanca", flag: "🇮🇹" },
-    { code: "ru", label: "Rusça", flag: "🇷🇺" },
+    { code: "de", label: "Deutsch", flag: "🇩🇪" },
+    { code: "es", label: "Español", flag: "🇪🇸" },
+    { code: "fr", label: "Français", flag: "🇫🇷" },
+    { code: "it", label: "Italiano", flag: "🇮🇹" },
+    { code: "ru", label: "Русский", flag: "🇷🇺" },
 ];
 
 // Yaygın hikaye kelimeleri ve birleşik ifadeler için anında yerel Türkçe sözlük
@@ -83,9 +86,9 @@ export default function WordCardModal({
     onClose,
     onCardSaved,
 }: WordCardModalProps) {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const [loading, setLoading] = useState(false);
-    const [nativeLang, setNativeLang] = useState<string>("tr");
+    const [nativeLang, setNativeLang] = useState<string>(() => language || "tr");
     const [data, setData] = useState<{
         phonetic?: string;
         translation?: string;
@@ -235,6 +238,10 @@ export default function WordCardModal({
 
             const extractFromPayload = (json: any) => {
                 if (!json || typeof json !== "object") return;
+                const returnedWord = String(json.word || "").trim().toLowerCase();
+                if (returnedWord && returnedWord !== cleanWord.toLowerCase()) {
+                    return;
+                }
                 const firstMeaning = Array.isArray(json.meanings) ? json.meanings[0] : null;
                 const rawTr =
                     (nativeLang === "tr" ? json.turkish_meaning : "") ||
@@ -251,7 +258,9 @@ export default function WordCardModal({
                 if (rawTr && String(rawTr).trim().toLowerCase() !== cleanWord.toLowerCase()) {
                     resolvedTranslation = String(rawTr).trim();
                 }
-                if (rawDef) resolvedDefinition = String(rawDef).trim();
+                if (rawDef && !TURKISH_CHARS_RE.test(String(rawDef))) {
+                    resolvedDefinition = String(rawDef).trim();
+                }
                 if (json.phonetic) resolvedPhonetic = String(json.phonetic).trim();
                 if (typeof firstMeaning === "object" && firstMeaning?.part_of_speech) {
                     resolvedPartOfSpeech = String(firstMeaning.part_of_speech);
@@ -297,7 +306,8 @@ export default function WordCardModal({
                         body: JSON.stringify({
                             word: cleanWord,
                             context: contextSentence || undefined,
-                            target_lang: nativeLang,
+                            target_lang: "en",
+                            native_lang: nativeLang,
                         }),
                     }).catch(() => null);
 
@@ -306,8 +316,8 @@ export default function WordCardModal({
                     }
                 }
 
-                // 4c. Ücretsiz MyMemory Translation API yedeği (hiçbir zaman "Anlam bulunamadı" bırakma)
-                if (!resolvedTranslation) {
+                // 4c. Ücretsiz MyMemory Translation API yedeği (yalnızca EN dışı dillerde — EN->EN için DictionaryAPI kullanılır)
+                if (!resolvedTranslation && nativeLang !== "en") {
                     const langPair = `en|${nativeLang || "tr"}`;
                     const fallbackRes = await fetch(
                         `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanWord)}&langpair=${langPair}`,
@@ -328,8 +338,13 @@ export default function WordCardModal({
                     }
                 }
 
-                // 4d. Fonetik veya İngilizce tanım eksikse DictionaryAPI üzerinden gerçek IPA çek
-                if (!resolvedPhonetic || resolvedPhonetic === `/${cleanWord}/` || !resolvedDefinition) {
+                // 4d. Fonetik, İngilizce tanım veya EN-EN karşılık/eş anlamlılar eksikse DictionaryAPI (tam eşleşme)
+                if (
+                    !resolvedPhonetic ||
+                    resolvedPhonetic === `/${cleanWord}/` ||
+                    !resolvedDefinition ||
+                    (nativeLang === "en" && !resolvedTranslation)
+                ) {
                     const dictRes = await fetch(
                         `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanWord)}`,
                         { signal: controller.signal }
@@ -337,7 +352,13 @@ export default function WordCardModal({
 
                     if (dictRes && dictRes.ok) {
                         const dictJson = await dictRes.json().catch(() => null);
-                        const entry = Array.isArray(dictJson) ? dictJson[0] : null;
+                        const entry = Array.isArray(dictJson)
+                            ? dictJson.find(
+                                  (e: any) =>
+                                      String(e?.word || "").trim().toLowerCase() ===
+                                      cleanWord.toLowerCase()
+                              )
+                            : null;
                         if (entry) {
                             const ipa =
                                 entry.phonetic ||
@@ -352,6 +373,26 @@ export default function WordCardModal({
                             }
                             if (!resolvedPartOfSpeech && entry.meanings?.[0]?.partOfSpeech) {
                                 resolvedPartOfSpeech = entry.meanings[0].partOfSpeech;
+                            }
+                            if (nativeLang === "en" && !resolvedTranslation) {
+                                const allSyns: string[] = [];
+                                for (const m of entry.meanings || []) {
+                                    for (const s of m?.synonyms || []) {
+                                        const cleanSyn = String(s || "").trim();
+                                        if (
+                                            cleanSyn &&
+                                            cleanSyn.toLowerCase() !== cleanWord &&
+                                            !allSyns.includes(cleanSyn)
+                                        ) {
+                                            allSyns.push(cleanSyn);
+                                        }
+                                    }
+                                }
+                                resolvedTranslation =
+                                    allSyns.length > 0
+                                        ? allSyns.slice(0, 4).join(", ")
+                                        : dictDef || "";
+                                if (resolvedTranslation) resolvedSource = "dictionaryapi";
                             }
                         }
                     }
@@ -473,21 +514,21 @@ export default function WordCardModal({
         >
             <div
                 onMouseDown={(e) => e.stopPropagation()}
-                className="bg-slate-900 border border-slate-700/80 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative space-y-4"
+                className="bg-white border border-slate-300 text-slate-900 dark:bg-slate-900 dark:border-slate-700/80 dark:text-slate-100 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative space-y-4"
             >
                 <button
                     onClick={onClose}
-                    className="absolute top-4 right-4 p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition cursor-pointer"
+                    className="absolute top-4 right-4 p-1.5 rounded-xl bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-700 transition cursor-pointer"
                     title={t("read_close_back_story", "Kapat ve Hikayeye Dön")}
                 >
                     <X className="w-5 h-5" />
                 </button>
 
                 <div className="flex items-center gap-3 pr-8">
-                    <h3 className="text-2xl font-bold text-white capitalize">{word}</h3>
+                    <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white capitalize">{word}</h3>
                     <button
                         onClick={speak}
-                        className="p-2 rounded-xl bg-indigo-500/20 text-indigo-400 hover:bg-indigo-500/30 transition cursor-pointer"
+                        className="p-2 rounded-xl bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-400 dark:hover:bg-indigo-500/30 transition cursor-pointer"
                         title={t("listen_pronunciation", "Telaffuz Dinle")}
                     >
                         <Volume2 className="w-4 h-4" />
@@ -495,15 +536,15 @@ export default function WordCardModal({
                 </div>
 
                 {/* Çeviri Dili Seçici */}
-                <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-800/60 border border-slate-700/60">
-                    <span className="text-xs text-slate-400 font-semibold flex items-center gap-1.5">
-                        <Languages className="w-3.5 h-3.5 text-indigo-400" />
+                <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100">
+                    <span className="text-xs font-semibold flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
+                        <Languages className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                         <span>{t("label_translation_lang", "Çeviri Dili:")}</span>
                     </span>
                     <select
                         value={nativeLang}
                         onChange={(e) => setNativeLang(e.target.value)}
-                        className="bg-slate-100 border border-slate-300 text-slate-900 font-medium dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer shadow-sm"
+                        className="bg-white border border-slate-300 text-slate-900 font-semibold dark:bg-slate-950 dark:border-slate-700 dark:text-white rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 cursor-pointer shadow-sm"
                     >
                         {TRANSLATION_LANGUAGES.map((l) => (
                             <option key={l.code} value={l.code} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
@@ -514,41 +555,45 @@ export default function WordCardModal({
                 </div>
 
                 {loading ? (
-                    <div className="flex items-center gap-2 text-indigo-300 my-4 text-sm font-medium">
-                        <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                    <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300 my-4 text-sm font-medium">
+                        <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
                         <span>{t("translating_loading", "Çevriliyor...")}</span>
                     </div>
                 ) : (
                     <div className="space-y-2.5">
-                        <p className="text-xs font-mono text-indigo-300">{data?.phonetic}</p>
-                        <div className="p-3.5 bg-slate-800/80 rounded-2xl border border-slate-700/50 space-y-2.5">
+                        <p className="text-xs font-mono font-semibold text-indigo-700 dark:text-indigo-300">{data?.phonetic}</p>
+                        <div className="p-3.5 bg-slate-100 border border-slate-300 dark:bg-slate-800/80 dark:border-slate-700/50 rounded-2xl space-y-2.5">
                             <div>
-                                <span className="text-[11px] text-slate-400 uppercase font-bold tracking-wider">
+                                <span className="text-[11px] text-slate-600 dark:text-slate-400 uppercase font-bold tracking-wider">
                                     {t("label_meaning_heading", "ANLAMI")}
                                 </span>
-                                <p className="text-lg font-bold text-emerald-400 mt-0.5">
+                                <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
                                     {data?.meanings?.[0]?.translation || data?.translation || t("meaning_not_found", "Anlam bulunamadı")}
                                 </p>
                             </div>
 
-                            {/* İngilizce tanımı ('definition') ise ayrı bir alanda küçük italik metin olarak göster, asla 'TÜRKÇE KARŞILIĞI' alanına basma */}
-                            {Boolean(
-                                (data?.meanings?.[0]?.definition || data?.definition) &&
-                                (data?.meanings?.[0]?.definition !== (data?.meanings?.[0]?.translation || data?.translation))
-                            ) && (
-                                <div className="pt-2 border-t border-slate-700/60">
-                                    <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-0.5">
-                                        {t("label_en_definition", "İngilizce Tanım (Definition):")}
-                                    </span>
-                                    <p className="text-xs text-slate-300 italic leading-relaxed">
-                                        {data?.meanings?.[0]?.definition || data?.definition}
-                                    </p>
-                                </div>
-                            )}
+                            {/* İngilizce tanım ('definition') her zaman gerçek İngilizce olmalı; Türkçe metin buraya asla düşmesin */}
+                            {(() => {
+                                const defText = String(data?.meanings?.[0]?.definition || data?.definition || "").trim();
+                                const curTrans = String(data?.meanings?.[0]?.translation || data?.translation || "").trim();
+                                if (!defText || defText === curTrans || TURKISH_CHARS_RE.test(defText)) {
+                                    return null;
+                                }
+                                return (
+                                    <div className="pt-2 border-t border-slate-300 dark:border-slate-700/60">
+                                        <span className="text-[10px] text-slate-600 dark:text-slate-400 uppercase font-bold tracking-wider block mb-0.5">
+                                            {t("label_en_definition", "İngilizce Tanım (Definition):")}
+                                        </span>
+                                        <p className="text-xs text-slate-700 dark:text-slate-300 italic leading-relaxed">
+                                            {defText}
+                                        </p>
+                                    </div>
+                                );
+                            })()}
                         </div>
                         {contextSentence ? (
                             <div className="space-y-2">
-                                <div className="p-3 bg-slate-800/40 rounded-xl text-xs text-slate-300 italic border border-slate-700/30 line-clamp-3">
+                                <div className="p-3 rounded-xl text-xs italic border text-slate-800 bg-slate-100 border-slate-300 dark:text-slate-200 dark:bg-slate-800/70 dark:border-slate-700 line-clamp-3">
                                     "{contextSentence}"
                                 </div>
                                 <PronunciationCoach
@@ -567,10 +612,10 @@ export default function WordCardModal({
                     </div>
                 )}
 
-                <div className="pt-2 border-t border-slate-800/80 space-y-3">
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 space-y-3">
                     <div>
-                        <label className="text-xs text-slate-400 flex items-center gap-1.5 mb-1.5">
-                            <Folder className="w-3.5 h-3.5 text-amber-400" />
+                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-400 flex items-center gap-1.5 mb-1.5">
+                            <Folder className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
                             <span>{t("read_folder_filter_lbl", "Klasör Seçimi")}</span>
                         </label>
                         <select
@@ -640,7 +685,7 @@ export default function WordCardModal({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="w-full py-2 px-4 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center gap-1.5 transition border border-slate-700/60"
+                            className="w-full py-2 px-4 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 border border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white dark:border-slate-700/60 flex items-center justify-center gap-1.5 transition"
                         >
                             <ArrowLeft className="w-3.5 h-3.5" /> {t("btn_back_to_story", "Hikayeye Geri Dön")}
                         </button>

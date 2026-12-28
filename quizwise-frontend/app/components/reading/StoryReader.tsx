@@ -2447,7 +2447,16 @@ export default function StoryReader({
                             (v) => cleanWord(v.word).toLowerCase() === cleanWord(selectedWord).toLowerCase()
                         );
                         if (!matched) return undefined;
-                        if (language === "tr") return matched.turkish_meaning;
+                        if (language === "tr") {
+                            const rawTr = (matched.turkish_meaning || "").trim();
+                            const hasValidTrMeaning =
+                                rawTr.length > 0 &&
+                                !rawTr.toLowerCase().includes("detay görmek için") &&
+                                !rawTr.toLowerCase().includes("detayları incelemek için") &&
+                                !rawTr.toLowerCase().includes("click to view") &&
+                                rawTr.toLowerCase() !== (matched.word || "").trim().toLowerCase();
+                            return hasValidTrMeaning ? rawTr : undefined;
+                        }
                         return (
                             matched.meanings?.[language] ||
                             matched.translations?.[language] ||

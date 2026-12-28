@@ -31,20 +31,45 @@ export interface TargetVocabularyItem {
 }
 
 const TURKISH_CHARS_RE = /[ğüşöçıİĞÜŞÖÇ]/;
-const NON_TR_MEANING_CACHE = new Map<string, string>();
-const NON_TR_INFLIGHT = new Map<string, Promise<string>>();
+const MEANING_CACHE = new Map<string, string>();
+const MEANING_INFLIGHT = new Map<string, Promise<string>>();
 
-async function fetchNonTrMeaning(word: string, targetUiLang: string): Promise<string> {
+function isValidTrMeaning(raw: string | undefined | null, word: string): boolean {
+  const rawTr = String(raw || "").trim();
+  if (rawTr.length === 0) return false;
+  const lower = rawTr.toLowerCase();
+  const cleanWord = String(word || "").trim().toLowerCase();
+  return (
+    !lower.includes("detay görmek için") &&
+    !lower.includes("detayları incelemek için") &&
+    !lower.includes("click to view") &&
+    !lower.includes("metinden seçilen hedef kelime") &&
+    !lower.includes("tekrar bekleyen kart") &&
+    !lower.includes("konuşma bağlamından çıkarılan kelime") &&
+    !lower.includes("mymemory warning") &&
+    lower !== cleanWord
+  );
+}
+
+async function fetchLocalizedMeaning(word: string, targetUiLang: string): Promise<string> {
   const cleanW = word.trim();
   const lang = targetUiLang.trim().toLowerCase();
-  if (!cleanW || !lang || lang === "tr") return "";
+  if (!cleanW || !lang) return "";
 
   const cacheKey = `${lang}:${cleanW.toLowerCase()}`;
-  const cached = NON_TR_MEANING_CACHE.get(cacheKey);
+  const cached = MEANING_CACHE.get(cacheKey);
   if (cached) return cached;
 
-  const existing = NON_TR_INFLIGHT.get(cacheKey);
+  const existing = MEANING_INFLIGHT.get(cacheKey);
   if (existing) return existing;
+
+  const isValidCandidate = (str: string): boolean => {
+    const trimmed = str.trim();
+    if (!trimmed) return false;
+    if (trimmed.toLowerCase() === cleanW.toLowerCase()) return false;
+    if (lang === "tr") return isValidTrMeaning(trimmed, cleanW);
+    return !TURKISH_CHARS_RE.test(trimmed);
+  };
 
   const task = (async () => {
     let resolved = "";
@@ -71,21 +96,22 @@ async function fetchNonTrMeaning(word: string, targetUiLang: string): Promise<st
         });
         if (res.ok) {
           const json = await res.json().catch(() => ({}));
-          const firstMeaning = Array.isArray(json?.meanings) ? json.meanings[0] : null;
-          const candidate =
-            json?.translation ||
-            json?.meaning ||
-            (typeof firstMeaning === "string"
-              ? firstMeaning
-              : firstMeaning?.translation || (lang === "en" ? firstMeaning?.definition : "")) ||
-            "";
-          const str = String(candidate || "").trim();
-          if (
-            str &&
-            str.toLowerCase() !== cleanW.toLowerCase() &&
-            !TURKISH_CHARS_RE.test(str)
-          ) {
-            resolved = str;
+          const returnedWord = String(json?.word || "").trim().toLowerCase();
+          if (returnedWord && returnedWord !== cleanW.toLowerCase()) {
+            // Reject mismatched word responses (e.g. president -> precedent)
+          } else {
+            const firstMeaning = Array.isArray(json?.meanings) ? json.meanings[0] : null;
+            const candidate =
+              json?.translation ||
+              json?.meaning ||
+              (typeof firstMeaning === "string"
+                ? firstMeaning
+                : firstMeaning?.translation || (lang === "en" ? firstMeaning?.definition : "")) ||
+              "";
+            const str = String(candidate || "").trim();
+            if (isValidCandidate(str)) {
+              resolved = str;
+            }
           }
         }
       } finally {
@@ -93,7 +119,7 @@ async function fetchNonTrMeaning(word: string, targetUiLang: string): Promise<st
       }
     } catch {}
 
-    // 2. Free Fallback: DictionaryAPI (for EN) or MyMemory (for DE/ES/FR/IT/RU)
+    // 2. Free Fallback: DictionaryAPI (for EN) or MyMemory (for TR/DE/ES/FR/IT/RU)
     if (!resolved) {
       if (lang === "en") {
         try {
@@ -102,7 +128,13 @@ async function fetchNonTrMeaning(word: string, targetUiLang: string): Promise<st
           );
           if (dictRes.ok) {
             const arr = await dictRes.json().catch(() => []);
-            const def = arr?.[0]?.meanings?.[0]?.definitions?.[0]?.definition;
+            const exactEntry = Array.isArray(arr)
+              ? arr.find(
+                  (e: any) =>
+                    String(e?.word || "").trim().toLowerCase() === cleanW.toLowerCase()
+                )
+              : null;
+            const def = exactEntry?.meanings?.[0]?.definitions?.[0]?.definition;
             if (typeof def === "string" && def.trim()) {
               resolved = def.trim();
             }
@@ -118,9 +150,8 @@ async function fetchNonTrMeaning(word: string, targetUiLang: string): Promise<st
             const translated = String(mmJson?.responseData?.translatedText || "").trim();
             if (
               translated &&
-              translated.toLowerCase() !== cleanW.toLowerCase() &&
               !translated.toLowerCase().includes("mymemory warning") &&
-              !TURKISH_CHARS_RE.test(translated)
+              isValidCandidate(translated)
             ) {
               resolved = translated;
             }
@@ -130,14 +161,14 @@ async function fetchNonTrMeaning(word: string, targetUiLang: string): Promise<st
     }
 
     if (resolved) {
-      NON_TR_MEANING_CACHE.set(cacheKey, resolved);
+      MEANING_CACHE.set(cacheKey, resolved);
     }
     return resolved;
   })().finally(() => {
-    NON_TR_INFLIGHT.delete(cacheKey);
+    MEANING_INFLIGHT.delete(cacheKey);
   });
 
-  NON_TR_INFLIGHT.set(cacheKey, task);
+  MEANING_INFLIGHT.set(cacheKey, task);
   return task;
 }
 
@@ -173,27 +204,33 @@ function SingleFlashcard({
   const isTurkishUi = currentLang === "tr";
   const cacheKey = `${currentLang}:${item.word.toLowerCase().trim()}`;
 
-  const preloadedLocalized =
-    (item.meanings && item.meanings[currentLang]) ||
-    (item.translations && item.translations[currentLang]) ||
-    NON_TR_MEANING_CACHE.get(cacheKey) ||
-    (currentLang === "en" && item.definition ? item.definition : "") ||
-    "";
+  const rawTr = (item.turkish_meaning || item.meaning || "").trim();
+  const hasValidTrMeaning = isValidTrMeaning(rawTr, item.word);
+
+  const preloadedLocalized = isTurkishUi
+    ? hasValidTrMeaning
+      ? rawTr
+      : MEANING_CACHE.get(cacheKey) || ""
+    : (item.meanings && item.meanings[currentLang]) ||
+      (item.translations && item.translations[currentLang]) ||
+      MEANING_CACHE.get(cacheKey) ||
+      (currentLang === "en" && item.definition ? item.definition : "") ||
+      "";
 
   const meaningText = isTurkishUi
-    ? item.turkish_meaning || item.meaning || ""
+    ? preloadedLocalized || translatedMeaning || ""
     : preloadedLocalized ||
       translatedMeaning ||
       (!TURKISH_CHARS_RE.test(String(item.meaning || "")) ? String(item.meaning || "") : "");
   const exampleSentence = item.context_sentence || item.example || "";
 
   React.useEffect(() => {
-    if (isTurkishUi || !displayedRevealed) return;
+    if (!displayedRevealed) return;
     if (preloadedLocalized || translatedMeaning) return;
 
     let cancelled = false;
     setIsTranslating(true);
-    fetchNonTrMeaning(item.word, currentLang)
+    fetchLocalizedMeaning(item.word, currentLang)
       .then((res) => {
         if (!cancelled && res) {
           setTranslatedMeaning(res);
@@ -206,7 +243,7 @@ function SingleFlashcard({
     return () => {
       cancelled = true;
     };
-  }, [isTurkishUi, displayedRevealed, preloadedLocalized, translatedMeaning, item.word, currentLang]);
+  }, [displayedRevealed, preloadedLocalized, translatedMeaning, item.word, currentLang]);
 
   // Dil değiştiğinde önceki dilin state'ini sıfırla
   React.useEffect(() => {
@@ -267,10 +304,10 @@ function SingleFlashcard({
     >
       {/* Üst Kısım: Düzenli 2 Satırlı Yapı (Uzun buton metinleri fonetik rozetinin üzerine binmez) */}
       <div className="flex flex-col gap-2 mb-3">
-        {/* Satır 1: Kelime & Ses + Sağda Desteye Ekle Butonu */}
-        <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h4 className="text-base sm:text-lg font-black text-white group-hover:text-indigo-200 transition tracking-wide break-words">
+        {/* Satır 1: Kelime & Ses + Sağda Desteye Ekle Butonu (Tek satır, sarma yok) */}
+        <div className="flex items-center justify-between gap-2 flex-nowrap min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <h4 className="text-base sm:text-lg font-black text-white group-hover:text-indigo-200 transition tracking-wide truncate min-w-0">
               {item.word}
             </h4>
 
@@ -288,7 +325,7 @@ function SingleFlashcard({
             type="button"
             onClick={handleAddToDeck}
             disabled={isSaved}
-            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition shrink-0 cursor-pointer active:scale-95 max-w-full ${
+            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition shrink-0 whitespace-nowrap cursor-pointer active:scale-95 ${
               isSaved
                 ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-default"
                 : "bg-slate-800/90 hover:bg-indigo-600 text-slate-200 hover:text-white border border-slate-700 hover:border-indigo-500/50 shadow-sm"
@@ -298,12 +335,12 @@ function SingleFlashcard({
             {isSaved ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="truncate">{t("added_short_badge", "Eklendi")}</span>
+                <span>{t("added_short_badge", "Eklendi")}</span>
               </>
             ) : (
               <>
                 <PlusCircle className="w-3.5 h-3.5 text-indigo-400 group-hover:text-white shrink-0" />
-                <span className="truncate">{t("add_to_deck", "+ Desteme Ekle").replace(/^\+\s*/, "")}</span>
+                <span>{t("add_to_deck", "+ Desteme Ekle").replace(/^\+\s*/, "")}</span>
               </>
             )}
           </button>

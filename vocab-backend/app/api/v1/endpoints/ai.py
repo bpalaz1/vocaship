@@ -341,14 +341,21 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
                     else ""
                 )
             )
-            if _is_valid_translation_for_lang(ram_trans, word, target_lang, native_lang):
+            if (
+                _normalize_word(ram_hit.get("word") or "") == _normalize_word(word)
+                and _is_valid_translation_for_lang(ram_trans, word, target_lang, native_lang)
+            ):
                 return ram_hit
             WORD_MEMORY_CACHE.pop(cache_key, None)
 
-        # 2. KADEME: Yerel Çok Dilli Hızlı Sözlük Havuzu (0ms — tüm 7 dil çifti, çapraz indeksli)
+        # 2. KADEME: Yerel Çok Dilli Hızlı Sözlük Havuzu (0ms — tüm 7 dil çifti, çapraz indeksli, tam eşleşme)
         pool_hit = lookup_vocab_pool(word, target_lang, native_lang)
-        if pool_hit and _is_valid_translation_for_lang(
-            pool_hit.get("translation", ""), word, target_lang, native_lang
+        if (
+            pool_hit
+            and _normalize_word(pool_hit.get("word") or "") == _normalize_word(word)
+            and _is_valid_translation_for_lang(
+                pool_hit.get("translation", ""), word, target_lang, native_lang
+            )
         ):
             resp = _build_response(
                 word=pool_hit["word"],
@@ -393,8 +400,12 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
 
         # 4. KADEME: Dil Çifti Doğrulanmış Flashcards Tablosu (~1-2ms)
         db_card_hit = _lookup_flashcards_matching_lang(db, word, target_lang, native_lang)
-        if db_card_hit and _is_valid_translation_for_lang(
-            db_card_hit.get("translation", ""), word, target_lang, native_lang
+        if (
+            db_card_hit
+            and _normalize_word(db_card_hit.get("word") or "") == _normalize_word(word)
+            and _is_valid_translation_for_lang(
+                db_card_hit.get("translation", ""), word, target_lang, native_lang
+            )
         ):
             WORD_MEMORY_CACHE[cache_key] = db_card_hit
             return db_card_hit

@@ -378,8 +378,8 @@ export default function CustomArticleReaderPage() {
     const fallbackItems: TargetVocabularyItem[] = unique.map((w) => ({
       word: w,
       phonetic: `/${w}/`,
-      meaning: "Metinden seçilen hedef kelime",
-      turkish_meaning: "Metinden seçilen hedef kelime",
+      meaning: "",
+      turkish_meaning: "",
       context_sentence: `Bu kelime metin içerisinde yer almaktadır: "${w}".`,
     }));
     setExtractedVocabulary(fallbackItems);
