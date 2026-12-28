@@ -3723,6 +3723,42 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Succ.",
     ru: "Далее",
   },
+  events_tab_discover: {
+    tr: "Keşfet",
+    en: "Discover",
+    de: "Entdecken",
+    es: "Explorar",
+    fr: "Découvrir",
+    it: "Esplora",
+    ru: "Обзор",
+  },
+  events_tab_favorites: {
+    tr: "Favorilerim",
+    en: "Favorites",
+    de: "Favoriten",
+    es: "Favoritos",
+    fr: "Favoris",
+    it: "Preferiti",
+    ru: "Избранное",
+  },
+  events_tab_managed: {
+    tr: "Yönettiğim",
+    en: "Managed",
+    de: "Verwaltet",
+    es: "Gestionados",
+    fr: "Gérés",
+    it: "Gestiti",
+    ru: "Мои клубы",
+  },
+  events_managed_empty: {
+    tr: "Henüz açtığın aktif bir kulüp yok. Kendi dil kulübünü oluşturup topluluğu yönetmeye başlayabilirsin.",
+    en: "You haven't created any active clubs yet. Launch your own language club to start hosting.",
+    de: "Du hast noch keine aktiven Clubs erstellt. Starte deinen eigenen Sprachclub und leite Sessions.",
+    es: "Aún no has creado clubes activos. Crea tu propio club de idiomas para empezar.",
+    fr: "Vous n'avez pas encore créé de club actif. Lancez votre propre club de langue.",
+    it: "Non hai ancora creato club attivi. Apri il tuo club linguistico per iniziare.",
+    ru: "У вас пока нет активных клубов. Создайте свой языковой клуб и начните проводить встречи.",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];
