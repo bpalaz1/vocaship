@@ -24,12 +24,17 @@ import {
   ChevronDown,
   ChevronUp,
   Star,
+  LayoutGrid,
+  List,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useAppTheme } from "../context/ThemeContext";
 import EventCard from "./components/EventCard";
+import EventTableView from "./components/EventTableView";
 import CreateEventModal from "./components/CreateEventModal";
 import CreateClassModal from "../components/classroom/CreateClassModal";
 import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
@@ -478,6 +483,43 @@ export default function EventsDiscoverPage() {
   const [searchInput, setSearchInput] = useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
+  const ITEMS_PER_PAGE = 10;
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [currentPage, setCurrentPage] = useState<number>(1);
+
+  // Görünüm tercihini mount sonrası localStorage'dan yükle (SSR hydration güvenli)
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("vocaship_events_view");
+      if (saved === "grid" || saved === "list") {
+        setViewMode(saved);
+      }
+    } catch {}
+  }, []);
+
+  const handleSetViewMode = useCallback((mode: "grid" | "list") => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem("vocaship_events_view", mode);
+    } catch {}
+  }, []);
+
+  // Filtre veya arama değiştiğinde sayfalama 1. sayfaya dönsün
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    clubType,
+    targetLang,
+    cefrLevel,
+    ageGroupFilter,
+    topicTagFilter,
+    onlyFree,
+    onlyPaid,
+    hasSpots,
+    maxDuration,
+    timeFilter,
+    debouncedSearch,
+  ]);
 
   // Arama girdisi debounce (250ms)
   useEffect(() => {
@@ -807,11 +849,21 @@ export default function EventsDiscoverPage() {
     if (st === "draft_invite_only" || closedStatuses.has(st)) return false;
     return !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase();
   });
-  const filteredEvents = events.filter((ev) => {
-    const st = String(ev.visibility_status || "").toLowerCase();
-    if (st === "draft_invite_only" || closedStatuses.has(st)) return false;
-    return !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase();
-  });
+  const filteredEvents = useMemo(() => {
+    const closed = new Set(["completed", "cancelled", "expired", "no_show"]);
+    return events.filter((ev) => {
+      const st = String(ev.visibility_status || "").toLowerCase();
+      if (st === "draft_invite_only" || closed.has(st)) return false;
+      return !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase();
+    });
+  }, [events, currentUserId]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredEvents.length / ITEMS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedEvents = useMemo(() => {
+    const start = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+    return filteredEvents.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredEvents, safeCurrentPage]);
 
   return (
     <div
@@ -819,7 +871,7 @@ export default function EventsDiscoverPage() {
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-[1440px] mx-auto space-y-6">
         {/* =================================================================== */}
         {/* 1. ÜST BAŞLIK, YEREL SAAT DİLİMİ ROZETİ VE + YENİ KULÜP AÇ          */}
         {/* =================================================================== */}
@@ -1140,8 +1192,14 @@ export default function EventsDiscoverPage() {
                   🌍 {t("events_favorites_browse_btn", "Kulüpleri Keşfet")}
                 </button>
               </div>
+            ) : viewMode === "list" ? (
+              <EventTableView
+                events={favoriteActiveEvents}
+                onCalendarToggle={handleEventCalendarToggle}
+                onCalendarError={showCalendarError}
+              />
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
                 {favoriteActiveEvents.map((ev) => (
                   <EventCard
                     key={`fav-tab-${ev.id}`}
@@ -1460,20 +1518,66 @@ export default function EventsDiscoverPage() {
               <span>{t("quick_filter_short", "20–30 dk")}</span>
             </button>
 
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className={`ml-auto px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+            <div className="ml-auto flex items-center gap-2 shrink-0">
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                    isDark
+                      ? "bg-slate-900 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500"
+                      : "bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-950 hover:border-slate-400"
+                  }`}
+                >
+                  <X className="w-3 h-3" />
+                  <span>{t("events_btn_clear_filters", "Temizle")}</span>
+                </button>
+              )}
+
+              {/* Kartlar / Liste Görünüm Geçişi */}
+              <div
+                className={`inline-flex items-center rounded-xl border p-0.5 ${
                   isDark
-                    ? "bg-slate-900 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500"
-                    : "bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-950 hover:border-slate-400"
+                    ? "bg-slate-950/80 border-slate-800"
+                    : "bg-slate-100 border-slate-300"
                 }`}
               >
-                <X className="w-3 h-3" />
-                <span>{t("events_btn_clear_filters", "Temizle")}</span>
-              </button>
-            )}
+                <button
+                  type="button"
+                  onClick={() => handleSetViewMode("grid")}
+                  aria-pressed={viewMode === "grid"}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                    viewMode === "grid"
+                      ? isDark
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "bg-white text-indigo-700 shadow-xs"
+                      : isDark
+                      ? "text-slate-400 hover:text-slate-200"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>{t("events_view_grid", "Kartlar")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetViewMode("list")}
+                  aria-pressed={viewMode === "list"}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                    viewMode === "list"
+                      ? isDark
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "bg-white text-indigo-700 shadow-xs"
+                      : isDark
+                      ? "text-slate-400 hover:text-slate-200"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span>{t("events_view_list", "Liste")}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1612,7 +1716,7 @@ export default function EventsDiscoverPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
               {favoriteActiveEvents.map((ev) => (
                 <EventCard
                   key={`fav-sec-${ev.id}`}
@@ -1701,7 +1805,7 @@ export default function EventsDiscoverPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
                   {filteredRecommended.map((ev) => (
                     <EventCard
                       key={`rec-${ev.id}`}
@@ -1817,15 +1921,67 @@ export default function EventsDiscoverPage() {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {filteredEvents.map((ev) => (
-                    <EventCard
-                      key={ev.id}
-                      event={ev}
+                <div className="space-y-5">
+                  {viewMode === "list" ? (
+                    <EventTableView
+                      events={paginatedEvents}
                       onCalendarToggle={handleEventCalendarToggle}
                       onCalendarError={showCalendarError}
                     />
-                  ))}
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+                      {paginatedEvents.map((ev) => (
+                        <EventCard
+                          key={ev.id}
+                          event={ev}
+                          onCalendarToggle={handleEventCalendarToggle}
+                          onCalendarError={showCalendarError}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-center gap-3 pt-2">
+                      <button
+                        type="button"
+                        disabled={safeCurrentPage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          isDark
+                            ? "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800 hover:border-indigo-500/50"
+                            : "bg-white border-slate-300 text-slate-800 hover:bg-slate-50 hover:border-indigo-400"
+                        }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>{t("events_prev_page", "Önceki")}</span>
+                      </button>
+
+                      <span
+                        className={`px-3.5 py-2 rounded-xl border text-xs font-mono font-bold ${
+                          isDark
+                            ? "bg-slate-950/80 border-slate-800 text-indigo-300"
+                            : "bg-slate-50 border-slate-300 text-indigo-700"
+                        }`}
+                      >
+                        {safeCurrentPage} / {totalPages}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={safeCurrentPage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          isDark
+                            ? "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800 hover:border-indigo-500/50"
+                            : "bg-white border-slate-300 text-slate-800 hover:bg-slate-50 hover:border-indigo-400"
+                        }`}
+                      >
+                        <span>{t("events_next_page", "Sonraki")}</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
