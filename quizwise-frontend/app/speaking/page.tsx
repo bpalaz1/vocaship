@@ -17,6 +17,7 @@ import {
   AlertCircle,
   BookPlus,
   RotateCcw,
+  RefreshCw,
   Radio,
   MessageSquareText,
   Headphones,
@@ -35,8 +36,14 @@ import {
   getActiveDeckId,
   getActiveDeckCards,
   subscribeToActiveDeck,
-  GameWordPair,
+  fetchDecksList,
 } from "../utils/activeDeckStore";
+import {
+  SpeakingTargetWordItem,
+  getLevelWordPool,
+  pickRandomTargetWords,
+  shuffleArray,
+} from "../data/speakingLevelWords";
 import { saveSpeakingArchiveSession } from "../actions/speakingArchive";
 import { API_BASE, resilientFetch } from "../config";
 import { getScopedKey } from "../utils/userStorage";
@@ -883,7 +890,22 @@ function SpeakingContent() {
   const [sessionArchive, setSessionArchive] = useState<SessionArchiveTurn[]>([]);
   const sessionArchiveRef = useRef<SessionArchiveTurn[]>([]);
   const [sessionSeconds, setSessionSeconds] = useState<number>(0);
-  const [deckTargetWords, setDeckTargetWords] = useState<GameWordPair[]>([]);
+  const [targetWordPool, setTargetWordPool] = useState<SpeakingTargetWordItem[]>([]);
+  const [targetWordsItems, setTargetWordsItems] = useState<SpeakingTargetWordItem[]>([]);
+  const [targetWordsSource, setTargetWordsSource] = useState<"story" | "deck" | "level">("level");
+  const [isRefreshingTargetWords, setIsRefreshingTargetWords] = useState<boolean>(false);
+  const [targetResetSnapshot, setTargetResetSnapshot] = useState<{
+    dialogueCount: number;
+    transcript: string;
+  }>({ dialogueCount: 0, transcript: "" });
+  const [selectedTargetWord, setSelectedTargetWord] = useState<string | null>(null);
+  const [wordMeaningCache, setWordMeaningCache] = useState<Record<string, string>>({});
+  const [loadingWordMeaningKey, setLoadingWordMeaningKey] = useState<string | null>(null);
+  const urlDeckId =
+    searchParams.get("deck_id") ||
+    searchParams.get("deckId") ||
+    searchParams.get("deck") ||
+    null;
 
   // Gemini Live WebSocket & Web Audio API + Hibrit Fallback Referansları
   const wsRef = useRef<WebSocket | null>(null);
@@ -977,35 +999,29 @@ function SpeakingContent() {
     return `Hey there! I'm ${activeVoiceName}. Ready to chat naturally in English at ${activeLevel} level?`;
   }, [activeStoryTitle, storyOpeningQuestion, activeVoiceName, activeLevel]);
 
-  // 🎯 Görünmez Kelime Avcısı (Hikaye Hedef Kelimeleri veya Aktif Deste Kelimeleri)
-  const targetWordsList = useMemo<string[]>(() => {
-    if (isExplicitStoryMode && storyContext) {
-      const rawStoryWords =
-        storyContext.targetWords || storyContext.target_words || storyContext.target_vocabulary || [];
-      const normalizedStory: string[] = rawStoryWords
-        .map((w: any) => (typeof w === "string" ? w : w?.word || ""))
-        .map((w: string) => w.trim())
-        .filter(Boolean);
-      return Array.from(new Set<string>(normalizedStory)).slice(0, 6);
-    }
-    if (deckTargetWords.length > 0) {
-      const normalizedDeck = deckTargetWords
-        .map((item) => (item?.word || "").trim())
-        .filter(Boolean);
-      return Array.from(new Set<string>(normalizedDeck)).slice(0, 6);
-    }
-    return [];
-  }, [isExplicitStoryMode, storyContext, deckTargetWords]);
+  // 🎯 Görünmez Kelime Avcısı (Dinamik: Hikâye / URL Deste -> Kullanıcının Desteleri -> CEFR Seviye Havuzu)
+  const targetWordsList = useMemo<string[]>(
+    () => targetWordsItems.map((item) => item.word),
+    [targetWordsItems]
+  );
 
   const huntedTargetWords = useMemo(() => {
-    const combinedUserSpeech = [
-      ...dialogue.filter((d) => d.role === "user").map((d) => d.message),
-      userTranscript,
-    ]
+    const startIdx = Math.min(targetResetSnapshot.dialogueCount, dialogue.length);
+    const recentUserDialogue = dialogue
+      .slice(startIdx)
+      .filter((d) => d.role === "user")
+      .map((d) => d.message);
+
+    const activeTranscript =
+      userTranscript.trim() !== targetResetSnapshot.transcript ? userTranscript : "";
+
+    const combinedUserSpeech = [...recentUserDialogue, activeTranscript]
       .join(" ")
       .toLowerCase();
 
     const matched = new Set<string>();
+    if (!combinedUserSpeech.trim()) return matched;
+
     for (const word of targetWordsList) {
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) continue;
@@ -1015,7 +1031,7 @@ function SpeakingContent() {
       }
     }
     return matched;
-  }, [targetWordsList, dialogue, userTranscript]);
+  }, [targetWordsList, dialogue, userTranscript, targetResetSnapshot]);
 
   const rewardedSpeakingWordsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -1028,24 +1044,315 @@ function SpeakingContent() {
     });
   }, [huntedTargetWords]);
 
-  // Aktif Deste Kelimelerini Yükle
-  useEffect(() => {
-    async function loadDecks() {
-      try {
-        const activeId = getActiveDeckId();
-        if (activeId) {
-          const cards = await getActiveDeckCards(activeId);
-          setDeckTargetWords(cards);
+  const normalizeStoryTargetWords = useCallback(
+    (ctx: ActiveStoryContext): SpeakingTargetWordItem[] => {
+      const rawStoryWords =
+        ctx.targetWords || ctx.target_words || ctx.target_vocabulary || [];
+      return rawStoryWords
+        .map((w: any): SpeakingTargetWordItem | null => {
+          if (typeof w === "string") {
+            const clean = w.trim();
+            return clean ? { word: clean, source: "story" } : null;
+          }
+          const wordText = String(w?.word || "").trim();
+          if (!wordText) return null;
+          return {
+            word: wordText,
+            turkish_meaning: String(w?.turkish_meaning || "").trim() || undefined,
+            definition_en: String(w?.definition_en || w?.definition || "").trim() || undefined,
+            meaning: String(w?.meaning || w?.translation || "").trim() || undefined,
+            meanings:
+              w?.meanings && typeof w.meanings === "object" && !Array.isArray(w.meanings)
+                ? w.meanings
+                : undefined,
+            source: "story",
+          };
+        })
+        .filter((x): x is SpeakingTargetWordItem => Boolean(x));
+    },
+    []
+  );
+
+  const loadAllUserDeckCardsPool = useCallback(
+    async (preferredDeckId?: string | null): Promise<SpeakingTargetWordItem[]> => {
+      const combined: SpeakingTargetWordItem[] = [];
+      const seenWords = new Set<string>();
+
+      const pushCards = (cards: Array<{ word?: string; meaning?: string }>) => {
+        for (const card of cards) {
+          const w = String(card?.word || "").trim();
+          const key = w.toLowerCase();
+          if (!w || seenWords.has(key)) continue;
+          seenWords.add(key);
+          const m = String(card?.meaning || "").trim();
+          combined.push({
+            word: w,
+            meaning: m || undefined,
+            turkish_meaning: language === "tr" && m ? m : undefined,
+            source: "deck",
+          });
         }
-      } catch {}
-    }
-    loadDecks();
-    const unsubscribe = subscribeToActiveDeck(async (newId) => {
-      const cards = await getActiveDeckCards(newId);
-      setDeckTargetWords(cards);
+      };
+
+      const authToken = getBearerToken();
+      let candidateDeckIds: string[] = [];
+
+      if (preferredDeckId && !preferredDeckId.startsWith("preset_") && !preferredDeckId.startsWith("guest_")) {
+        candidateDeckIds.push(preferredDeckId);
+      }
+
+      try {
+        const headers: Record<string, string> = {};
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        const decksUrl = user?.id
+          ? `${API_BASE}/api/v1/decks?user_id=${encodeURIComponent(user.id)}`
+          : `${API_BASE}/api/v1/decks`;
+
+        const res = authToken
+          ? await resilientFetch(decksUrl, { headers, retries: 0 }).catch(() => null)
+          : null;
+
+        let decksList: Array<{ id?: string; card_count?: number }> = [];
+        if (res && res.ok) {
+          const json = await res.json().catch(() => []);
+          if (Array.isArray(json)) decksList = json;
+        } else {
+          decksList = await fetchDecksList().catch(() => []);
+        }
+
+        const validIds = decksList
+          .filter((d) => d?.id && !String(d.id).startsWith("preset_") && !String(d.id).startsWith("guest_"))
+          .map((d) => String(d.id));
+
+        const activeId = getActiveDeckId();
+        const orderedIds = Array.from(
+          new Set([
+            ...(preferredDeckId ? [preferredDeckId] : []),
+            ...(activeId && validIds.includes(activeId) ? [activeId] : []),
+            ...shuffleArray(validIds),
+          ])
+        ).slice(0, 6);
+
+        candidateDeckIds = orderedIds;
+      } catch {
+        const fallbackActiveId = getActiveDeckId();
+        if (fallbackActiveId && !candidateDeckIds.includes(fallbackActiveId)) {
+          candidateDeckIds.push(fallbackActiveId);
+        }
+      }
+
+      if (candidateDeckIds.length === 0) return [];
+
+      const cardResults = await Promise.allSettled(
+        candidateDeckIds.map((id) => getActiveDeckCards(id, false))
+      );
+      for (const r of cardResults) {
+        if (r.status === "fulfilled" && Array.isArray(r.value)) {
+          pushCards(r.value);
+        }
+      }
+      return combined;
+    },
+    [getBearerToken, user?.id, language]
+  );
+
+  // Öncelik sırası: 1) URL/state hikâye veya deste -> 2) Kullanıcının desteleri -> 3) Seviye havuzu
+  const resolveDynamicTargetWords = useCallback(
+    async (
+      excludeCurrent: boolean = false,
+      allowLevelFallbackOnSmallPool: boolean = false
+    ) => {
+      const currentExclude = excludeCurrent
+        ? new Set(targetWordsItems.map((item) => item.word.toLowerCase()))
+        : undefined;
+
+      // 1a. Hikâye modu aktifse ve hikâyede hedef kelime varsa
+      if (isExplicitStoryMode && storyContext) {
+        const storyItems = normalizeStoryTargetWords(storyContext);
+        if (storyItems.length > 0 && (!allowLevelFallbackOnSmallPool || storyItems.length > 6)) {
+          setTargetWordPool(storyItems);
+          setTargetWordsItems(pickRandomTargetWords(storyItems, 6, currentExclude));
+          setTargetWordsSource("story");
+          return;
+        }
+      }
+
+      // 1b. URL'de özel deste parametresi (?deck= / ?deck_id= / ?deckId=) varsa
+      if (urlDeckId && !allowLevelFallbackOnSmallPool) {
+        try {
+          const cards = await getActiveDeckCards(urlDeckId, false);
+          if (cards.length > 0) {
+            const deckItems: SpeakingTargetWordItem[] = cards.map((c) => ({
+              word: c.word,
+              meaning: c.meaning || undefined,
+              turkish_meaning: language === "tr" && c.meaning ? c.meaning : undefined,
+              source: "deck",
+            }));
+            setTargetWordPool(deckItems);
+            setTargetWordsItems(pickRandomTargetWords(deckItems, 6, currentExclude));
+            setTargetWordsSource("deck");
+            return;
+          }
+        } catch {}
+      }
+
+      // 2. Seçili kaynak yoksa (veya yenilemede daha geniş havuz gerekiyorsa) kullanıcının destelerini tara
+      const deckPool = await loadAllUserDeckCardsPool(urlDeckId);
+      const uniqueDeckWords = new Set(deckPool.map((item) => item.word.toLowerCase()));
+      if (deckPool.length > 0 && (!allowLevelFallbackOnSmallPool || uniqueDeckWords.size > 6)) {
+        setTargetWordPool(deckPool);
+        setTargetWordsItems(pickRandomTargetWords(deckPool, 6, currentExclude));
+        setTargetWordsSource("deck");
+        return;
+      }
+
+      // 3. Kullanıcının henüz destesi/kelimesi yoksa aktif CEFR seviyesine uygun havuzdan rastgele 6 kelime seç
+      const storedRawLevel =
+        (typeof window !== "undefined" ? localStorage.getItem("vocaship_target_level") : null) ||
+        activeLevel ||
+        "B1";
+      const levelPool = getLevelWordPool(storedRawLevel);
+      setTargetWordPool(levelPool);
+      setTargetWordsItems(pickRandomTargetWords(levelPool, 6, currentExclude));
+      setTargetWordsSource("level");
+    },
+    [
+      isExplicitStoryMode,
+      storyContext,
+      urlDeckId,
+      activeLevel,
+      language,
+      targetWordsItems,
+      normalizeStoryTargetWords,
+      loadAllUserDeckCardsPool,
+    ]
+  );
+
+  // İlk açılışta (ve kaynak/kullanıcı/seviye değiştiğinde) hedef kelimeleri dinamik yükle
+  const resolveDynamicRef = useRef(resolveDynamicTargetWords);
+  useEffect(() => {
+    resolveDynamicRef.current = resolveDynamicTargetWords;
+  }, [resolveDynamicTargetWords]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (cancelled) return;
+      await resolveDynamicRef.current(false, false);
+    })();
+    const unsubscribe = subscribeToActiveDeck(() => {
+      if (!cancelled) {
+        void resolveDynamicRef.current(false, false);
+      }
     });
-    return () => unsubscribe();
-  }, []);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [isExplicitStoryMode, storyContext, urlDeckId, user?.id, settingsLevel]);
+
+  const handleRefreshTargetWords = useCallback(async () => {
+    if (isRefreshingTargetWords) return;
+    setIsRefreshingTargetWords(true);
+    setSelectedTargetWord(null);
+
+    try {
+      const currentExclude = new Set(targetWordsItems.map((i) => i.word.toLowerCase()));
+      const uniquePoolCount = new Set(
+        targetWordPool.map((i) => i.word.toLowerCase())
+      ).size;
+
+      if (uniquePoolCount > 6) {
+        setTargetWordsItems(pickRandomTargetWords(targetWordPool, 6, currentExclude));
+      } else {
+        // Mevcut havuz 6 veya daha az kelime içeriyorsa kullanıcının diğer destelerine, o da yetmezse seviye havuzuna geç
+        await resolveDynamicTargetWords(true, true);
+      }
+
+      // 0/6 sayacını anında sıfırla
+      setTargetResetSnapshot({
+        dialogueCount: dialogueRef.current.length,
+        transcript: userTranscript.trim(),
+      });
+    } finally {
+      setIsRefreshingTargetWords(false);
+    }
+  }, [
+    isRefreshingTargetWords,
+    targetWordsItems,
+    targetWordPool,
+    resolveDynamicTargetWords,
+    userTranscript,
+  ]);
+
+  const getCachedWordMeaning = useCallback(
+    (item: SpeakingTargetWordItem): string | null => {
+      const activeUiLang = (language || "tr").trim().toLowerCase().slice(0, 2);
+      const cacheKey = `${activeUiLang}:${item.word.toLowerCase()}`;
+      if (wordMeaningCache[cacheKey]) return wordMeaningCache[cacheKey];
+
+      if (activeUiLang === "tr") {
+        const directTr = item.turkish_meaning || item.meanings?.tr || item.meaning || "";
+        if (directTr && !isPlaceholderTurkishMeaning(directTr, item.word)) {
+          return directTr;
+        }
+        return null;
+      }
+
+      if (activeUiLang === "en") {
+        const directEn = item.definition_en || item.meanings?.en || "";
+        if (directEn && directEn.toLowerCase() !== item.word.toLowerCase()) {
+          return directEn;
+        }
+        return null;
+      }
+
+      // Diğer dillerde (de, es, fr, it, ru) Türkçe karşılık gösterme; yalnızca dile özel anlam varsa dön
+      const localized = item.meanings?.[activeUiLang as "de" | "es" | "fr" | "it" | "ru"];
+      if (localized && localized.toLowerCase() !== item.word.toLowerCase()) {
+        return localized;
+      }
+      return null;
+    },
+    [language, wordMeaningCache]
+  );
+
+  const handleToggleTargetWordTooltip = useCallback(
+    async (item: SpeakingTargetWordItem) => {
+      const wordKey = item.word.toLowerCase();
+      if (selectedTargetWord?.toLowerCase() === wordKey) {
+        setSelectedTargetWord(null);
+        return;
+      }
+      setSelectedTargetWord(item.word);
+
+      const activeUiLang = (language || "tr").trim().toLowerCase().slice(0, 2);
+      const cacheKey = `${activeUiLang}:${wordKey}`;
+      const immediate = getCachedWordMeaning(item);
+      if (immediate) return;
+
+      setLoadingWordMeaningKey(cacheKey);
+      try {
+        const fetched = await fetchRealTurkishMeaning(item.word, API_BASE, activeUiLang);
+        if (fetched) {
+          setWordMeaningCache((prev) => ({ ...prev, [cacheKey]: fetched }));
+        }
+      } finally {
+        setLoadingWordMeaningKey((prev) => (prev === cacheKey ? null : prev));
+      }
+    },
+    [selectedTargetWord, language, getCachedWordMeaning]
+  );
+
+  const activeTooltipItem = useMemo(
+    () =>
+      selectedTargetWord
+        ? targetWordsItems.find(
+            (i) => i.word.toLowerCase() === selectedTargetWord.toLowerCase()
+          ) || null
+        : null,
+    [selectedTargetWord, targetWordsItems]
+  );
 
   // Metin görünümünde yeni mesaj geldiğinde en alta kaydır
   useEffect(() => {
@@ -3269,41 +3576,149 @@ function SpeakingContent() {
           </div>
         )}
 
-        {/* 🎯 Görünmez Kelime Avcısı (Kompakt Takip Şeridi) */}
-        {targetWordsList.length > 0 && (
-          <div
-            className={`w-full max-w-xl px-3 py-1.5 rounded-2xl border flex items-center justify-center flex-wrap gap-1.5 shadow-sm shrink-0 ${
-              isDark
-                ? "bg-slate-900/90 border-slate-800"
-                : "bg-[#f8fafc] border-slate-300"
-            }`}
-          >
-            <span
-              className={`text-[11px] font-bold mr-1 ${
-                isDark ? "text-amber-300" : "text-amber-800"
+        {/* 🎯 Görünmez Kelime Avcısı (Kompakt Takip Şeridi + Anlam Tooltip + Yenile Butonu) */}
+        {targetWordsItems.length > 0 && (
+          <div className="relative w-full max-w-2xl shrink-0">
+            {/* Tıklanan kelimenin anlam balonu */}
+            {activeTooltipItem && (
+              <div
+                role="tooltip"
+                data-testid="speaking-target-word-tooltip"
+                className={`mb-2 mx-auto max-w-md px-3.5 py-2 rounded-2xl border shadow-lg flex items-center justify-between gap-2 text-left animate-in fade-in duration-150 ${
+                  isDark
+                    ? "bg-slate-900/95 border-indigo-500/45 text-slate-100"
+                    : "bg-white border-indigo-300 text-slate-900"
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-extrabold">{activeTooltipItem.word}</span>
+                    <button
+                      type="button"
+                      onClick={() => speakSentencePreview(activeTooltipItem.word)}
+                      className={`p-0.5 rounded-full transition cursor-pointer ${
+                        isDark
+                          ? "text-indigo-300 hover:bg-indigo-500/20"
+                          : "text-indigo-700 hover:bg-indigo-100"
+                      }`}
+                      title={t("speak_listen_btn", "Dinle")}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <p
+                    className={`text-xs mt-0.5 leading-snug ${
+                      isDark ? "text-emerald-300" : "text-emerald-800"
+                    }`}
+                  >
+                    {(() => {
+                      const activeUiLang = (language || "tr").trim().toLowerCase().slice(0, 2);
+                      const cacheKey = `${activeUiLang}:${activeTooltipItem.word.toLowerCase()}`;
+                      const meaningText = getCachedWordMeaning(activeTooltipItem);
+                      if (meaningText) return meaningText;
+                      if (loadingWordMeaningKey === cacheKey) {
+                        return (
+                          <span className="inline-flex items-center gap-1 text-slate-400">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            {t("speak_target_meaning_loading", "Anlam yükleniyor...")}
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className={isDark ? "text-slate-400" : "text-slate-600"}>
+                          {t("speak_target_meaning_unavailable", "Anlam bulunamadı.")}
+                        </span>
+                      );
+                    })()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTargetWord(null)}
+                  className={`p-1 rounded-full shrink-0 cursor-pointer transition ${
+                    isDark
+                      ? "text-slate-400 hover:text-white hover:bg-slate-800"
+                      : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  }`}
+                  aria-label={t("close", "Kapat")}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div
+              data-testid="speaking-target-words-bar"
+              className={`w-full px-3 py-1.5 rounded-2xl border flex items-center justify-between gap-2 shadow-sm ${
+                isDark
+                  ? "bg-slate-900/90 border-slate-800"
+                  : "bg-[#f8fafc] border-slate-300"
               }`}
             >
-              🎯 {huntedTargetWords.size}/{targetWordsList.length}
-            </span>
-            {targetWordsList.map((word) => {
-              const isHunted = huntedTargetWords.has(word);
-              return (
+              <div className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1 justify-center">
                 <span
-                  key={word}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-all ${
-                    isHunted
-                      ? isDark
-                        ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
-                        : "bg-emerald-100 border-emerald-400 text-emerald-900"
-                      : isDark
-                      ? "bg-slate-950/80 border-slate-700/70 text-slate-300"
-                      : "bg-slate-100 border-slate-300 text-slate-800"
+                  data-testid="speaking-target-counter"
+                  title={
+                    targetWordsSource === "story"
+                      ? t("speak_target_source_story", "Hikâye")
+                      : targetWordsSource === "deck"
+                      ? t("speak_target_source_deck", "Deste")
+                      : `${t("speak_target_source_level", "Seviye")} ${activeLevel}`
+                  }
+                  className={`text-[11px] font-bold mr-1 shrink-0 ${
+                    isDark ? "text-amber-300" : "text-amber-800"
                   }`}
                 >
-                  {isHunted ? `✓ ${word}` : word}
+                  🎯 {huntedTargetWords.size}/{targetWordsItems.length}
                 </span>
-              );
-            })}
+                {targetWordsItems.map((item) => {
+                  const isHunted = huntedTargetWords.has(item.word);
+                  const isSelected =
+                    selectedTargetWord?.toLowerCase() === item.word.toLowerCase();
+                  return (
+                    <button
+                      key={item.word}
+                      type="button"
+                      onClick={() => void handleToggleTargetWordTooltip(item)}
+                      title={t("speak_target_word_tip", "Anlamını görmek için tıkla")}
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer active:scale-95 ${
+                        isHunted
+                          ? isDark
+                            ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                            : "bg-emerald-100 border-emerald-400 text-emerald-900"
+                          : isSelected
+                          ? isDark
+                            ? "bg-indigo-500/25 border-indigo-400 text-indigo-100 ring-1 ring-indigo-400/50"
+                            : "bg-indigo-100 border-indigo-400 text-indigo-950 ring-1 ring-indigo-300"
+                          : isDark
+                          ? "bg-slate-950/80 border-slate-700/70 text-slate-300 hover:border-indigo-400/60 hover:text-white"
+                          : "bg-slate-100 border-slate-300 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50"
+                      }`}
+                    >
+                      {isHunted ? `✓ ${item.word}` : item.word}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                data-testid="speaking-refresh-target-words-btn"
+                onClick={() => void handleRefreshTargetWords()}
+                disabled={isRefreshingTargetWords}
+                title={t("speak_refresh_target_words", "Kelimeleri Yenile (Yeni 6 kelime)")}
+                aria-label={t("speak_refresh_target_words", "Kelimeleri Yenile (Yeni 6 kelime)")}
+                className={`p-1.5 rounded-full border shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-50 ${
+                  isDark
+                    ? "bg-slate-950/80 border-slate-700/80 text-slate-300 hover:text-amber-300 hover:border-amber-400/50"
+                    : "bg-white border-slate-300 text-slate-700 hover:text-amber-700 hover:border-amber-400"
+                }`}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isRefreshingTargetWords ? "animate-spin" : ""}`}
+                />
+              </button>
+            </div>
           </div>
         )}
 
