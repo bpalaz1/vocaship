@@ -7,6 +7,7 @@ import { Clock, CheckCircle2, Sparkles, BookOpen, ArrowRight } from "lucide-reac
 import { useLanguage } from "../../context/LanguageContext";
 import {
   localizeStoryLevelBadge,
+  getCompactCefrBadge,
   localizeStoryReadTime,
   localizeStoryCategoryLabel,
   getLocalizedWordPreviewMeaning,
@@ -72,26 +73,28 @@ export default function StoryCoverCard({
         {/* Hafif degrade gölgelendirme */}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30 pointer-events-none" />
 
-        {/* Sol Üst: Seviye Rozeti */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md backdrop-blur-md bg-slate-900/90 text-indigo-300 border border-indigo-500/30 shadow-sm flex items-center gap-1">
-            {story.level?.startsWith("⭐") ? (
-              <span>{story.level}</span>
-            ) : (
-              <span>{localizeStoryLevelBadge(story, "B1", t)}</span>
-            )}
-          </span>
-          {story.isCareerCase && (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-600/90 text-white backdrop-blur-md shadow-sm">
-              {t("badge_case", "Vaka")}
+        {/* Üst Rozet Şeridi: Çakışmasız flex justify-between */}
+        <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 z-10 min-w-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <span
+              title={localizeStoryLevelBadge(story, "B1", t)}
+              className="text-[10px] font-bold px-2 py-0.5 rounded-md backdrop-blur-md bg-slate-900/90 text-indigo-300 border border-indigo-500/30 shadow-sm flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              {story.level?.startsWith("⭐") ? (
+                <span>{story.level}</span>
+              ) : (
+                <span>{getCompactCefrBadge(story, "B1-B2")}</span>
+              )}
             </span>
-          )}
-        </div>
+            {story.isCareerCase && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-600/90 text-white backdrop-blur-md shadow-sm whitespace-nowrap shrink-0">
+                {t("badge_case", "Vaka")}
+              </span>
+            )}
+          </div>
 
-        {/* Sağ Üst: Okuma Süresi */}
-        <div className="absolute top-2.5 right-2.5 z-10">
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md backdrop-blur-md bg-black/60 text-slate-300 border border-white/10 flex items-center gap-1 shadow-sm">
-            <Clock className="w-3 h-3 text-amber-400" />
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md backdrop-blur-md bg-black/60 text-slate-300 border border-white/10 flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0">
+            <Clock className="w-3 h-3 text-amber-400 shrink-0" />
             <span>{localizeStoryReadTime(story.readTime, tier, t)}</span>
           </span>
         </div>

@@ -13,6 +13,7 @@ import { autoAssignCover, autoAssignGradient } from "../../utils/autoCover";
 import StoryVectorCover from "./StoryVectorCover";
 import {
   localizeStoryLevelBadge,
+  getCompactCefrBadge,
   localizeStoryReadTime,
   localizeStoryCategoryLabel,
   getLocalizedWordPreviewMeaning,
@@ -105,51 +106,53 @@ function StoryCard({
         {/* Görsel Üzeri Hafif Karartma */}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-black/20 pointer-events-none" />
 
-        {/* Sol Üst: Seviye Rozeti */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-20">
-          <span
-            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md backdrop-blur-sm shadow-sm ${
-              isUserStory
-                ? "bg-amber-500/90 text-slate-950 border border-amber-300 font-bold"
-                : "bg-slate-900/90 text-indigo-300 border border-slate-700/80"
-            }`}
-          >
-            {localizeStoryLevelBadge(story, "B1", t)}
-          </span>
-          {isUserStory && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-600/90 text-white backdrop-blur-sm shadow-sm">
-              ✨ {t("badge_custom", "Özel")}
-            </span>
-          )}
-          {story.isCareerCase && !isUserStory && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-violet-600/90 text-white backdrop-blur-sm shadow-sm">
-              {t("badge_case", "Vaka")}
-            </span>
-          )}
-        </div>
-
-        {/* Sağ Üst: Süre veya Silme Butonu */}
-        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-          {onDelete && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              title={t("delete_story_tooltip", "Hikayeyi Kütüphanemden Sil")}
-              className="p-1 rounded-md bg-slate-950/80 hover:bg-rose-600 text-slate-400 hover:text-white transition shadow-sm cursor-pointer"
+        {/* Üst Rozet Şeridi: Çakışmasız flex justify-between */}
+        <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 z-20 min-w-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <span
+              title={localizeStoryLevelBadge(story, "B1", t)}
+              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md backdrop-blur-sm shadow-sm whitespace-nowrap shrink-0 ${
+                isUserStory
+                  ? "bg-amber-500/90 text-slate-950 border border-amber-300 font-bold"
+                  : "bg-slate-900/90 text-indigo-300 border border-slate-700/80"
+              }`}
             >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/90 text-slate-200 border border-slate-700/80 backdrop-blur-sm text-[10px] font-medium shadow-sm">
-            <Clock className="w-3 h-3 text-amber-400" />
-            <span>
-              {localizeStoryReadTime(story.readTime, tier, t)} • {story.wordCount || 150}{" "}
-              {t("unit_words_short", "k")}
+              {getCompactCefrBadge(story, "B1-B2")}
             </span>
+            {isUserStory && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-purple-600/90 text-white backdrop-blur-sm shadow-sm whitespace-nowrap shrink-0">
+                ✨ {t("badge_custom", "Özel")}
+              </span>
+            )}
+            {story.isCareerCase && !isUserStory && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-600/90 text-white backdrop-blur-sm shadow-sm whitespace-nowrap shrink-0">
+                {t("badge_case", "Vaka")}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {onDelete && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                title={t("delete_story_tooltip", "Hikayeyi Kütüphanemden Sil")}
+                className="p-1 rounded-md bg-slate-950/80 hover:bg-rose-600 text-slate-400 hover:text-white transition shadow-sm cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/90 text-slate-200 border border-slate-700/80 backdrop-blur-sm text-[10px] font-medium shadow-sm whitespace-nowrap shrink-0">
+              <Clock className="w-3 h-3 text-amber-400 shrink-0" />
+              <span>
+                {localizeStoryReadTime(story.readTime, tier, t)} • {story.wordCount || 150}{" "}
+                {t("unit_words_short", "k")}
+              </span>
+            </div>
           </div>
         </div>
 

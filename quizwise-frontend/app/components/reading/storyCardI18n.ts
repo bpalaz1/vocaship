@@ -146,6 +146,20 @@ export function localizeStoryLevelBadge(
   return raw;
 }
 
+export function getCompactCefrBadge(
+  story: { cefr?: string | null; level?: string | null } | null | undefined,
+  fallback = "B1"
+): string {
+  const raw = String(story?.cefr || story?.level || "").trim().toUpperCase();
+  if (!raw) return fallback;
+  const codeMatch = raw.match(/^(A1-A2|B1-B2|C1-C2|A1|A2|B1|B2|C1|C2)\b/i);
+  if (codeMatch) return codeMatch[1].toUpperCase();
+  if (raw === "A") return "A1-A2";
+  if (raw === "B") return "B1-B2";
+  if (raw === "C") return "C1-C2";
+  return raw.slice(0, 8);
+}
+
 export function localizeStoryReadTime(
   rawReadTime: string | undefined | null,
   tier: "A" | "B" | "C",
