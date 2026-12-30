@@ -106,6 +106,43 @@ def _is_clean_for_dictionary_cache(
     return _is_valid_translation_for_lang(translation, word, target_lang, native_lang)
 
 
+def _generate_stem_candidates(word: str) -> list[str]:
+    """Basit İngilizce çoğul/çekim kökü tahminleri (boxes -> box, studied -> study, playing -> play)."""
+    w = _normalize_word(word)
+    if not w or " " in w or len(w) < 4 or not re.match(r"^[a-z]+$", w):
+        return []
+    candidates: list[str] = []
+
+    def _add(cand: str) -> None:
+        if len(cand) >= 2 and cand != w and cand not in candidates:
+            candidates.append(cand)
+
+    if w.endswith("ies") and len(w) > 4:
+        _add(w[:-3] + "y")
+    if w.endswith("ves") and len(w) > 4:
+        _add(w[:-3] + "f")
+        _add(w[:-3] + "fe")
+    if w.endswith("es") and len(w) > 3:
+        _add(w[:-2])
+    if w.endswith("s") and not w.endswith("ss") and len(w) > 3:
+        _add(w[:-1])
+    if w.endswith("ied") and len(w) > 4:
+        _add(w[:-3] + "y")
+    if w.endswith("ed") and len(w) > 4:
+        base = w[:-2]
+        _add(base)
+        _add(w[:-1])  # loved -> love
+        if len(base) >= 3 and base[-1] == base[-2]:
+            _add(base[:-1])  # stopped -> stop
+    if w.endswith("ing") and len(w) > 5:
+        base = w[:-3]
+        _add(base)
+        _add(base + "e")  # making -> make
+        if len(base) >= 3 and base[-1] == base[-2]:
+            _add(base[:-1])  # running -> run
+    return candidates
+
+
 def lookup_dictionary_cache(
     db: Any,
     word: str,
@@ -113,7 +150,8 @@ def lookup_dictionary_cache(
     native_lang: str = "tr",
     context_key: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Supabase ortak dictionary_cache tablosundan (word, target_lang, native_lang, context_key) okur."""
+    """Supabase ortak dictionary_cache tablosundan (word, target_lang, native_lang, context_key) okur.
+    Tam eşleşme bulunamazsa basit kök tahminlerini (boxes -> box) tek sorguda kontrol eder."""
     if db is None or isinstance(db, LocalDatabaseClient):
         return None
     norm_word = _normalize_word(word)
@@ -122,6 +160,26 @@ def lookup_dictionary_cache(
     ctx = _normalize_context_key(context_key)
     if not norm_word:
         return None
+
+    def _row_to_resp(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        trans = (row.get("translation") or "").strip()
+        if not _is_clean_for_dictionary_cache(trans, norm_word, t_lang, n_lang):
+            return None
+        return _build_response(
+            word=norm_word,
+            target_lang=t_lang,
+            native_lang=n_lang,
+            phonetic=row.get("phonetic") or "",
+            translation=trans,
+            definition=row.get("definition") or "",
+            part_of_speech=row.get("part_of_speech") or "",
+            example_target=row.get("example_target") or "",
+            example_native=row.get("example_native") or "",
+            notes=row.get("notes") or "",
+            source=row.get("source") or "dictionary_cache",
+            saved_to_cache=True,
+            cached=True,
+        )
 
     try:
         candidates = [ctx] if ctx == "" else [ctx, ""]
@@ -137,27 +195,34 @@ def lookup_dictionary_cache(
                 .execute()
             )
             rows = res.data or []
-            if not rows:
-                continue
-            row = rows[0]
-            trans = (row.get("translation") or "").strip()
-            if not _is_clean_for_dictionary_cache(trans, norm_word, t_lang, n_lang):
-                continue
-            return _build_response(
-                word=norm_word,
-                target_lang=t_lang,
-                native_lang=n_lang,
-                phonetic=row.get("phonetic") or "",
-                translation=trans,
-                definition=row.get("definition") or "",
-                part_of_speech=row.get("part_of_speech") or "",
-                example_target=row.get("example_target") or "",
-                example_native=row.get("example_native") or "",
-                notes=row.get("notes") or "",
-                source=row.get("source") or "dictionary_cache",
-                saved_to_cache=True,
-                cached=True,
-            )
+            if rows:
+                built = _row_to_resp(rows[0])
+                if built:
+                    return built
+
+        # Basit çoğul/çekimli kelime kökü araması (ör. boxes -> box, studied -> study)
+        if t_lang == "en":
+            stems = _generate_stem_candidates(norm_word)
+            if stems:
+                s_res = (
+                    db.table("dictionary_cache")
+                    .select("*")
+                    .in_("word", stems)
+                    .eq("target_lang", t_lang)
+                    .eq("native_lang", n_lang)
+                    .eq("context_key", "")
+                    .limit(len(stems))
+                    .execute()
+                )
+                rows_by_word = {
+                    str(r.get("word") or "").strip().lower(): r
+                    for r in (s_res.data or [])
+                }
+                for st in stems:
+                    if st in rows_by_word:
+                        built = _row_to_resp(rows_by_word[st])
+                        if built:
+                            return built
     except Exception as exc:
         logger.debug("[Dictionary Cache Lookup] skipped: %s", exc)
     return None
