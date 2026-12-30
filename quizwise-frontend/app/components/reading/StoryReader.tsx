@@ -13,7 +13,6 @@ import {
 } from "./storyCardI18n";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
-import { useUserStories } from "../../context/UserStoriesContext";
 import { getReadingProgressKey } from "../../utils/readingStorage";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useRouter } from "next/navigation";
@@ -21,7 +20,6 @@ import {
     Sparkles,
     CheckCircle,
     ArrowLeft,
-    Bookmark,
     BookmarkCheck,
     Share2,
     HelpCircle,
@@ -223,10 +221,6 @@ export default function StoryReader({
     const { t, language } = useLanguage();
     const router = useRouter();
 
-    // Kullanıcı Hikayeleri Kaydetme & Toast
-    const { userStories, saveUserStory, deleteUserStory, isStorySaved } = useUserStories();
-    const [showSaveToast, setShowSaveToast] = useState(false);
-    const isSaved = isStorySaved(story.id || story.title);
     const rootRef = useRef<HTMLDivElement>(null);
     const [coverImgError, setCoverImgError] = useState(false);
 
@@ -244,37 +238,6 @@ export default function StoryReader({
             parent = parent.parentElement;
         }
     }, [story.id, story.title]);
-
-    const handleToggleBookmark = () => {
-        const targetId = (story.id || "").trim().toLowerCase();
-        const targetTitle = (story.title || "").trim().toLowerCase();
-        const existing = userStories.find(
-            (s) =>
-                (targetId && s.id.toLowerCase() === targetId) ||
-                (targetTitle && s.title.toLowerCase() === targetTitle)
-        );
-        if (existing) {
-            deleteUserStory(existing.id);
-            setShowSaveToast(false);
-            return;
-        }
-        saveUserStory({
-            id: story.id,
-            title: story.title,
-            level: story.level,
-            topic: story.topic || "Özel Okuma",
-            content: story.content,
-            coverImage: story.coverImage,
-            wordCount: story.wordCount,
-            target_vocabulary: story.target_vocabulary,
-            comprehension_questions: story.comprehension_questions,
-            isUserStory: true,
-        });
-        setShowSaveToast(true);
-        setTimeout(() => {
-            setShowSaveToast(false);
-        }, 3200);
-    };
 
     // 1. DUAL-READER GÖRÜNÜM STATE'İ VE ANAHTARI ('book' | 'focus')
     const [readerMode, setReaderMode] = useState<ReaderViewMode>(() => {
@@ -1445,14 +1408,6 @@ export default function StoryReader({
             ref={rootRef}
             className="w-full max-w-4xl mx-auto space-y-5 pb-36 animate-in fade-in duration-200 relative"
         >
-            {/* Yeşil Bildirim (Toast) */}
-            {showSaveToast && (
-                <div className="fixed top-20 right-6 z-50 flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-emerald-600 text-white shadow-2xl shadow-emerald-950/60 border border-emerald-400/40 animate-in fade-in slide-in-from-top-4 duration-300 font-bold text-xs sm:text-sm">
-                    <CheckCircle className="w-5 h-5 text-emerald-100 animate-pulse" />
-                    <span>{t("story_added_lib", "Hikaye Kütüphanenize Eklendi!")}</span>
-                </div>
-            )}
-
             {/* SİNEMATİK HERO KAPAK FOTOĞRAFI */}
             <div
                 data-testid="story-reader-hero-cover"
@@ -1747,23 +1702,6 @@ export default function StoryReader({
                     >
                         <Mic className="w-3.5 h-3.5 text-violet-200" />
                         <span className="hidden sm:inline">🎙️ {t("read_debate_btn", "{name} ile Tartış", { name: activeVoiceName })}</span>
-                    </button>
-
-                    {/* Yer İmi (Bookmark) Butonu */}
-                    <button
-                        type="button"
-                        onClick={handleToggleBookmark}
-                        aria-pressed={isSaved}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer active:scale-95 whitespace-nowrap shrink-0 ${isSaved
-                                ? "bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/50 hover:bg-amber-500/30"
-                                : "bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 hover:border-amber-400/40"
-                            }`}
-                        title={isSaved ? t("read_saved_tip", "Kayıtlı hikayelerden kaldırmak için tıklayın") : t("read_save_tip", "Bu hikayeyi kayıtlı hikayelerinize ekleyin")}
-                    >
-                        <Bookmark
-                            className={`w-3.5 h-3.5 shrink-0 ${isSaved ? "text-amber-600 dark:text-amber-400 fill-current" : "text-slate-300"}`}
-                        />
-                        <span>{isSaved ? t("read_saved_badge", "Kaydedildi") : t("read_save_btn", "Yer İmi")}</span>
                     </button>
 
                     {/* Paylaş Butonu (Minimalist İkon) */}
