@@ -302,24 +302,33 @@ function SingleFlashcard({
           : "bg-slate-900/80 border-slate-800 hover:border-indigo-500/50 hover:bg-slate-900/95 hover:-translate-y-0.5"
       }`}
     >
-      {/* Üst Kısım: Düzenli 2 Satırlı Yapı (Uzun buton metinleri fonetik rozetinin üzerine binmez) */}
+      {/* Üst Kısım: Düzenli 2 Satırlı Yapı (Uzun kelimeler asla kesilmez) */}
       <div className="flex flex-col gap-2 mb-3">
-        {/* Satır 1: Kelime & Ses + Sağda Desteye Ekle Butonu (Tek satır, sarma yok) */}
-        <div className="flex items-center justify-between gap-2 flex-nowrap min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <h4 className="text-base sm:text-lg font-black text-white group-hover:text-indigo-200 transition tracking-wide truncate min-w-0">
-              {item.word}
-            </h4>
+        {/* Satır 1: Kelime & Ses İkonu (Tam genişlik, kırpma yok) */}
+        <div className="flex items-start gap-1.5 min-w-0">
+          <h4 className="text-base sm:text-[17px] font-bold text-white group-hover:text-indigo-200 transition tracking-wide break-words leading-snug min-w-0 flex-1">
+            {item.word}
+          </h4>
 
-            <button
-              type="button"
-              onClick={handleSpeak}
-              title={t("listen_pronunciation", "Telaffuzu Dinle")}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-600/20 transition cursor-pointer active:scale-95 shrink-0"
-            >
-              <Volume2 className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSpeak}
+            title={t("listen_pronunciation", "Telaffuzu Dinle")}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-600/20 transition cursor-pointer active:scale-95 shrink-0"
+          >
+            <Volume2 className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Satır 2: Fonetik Rozeti + Kompakt Desteye Ekle Butonu */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {item.phonetic ? (
+            <span className="w-fit text-xs text-indigo-300 font-mono bg-indigo-500/15 px-2.5 py-0.5 rounded-md border border-indigo-500/25">
+              {item.phonetic}
+            </span>
+          ) : (
+            <span />
+          )}
 
           <button
             type="button"
@@ -345,13 +354,6 @@ function SingleFlashcard({
             )}
           </button>
         </div>
-
-        {/* Satır 2: Fonetik Rozeti (Ayrı satırda, asla çakışmaz) */}
-        {item.phonetic && (
-          <span className="w-fit text-xs text-indigo-300 font-mono bg-indigo-500/15 px-2.5 py-0.5 rounded-md border border-indigo-500/25">
-            {item.phonetic}
-          </span>
-        )}
       </div>
 
       {/* Alt Kısım: Gizli / Açılır Anlam & Örnek Cümle */}
@@ -383,10 +385,10 @@ function SingleFlashcard({
                   e.stopPropagation();
                   setIsRevealed(false);
                 }}
-                className="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1 transition px-1.5 py-0.5 rounded hover:bg-slate-800"
+                className="text-[11px] text-slate-500 hover:text-slate-300 flex items-center gap-1 transition px-1.5 py-0.5 rounded hover:bg-slate-800 whitespace-nowrap shrink-0"
                 title={t("hide_meaning", "Anlamı Gizle")}
               >
-                <EyeOff className="w-3 h-3" />
+                <EyeOff className="w-3 h-3 shrink-0" />
                 <span>{t("hide_meaning", "Gizle")}</span>
               </button>
             </div>
