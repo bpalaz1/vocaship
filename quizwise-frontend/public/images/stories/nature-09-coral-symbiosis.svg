@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Symbiotic Splendor of Coral Reefs">
+  <defs>
+    <linearGradient id="g_nature_09_coral_symbiosis" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#be123c"/>
+      <stop offset="55%" stop-color="#881337"/>
+      <stop offset="100%" stop-color="#1f0711"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_nature_09_coral_symbiosis)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#fda4af" stroke-width="1.5" opacity="0.22"/>
+               <path d="M0 390 L800 320 V500 H0 Z" fill="#1f0711" opacity="0.48"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fda4af" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M400 318 V238 M400 268 L360 228 V192 M400 256 L440 218 V186 M360 228 L334 218 M440 218 L466 208" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="360" cy="188" r="7" fill="#fda4af"/><circle cx="440" cy="182" r="7" fill="#fda4af"/><circle cx="400" cy="232" r="7" fill="#fda4af"/>
+</svg>

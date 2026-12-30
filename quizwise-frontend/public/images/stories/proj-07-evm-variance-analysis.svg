@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="EVM Cost and Schedule Variance Analysis">
+  <defs>
+    <linearGradient id="g_proj_07_evm_variance_analysis" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_proj_07_evm_variance_analysis)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#334155" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#020617" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#38bdf8" stroke-width="1.8" stroke-opacity="0.42"/>
+  <rect x="332" y="264" width="26" height="44" rx="4" fill="#38bdf8" opacity="0.65"/><rect x="372" y="232" width="26" height="76" rx="4" stroke="#f8fafc" fill="none" stroke-width="4"/><rect x="412" y="200" width="26" height="108" rx="4" fill="#38bdf8" opacity="0.9"/><rect x="452" y="172" width="26" height="136" rx="4" stroke="#f8fafc" fill="none" stroke-width="4"/>
+</svg>

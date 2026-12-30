@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Corporate High-Yield Deposit and Cash Yield">
+  <defs>
+    <linearGradient id="g_fin_05_high_yield_deposit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_fin_05_high_yield_deposit)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#334155" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#020617" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#38bdf8" stroke-width="1.8" stroke-opacity="0.42"/>
+  <polygon points="354,284 446,284 432,248 368,248" stroke="#f8fafc" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="322,316 402,316 390,284 334,284" fill="#38bdf8" opacity="0.85"/><polygon points="398,316 478,316 466,284 410,284" stroke="#f8fafc" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

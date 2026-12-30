@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Antikythera Mechanism: Ancient Clockwork of the Cosmos">
+  <defs>
+    <linearGradient id="g_arch_11_antikythera_mechanism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="55%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_arch_11_antikythera_mechanism)"/>
+  <path d="M0 350 Q 220 270, 420 350 T 800 320 V500 H0 Z" fill="#1c1917" opacity="0.55"/>
+               <line x1="0" y1="86" x2="800" y2="86" stroke="#fcd34d" stroke-width="1" opacity="0.16"/>
+               <line x1="0" y1="414" x2="800" y2="414" stroke="#fcd34d" stroke-width="1" opacity="0.16"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fcd34d" stroke-width="1.8" stroke-opacity="0.42"/>
+  <circle cx="378" cy="236" r="34" stroke="#fffbeb" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="378" cy="236" r="12" fill="#fcd34d"/><circle cx="436" cy="278" r="24" stroke="#fcd34d" fill="none" stroke-width="4.5"/><circle cx="436" cy="278" r="8" fill="#fffbeb"/><path d="M378 190 V200 M378 272 V282 M332 236 H342 M414 236 H424" stroke="#fffbeb" stroke-width="5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Interim Payment Certificate Verification">
+  <defs>
+    <linearGradient id="g_proj_09_interim_payment_certificate" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c2410c"/>
+      <stop offset="55%" stop-color="#7c2d12"/>
+      <stop offset="100%" stop-color="#1c0d07"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_proj_09_interim_payment_certificate)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#7c2d12" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#1c0d07" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fdba74" stroke-width="1.8" stroke-opacity="0.42"/>
+  <polygon points="342,202 458,202 478,286 322,286" stroke="#fff7ed" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="382" y1="202" x2="372" y2="286" stroke="#fdba74" stroke-width="3"/><line x1="418" y1="202" x2="428" y2="286" stroke="#fdba74" stroke-width="3"/><line x1="332" y1="244" x2="468" y2="244" stroke="#fdba74" stroke-width="3"/><line x1="400" y1="286" x2="400" y2="316" stroke="#fff7ed" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Preoperative Informed Consent for Laparoscopic Cholecystectomy">
+  <defs>
+    <linearGradient id="g_med_08_informed_consent_surgery" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_med_08_informed_consent_surgery)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#1e3a8a" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#0f172a" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#93c5fd" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M400 170 L466 196 V246 C466 286 436 312 400 326 C364 312 334 286 334 246 V196 Z" stroke="#eff6ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="374,248 394,268 430,228" stroke="#93c5fd" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

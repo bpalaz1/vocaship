@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Riddle of the Forged Masterpiece">
+  <defs>
+    <linearGradient id="g_sci_phil_09" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="55%" stop-color="#134e4a"/>
+      <stop offset="100%" stop-color="#042f2e"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_sci_phil_09)"/>
+  <polygon points="0,360 320,250 580,340 800,260 800,500 0,500" fill="#042f2e" opacity="0.52"/>
+               <rect x="0" y="0" width="800" height="500" fill="#5eead4" opacity="0.04"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#5eead4" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M400 176 C456 176 486 210 486 244 C486 266 468 272 452 272 H434 C422 272 418 282 422 296 C426 312 414 322 396 322 C344 322 314 286 314 244 C314 202 350 176 400 176 Z" stroke="#f0fdfa" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="358" cy="232" r="9" fill="#5eead4"/><circle cx="390" cy="206" r="9" fill="#f0fdfa"/><circle cx="428" cy="214" r="9" fill="#5eead4" opacity="0.75"/><circle cx="450" cy="244" r="9" fill="#f0fdfa" opacity="0.8"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Debt Covenant Violation Warning and Waiver Request">
+  <defs>
+    <linearGradient id="g_fin_07_debt_covenants_violation" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a16207"/>
+      <stop offset="55%" stop-color="#713f12"/>
+      <stop offset="100%" stop-color="#1a1407"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_fin_07_debt_covenants_violation)"/>
+  <polygon points="0,360 320,250 580,340 800,260 800,500 0,500" fill="#1a1407" opacity="0.52"/>
+               <rect x="0" y="0" width="800" height="500" fill="#fde047" opacity="0.04"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fde047" stroke-width="1.8" stroke-opacity="0.42"/>
+  <rect x="326" y="222" width="44" height="94" stroke="#fefce8" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="378" y="176" width="52" height="140" stroke="#fde047" fill="none" stroke-width="4.5"/><rect x="438" y="206" width="42" height="110" stroke="#fefce8" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

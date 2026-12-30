@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Phytohormone Whispers: The Chemical Defense Networks of Acacias">
+  <defs>
+    <linearGradient id="g_nature_12_acacia_chemical_defense" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0369a1"/>
+      <stop offset="55%" stop-color="#0c4a6e"/>
+      <stop offset="100%" stop-color="#082f49"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_nature_12_acacia_chemical_defense)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#7dd3fc" stroke-width="1.5" opacity="0.22"/>
+               <path d="M0 390 L800 320 V500 H0 Z" fill="#082f49" opacity="0.48"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#7dd3fc" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M400 318 V238" stroke="#f0f9ff" stroke-width="8" stroke-linecap="round"/><path d="M400 282 L358 318 M400 282 L442 318" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round"/><path d="M400 172 C354 172 332 204 344 234 C330 250 344 274 374 268 H426 C456 274 470 250 456 234 C468 204 446 172 400 172 Z" stroke="#f0f9ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

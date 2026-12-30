@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Photo 51 and the Molecular Architecture of the Double Helix">
+  <defs>
+    <linearGradient id="g_arch_15_photo_51_dna" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6d28d9"/>
+      <stop offset="55%" stop-color="#4c1d95"/>
+      <stop offset="100%" stop-color="#140b2d"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_arch_15_photo_51_dna)"/>
+  <polygon points="0,360 320,250 580,340 800,260 800,500 0,500" fill="#140b2d" opacity="0.52"/>
+               <rect x="0" y="0" width="800" height="500" fill="#c4b5fd" opacity="0.04"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#c4b5fd" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M356 172 C444 206 356 244 444 278 C424 294 388 308 356 320" stroke="#f5f3ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M444 172 C356 206 444 244 356 278 C376 294 412 308 444 320" stroke="#c4b5fd" fill="none" stroke-width="4.5" stroke-linecap="round"/><line x1="376" y1="196" x2="424" y2="196" stroke="#f5f3ff" stroke-width="3"/><line x1="376" y1="246" x2="424" y2="246" stroke="#f5f3ff" stroke-width="3"/><line x1="376" y1="294" x2="424" y2="294" stroke="#f5f3ff" stroke-width="3"/>
+</svg>

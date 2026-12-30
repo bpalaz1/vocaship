@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Trick of the Trojan Horse">
+  <defs>
+    <linearGradient id="g_myth_02_trojan_horse" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#be123c"/>
+      <stop offset="55%" stop-color="#881337"/>
+      <stop offset="100%" stop-color="#1f0711"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_myth_02_trojan_horse)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#fda4af" stroke-width="1.5" opacity="0.22"/>
+               <path d="M0 390 L800 320 V500 H0 Z" fill="#1f0711" opacity="0.48"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fda4af" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M400 170 L466 196 V246 C466 286 436 312 400 326 C364 312 334 286 334 246 V196 Z" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="374,248 394,268 430,228" stroke="#fda4af" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

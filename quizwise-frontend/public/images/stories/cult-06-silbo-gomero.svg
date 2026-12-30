@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Silbo Gomero: The Whistled Language of the Ravines">
+  <defs>
+    <linearGradient id="g_cult_06_silbo_gomero" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="55%" stop-color="#134e4a"/>
+      <stop offset="100%" stop-color="#042f2e"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_cult_06_silbo_gomero)"/>
+  <polygon points="0,360 320,250 580,340 800,260 800,500 0,500" fill="#042f2e" opacity="0.52"/>
+               <rect x="0" y="0" width="800" height="500" fill="#5eead4" opacity="0.04"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#5eead4" stroke-width="1.8" stroke-opacity="0.42"/>
+  <line x1="324" y1="245" x2="324" y2="245" stroke="#f0fdfa" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="340" y1="224" x2="340" y2="266" stroke="#5eead4" stroke-width="6" stroke-linecap="round"/><line x1="364" y1="194" x2="364" y2="296" stroke="#f0fdfa" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="388" y1="212" x2="388" y2="278" stroke="#5eead4" stroke-width="6" stroke-linecap="round"/><line x1="412" y1="176" x2="412" y2="314" stroke="#f0fdfa" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="436" y1="208" x2="436" y2="282" stroke="#5eead4" stroke-width="6" stroke-linecap="round"/><line x1="460" y1="228" x2="460" y2="262" stroke="#f0fdfa" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

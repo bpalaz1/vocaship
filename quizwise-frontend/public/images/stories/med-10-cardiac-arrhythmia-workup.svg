@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Diagnostic Workup of Paroxysmal Atrial Fibrillation">
+  <defs>
+    <linearGradient id="g_med_10_cardiac_arrhythmia_workup" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="55%" stop-color="#134e4a"/>
+      <stop offset="100%" stop-color="#042f2e"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_med_10_cardiac_arrhythmia_workup)"/>
+  <polygon points="0,360 320,250 580,340 800,260 800,500 0,500" fill="#042f2e" opacity="0.52"/>
+               <rect x="0" y="0" width="800" height="500" fill="#5eead4" opacity="0.04"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#5eead4" stroke-width="1.8" stroke-opacity="0.42"/>
+  <polyline points="300,248 352,248 370,210 392,296 414,190 434,268 450,248 500,248" stroke="#5eead4" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><rect x="314" y="176" width="172" height="142" rx="20" stroke="#f0fdfa" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+</svg>

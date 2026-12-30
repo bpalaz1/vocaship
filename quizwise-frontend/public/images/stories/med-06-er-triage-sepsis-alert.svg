@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Emergency Department Triage and Sepsis Protocol">
+  <defs>
+    <linearGradient id="g_med_06_er_triage_sepsis_alert" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_med_06_er_triage_sepsis_alert)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#1e3a8a" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#0f172a" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#93c5fd" stroke-width="1.8" stroke-opacity="0.42"/>
+  <rect x="382" y="178" width="36" height="134" rx="8" stroke="#eff6ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="333" y="227" width="134" height="36" rx="8" stroke="#93c5fd" fill="none" stroke-width="4.5"/>
+</svg>

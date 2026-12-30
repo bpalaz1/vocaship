@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Waggle Dance of the Honeybees">
+  <defs>
+    <linearGradient id="g_nature_04_honeybee_dance" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#be123c"/>
+      <stop offset="55%" stop-color="#881337"/>
+      <stop offset="100%" stop-color="#1f0711"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_nature_04_honeybee_dance)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#fda4af" stroke-width="1.5" opacity="0.22"/>
+               <path d="M0 390 L800 320 V500 H0 Z" fill="#1f0711" opacity="0.48"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fda4af" stroke-width="1.8" stroke-opacity="0.42"/>
+  <polygon points="400,174 432,192 432,228 400,246 368,228 368,192" stroke="#fda4af" fill="none" stroke-width="4.5"/><polygon points="366,232 398,250 398,286 366,304 334,286 334,250" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="434,232 466,250 466,286 434,304 402,286 402,250" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Bioethics: Patient Autonomy and the Withdrawal of Life-Sustaining Treatment">
+  <defs>
+    <linearGradient id="g_med_15_bioethics_autonomy_end_of_life" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4338ca"/>
+      <stop offset="55%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#0e0d24"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_med_15_bioethics_autonomy_end_of_life)"/>
+  <path d="M0 350 Q 220 270, 420 350 T 800 320 V500 H0 Z" fill="#0e0d24" opacity="0.55"/>
+               <line x1="0" y1="86" x2="800" y2="86" stroke="#a5b4fc" stroke-width="1" opacity="0.16"/>
+               <line x1="0" y1="414" x2="800" y2="414" stroke="#a5b4fc" stroke-width="1" opacity="0.16"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#a5b4fc" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M398 314 C336 286 334 210 400 172 C466 210 464 286 398 314 Z" stroke="#eef2ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="400" y1="186" x2="400" y2="314" stroke="#a5b4fc" stroke-width="4"/><path d="M400 232 L428 214 M400 264 L372 246" stroke="#a5b4fc" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

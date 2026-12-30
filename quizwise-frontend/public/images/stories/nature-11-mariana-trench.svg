@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Bioluminescent Mysteries of the Mariana Trench">
+  <defs>
+    <linearGradient id="g_nature_11_mariana_trench" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_nature_11_mariana_trench)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#334155" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#020617" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#38bdf8" stroke-width="1.8" stroke-opacity="0.42"/>
+  <circle cx="400" cy="245" r="26" fill="#38bdf8" opacity="0.9"/><path d="M352 245 A48 48 0 0 1 448 245" stroke="#f8fafc" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M320 245 A80 80 0 0 1 480 245" stroke="#38bdf8" fill="none" stroke-width="3.5" opacity="0.7"/><line x1="320" y1="292" x2="480" y2="292" stroke="#f8fafc" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

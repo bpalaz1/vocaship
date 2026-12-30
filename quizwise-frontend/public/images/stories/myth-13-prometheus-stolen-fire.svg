@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Prometheus and the Stolen Spark of Fire">
+  <defs>
+    <linearGradient id="g_myth_13_prometheus_stolen_fire" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c2410c"/>
+      <stop offset="55%" stop-color="#7c2d12"/>
+      <stop offset="100%" stop-color="#1c0d07"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_myth_13_prometheus_stolen_fire)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#7c2d12" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#1c0d07" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fdba74" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M400 166 C428 202 456 226 456 266 A56 56 0 0 1 344 266 C344 236 364 218 378 202 C380 220 392 224 396 212 C400 198 394 182 400 166 Z" stroke="#fff7ed" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M400 242 C416 262 422 276 418 292 C414 304 406 310 400 310 C390 310 380 298 382 282 C384 266 394 256 400 242 Z" fill="#fdba74" opacity="0.88"/>
+</svg>

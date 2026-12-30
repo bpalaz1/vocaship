@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Trial of Cybernetic Memory Erasure">
+  <defs>
+    <linearGradient id="g_sci_phil_13" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0369a1"/>
+      <stop offset="55%" stop-color="#0c4a6e"/>
+      <stop offset="100%" stop-color="#082f49"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_sci_phil_13)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#7dd3fc" stroke-width="1.5" opacity="0.22"/>
+               <path d="M0 390 L800 320 V500 H0 Z" fill="#082f49" opacity="0.48"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#7dd3fc" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M400 182 V312" stroke="#7dd3fc" stroke-width="3" opacity="0.7"/><path d="M400 190 C372 174 338 196 342 224 C324 238 326 268 346 278 C346 306 376 320 400 304 C424 320 454 306 454 278 C474 268 476 238 458 224 C462 196 428 174 400 190 Z" stroke="#f0f9ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M362 228 Q380 238 394 226 M438 228 Q420 238 406 226 M360 272 Q382 260 395 276 M440 272 Q418 260 405 276" stroke="#7dd3fc" fill="none" stroke-width="3"/>
+</svg>

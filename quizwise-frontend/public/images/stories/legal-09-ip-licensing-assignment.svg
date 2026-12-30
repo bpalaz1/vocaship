@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Exclusive Intellectual Property Licensing and Assignment">
+  <defs>
+    <linearGradient id="g_legal_09_ip_licensing_assignment" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4338ca"/>
+      <stop offset="55%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#0e0d24"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_legal_09_ip_licensing_assignment)"/>
+  <path d="M0 350 Q 220 270, 420 350 T 800 320 V500 H0 Z" fill="#0e0d24" opacity="0.55"/>
+               <line x1="0" y1="86" x2="800" y2="86" stroke="#a5b4fc" stroke-width="1" opacity="0.16"/>
+               <line x1="0" y1="414" x2="800" y2="414" stroke="#a5b4fc" stroke-width="1" opacity="0.16"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#a5b4fc" stroke-width="1.8" stroke-opacity="0.42"/>
+  <rect x="354" y="200" width="92" height="92" rx="12" stroke="#eef2ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="378" y="224" width="44" height="44" rx="6" fill="#a5b4fc" opacity="0.85"/><path d="M372 178 V200 M400 178 V200 M428 178 V200 M372 292 V314 M400 292 V314 M428 292 V314 M332 218 H354 M332 246 H354 M332 274 H354 M446 218 H468 M446 246 H468 M446 274 H468" stroke="#eef2ff" stroke-width="4" stroke-linecap="round"/>
+</svg>

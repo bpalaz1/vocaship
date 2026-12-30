@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Olfactory Memory and Transgenerational Epigenetic Inheritance">
+  <defs>
+    <linearGradient id="g_nature_13_epigenetic_olfactory" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="55%" stop-color="#065f46"/>
+      <stop offset="100%" stop-color="#022c22"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_nature_13_epigenetic_olfactory)"/>
+  <path d="M0 350 Q 220 270, 420 350 T 800 320 V500 H0 Z" fill="#022c22" opacity="0.55"/>
+               <line x1="0" y1="86" x2="800" y2="86" stroke="#6ee7b7" stroke-width="1" opacity="0.16"/>
+               <line x1="0" y1="414" x2="800" y2="414" stroke="#6ee7b7" stroke-width="1" opacity="0.16"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#6ee7b7" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M356 172 C444 206 356 244 444 278 C424 294 388 308 356 320" stroke="#ecfdf5" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M444 172 C356 206 444 244 356 278 C376 294 412 308 444 320" stroke="#6ee7b7" fill="none" stroke-width="4.5" stroke-linecap="round"/><line x1="376" y1="196" x2="424" y2="196" stroke="#ecfdf5" stroke-width="3"/><line x1="376" y1="246" x2="424" y2="246" stroke="#ecfdf5" stroke-width="3"/><line x1="376" y1="294" x2="424" y2="294" stroke="#ecfdf5" stroke-width="3"/>
+</svg>

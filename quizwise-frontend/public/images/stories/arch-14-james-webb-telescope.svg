@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The James Webb Observatory: Peering into the Cosmic Dawn">
+  <defs>
+    <linearGradient id="g_arch_14_james_webb_telescope" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_arch_14_james_webb_telescope)"/>
+  <polygon points="0,0 380,0 160,500 0,500" fill="#1e3a8a" opacity="0.45"/>
+               <polygon points="800,0 560,0 680,500 800,500" fill="#0f172a" opacity="0.45"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#93c5fd" stroke-width="1.8" stroke-opacity="0.42"/>
+  <polygon points="400,174 428,190 428,222 400,238 372,222 372,190" fill="#93c5fd" opacity="0.85"/><polygon points="370,226 398,242 398,274 370,290 342,274 342,242" stroke="#eff6ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="430,226 458,242 458,274 430,290 402,274 402,242" stroke="#eff6ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

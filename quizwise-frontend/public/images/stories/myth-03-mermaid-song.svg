@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Mermaid's Whispering Song">
+  <defs>
+    <linearGradient id="g_myth_03_mermaid_song" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="55%" stop-color="#065f46"/>
+      <stop offset="100%" stop-color="#022c22"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_myth_03_mermaid_song)"/>
+  <path d="M0 350 Q 220 270, 420 350 T 800 320 V500 H0 Z" fill="#022c22" opacity="0.55"/>
+               <line x1="0" y1="86" x2="800" y2="86" stroke="#6ee7b7" stroke-width="1" opacity="0.16"/>
+               <line x1="0" y1="414" x2="800" y2="414" stroke="#6ee7b7" stroke-width="1" opacity="0.16"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#6ee7b7" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M300 218 Q350 186 400 218 T500 218" stroke="#ecfdf5" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M300 256 Q350 224 400 256 T500 256" stroke="#6ee7b7" fill="none" stroke-width="5" stroke-linecap="round"/><path d="M300 294 Q350 262 400 294 T500 294" stroke="#ecfdf5" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+</svg>

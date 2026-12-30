@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Indigo Veil: Nomads of the Sahara">
+  <defs>
+    <linearGradient id="g_cult_09_tuareg_blue_veil" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a16207"/>
+      <stop offset="55%" stop-color="#713f12"/>
+      <stop offset="100%" stop-color="#1a1407"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_cult_09_tuareg_blue_veil)"/>
+  <polygon points="0,360 320,250 580,340 800,260 800,500 0,500" fill="#1a1407" opacity="0.52"/>
+               <rect x="0" y="0" width="800" height="500" fill="#fde047" opacity="0.04"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fde047" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M416 178 A68 68 0 1 0 462 292 A52 52 0 1 1 416 178 Z" stroke="#fefce8" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polygon points="444,192 450,208 466,208 453,218 458,234 444,224 430,234 435,218 422,208 438,208" fill="#fde047"/>
+</svg>

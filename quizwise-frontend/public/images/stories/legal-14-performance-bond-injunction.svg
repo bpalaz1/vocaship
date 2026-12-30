@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Emergency Injunction Against Wrongful Call on an On-Demand Performance Bond">
+  <defs>
+    <linearGradient id="g_legal_14_performance_bond_injunction" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="55%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_legal_14_performance_bond_injunction)"/>
+  <path d="M0 350 Q 220 270, 420 350 T 800 320 V500 H0 Z" fill="#1c1917" opacity="0.55"/>
+               <line x1="0" y1="86" x2="800" y2="86" stroke="#fcd34d" stroke-width="1" opacity="0.16"/>
+               <line x1="0" y1="414" x2="800" y2="414" stroke="#fcd34d" stroke-width="1" opacity="0.16"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fcd34d" stroke-width="1.8" stroke-opacity="0.42"/>
+  <polygon points="400,174 480,214 320,214" stroke="#fffbeb" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="342" y1="214" x2="342" y2="298" stroke="#fffbeb" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="380" y1="214" x2="380" y2="298" stroke="#fffbeb" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="420" y1="214" x2="420" y2="298" stroke="#fffbeb" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="458" y1="214" x2="458" y2="298" stroke="#fffbeb" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="320" y1="302" x2="480" y2="302" stroke="#fcd34d" stroke-width="6" stroke-linecap="round"/><line x1="312" y1="318" x2="488" y2="318" stroke="#fffbeb" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Ancient Papyrus Scrolls of Elephantine">
+  <defs>
+    <linearGradient id="g_arch_05_papyrus_scrolls" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9d174d"/>
+      <stop offset="55%" stop-color="#500724"/>
+      <stop offset="100%" stop-color="#18030b"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_arch_05_papyrus_scrolls)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#f9a8d4" stroke-width="1.5" opacity="0.22"/>
+               <path d="M0 390 L800 320 V500 H0 Z" fill="#18030b" opacity="0.48"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#f9a8d4" stroke-width="1.8" stroke-opacity="0.42"/>
+  <path d="M352 184 H448 V296 C448 312 436 320 422 320 H352 Z" stroke="#fdf2f8" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="348" cy="184" r="12" fill="#f9a8d4"/><line x1="372" y1="218" x2="428" y2="218" stroke="#f9a8d4" stroke-width="3.5"/><line x1="372" y1="246" x2="428" y2="246" stroke="#fdf2f8" stroke-width="3.5"/><line x1="372" y1="274" x2="414" y2="274" stroke="#f9a8d4" stroke-width="3.5"/>
+</svg>

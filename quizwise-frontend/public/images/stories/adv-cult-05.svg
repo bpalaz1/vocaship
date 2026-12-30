@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Island Bicycle Tour">
+  <defs>
+    <linearGradient id="g_adv_cult_05" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#be123c"/>
+      <stop offset="55%" stop-color="#881337"/>
+      <stop offset="100%" stop-color="#1f0711"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_adv_cult_05)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#fda4af" stroke-width="1.5" opacity="0.22"/>
+               <path d="M0 390 L800 320 V500 H0 Z" fill="#1f0711" opacity="0.48"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#fda4af" stroke-width="1.8" stroke-opacity="0.42"/>
+  <circle cx="342" cy="285" r="34" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="458" cy="285" r="34" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="342,285 385,235 438,235 458,285" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="385,235 402,285 458,285" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="378" y1="224" x2="398" y2="224" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="438" y1="235" x2="432" y2="216" stroke="#fff1f2" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="422" y1="216" x2="444" y2="216" stroke="#fda4af" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

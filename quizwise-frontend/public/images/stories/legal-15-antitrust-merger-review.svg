@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Cross-Border Merger Antitrust Scrutiny and Clayton Act Defense">
+  <defs>
+    <linearGradient id="g_legal_15_antitrust_merger_review" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6d28d9"/>
+      <stop offset="55%" stop-color="#4c1d95"/>
+      <stop offset="100%" stop-color="#140b2d"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_legal_15_antitrust_merger_review)"/>
+  <polygon points="0,360 320,250 580,340 800,260 800,500 0,500" fill="#140b2d" opacity="0.52"/>
+               <rect x="0" y="0" width="800" height="500" fill="#c4b5fd" opacity="0.04"/>
+  <rect x="282" y="128" width="236" height="236" rx="44" fill="rgba(2,6,23,0.34)" stroke="#c4b5fd" stroke-width="1.8" stroke-opacity="0.42"/>
+  <rect x="326" y="222" width="44" height="94" stroke="#f5f3ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="378" y="176" width="52" height="140" stroke="#c4b5fd" fill="none" stroke-width="4.5"/><rect x="438" y="206" width="42" height="110" stroke="#f5f3ff" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
