@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Preparing for the Final Job Interview">
+  <defs>
+    <linearGradient id="g_desk_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="55%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_desk_bg)"/>
+  <!-- Desk Surface -->
+  <rect y="330" width="800" height="170" fill="#451a03" opacity="0.72"/>
+  <line x1="0" y1="330" x2="800" y2="330" stroke="#f59e0b" stroke-width="3" opacity="0.5"/>
+  <!-- Laptop -->
+  <rect x="236" y="168" width="268" height="162" rx="14" fill="#0f172a" stroke="#94a3b8" stroke-width="5"/>
+  <rect x="256" y="188" width="228" height="122" rx="6" fill="#1e3a8a" opacity="0.85"/>
+  <line x1="280" y1="216" x2="404" y2="216" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="280" y1="242" x2="454" y2="242" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+  <line x1="280" y1="266" x2="424" y2="266" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+  <path d="M196 334 H544 L520 356 H220 Z" fill="#cbd5e1"/>
+  <!-- Notebook & Pen -->
+  <rect x="546" y="290" width="96" height="68" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="3"/>
+  <line x1="562" y1="312" x2="624" y2="312" stroke="#78350f" stroke-width="3"/>
+  <line x1="562" y1="332" x2="612" y2="332" stroke="#78350f" stroke-width="3"/>
+  <!-- Coffee Mug -->
+  <rect x="134" y="286" width="54" height="58" rx="10" fill="#e2e8f0"/>
+  <path d="M188 298 H200 A12 12 0 0 1 200 326 H188" fill="none" stroke="#e2e8f0" stroke-width="5"/>
+  <path d="M152 272 Q146 256 154 242 M170 272 Q164 256 172 242" fill="none" stroke="#fde68a" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+</svg>

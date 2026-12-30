@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Mysterious Attic Map">
+  <defs>
+    <linearGradient id="g_map_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#78350f"/>
+      <stop offset="55%" stop-color="#451a03"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+    <linearGradient id="g_parchment" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_map_bg)"/>
+  <!-- Vintage Unrolled Map -->
+  <rect x="200" y="114" width="400" height="272" rx="18" fill="url(#g_parchment)" stroke="#78350f" stroke-width="6"/>
+  <rect x="176" y="102" width="28" height="296" rx="12" fill="#92400e" stroke="#451a03" stroke-width="4"/>
+  <rect x="596" y="102" width="28" height="296" rx="12" fill="#92400e" stroke="#451a03" stroke-width="4"/>
+  <!-- Dotted Route -->
+  <path d="M256 320 Q320 264 360 296 T468 214 T528 184" fill="none" stroke="#7c2d12" stroke-width="5" stroke-dasharray="10 10" stroke-linecap="round"/>
+  <!-- Starting Circle & Red X -->
+  <circle cx="256" cy="320" r="11" fill="#0f766e"/>
+  <path d="M512 168 L544 200 M544 168 L512 200" stroke="#dc2626" stroke-width="8" stroke-linecap="round"/>
+  <!-- Compass Rose Corner -->
+  <g transform="translate(278 178)">
+    <circle r="28" fill="rgba(120,53,15,0.16)" stroke="#78350f" stroke-width="2.5"/>
+    <polygon points="0,-24 7,0 0,24 -7,0" fill="#78350f"/>
+    <polygon points="-24,0 0,-7 24,0 0,7" fill="#b45309"/>
+  </g>
+</svg>

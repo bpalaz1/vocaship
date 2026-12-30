@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Visiting the Ancient Castle">
+  <defs>
+    <linearGradient id="g_castle_sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="55%" stop-color="#4338ca"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_castle_sky)"/>
+  <circle cx="620" cy="116" r="46" fill="#fef3c7" opacity="0.85"/>
+  <!-- Misty Hill -->
+  <path d="M0 374 Q240 296 480 348 T800 326 V500 H0 Z" fill="#1e293b"/>
+  <!-- Stone Castle Towers & Battlements -->
+  <rect x="256" y="210" width="66" height="172" fill="#334155" stroke="#cbd5e1" stroke-width="3"/>
+  <polygon points="246,210 289,144 332,210" fill="#0f172a"/>
+  <rect x="478" y="210" width="66" height="172" fill="#334155" stroke="#cbd5e1" stroke-width="3"/>
+  <polygon points="468,210 511,144 554,210" fill="#0f172a"/>
+  <rect x="322" y="238" width="156" height="144" fill="#475569" stroke="#cbd5e1" stroke-width="3"/>
+  <!-- Central Keep -->
+  <rect x="366" y="166" width="68" height="72" fill="#334155" stroke="#cbd5e1" stroke-width="3"/>
+  <polygon points="356,166 400,108 444,166" fill="#0f172a"/>
+  <!-- Battlements -->
+  <rect x="324" y="224" width="22" height="16" fill="#cbd5e1"/>
+  <rect x="358" y="224" width="22" height="16" fill="#cbd5e1"/>
+  <rect x="420" y="224" width="22" height="16" fill="#cbd5e1"/>
+  <rect x="454" y="224" width="22" height="16" fill="#cbd5e1"/>
+  <!-- Arched Gate & Lit Windows -->
+  <path d="M372 382 V328 A28 28 0 0 1 428 328 V382 Z" fill="#0f172a"/>
+  <rect x="278" y="248" width="22" height="32" rx="10" fill="#fde68a" opacity="0.88"/>
+  <rect x="500" y="248" width="22" height="32" rx="10" fill="#fde68a" opacity="0.88"/>
+  <rect x="389" y="192" width="22" height="28" rx="10" fill="#fde68a" opacity="0.88"/>
+</svg>

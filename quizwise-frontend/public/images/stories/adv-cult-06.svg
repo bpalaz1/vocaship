@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Caravans Across the Silk Road">
+  <defs>
+    <linearGradient id="g_silk_sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="45%" stop-color="#c2410c"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="g_dune_front" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_silk_sky)"/>
+  <!-- Twilight Sun -->
+  <circle cx="520" cy="242" r="96" fill="#fef08a" opacity="0.28"/>
+  <circle cx="520" cy="242" r="58" fill="#fde68a"/>
+  <!-- Sweeping Desert Dunes -->
+  <path d="M0 322 Q180 264 380 318 T800 282 V500 H0 Z" fill="#b45309"/>
+  <path d="M0 380 Q240 318 480 382 T800 344 V500 H0 Z" fill="url(#g_dune_front)"/>
+  <path d="M0 434 Q260 398 540 438 T800 412 V500 H0 Z" fill="#451a03" opacity="0.88"/>
+  <!-- Minimalist Caravan Route Trail -->
+  <path d="M120 340 Q260 316 380 356 T640 336" fill="none" stroke="#fef3c7" stroke-width="3" stroke-dasharray="6 10" opacity="0.72"/>
+  <!-- Stylized Caravan Silhouettes on Ridge -->
+  <g fill="#1c1917">
+    <path d="M238 300 h12 v-10 h10 v10 h8 v-14 h10 v14 h6 v16 h-6 v14 h-5 v-14 h-12 v14 h-5 v-14 h-10 v14 h-5 v-14 h-3 z"/>
+    <path d="M312 310 h12 v-10 h10 v10 h8 v-14 h10 v14 h6 v16 h-6 v14 h-5 v-14 h-12 v14 h-5 v-14 h-10 v14 h-5 v-14 h-3 z"/>
+    <path d="M388 320 h12 v-10 h10 v10 h8 v-14 h10 v14 h6 v16 h-6 v14 h-5 v-14 h-12 v14 h-5 v-14 h-10 v14 h-5 v-14 h-3 z"/>
+  </g>
+</svg>
