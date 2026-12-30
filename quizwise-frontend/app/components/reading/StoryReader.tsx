@@ -2256,10 +2256,10 @@ export default function StoryReader({
             </div>
 
             {/* ==================== 3. ALT SABİT SES OYNATICI (STICKY AUDIO PLAYER BAR) ==================== */}
-            <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-4 sm:px-8 py-3 shadow-2xl transition-all">
-                <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-4 py-2.5 shadow-2xl transition-all">
+                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 min-w-0">
                     {/* Sol: Cümle Navigasyon & Oynat/Durdur */}
-                    <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-start">
+                    <div className="flex items-center gap-2 shrink-0">
                         <div className="flex items-center gap-1.5">
                             {/* Önceki Cümle / Geri 5s (⏮) */}
                             <button
@@ -2268,9 +2268,9 @@ export default function StoryReader({
                                 disabled={activeSentenceIdx <= 0}
                                 title={t("read_back_5s_tip", "Geri 5s (Önceki Cümle)")}
                                 aria-label={t("read_back_5s_tip", "Geri 5s")}
-                                className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
+                                className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer flex items-center gap-1 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
                             >
-                                <SkipBack className="w-4 h-4" />
+                                <SkipBack className="w-4 h-4 shrink-0" />
                                 <span className="hidden sm:inline">5s</span>
                             </button>
 
@@ -2292,7 +2292,7 @@ export default function StoryReader({
                                         ? t("audio_pause", "Durdur")
                                         : t("audio_play", "Dinle")
                                 }
-                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition shadow-md cursor-pointer ${
+                                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition shadow-md cursor-pointer whitespace-nowrap shrink-0 ${
                                     isAudioLoading
                                         ? "bg-amber-600 hover:bg-amber-500 text-white shadow-amber-600/30"
                                         : isPlaying
@@ -2302,17 +2302,17 @@ export default function StoryReader({
                             >
                                 {isAudioLoading ? (
                                     <>
-                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                                         <span>{t("audio_loading", "Ses hazırlanıyor...")}</span>
                                     </>
                                 ) : isPlaying ? (
                                     <>
-                                        <Pause className="w-4 h-4 fill-current" />
+                                        <Pause className="w-4 h-4 fill-current shrink-0" />
                                         <span>{t("audio_pause", "Durdur")}</span>
                                     </>
                                 ) : (
                                     <>
-                                        <Play className="w-4 h-4 fill-current" />
+                                        <Play className="w-4 h-4 fill-current shrink-0" />
                                         <span>{t("audio_play", "Dinle")}</span>
                                     </>
                                 )}
@@ -2325,10 +2325,10 @@ export default function StoryReader({
                                 disabled={activeSentenceIdx >= allSentences.length - 1}
                                 title={t("read_fwd_5s_tip", "İleri 5s (Sonraki Cümle)")}
                                 aria-label={t("read_fwd_5s_tip", "İleri 5s")}
-                                className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
+                                className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer flex items-center gap-1 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
                             >
                                 <span className="hidden sm:inline">5s</span>
-                                <SkipForward className="w-4 h-4" />
+                                <SkipForward className="w-4 h-4 shrink-0" />
                             </button>
 
                             {/* Gölgele & Oku (Shadowing) Butonu */}
@@ -2336,9 +2336,9 @@ export default function StoryReader({
                                 type="button"
                                 onClick={() => handleOpenShadowing(activeSentenceIdx)}
                                 title={t("read_shadow_tip", "Aktif Cümleyi Gölgele & Sesli Oku (Shadowing)")}
-                                className="px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-md shadow-indigo-600/25 transition flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                                className="px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-indigo-600/25 transition flex items-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                             >
-                                <Mic className="w-3.5 h-3.5 text-white" />
+                                <Mic className="w-3.5 h-3.5 text-white shrink-0" />
                                 <span className="hidden sm:inline">{t("read_shadow_btn", "Gölgele")}</span>
                             </button>
 
@@ -2347,29 +2347,27 @@ export default function StoryReader({
                                 type="button"
                                 onClick={() => handleOpenXRay(activeSentenceIdx)}
                                 title={t("read_xray_btn_tip", "Aktif Cümlenin Gramer İskeletini Aç (X-Ray Röntgeni)")}
-                                className="px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs shadow-md shadow-cyan-600/25 transition flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                                className="px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-cyan-600/25 transition flex items-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                             >
                                 <span>🔬</span>
                                 <span className="hidden sm:inline">X-Ray</span>
                             </button>
                         </div>
-
-                        {/* Mobilde İlerleme Yüzdesi */}
-                        <div className="sm:hidden text-xs font-mono text-indigo-400 font-bold">
-                            %{progressPercent}
-                        </div>
                     </div>
 
+                    {/* Masaüstü Dikey Ayırıcı */}
+                    <div className="hidden md:block h-7 w-px bg-slate-700/70 shrink-0" aria-hidden="true" />
+
                     {/* Orta: Tıklanabilir İlerleme Kaydırıcısı (Slider) ve Cümle Sayacı */}
-                    <div className="flex-1 w-full max-w-md flex flex-col gap-1">
-                        <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                            <span>
+                    <div className="flex flex-col gap-1 min-w-[140px] max-w-[220px] flex-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px] leading-none whitespace-nowrap">
+                            <span className="text-slate-300 font-medium">
                                 {t("audio_sentence_progress", "Cümle {cur} / {total}", {
                                     cur: allSentences.length > 0 ? activeSentenceIdx + 1 : 0,
                                     total: allSentences.length,
                                 })}
                             </span>
-                            <span className="hidden sm:inline font-mono text-indigo-400 font-bold">
+                            <span className="font-mono text-indigo-400 font-bold tabular-nums">
                                 %{progressPercent}
                             </span>
                         </div>
@@ -2386,14 +2384,14 @@ export default function StoryReader({
                     {/* Sağ: Oynatma Hızı ve Nöral Ses Modeli Seçimi */}
                     <div className="flex items-center gap-2 shrink-0">
                         {/* Hız Butonları (0.75x | 1.0x | 1.25x) */}
-                        <div className="flex items-center gap-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700/60">
+                        <div className="flex items-center gap-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 shrink-0">
                             {[0.75, 1.0, 1.25].map((spd) => (
                                 <button
                                     key={spd}
                                     type="button"
                                     onClick={() => handleSpeedChange(spd)}
                                     title={t("playback_speed", "Hız: {rate}x", { rate: spd })}
-                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${playbackRate === spd
+                                    className={`px-2 py-1 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${playbackRate === spd
                                             ? "bg-indigo-600 text-white shadow-sm"
                                             : "text-slate-400 hover:text-slate-200"
                                         }`}
@@ -2404,9 +2402,9 @@ export default function StoryReader({
                         </div>
 
                         {/* Edge-TTS Nöral Ses Seçici */}
-                        <div className="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl border border-slate-700/60">
-                            <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-indigo-400 font-semibold px-1.5 select-none">
-                                <Sparkles className="w-3 h-3 text-indigo-400" />
+                        <div className="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl border border-slate-700/60 shrink-0">
+                            <span className="hidden lg:inline-flex items-center gap-1 text-[11px] text-indigo-400 font-semibold px-1.5 select-none whitespace-nowrap">
+                                <Sparkles className="w-3 h-3 text-indigo-400 shrink-0" />
                                 <span>{t("read_neural_voice_label", "Nöral Ses")}</span>
                             </span>
                             <select
