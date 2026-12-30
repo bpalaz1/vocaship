@@ -31,7 +31,6 @@ import {
   Sparkles,
   Clock,
   CheckCircle2,
-  Bookmark,
   ArrowRight,
   X,
   Play,
@@ -391,17 +390,11 @@ function StoryCardItem({
           </div>
         </div>
 
-        {/* Sol Alt: Tamamlandı / Devam Ediyor Damgası */}
+        {/* Sol Alt: Tamamlandı Damgası */}
         {isCompleted && (
           <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/95 text-slate-950 text-[10px] font-bold shadow-md z-20">
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>{t("badge_read", "Okundu")}</span>
-          </div>
-        )}
-        {!isCompleted && isInProgress && (
-          <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/95 text-slate-950 text-[10px] font-bold shadow-md z-20">
-            <Bookmark className="w-3.5 h-3.5" />
-            <span>{t("badge_bookmark", "Kaldığın Yer")}</span>
           </div>
         )}
       </div>
