@@ -4011,6 +4011,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Copia",
     ru: "Копировать",
   },
+  about_delete_account: {
+    tr: "Hesap Silme",
+    en: "Delete Account",
+    de: "Konto löschen",
+    es: "Eliminar cuenta",
+    fr: "Supprimer le compte",
+    it: "Elimina account",
+    ru: "Удалить аккаунт",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

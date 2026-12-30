@@ -1794,6 +1794,15 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       <span>{t("about_terms", "Kullanım Koşulları")}</span>
                       <ExternalLink className="w-3 h-3 opacity-70" />
                     </Link>
+                    <Link
+                      href="/delete-account"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 hover:border-rose-400 dark:hover:border-rose-500/70 text-xs font-semibold text-rose-700 dark:text-rose-300 transition"
+                    >
+                      <span>{t("about_delete_account", "Hesap Silme")}</span>
+                      <ExternalLink className="w-3 h-3 opacity-70" />
+                    </Link>
                   </div>
                 </div>
 
