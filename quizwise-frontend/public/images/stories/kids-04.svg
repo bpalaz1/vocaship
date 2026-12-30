@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Oliver the Owl Who Loved Day">
+  <defs>
+    <linearGradient id="g_owl_sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="50%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_owl_sky)"/>
+  <!-- Bright Morning Sun -->
+  <circle cx="628" cy="128" r="76" fill="#fef08a" opacity="0.35"/>
+  <circle cx="628" cy="128" r="46" fill="#fef9c3"/>
+  <!-- Branch -->
+  <path d="M0 364 Q260 330 480 356 T720 342" fill="none" stroke="#451a03" stroke-width="24" stroke-linecap="round"/>
+  <ellipse cx="210" cy="316" rx="46" ry="22" fill="#15803d" transform="rotate(-24 210 316)"/>
+  <ellipse cx="566" cy="318" rx="42" ry="20" fill="#16a34a" transform="rotate(20 566 318)"/>
+  <!-- Friendly Owl -->
+  <ellipse cx="400" cy="264" rx="74" ry="92" fill="#78350f"/>
+  <ellipse cx="400" cy="288" rx="48" ry="60" fill="#fde68a"/>
+  <!-- Ear tufts -->
+  <polygon points="342,196 368,208 350,164" fill="#78350f"/>
+  <polygon points="458,196 432,208 450,164" fill="#78350f"/>
+  <!-- Wings -->
+  <path d="M332 232 Q302 276 336 322" fill="#92400e"/>
+  <path d="M468 232 Q498 276 464 322" fill="#92400e"/>
+  <!-- Expressive Eyes & Beak -->
+  <circle cx="372" cy="226" r="24" fill="#fef9c3"/>
+  <circle cx="428" cy="226" r="24" fill="#fef9c3"/>
+  <circle cx="374" cy="226" r="11" fill="#1c1917"/>
+  <circle cx="426" cy="226" r="11" fill="#1c1917"/>
+  <circle cx="378" cy="221" r="3.5" fill="#ffffff"/>
+  <circle cx="430" cy="221" r="3.5" fill="#ffffff"/>
+  <polygon points="391,246 409,246 400,264" fill="#ea580c"/>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="A Sunny Morning by the Sea">
+  <defs>
+    <linearGradient id="g_sea_sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="52%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#fef08a"/>
+    </linearGradient>
+    <linearGradient id="g_sea_water" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="310" fill="url(#g_sea_sky)"/>
+  <!-- Rising Golden Sun -->
+  <circle cx="400" cy="262" r="88" fill="#fde047" opacity="0.32"/>
+  <circle cx="400" cy="262" r="56" fill="#fef08a"/>
+  <!-- Seagulls -->
+  <path d="M240 132 Q254 116 268 132 Q282 116 296 132" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M510 108 Q522 96 534 108 Q546 96 558 108" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Calm Ocean -->
+  <rect y="286" width="800" height="214" fill="url(#g_sea_water)"/>
+  <!-- Sun Shimmer -->
+  <rect x="352" y="302" width="96" height="8" rx="4" fill="#fef08a" opacity="0.78"/>
+  <rect x="328" y="326" width="144" height="7" rx="3.5" fill="#fef08a" opacity="0.58"/>
+  <rect x="364" y="350" width="72" height="6" rx="3" fill="#fef08a" opacity="0.42"/>
+  <!-- Gentle Waves & Beach -->
+  <path d="M0 374 Q200 348 400 374 T800 364 V500 H0 Z" fill="#0d9488" opacity="0.65"/>
+  <path d="M0 426 Q220 398 460 430 T800 416 V500 H0 Z" fill="#fde68a" opacity="0.92"/>
+</svg>

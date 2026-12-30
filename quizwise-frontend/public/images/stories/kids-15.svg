@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Firebird's Golden Feather">
+  <defs>
+    <linearGradient id="g_firebird" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#312e81"/>
+      <stop offset="48%" stop-color="#7c2d12"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+    <linearGradient id="g_feather" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#fef08a"/>
+    </linearGradient>
+    <radialGradient id="g_fglow" cx="50%" cy="48%" r="45%">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ea580c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_firebird)"/>
+  <circle cx="400" cy="246" r="210" fill="url(#g_fglow)"/>
+  <!-- Subtle Orchard Horizon -->
+  <path d="M0 398 Q220 358 440 396 T800 374 V500 H0 Z" fill="#0f172a" opacity="0.65"/>
+  <!-- Glowing Golden Feather -->
+  <g transform="rotate(26 400 246)">
+    <path d="M400 100 C456 156 468 262 400 364 C332 262 344 156 400 100 Z" fill="url(#g_feather)" stroke="#fef9c3" stroke-width="3.5"/>
+    <line x1="400" y1="112" x2="400" y2="396" stroke="#fffbeb" stroke-width="5" stroke-linecap="round"/>
+    <path d="M400 162 L364 196 M400 198 L438 176 M400 228 L360 258 M400 264 L440 242 M400 296 L372 320" stroke="#7c2d12" stroke-width="3.5" stroke-linecap="round" opacity="0.55"/>
+    <circle cx="400" cy="176" r="18" fill="#fef9c3" opacity="0.85"/>
+    <circle cx="400" cy="176" r="9" fill="#ea580c"/>
+  </g>
+  <!-- Warm Sparks -->
+  <circle cx="272" cy="176" r="4" fill="#fef08a" opacity="0.85"/>
+  <circle cx="526" cy="148" r="5" fill="#fde047" opacity="0.9"/>
+  <circle cx="548" cy="286" r="3.5" fill="#fdba74" opacity="0.8"/>
+  <circle cx="256" cy="312" r="4" fill="#fef08a" opacity="0.72"/>
+</svg>

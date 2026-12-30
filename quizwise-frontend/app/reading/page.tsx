@@ -28,8 +28,7 @@ export const LOCAL_FALLBACK_STORIES = [
     topic: "Günlük Yaşam",
     readTime: "2 dk",
     wordCount: 110,
-    coverImage:
-      "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=800&q=80",
+    coverImage: "/images/stories/fallback_a1_morning_coffee.svg",
     desc: "Selin wakes up early on a bright Saturday morning to walk along the coast and enjoy a warm cup of coffee.",
     content:
       "Every Saturday morning, Selin wakes up early when the sun rises over the calm blue sea.\nShe puts on her comfortable walking shoes and steps outside into the fresh morning air. A gentle breeze carries the smell of warm bread from the neighborhood bakery.\nSelin walks along the quiet seaside path and watches the seagulls fly above the waves. After her walk, she sits at a small wooden table in her favorite cafe and orders a hot cup of coffee. Starting the weekend slowly always makes her feel peaceful and happy.",

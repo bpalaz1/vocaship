@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Sparky and the Red Balloon">
+  <defs>
+    <linearGradient id="g_balloon_sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#1e40af"/>
+    </linearGradient>
+    <radialGradient id="g_balloon_red" cx="38%" cy="32%" r="62%">
+      <stop offset="0%" stop-color="#fca5a5"/>
+      <stop offset="35%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_balloon_sky)"/>
+  <!-- Soft Clouds -->
+  <path d="M90 190 H210 A28 28 0 0 0 202 138 A42 42 0 0 0 124 134 A28 28 0 0 0 90 190 Z" fill="#ffffff" opacity="0.72"/>
+  <path d="M560 156 H690 A26 26 0 0 0 682 106 A38 38 0 0 0 606 102 A26 26 0 0 0 560 156 Z" fill="#ffffff" opacity="0.62"/>
+  <!-- Park Hills -->
+  <path d="M0 390 Q200 326 420 388 T800 364 V500 H0 Z" fill="#15803d"/>
+  <path d="M0 428 Q260 374 520 424 T800 404 V500 H0 Z" fill="#166534"/>
+  <!-- Balloon String -->
+  <path d="M400 286 Q380 330 408 366 T392 430" fill="none" stroke="#fef3c7" stroke-width="4" stroke-linecap="round"/>
+  <!-- Floating Red Balloon -->
+  <ellipse cx="400" cy="196" rx="76" ry="90" fill="url(#g_balloon_red)"/>
+  <ellipse cx="372" cy="158" rx="16" ry="28" fill="#ffffff" opacity="0.38" transform="rotate(-18 372 158)"/>
+  <polygon points="392,284 408,284 400,296" fill="#991b1b"/>
+  <!-- Subtle Fox Silhouette on Hill -->
+  <path d="M490 426 L516 368 L536 392 L560 374 L568 426 Z" fill="#ea580c"/>
+</svg>
