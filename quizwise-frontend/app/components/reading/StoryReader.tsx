@@ -1443,6 +1443,7 @@ export default function StoryReader({
             {/* SİNEMATİK HERO KAPAK FOTOĞRAFI */}
             <div
                 data-testid="story-reader-hero-cover"
+                data-theme-preserve="dark"
                 className="h-56 sm:h-72 md:h-80 w-full relative overflow-hidden rounded-3xl shadow-2xl border border-slate-800/80 bg-slate-950"
             >
                 {story.coverImage && !coverImgError ? (
@@ -1460,7 +1461,7 @@ export default function StoryReader({
                 )}
 
                 {/* Okunabilirlik Gradyanı */}
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/15 pointer-events-none" />
 
                 {/* Üst Satır: Sol Üstte Geri Dön Butonu, Sağ Üstte Okundu Rozeti */}
                 <div className="absolute top-3.5 inset-x-3.5 sm:top-4 sm:inset-x-4 flex items-center justify-between gap-2 z-10">
@@ -1471,10 +1472,10 @@ export default function StoryReader({
                                 stopAudio();
                                 onBackToLibrary();
                             }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/60 hover:bg-slate-900/85 text-white border border-white/15 backdrop-blur-md text-xs font-bold shadow-lg transition cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/65 hover:bg-slate-900/85 text-white border border-white/20 backdrop-blur-md text-xs font-bold shadow-lg transition cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                         >
-                            <ArrowLeft className="w-3.5 h-3.5" />
-                            <span>{t("btn_back_to_library", "Kütüphaneye Dön")}</span>
+                            <ArrowLeft className="w-3.5 h-3.5 text-white" />
+                            <span className="text-white">{t("btn_back_to_library", "Kütüphaneye Dön")}</span>
                         </button>
                     ) : (
                         <span />
@@ -1491,25 +1492,25 @@ export default function StoryReader({
                 {/* Alt Kısım: Kompakt Seviye, Süre, Kelime Sayısı & Hikâye Başlığı */}
                 <div className="absolute bottom-0 inset-x-0 p-4 sm:p-6 z-10 space-y-2">
                     <div className="flex items-center flex-wrap gap-2">
-                        <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-indigo-500/85 text-white border border-indigo-300/30 backdrop-blur-md shadow-sm whitespace-nowrap shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-indigo-600/90 text-white border border-indigo-400/40 backdrop-blur-md shadow-sm whitespace-nowrap shrink-0">
                             {getCompactCefrBadge(story, "B1-B2")}
                         </span>
-                        <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-950/65 text-slate-200 border border-white/15 backdrop-blur-md whitespace-nowrap shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-950/65 backdrop-blur-md text-white/95 border border-white/20 whitespace-nowrap shrink-0">
                             {localizeStoryCategoryLabel(story, story.isUserStory, t, language)}
                         </span>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-950/65 text-slate-200 border border-white/15 backdrop-blur-md whitespace-nowrap shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-950/65 backdrop-blur-md text-white border border-white/20 whitespace-nowrap shrink-0">
                             <Clock className="w-3 h-3 text-amber-400 shrink-0" />
-                            <span>{localizeStoryReadTime(story.readTime, heroLevelTier, t)}</span>
+                            <span className="text-white">{localizeStoryReadTime(story.readTime, heroLevelTier, t)}</span>
                             {heroWordCount > 0 && (
-                                <span className="text-slate-300 font-mono">
+                                <span className="text-white font-mono">
                                     • {heroWordCount} {t("unit_words_short", "k")}
                                 </span>
                             )}
                         </span>
                     </div>
-                    <h2 className="text-xl sm:text-3xl font-black text-white tracking-tight leading-tight drop-shadow-md">
+                    <h1 className="text-xl sm:text-3xl font-black !text-white text-white tracking-tight leading-tight drop-shadow-md">
                         {story.title}
-                    </h2>
+                    </h1>
                 </div>
             </div>
 
@@ -1533,7 +1534,7 @@ export default function StoryReader({
                 {/* Sağ Taraf: Dual-Reader Segment Butonları & [Aa] Menüsü & Paylaşım */}
                 <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end overflow-visible relative z-40">
                     {/* 1. DUAL-READER GEÇİŞ ANAHTARI (Kitap Modu vs Odak Modu) */}
-                    <div className="flex items-center p-1 rounded-2xl bg-slate-800/90 border border-slate-700 shadow-inner">
+                    <div data-theme-preserve="dark" className="flex items-center p-1 rounded-2xl bg-slate-800/90 border border-slate-700 shadow-inner">
                         <button
                             type="button"
                             onClick={() => {
@@ -1542,7 +1543,7 @@ export default function StoryReader({
                             }}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${readerView === "book"
                                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                                    : "text-slate-400 hover:text-white"
+                                    : "text-slate-200 hover:text-white"
                                 }`}
                         >
                             <span>📖</span>
@@ -1556,7 +1557,7 @@ export default function StoryReader({
                             }}
                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${readerView === "focus"
                                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                                    : "text-slate-400 hover:text-white"
+                                    : "text-slate-200 hover:text-white"
                                 }`}
                         >
                             <span>🎯</span>
