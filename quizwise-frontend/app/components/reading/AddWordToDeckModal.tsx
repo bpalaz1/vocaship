@@ -32,7 +32,7 @@ export default function AddWordToDeckModal({
   onSuccess,
 }: AddWordToDeckModalProps) {
   const { t, currentLang } = useTranslation();
-  const { openAuthModal } = useAuth();
+  const { openAuthModal, token: authToken } = useAuth();
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [decks, setDecks] = useState<DeckItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -56,7 +56,9 @@ export default function AddWordToDeckModal({
 
     const loadData = async () => {
       try {
-        const token = getAuthToken();
+        const rawTok = authToken || getAuthToken();
+        const token =
+          rawTok && rawTok !== "null" && rawTok !== "undefined" ? rawTok.trim() : null;
         const authHeaders: Record<string, string> = token
           ? { Authorization: `Bearer ${token}` }
           : {};
@@ -104,7 +106,7 @@ export default function AddWordToDeckModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, initialDeckId]);
+  }, [isOpen, initialDeckId, authToken]);
 
   const folderNameById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -140,7 +142,9 @@ export default function AddWordToDeckModal({
     try {
       const targetFolder =
         selectedFolderId !== "all" && selectedFolderId !== "none" ? selectedFolderId : null;
-      const token = getAuthToken();
+      const rawTok = authToken || getAuthToken();
+      const token =
+        rawTok && rawTok !== "null" && rawTok !== "undefined" ? rawTok.trim() : null;
       const res = await fetch(`${API_BASE}/api/v1/decks`, {
         method: "POST",
         headers: {
@@ -177,7 +181,9 @@ export default function AddWordToDeckModal({
       setErrorMsg(t("select_deck_warning", "Lütfen önce kelimelerin kaydedileceği bir deste seçin veya oluşturun."));
       return;
     }
-    const token = getAuthToken();
+    const rawTok = authToken || getAuthToken();
+    const token =
+      rawTok && rawTok !== "null" && rawTok !== "undefined" ? rawTok.trim() : null;
     if (!token) {
       setErrorMsg(
         t("read_auth_required_add_card", "Kart eklemek için lütfen giriş yapın.")

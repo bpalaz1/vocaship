@@ -100,9 +100,20 @@ export default function LiveSpeechToDeckPanel({
       };
 
       // Backend Flashcard API'ye kaydet
-      const res = await fetch(`${API_BASE}/decks/cards`, {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("vocaship_token") ||
+            localStorage.getItem("access_token") ||
+            localStorage.getItem("vorego_auth_token") ||
+            localStorage.getItem("token") ||
+            null
+          : null;
+      const res = await fetch(`${API_BASE}/api/v1/decks/cards`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(payload),
       }).catch(() => null);
 

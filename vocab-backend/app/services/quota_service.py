@@ -116,18 +116,18 @@ class ProRequiredException(HTTPException):
 
 
 def _extract_token_payload(request: Request) -> Optional[Dict[str, Any]]:
-    auth_header = request.headers.get("Authorization") or ""
-    if not auth_header.startswith("Bearer "):
+    auth_header = (request.headers.get("Authorization") or "").strip()
+    if not auth_header.lower().startswith("bearer "):
         logger.warning(
             "[Quota Auth] Missing Bearer header on %s %s",
             request.method,
             request.url.path,
         )
         return None
-    token = auth_header.split(" ", 1)[1].strip()
-    if not token:
+    token = auth_header.split(" ", 1)[1].strip().strip('"').strip("'")
+    if not token or token.lower() in ("null", "undefined"):
         logger.warning(
-            "[Quota Auth] Empty Bearer token on %s %s",
+            "[Quota Auth] Empty/invalid Bearer token on %s %s",
             request.method,
             request.url.path,
         )
@@ -197,6 +197,13 @@ def get_user_record_from_request(request: Request) -> Optional[Dict[str, Any]]:
     except Exception as exc:
         logger.debug(f"[Quota] Local DB kullanıcı sorgusu uyarısı: {exc}")
 
+    logger.warning(
+        "[Quota Auth] Valid JWT but user record not found (sub=%s, username=%s) on %s %s",
+        user_id,
+        username,
+        request.method,
+        request.url.path,
+    )
     return None
 
 

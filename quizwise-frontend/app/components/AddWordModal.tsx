@@ -3,7 +3,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { Sparkles, RotateCw, Volume2, Check, Languages, Zap, Database } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, getAuthToken } from "../context/AuthContext";
 import CheckoutModal from "./payments/CheckoutModal";
 import { API_BASE } from "../config";
 import {
@@ -40,7 +40,7 @@ export function useAddWordController({
   onSaved,
 }: UseAddWordControllerOptions) {
   const { t } = useLanguage();
-  const { user, isGuest, openRegistrationGate } = useAuth();
+  const { user, token: authToken, isGuest, openRegistrationGate, openAuthModal } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedDeckForWord, setSelectedDeckForWord] = useState("");
   const [termLang, setTermLang] = useState("en");
@@ -455,9 +455,21 @@ export function useAddWordController({
       const cleanExTarget = enrichedData.exampleEn.trim();
       const cleanExNative = cleanExTarget ? enrichedData.exampleTr.trim() : "";
 
+      const rawTok = authToken || getAuthToken();
+      const token =
+        rawTok && rawTok !== "null" && rawTok !== "undefined" ? rawTok.trim() : null;
+      if (!token) {
+        setIsSavingCard(false);
+        openAuthModal?.("login");
+        return;
+      }
+
       const res = await fetch(`${API_BASE}/api/v1/decks/cards`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           deck_id: targetDeck,
           word: cleanWord,
