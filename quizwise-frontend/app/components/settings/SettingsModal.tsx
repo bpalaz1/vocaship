@@ -113,7 +113,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
       await navigator.clipboard.writeText("info@vocaship.com");
       setSupportEmailCopied(true);
       setTimeout(() => setSupportEmailCopied(false), 2000);
-    } catch {}
+    } catch { }
   };
 
   // Sekme 4: Ödeme & Hakediş Profili ve Ödemeler (Ülke Bazlı Para Birimi & Form)
@@ -177,8 +177,8 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
           const resolvedMethod = isTr
             ? "tr_iban"
             : prof.payout_method === "wise_payoneer"
-            ? "wise_payoneer"
-            : "intl_bank";
+              ? "wise_payoneer"
+              : "intl_bank";
           setPayoutMethod(resolvedMethod);
           setAccountType(prof.account_type === "company" ? "company" : "individual");
           setLegalFullName(prof.legal_full_name || prof.full_name || "");
@@ -238,7 +238,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               storedProfile = parsed;
             }
           }
-        } catch {}
+        } catch { }
       }
 
       const resolvedFullName = storedProfile.full_name ?? userProfile.full_name ?? "";
@@ -368,7 +368,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         setStoredNeuralVoice(voiceTone);
         try {
           localStorage.setItem("vocaship_target_level", studyLevel);
-        } catch {}
+        } catch { }
         window.dispatchEvent(new Event("vocaship-profile-updated"));
       }
 
@@ -593,11 +593,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("profile")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  activeTab === "profile"
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "profile"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
               >
                 <User className="w-3.5 h-3.5 shrink-0" />
                 <span>{t("settings_tab_profile")}</span>
@@ -606,11 +605,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("learning")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  activeTab === "learning"
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "learning"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
                 <span>{t("settings_tab_learning")}</span>
@@ -619,11 +617,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("audio_theme")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  activeTab === "audio_theme"
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "audio_theme"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
               >
                 <Volume2 className="w-3.5 h-3.5 shrink-0" />
                 <span>{t("settings_tab_audio_theme")}</span>
@@ -632,11 +629,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("payout")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  activeTab === "payout"
-                    ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
-                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "payout"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
+                  : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
               >
                 <CreditCard className="w-3.5 h-3.5 shrink-0" />
                 <span>{t("settings_tab_payout", "Ödeme & Hakediş")}</span>
@@ -645,11 +641,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("about")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                  activeTab === "about"
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "about"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
               >
                 <Info className="w-3.5 h-3.5 shrink-0" />
                 <span>{t("settings_tab_about", "Hakkında")}</span>
@@ -761,11 +756,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       if (emailError) setEmailError(null);
                     }}
                     placeholder="ornek@mail.com"
-                    className={`w-full pl-4 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition font-mono ${
-                      emailError
-                        ? "border-rose-500 focus:border-rose-400"
-                        : "border-slate-300 dark:border-slate-800 focus:border-indigo-500"
-                    }`}
+                    className={`w-full pl-4 pr-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition font-mono ${emailError
+                      ? "border-rose-500 focus:border-rose-400"
+                      : "border-slate-300 dark:border-slate-800 focus:border-indigo-500"
+                      }`}
                   />
                   {emailError && (
                     <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
@@ -820,11 +814,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-start gap-2.5 min-w-0">
                       <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 border ${
-                          leaderboardOptIn
-                            ? "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-400"
-                            : "bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400"
-                        }`}
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 border ${leaderboardOptIn
+                          ? "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-400"
+                          : "bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                          }`}
                       >
                         {leaderboardOptIn ? <Trophy className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                       </div>
@@ -835,13 +828,13 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                         <span className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug block mt-0.5">
                           {leaderboardOptIn
                             ? t(
-                                "settings_leaderboard_optin_on",
-                                "Yarışma Modu açık — haftalık 30 kişilik ligde ve öğrenci olduğun sınıfların podyumunda görünüyorsun."
-                              )
+                              "settings_leaderboard_optin_on",
+                              "Yarışma Modu açık — haftalık 30 kişilik ligde ve öğrenci olduğun sınıfların podyumunda görünüyorsun."
+                            )
                             : t(
-                                "settings_leaderboard_optin_off",
-                                "Sessiz Öğrenme Modu açık — ismin tüm podyumlardan gizli. Biriktirdiğin toplam ve haftalık XP silinmez."
-                              )}
+                              "settings_leaderboard_optin_off",
+                              "Sessiz Öğrenme Modu açık — ismin tüm podyumlardan gizli. Biriktirdiğin toplam ve haftalık XP silinmez."
+                            )}
                         </span>
                       </div>
                     </div>
@@ -861,16 +854,14 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           setIsTogglingLeaderboard(false);
                         }
                       }}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${
-                        leaderboardOptIn
-                          ? "bg-amber-500 border-amber-400"
-                          : "bg-slate-300 dark:bg-slate-700 border-slate-400 dark:border-slate-600"
-                      }`}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${leaderboardOptIn
+                        ? "bg-amber-500 border-amber-400"
+                        : "bg-slate-300 dark:bg-slate-700 border-slate-400 dark:border-slate-600"
+                        }`}
                     >
                       <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                          leaderboardOptIn ? "translate-x-5" : "translate-x-1"
-                        }`}
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${leaderboardOptIn ? "translate-x-5" : "translate-x-1"
+                          }`}
                       />
                     </button>
                   </div>
@@ -933,11 +924,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           key={lang.code}
                           type="button"
                           onClick={() => setSelectedLang(lang.code)}
-                          className={`p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-indigo-50 border-indigo-500 ring-2 ring-indigo-500/40 text-indigo-950 dark:bg-indigo-600/20 dark:text-white font-bold scale-[1.02]"
-                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-200 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800"
-                          }`}
+                          className={`p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${isSelected
+                            ? "bg-indigo-50 border-indigo-500 ring-2 ring-indigo-500/40 text-indigo-950 dark:bg-indigo-600/20 dark:text-white font-bold scale-[1.02]"
+                            : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-200 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800"
+                            }`}
                         >
                           <span className="text-base font-extrabold tracking-wide leading-none">{lang.code.toUpperCase()}</span>
                           <span className={`text-xs font-medium truncate max-w-full ${isSelected ? "text-indigo-700 dark:text-indigo-200" : "text-slate-700 dark:text-slate-300"}`}>
@@ -963,11 +953,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           key={lvl}
                           type="button"
                           onClick={() => setStudyLevel(lvl)}
-                          className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer text-center ${
-                            isSelected
-                              ? "bg-amber-100 border-amber-500 text-amber-950 dark:bg-amber-500/20 dark:border-amber-500/80 dark:text-amber-300 shadow-sm"
-                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                          }`}
+                          className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer text-center ${isSelected
+                            ? "bg-amber-100 border-amber-500 text-amber-950 dark:bg-amber-500/20 dark:border-amber-500/80 dark:text-amber-300 shadow-sm"
+                            : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                            }`}
                         >
                           {lvl}
                         </button>
@@ -997,11 +986,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           key={item.goal}
                           type="button"
                           onClick={() => setDailyGoal(item.goal)}
-                          className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
-                            isSelected
-                              ? "bg-emerald-50 border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-500/80 dark:text-emerald-300 shadow-sm"
-                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                          }`}
+                          className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${isSelected
+                            ? "bg-emerald-50 border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-500/80 dark:text-emerald-300 shadow-sm"
+                            : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                            }`}
                         >
                           <div className="text-xs font-bold">{item.label}</div>
                           <div className="text-[10px] opacity-75">{item.desc}</div>
@@ -1036,11 +1024,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           key={v.id}
                           type="button"
                           onClick={() => setVoiceTone(v.id)}
-                          className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 relative ${
-                            isSelected
-                              ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-2 ring-indigo-500/40 shadow-sm"
-                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-slate-700"
-                          }`}
+                          className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 relative ${isSelected
+                            ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-200 ring-2 ring-indigo-500/40 shadow-sm"
+                            : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-slate-700"
+                            }`}
                         >
                           <span className="text-2xl shrink-0">{v.avatar}</span>
                           <div className="min-w-0 flex-1">
@@ -1078,11 +1065,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                           key={item.speed}
                           type="button"
                           onClick={() => setPlaybackSpeed(item.speed)}
-                          className={`p-2.5 rounded-2xl border text-center transition cursor-pointer ${
-                            isSelected
-                              ? "bg-cyan-50 border-cyan-500 text-cyan-950 dark:bg-cyan-500/20 dark:border-cyan-500/80 dark:text-cyan-300 shadow-sm"
-                              : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                          }`}
+                          className={`p-2.5 rounded-2xl border text-center transition cursor-pointer ${isSelected
+                            ? "bg-cyan-50 border-cyan-500 text-cyan-950 dark:bg-cyan-500/20 dark:border-cyan-500/80 dark:text-cyan-300 shadow-sm"
+                            : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/60 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                            }`}
                         >
                           <div className="text-xs font-bold">{item.speed}</div>
                           <div className="text-[10px] opacity-75">{item.desc}</div>
@@ -1105,11 +1091,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                         setThemeMode("dark");
                         setAppTheme("dark");
                       }}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                        themeMode === "dark"
-                          ? "bg-violet-50 border-violet-500 text-violet-950 dark:bg-violet-600/20 dark:border-violet-500 dark:text-violet-300 ring-2 ring-violet-500/40"
-                          : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                      }`}
+                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${themeMode === "dark"
+                        ? "bg-violet-50 border-violet-500 text-violet-950 dark:bg-violet-600/20 dark:border-violet-500 dark:text-violet-300 ring-2 ring-violet-500/40"
+                        : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                        }`}
                     >
                       <Moon className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
                       <div>
@@ -1124,11 +1109,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                         setThemeMode("light");
                         setAppTheme("light");
                       }}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                        themeMode === "light"
-                          ? "bg-amber-50 border-amber-500 text-amber-950 dark:bg-amber-600/20 dark:border-amber-500 dark:text-amber-300 ring-2 ring-amber-500/40"
-                          : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-                      }`}
+                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${themeMode === "light"
+                        ? "bg-amber-50 border-amber-500 text-amber-950 dark:bg-amber-600/20 dark:border-amber-500 dark:text-amber-300 ring-2 ring-amber-500/40"
+                        : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                        }`}
                     >
                       <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <div>
@@ -1152,469 +1136,460 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 selectedCountry.displayCurrency !== selectedCountry.settlementCurrency;
 
               return (
-              <div className="space-y-4 animate-in fade-in duration-200">
-                {/* Hakediş & Ödeme Planı Özeti */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/30 space-y-1">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-amber-900 dark:text-amber-300">
-                      <span className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t("payout_pending_title", "Planlanan Bekleyen Hakediş")}</span>
-                      </span>
-                      <span className="text-[10px] font-mono opacity-80">
-                        {payoutSummary?.scheduled_payouts?.length ?? 0} {t("payout_items_unit", "kalem")}
-                      </span>
+                <div className="space-y-4 animate-in fade-in duration-200">
+                  {/* Hakediş & Ödeme Planı Özeti */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/30 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-amber-900 dark:text-amber-300">
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t("payout_pending_title", "Planlanan Bekleyen Hakediş")}</span>
+                        </span>
+                        <span className="text-[10px] font-mono opacity-80">
+                          {payoutSummary?.scheduled_payouts?.length ?? 0} {t("payout_items_unit", "kalem")}
+                        </span>
+                      </div>
+                      <div className="text-lg font-black font-mono text-slate-900 dark:text-white">
+                        {payoutLoading ? "..." : `${payoutSummary?.total_pending_amount ?? 0} ${summaryCurrency}`}
+                      </div>
+                      <p className="text-[10px] text-amber-800 dark:text-amber-200/80">
+                        {t("payout_hold_note", "7 Gün Güvenlik Beklemesi")}
+                      </p>
                     </div>
-                    <div className="text-lg font-black font-mono text-slate-900 dark:text-white">
-                      {payoutLoading ? "..." : `${payoutSummary?.total_pending_amount ?? 0} ${summaryCurrency}`}
-                    </div>
-                    <p className="text-[10px] text-amber-800 dark:text-amber-200/80">
-                      {t("payout_hold_note", "7 Gün Güvenlik Beklemesi")}
-                    </p>
-                  </div>
 
-                  <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30 space-y-1">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-emerald-900 dark:text-emerald-300">
-                      <span className="flex items-center gap-1.5">
-                        <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t("payout_paid_title", "Ödenen Toplam Tutar")}</span>
-                      </span>
-                      <span className="text-[10px] font-mono opacity-80">
-                        {payoutSummary?.paid_payouts?.length ?? 0} {t("payout_payments_unit", "ödeme")}
-                      </span>
-                    </div>
-                    <div className="text-lg font-black font-mono text-slate-900 dark:text-white">
-                      {payoutLoading ? "..." : `${payoutSummary?.total_paid_amount ?? 0} ${summaryCurrency}`}
-                    </div>
-                    <p className="text-[10px] text-emerald-800 dark:text-emerald-200/80">
-                      {isTrRegion
-                        ? t("payout_net_transfer_tr", "Doğrudan IBAN aktarımları (%88 net)")
-                        : t("payout_net_transfer_intl", "Uluslararası banka / Wise / Payoneer aktarımları (%88 net)")}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Hakediş Profili Formu */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>{t("payout_form_title", "Hakediş Profili Formu")}</span>
-                    </h3>
-                    {subMerchantKey ? (
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t("payout_verified_badge", "Alt Üye İşyeri Doğrulandı")}</span>
-                        <span className="font-mono text-[9px] opacity-80">({subMerchantKey})</span>
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-emerald-900 dark:text-emerald-300">
+                        <span className="flex items-center gap-1.5">
+                          <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t("payout_paid_title", "Ödenen Toplam Tutar")}</span>
+                        </span>
+                        <span className="text-[10px] font-mono opacity-80">
+                          {payoutSummary?.paid_payouts?.length ?? 0} {t("payout_payments_unit", "ödeme")}
+                        </span>
+                      </div>
+                      <div className="text-lg font-black font-mono text-slate-900 dark:text-white">
+                        {payoutLoading ? "..." : `${payoutSummary?.total_paid_amount ?? 0} ${summaryCurrency}`}
+                      </div>
+                      <p className="text-[10px] text-emerald-800 dark:text-emerald-200/80">
                         {isTrRegion
-                          ? t("payout_encrypted_hint_tr", "Şifreli IBAN & Kimlik Doğrulaması")
-                          : t("payout_encrypted_hint_intl", "Şifreli Küresel Ödeme Profili")}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Ülke / Bölge Açılır Kutusu (Country Dropdown) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="settings-payout-country-select"
-                        className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
-                      >
-                        <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                        <span>{t("payout_region_label", "Ülke / Bölge")}</span>
-                      </label>
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/40 text-[10px] font-mono font-bold text-indigo-800 dark:text-indigo-200">
-                        {selectedCountry.displayCurrency}
-                      </span>
+                          ? t("payout_net_transfer_tr", "Doğrudan IBAN aktarımları (%88 net)")
+                          : t("payout_net_transfer_intl", "Uluslararası banka / Wise / Payoneer aktarımları (%88 net)")}
+                      </p>
                     </div>
-                    <select
-                      id="settings-payout-country-select"
-                      value={selectedCountry.code}
-                      onChange={(e) => {
-                        const nextCode = e.target.value;
-                        setPayoutCountryCode(nextCode);
-                        if (nextCode === "TR") {
-                          setPayoutMethod("tr_iban");
-                        } else if (payoutMethod === "tr_iban") {
-                          setPayoutMethod("intl_bank");
-                        }
-                        setPayoutToast(null);
-                      }}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-indigo-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
-                    >
-                      {PAYOUT_COUNTRIES.map((country) => (
-                        <option key={country.code} value={country.code}>
-                          {country.flag} {country.name} ({country.displayCurrency})
-                        </option>
-                      ))}
-                    </select>
-
-                    {needsSettlementNote && (
-                      <div className="px-3 py-2 rounded-xl bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-500/35 text-[11px] font-medium text-sky-900 dark:text-sky-200 leading-snug">
-                        ℹ️{" "}
-                        {t(
-                          "payout_settlement_currency_notice",
-                          "Yerel para birimi ({local}) gösterim içindir; uluslararası ödemeler/aktarımlar {settlement} üzerinden işlenir.",
-                          {
-                            local: selectedCountry.displayCurrency,
-                            settlement: selectedCountry.settlementCurrency,
-                          }
-                        )}
-                      </div>
-                    )}
                   </div>
 
-                  {/* DURUM A: TÜRKİYE */}
-                  {isTrRegion ? (
-                    <>
-                      {/* Hesap Türü */}
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                          {t("payout_account_type", "Hesap Türü")}
+                  {/* Hakediş Profili Formu */}
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>{t("payout_form_title", "Hakediş Profili Formu")}</span>
+                      </h3>
+                      {subMerchantKey ? (
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t("payout_verified_badge", "Alt Üye İşyeri Doğrulandı")}</span>
+                          <span className="font-mono text-[9px] opacity-80">({subMerchantKey})</span>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {isTrRegion
+                            ? t("payout_encrypted_hint_tr", "Şifreli IBAN & Kimlik Doğrulaması")
+                            : t("payout_encrypted_hint_intl", "Şifreli Küresel Ödeme Profili")}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Ülke / Bölge Açılır Kutusu (Country Dropdown) */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="settings-payout-country-select"
+                          className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                        >
+                          <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                          <span>{t("payout_region_label", "Ülke / Bölge")}</span>
                         </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setAccountType("individual")}
-                            className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                              accountType === "individual"
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/40 text-[10px] font-mono font-bold text-indigo-800 dark:text-indigo-200">
+                          {selectedCountry.displayCurrency}
+                        </span>
+                      </div>
+                      <select
+                        id="settings-payout-country-select"
+                        value={selectedCountry.code}
+                        onChange={(e) => {
+                          const nextCode = e.target.value;
+                          setPayoutCountryCode(nextCode);
+                          if (nextCode === "TR") {
+                            setPayoutMethod("tr_iban");
+                          } else if (payoutMethod === "tr_iban") {
+                            setPayoutMethod("intl_bank");
+                          }
+                          setPayoutToast(null);
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-indigo-500 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+                      >
+                        {PAYOUT_COUNTRIES.map((country) => (
+                          <option key={country.code} value={country.code}>
+                            {country.flag} {country.name} ({country.displayCurrency})
+                          </option>
+                        ))}
+                      </select>
+
+                      {needsSettlementNote && (
+                        <div className="px-3 py-2 rounded-xl bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-500/35 text-[11px] font-medium text-sky-900 dark:text-sky-200 leading-snug">
+                          ℹ️{" "}
+                          {t(
+                            "payout_settlement_currency_notice",
+                            "Yerel para birimi ({local}) gösterim içindir; uluslararası ödemeler/aktarımlar {settlement} üzerinden işlenir.",
+                            {
+                              local: selectedCountry.displayCurrency,
+                              settlement: selectedCountry.settlementCurrency,
+                            }
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* DURUM A: TÜRKİYE */}
+                    {isTrRegion ? (
+                      <>
+                        {/* Hesap Türü */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            {t("payout_account_type", "Hesap Türü")}
+                          </label>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setAccountType("individual")}
+                              className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${accountType === "individual"
                                 ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
                                 : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
-                            }`}
-                          >
-                            <User
-                              className={`w-4 h-4 shrink-0 ${
-                                accountType === "individual"
+                                }`}
+                            >
+                              <User
+                                className={`w-4 h-4 shrink-0 ${accountType === "individual"
                                   ? "text-white"
                                   : "text-indigo-600 dark:text-indigo-400"
-                              }`}
-                            />
-                            <span className="text-xs font-bold">{t("payout_acct_individual", "Bireysel (TCKN)")}</span>
-                          </button>
+                                  }`}
+                              />
+                              <span className="text-xs font-bold">{t("payout_acct_individual", "Bireysel (TCKN)")}</span>
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => setAccountType("company")}
-                            className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                            <button
+                              type="button"
+                              onClick={() => setAccountType("company")}
+                              className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${accountType === "company"
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
+                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
+                                }`}
+                            >
+                              <Building2
+                                className={`w-4 h-4 shrink-0 ${accountType === "company"
+                                  ? "text-white"
+                                  : "text-indigo-600 dark:text-indigo-400"
+                                  }`}
+                              />
+                              <span className="text-xs font-bold">{t("payout_acct_company", "Şirket / Serbest Meslek (VKN)")}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Yasal Ad Soyad */}
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            {t("payout_legal_name", "Yasal Ad Soyad")}{" "}
+                            <span className="font-normal text-slate-500 dark:text-slate-400">
+                              {t("payout_legal_name_tr_hint", "(IBAN ile eşleşen ad)")}
+                            </span>
+                          </label>
+                          <input
+                            type="text"
+                            value={legalFullName}
+                            onChange={(e) => setLegalFullName(e.target.value)}
+                            placeholder={
                               accountType === "company"
-                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
-                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
-                            }`}
-                          >
-                            <Building2
-                              className={`w-4 h-4 shrink-0 ${
-                                accountType === "company"
-                                  ? "text-white"
-                                  : "text-indigo-600 dark:text-indigo-400"
-                              }`}
-                            />
-                            <span className="text-xs font-bold">{t("payout_acct_company", "Şirket / Serbest Meslek (VKN)")}</span>
-                          </button>
+                                ? t("payout_name_ph_company", "Örn: VocaShip Eğitim A.Ş.")
+                                : t("payout_name_ph_person", "Örn: Ahmet Yılmaz")
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                          />
                         </div>
-                      </div>
 
-                      {/* Yasal Ad Soyad */}
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                          {t("payout_legal_name", "Yasal Ad Soyad")}{" "}
-                          <span className="font-normal text-slate-500 dark:text-slate-400">
-                            {t("payout_legal_name_tr_hint", "(IBAN ile eşleşen ad)")}
-                          </span>
-                        </label>
-                        <input
-                          type="text"
-                          value={legalFullName}
-                          onChange={(e) => setLegalFullName(e.target.value)}
-                          placeholder={
-                            accountType === "company"
-                              ? t("payout_name_ph_company", "Örn: VocaShip Eğitim A.Ş.")
-                              : t("payout_name_ph_person", "Örn: Ahmet Yılmaz")
-                          }
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-
-                      {/* TCKN / VKN (Yalnızca Türkiye için) */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            {accountType === "company"
-                              ? t("payout_vkn_label", "Vergi Numarası (VKN)")
-                              : t("payout_tckn_label", "T.C. Kimlik Numarası (TCKN)")}
-                          </label>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                            {savedMaskedIdentity
-                              ? `${t("payout_saved_masked", "Kayıtlı:")} ${savedMaskedIdentity}`
-                              : accountType === "company"
-                              ? t("payout_vkn_digits", "10 hane VKN")
-                              : t("payout_tckn_digits", "11 hane TCKN")}
-                          </span>
-                        </div>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={accountType === "company" ? 10 : 11}
-                          value={identityNumber}
-                          onChange={(e) => setIdentityNumber(e.target.value.replace(/\D/g, ""))}
-                          placeholder={
-                            savedMaskedIdentity ||
-                            (accountType === "company" ? "1234567890" : "12345678901")
-                          }
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-wider text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-
-                      {/* TR IBAN Numarası */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            {t("payout_tr_iban_label", "TR IBAN Numarası")}
-                          </label>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                            {savedMaskedIban && savedMaskedIban.startsWith("TR")
-                              ? `${t("payout_saved_masked", "Kayıtlı:")} ${savedMaskedIban}`
-                              : t("payout_tr_iban_hint", "TR ile başlar (26 hane)")}
-                          </span>
-                        </div>
-                        <input
-                          type="text"
-                          value={payoutIban}
-                          onChange={(e) => setPayoutIban(formatPayoutIbanInput(e.target.value))}
-                          placeholder={
-                            savedMaskedIban && savedMaskedIban.startsWith("TR")
-                              ? savedMaskedIban
-                              : "TR00 0000 0000 0000 0000 0000 00"
-                          }
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-widest uppercase text-emerald-800 dark:text-emerald-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                        />
-                      </div>
-                    </>
-                  ) : (
-                    /* DURUM B: ULUSLARARASI (TCKN / VKN TAMAMEN GİZLİ) */
-                    <>
-                      {/* Ödeme Yöntemi Seçici */}
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                          {t("payout_method_label", "Ödeme Yöntemi")}
-                        </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPayoutMethod("intl_bank");
-                              setPayoutToast(null);
-                            }}
-                            className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                              payoutMethod !== "wise_payoneer"
-                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
-                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
-                            }`}
-                          >
-                            <Landmark
-                              className={`w-4 h-4 shrink-0 ${
-                                payoutMethod !== "wise_payoneer"
-                                  ? "text-white"
-                                  : "text-indigo-600 dark:text-indigo-400"
-                              }`}
-                            />
-                            <span className="text-xs font-bold">
-                              {t("payout_method_intl_bank", "Uluslararası Banka (IBAN / SWIFT)")}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPayoutMethod("wise_payoneer");
-                              setPayoutToast(null);
-                            }}
-                            className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
-                              payoutMethod === "wise_payoneer"
-                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
-                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
-                            }`}
-                          >
-                            <Mail
-                              className={`w-4 h-4 shrink-0 ${
-                                payoutMethod === "wise_payoneer"
-                                  ? "text-white"
-                                  : "text-emerald-600 dark:text-emerald-400"
-                              }`}
-                            />
-                            <span className="text-xs font-bold">
-                              {t("payout_method_wise", "Wise / Payoneer / Stripe")}
-                            </span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Yasal Ad Soyad */}
-                      <div className="space-y-1">
-                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                          {t("payout_legal_name", "Yasal Ad Soyad")}
-                        </label>
-                        <input
-                          type="text"
-                          value={legalFullName}
-                          onChange={(e) => setLegalFullName(e.target.value)}
-                          placeholder="e.g. Jane Doe"
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-
-                      {payoutMethod === "wise_payoneer" ? (
+                        {/* TCKN / VKN (Yalnızca Türkiye için) */}
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                              {t("payout_email_label", "Hesap E-posta Adresi")}
+                              {accountType === "company"
+                                ? t("payout_vkn_label", "Vergi Numarası (VKN)")
+                                : t("payout_tckn_label", "T.C. Kimlik Numarası (TCKN)")}
                             </label>
                             <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                              {t("payout_email_hint", "Wise, Payoneer veya Stripe e-postanız")}
+                              {savedMaskedIdentity
+                                ? `${t("payout_saved_masked", "Kayıtlı:")} ${savedMaskedIdentity}`
+                                : accountType === "company"
+                                  ? t("payout_vkn_digits", "10 hane VKN")
+                                  : t("payout_tckn_digits", "11 hane TCKN")}
                             </span>
                           </div>
                           <input
-                            type="email"
-                            value={payoutEmail}
-                            onChange={(e) => setPayoutEmail(e.target.value)}
-                            placeholder="payout@example.com"
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={accountType === "company" ? 10 : 11}
+                            value={identityNumber}
+                            onChange={(e) => setIdentityNumber(e.target.value.replace(/\D/g, ""))}
+                            placeholder={
+                              savedMaskedIdentity ||
+                              (accountType === "company" ? "1234567890" : "12345678901")
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-wider text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                           />
                         </div>
-                      ) : (
-                        <>
-                          {/* Uluslararası IBAN */}
+
+                        {/* TR IBAN Numarası */}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              {t("payout_tr_iban_label", "TR IBAN Numarası")}
+                            </label>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {savedMaskedIban && savedMaskedIban.startsWith("TR")
+                                ? `${t("payout_saved_masked", "Kayıtlı:")} ${savedMaskedIban}`
+                                : t("payout_tr_iban_hint", "TR ile başlar (26 hane)")}
+                            </span>
+                          </div>
+                          <input
+                            type="text"
+                            value={payoutIban}
+                            onChange={(e) => setPayoutIban(formatPayoutIbanInput(e.target.value))}
+                            placeholder={
+                              savedMaskedIban && savedMaskedIban.startsWith("TR")
+                                ? savedMaskedIban
+                                : "TR00 0000 0000 0000 0000 0000 00"
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-widest uppercase text-emerald-800 dark:text-emerald-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      /* DURUM B: ULUSLARARASI (TCKN / VKN TAMAMEN GİZLİ) */
+                      <>
+                        {/* Ödeme Yöntemi Seçici */}
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            {t("payout_method_label", "Ödeme Yöntemi")}
+                          </label>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayoutMethod("intl_bank");
+                                setPayoutToast(null);
+                              }}
+                              className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${payoutMethod !== "wise_payoneer"
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
+                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
+                                }`}
+                            >
+                              <Landmark
+                                className={`w-4 h-4 shrink-0 ${payoutMethod !== "wise_payoneer"
+                                  ? "text-white"
+                                  : "text-indigo-600 dark:text-indigo-400"
+                                  }`}
+                              />
+                              <span className="text-xs font-bold">
+                                {t("payout_method_intl_bank", "Uluslararası Banka (IBAN / SWIFT)")}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayoutMethod("wise_payoneer");
+                                setPayoutToast(null);
+                              }}
+                              className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${payoutMethod === "wise_payoneer"
+                                ? "bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/35 font-semibold"
+                                : "bg-white border-slate-300 text-slate-800 hover:border-indigo-400 hover:text-indigo-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
+                                }`}
+                            >
+                              <Mail
+                                className={`w-4 h-4 shrink-0 ${payoutMethod === "wise_payoneer"
+                                  ? "text-white"
+                                  : "text-emerald-600 dark:text-emerald-400"
+                                  }`}
+                              />
+                              <span className="text-xs font-bold">
+                                {t("payout_method_wise", "Wise / Payoneer / Stripe")}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Yasal Ad Soyad */}
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                            {t("payout_legal_name", "Yasal Ad Soyad")}
+                          </label>
+                          <input
+                            type="text"
+                            value={legalFullName}
+                            onChange={(e) => setLegalFullName(e.target.value)}
+                            placeholder="e.g. Jane Doe"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+
+                        {payoutMethod === "wise_payoneer" ? (
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                                {t("payout_intl_iban_label", "Uluslararası IBAN")}
+                                {t("payout_email_label", "Hesap E-posta Adresi")}
                               </label>
                               <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                                {savedMaskedIban && !savedMaskedIban.startsWith("TR")
-                                  ? `${t("payout_saved_masked", "Kayıtlı:")} ${savedMaskedIban}`
-                                  : t("payout_intl_iban_hint", "Örn: DE89..., GB29...")}
+                                {t("payout_email_hint", "Wise, Payoneer veya Stripe e-postanız")}
                               </span>
                             </div>
                             <input
-                              type="text"
-                              value={payoutIban}
-                              onChange={(e) => setPayoutIban(formatPayoutIbanInput(e.target.value))}
-                              placeholder={
-                                savedMaskedIban && !savedMaskedIban.startsWith("TR")
-                                  ? savedMaskedIban
-                                  : "DE89 3704 0044 0532 0130 00"
-                              }
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-widest uppercase text-emerald-800 dark:text-emerald-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              type="email"
+                              value={payoutEmail}
+                              onChange={(e) => setPayoutEmail(e.target.value)}
+                              placeholder="payout@example.com"
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                             />
                           </div>
-
-                          {/* Opsiyonel BIC / SWIFT */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                                {t("payout_swift_label", "BIC / SWIFT Kodu")}
-                              </label>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                                {t("ev_create_optional", "İsteğe Bağlı")}
-                              </span>
+                        ) : (
+                          <>
+                            {/* Uluslararası IBAN */}
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                  {t("payout_intl_iban_label", "Uluslararası IBAN")}
+                                </label>
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {savedMaskedIban && !savedMaskedIban.startsWith("TR")
+                                    ? `${t("payout_saved_masked", "Kayıtlı:")} ${savedMaskedIban}`
+                                    : t("payout_intl_iban_hint", "Örn: DE89..., GB29...")}
+                                </span>
+                              </div>
+                              <input
+                                type="text"
+                                value={payoutIban}
+                                onChange={(e) => setPayoutIban(formatPayoutIbanInput(e.target.value))}
+                                placeholder={
+                                  savedMaskedIban && !savedMaskedIban.startsWith("TR")
+                                    ? savedMaskedIban
+                                    : "DE89 3704 0044 0532 0130 00"
+                                }
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-widest uppercase text-emerald-800 dark:text-emerald-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
                             </div>
-                            <input
-                              type="text"
-                              maxLength={11}
-                              value={swiftBic}
-                              onChange={(e) =>
-                                setSwiftBic(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
-                              }
-                              placeholder="COBADEFFXXX"
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-wider uppercase text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                            />
-                          </div>
-                        </>
-                      )}
-                    </>
-                  )}
 
-                  {payoutToast && (
-                    <div
-                      className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
-                        payoutToast.type === "success"
+                            {/* Opsiyonel BIC / SWIFT */}
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                  {t("payout_swift_label", "BIC / SWIFT Kodu")}
+                                </label>
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {t("ev_create_optional", "İsteğe Bağlı")}
+                                </span>
+                              </div>
+                              <input
+                                type="text"
+                                maxLength={11}
+                                value={swiftBic}
+                                onChange={(e) =>
+                                  setSwiftBic(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+                                }
+                                placeholder="COBADEFFXXX"
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs font-mono tracking-wider uppercase text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                              />
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
+
+                    {payoutToast && (
+                      <div
+                        className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${payoutToast.type === "success"
                           ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
                           : "bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300"
-                      }`}
-                    >
-                      {payoutToast.type === "success" ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <AlertCircle className="w-4 h-4 shrink-0" />
-                      )}
-                      <span>{payoutToast.text}</span>
+                          }`}
+                      >
+                        {payoutToast.type === "success" ? (
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>{payoutToast.text}</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={handleSavePayoutProfile}
+                        disabled={payoutSaving}
+                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-emerald-600/25 cursor-pointer active:scale-95"
+                      >
+                        {payoutSaving ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>{t("payout_btn_saving", "Kaydediliyor...")}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{t("payout_btn_save_update", "Kaydet / Güncelle")}</span>
+                          </>
+                        )}
+                      </button>
                     </div>
-                  )}
-
-                  <div className="flex items-center justify-end pt-1">
-                    <button
-                      type="button"
-                      onClick={handleSavePayoutProfile}
-                      disabled={payoutSaving}
-                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-emerald-600/25 cursor-pointer active:scale-95"
-                    >
-                      {payoutSaving ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>{t("payout_btn_saving", "Kaydediliyor...")}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>{t("payout_btn_save_update", "Kaydet / Güncelle")}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Eğitmen Hakediş Kalemleri Listesi (%12 Platform / %88 Net) */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <TrendingUp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                      <span>{t("payout_ledger_title", "Hakediş Kalemleri & Komisyon Dökümü")}</span>
-                    </h3>
-                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                      {t("payout_split_label", "%88 Eğitmen / %12 Platform")}
-                    </span>
                   </div>
 
-                  {(() => {
-                    const allPayoutItems = [
-                      ...(payoutSummary?.scheduled_payouts || []),
-                      ...(payoutSummary?.paid_payouts || []),
-                    ];
-                    if (payoutLoading) {
+                  {/* Eğitmen Hakediş Kalemleri Listesi (%12 Platform / %88 Net) */}
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <TrendingUp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                        <span>{t("payout_ledger_title", "Hakediş Kalemleri & Komisyon Dökümü")}</span>
+                      </h3>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        {t("payout_split_label", "%88 Eğitmen / %12 Platform")}
+                      </span>
+                    </div>
+
+                    {(() => {
+                      const allPayoutItems = [
+                        ...(payoutSummary?.scheduled_payouts || []),
+                        ...(payoutSummary?.paid_payouts || []),
+                      ];
+                      if (payoutLoading) {
+                        return (
+                          <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                            {t("payout_loading_items", "Hakediş kalemleri yükleniyor...")}
+                          </div>
+                        );
+                      }
+                      if (allPayoutItems.length === 0) {
+                        return (
+                          <div className="p-3 rounded-xl bg-white dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                            {t("payout_empty_items", "Henüz planlanan veya aktarılan bir hakediş kalemi bulunmuyor.")}
+                          </div>
+                        );
+                      }
                       return (
-                        <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                          {t("payout_loading_items", "Hakediş kalemleri yükleniyor...")}
-                        </div>
-                      );
-                    }
-                    if (allPayoutItems.length === 0) {
-                      return (
-                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                          {t("payout_empty_items", "Henüz planlanan veya aktarılan bir hakediş kalemi bulunmuyor.")}
-                        </div>
-                      );
-                    }
-                    return (
-                      <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                        {allPayoutItems.map((item: any, idx: number) => {
-                          const cur = item.currency || summaryCurrency;
-                          const pStatus = String(item.payout_status || "").toLowerCase();
-                          const isPaid = pStatus === "paid";
-                          const isRefunded = pStatus === "refunded";
-                          const schedDate = item.scheduled_payout_date
-                            ? new Date(item.scheduled_payout_date).toLocaleDateString(
+                        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                          {allPayoutItems.map((item: any, idx: number) => {
+                            const cur = item.currency || summaryCurrency;
+                            const pStatus = String(item.payout_status || "").toLowerCase();
+                            const isPaid = pStatus === "paid";
+                            const isRefunded = pStatus === "refunded";
+                            const schedDate = item.scheduled_payout_date
+                              ? new Date(item.scheduled_payout_date).toLocaleDateString(
                                 language === "tr" ? "tr-TR" : language,
                                 {
                                   day: "numeric",
@@ -1622,78 +1597,77 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                                   year: "numeric",
                                 }
                               )
-                            : "-";
-                          return (
-                            <div
-                              key={item.id || idx}
-                              className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-2 text-[11px]"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-slate-800 dark:text-slate-200">
-                                  {item.payment_type === "monthly"
-                                    ? t("payout_item_monthly", "Aylık Paket Satışı")
-                                    : item.payment_type === "ticket"
-                                    ? t("cc_event_ticket", "Kulüp Bileti Satışı")
-                                    : t("payout_item_single", "Tekil Ders Bileti")}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                    isPaid
+                              : "-";
+                            return (
+                              <div
+                                key={item.id || idx}
+                                className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-2 text-[11px]"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                                    {item.payment_type === "monthly"
+                                      ? t("payout_item_monthly", "Aylık Paket Satışı")
+                                      : item.payment_type === "ticket"
+                                        ? t("cc_event_ticket", "Kulüp Bileti Satışı")
+                                        : t("payout_item_single", "Tekil Ders Bileti")}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${isPaid
                                       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                                       : isRefunded
-                                      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
-                                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                                  }`}
-                                >
-                                  {isPaid
-                                    ? t("payout_status_paid", "Ödendi")
-                                    : isRefunded
-                                    ? t("payout_status_refunded", "İade Edildi")
-                                    : t("payout_status_scheduled", "Planlandı (7 Gün Bekleme)")}
-                                </span>
+                                        ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                                        : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                      }`}
+                                  >
+                                    {isPaid
+                                      ? t("payout_status_paid", "Ödendi")
+                                      : isRefunded
+                                        ? t("payout_status_refunded", "İade Edildi")
+                                        : t("payout_status_scheduled", "Planlandı (7 Gün Bekleme)")}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                                  <div>
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                      {t("payout_col_gross", "Brüt Tutar")}
+                                    </span>
+                                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                      {item.gross_amount ?? 0} {cur}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                      {t("payout_col_fee", "Platform Komisyonu %12")}
+                                    </span>
+                                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                                      -{item.platform_fee ?? 0} {cur}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                      {t("payout_col_net", "Net Hakediş %88")}
+                                    </span>
+                                    <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
+                                      {item.net_teacher_amount ?? 0} {cur}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                      {t("payout_col_date", "Planlanan Aktarım Tarihi")}
+                                    </span>
+                                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                      {schedDate}
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                                <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                                    {t("payout_col_gross", "Brüt Tutar")}
-                                  </span>
-                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                    {item.gross_amount ?? 0} {cur}
-                                  </span>
-                                </div>
-                                <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                                    {t("payout_col_fee", "Platform Komisyonu %12")}
-                                  </span>
-                                  <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                                    -{item.platform_fee ?? 0} {cur}
-                                  </span>
-                                </div>
-                                <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                                    {t("payout_col_net", "Net Hakediş %88")}
-                                  </span>
-                                  <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-                                    {item.net_teacher_amount ?? 0} {cur}
-                                  </span>
-                                </div>
-                                <div>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                                    {t("payout_col_date", "Planlanan Aktarım Tarihi")}
-                                  </span>
-                                  <span className="font-semibold text-slate-700 dark:text-slate-300">
-                                    {schedDate}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
-              </div>
               );
             })()}
 
@@ -1865,44 +1839,6 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                 </button>
               </div>
             )}
-            <div className="mt-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <Mail className="w-3.5 h-3.5 shrink-0" />
-                <span>{t("settings_support_label", "Destek & İletişim")}</span>
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <a
-                  href="mailto:info@vocaship.com"
-                  className="font-mono font-semibold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 transition underline-offset-2 hover:underline"
-                >
-                  info@vocaship.com
-                </a>
-                <button
-                  type="button"
-                  onClick={() => void handleCopySupportEmail()}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 transition cursor-pointer"
-                >
-                  {supportEmailCopied ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-500" />
-                      <span>{t("settings_email_copied", "Kopyalandı")}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      <span>{t("settings_copy_email", "Kopyala")}</span>
-                    </>
-                  )}
-                </button>
-              </span>
-            </div>
-
-            <p className="mt-2.5 text-[10px] leading-relaxed text-center text-slate-500 dark:text-slate-400">
-              {t(
-                "legal_exam_disclaimer",
-                "VocaShip bağımsız bir eğitim platformudur; adı geçen sınav kuruluşlarıyla resmî bağlantısı yoktur."
-              )}
-            </p>
           </form>
         </div>
       </div>
