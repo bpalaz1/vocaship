@@ -198,24 +198,26 @@ def _build_single_card_prompt(
             )
     elif is_phrase:
         task_line = (
-            f"Translate the {target_name} phrase, idiom, or short sentence '{clean_word}' into {native_name} (code: {native_lang})."
+            f"Translate the {target_name} phrase, idiom, or phrasal verb '{clean_word}' into {native_name} (code: {native_lang})."
             f"\nCRITICAL RULES:"
-            f"\n1. The input is a multi-word expression or short sentence — ALWAYS translate it naturally into {native_name} in 'meanings[0].translation'."
-            f"\n2. If the input has a minor grammar or article error (for example, 'I am apple' instead of 'I am an apple'), give the natural {native_name} translation and add the corrected {target_name} form briefly in parentheses (e.g. 'Ben elmayım (I am an apple)')."
-            f"\n3. Provide ONE natural, grammatically correct example sentence in {target_name} in 'example_sentences[0].target' showing the proper usage of this expression/sentence."
-            f"\n4. 'example_sentences[0].native' MUST be the EXACT, faithful translation of THAT SAME 'target' sentence into {native_name}."
-            f"\n5. 'phonetic' should be the real IPA pronunciation in {target_name} (or empty string if impractical); NEVER just wrap the raw input text in slashes like '/{clean_word}/'."
-            f"\n6. NEVER return empty strings for 'translation', 'example_sentences[0].target', or 'example_sentences[0].native'."
+            f"\n1. The input is a multi-word expression, idiom, or phrasal verb — give the EXACT, faithful dictionary equivalent of '{clean_word}' itself in {native_name} in 'meanings[0].translation' (e.g. for 'hang over' -> 'üzerinde asılı durmak, başının üzerinde dolaşmak, gölge düşürmek')."
+            f"\n2. NEVER bleed or attribute the meaning of other words in the example sentence onto '{clean_word}' (for example, if the sentence mentions 'a threat hanging over...', DO NOT define 'hang over' as 'tehdit etmek')."
+            f"\n3. If the input has a minor grammar or article error (for example, 'I am apple' instead of 'I am an apple'), give the natural {native_name} translation and add the corrected {target_name} form briefly in parentheses (e.g. 'Ben elmayım (I am an apple)')."
+            f"\n4. Provide ONE natural, grammatically correct example sentence in {target_name} in 'example_sentences[0].target' showing the proper usage of '{clean_word}'."
+            f"\n5. 'example_sentences[0].native' MUST be a natural, idiomatic, non-repetitive translation of THAT SAME 'target' sentence into {native_name} (avoid awkward repeated words or literal translationese)."
+            f"\n6. 'phonetic' should be the real IPA pronunciation in {target_name} (or empty string if impractical); NEVER just wrap the raw input text in slashes like '/{clean_word}/'."
+            f"\n7. NEVER return empty strings for 'translation', 'example_sentences[0].target', or 'example_sentences[0].native'."
         )
     else:
         task_line = (
             f"Translate the {target_name} word/phrase '{clean_word}' into {native_name} (code: {native_lang})."
             f"\nCRITICAL RULES:"
-            f"\n1. 'translation' MUST be written strictly in {native_name} (concise dictionary equivalents, e.g. 1-3 words separated by comma)."
-            f"\n2. Provide ONE natural example sentence in {target_name} in 'example_sentences[0].target' containing '{clean_word}'."
-            f"\n3. 'example_sentences[0].native' MUST be the EXACT, faithful translation of THAT SAME 'target' sentence into {native_name}. Never translate a different sentence."
-            f"\n4. 'phonetic' must be the real IPA pronunciation of '{clean_word}' in {target_name}; NEVER just wrap the raw spelling in slashes."
-            f"\n5. NEVER return empty strings for 'translation', 'example_sentences[0].target', or 'example_sentences[0].native'."
+            f"\n1. 'translation' MUST be written strictly in {native_name} and give the exact dictionary meaning of '{clean_word}' ONLY (1-3 concise words separated by commas)."
+            f"\n2. NEVER attribute the meaning of neighboring or contextual words from the example sentence (e.g. nouns/verbs beside '{clean_word}') onto '{clean_word}' itself."
+            f"\n3. Provide ONE natural example sentence in {target_name} in 'example_sentences[0].target' containing '{clean_word}'."
+            f"\n4. 'example_sentences[0].native' MUST be a natural, idiomatic, non-repetitive translation of THAT SAME 'target' sentence into {native_name}. Never translate a different sentence."
+            f"\n5. 'phonetic' must be the real IPA pronunciation of '{clean_word}' in {target_name}; NEVER just wrap the raw spelling in slashes."
+            f"\n6. NEVER return empty strings for 'translation', 'example_sentences[0].target', or 'example_sentences[0].native'."
         )
 
     pos_hint = "phrase/sentence" if is_phrase else "noun/verb/adj/adv"

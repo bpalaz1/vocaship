@@ -732,11 +732,11 @@ export default function AddWordModal({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="bg-slate-900 border border-slate-800 w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl p-6 shadow-2xl">
+      <div className="bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-800 w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center space-x-2">
-            <Sparkles className="w-5 h-5 text-indigo-400" />
-            <h3 className="text-lg font-bold text-white">
+            <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">
               {validEnriched
                 ? t("modal_confirm_word_title", "Kelimeyi Onayla & Kaydet")
                 : t("modal_add_word_title", "Kelime Ekle")}
@@ -745,7 +745,7 @@ export default function AddWordModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white transition cursor-pointer"
+            className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition cursor-pointer"
           >
             ✕
           </button>
@@ -755,11 +755,11 @@ export default function AddWordModal({
           {/* 1. Hedef Deste Seçici (Her zaman erişilebilir) */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
-              <label className="block text-xs font-medium text-slate-300">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 {t("label_target_deck_select", "Hedef Deste *")}
               </label>
               {isSelectingActiveDeck && (
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
                   {t("currently_open_tag", "(Şu an açık)")}
                 </span>
               )}
@@ -767,7 +767,7 @@ export default function AddWordModal({
             <select
               value={selectedDeckForWord}
               onChange={(e) => setSelectedDeckForWord(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white focus:border-indigo-500 outline-none"
+              className="w-full bg-slate-50 border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl px-3.5 py-2 text-sm focus:border-indigo-500 outline-none"
             >
               {decks.map((d) => (
                 <option key={d.id} value={d.id}>
