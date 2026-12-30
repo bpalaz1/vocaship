@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Signing a Mutual Non-Disclosure Agreement">
+  <defs>
+    <linearGradient id="g_nda" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_nda)"/>
+  <rect x="46" y="34" width="708" height="432" rx="28" fill="none" stroke="#94a3b8" stroke-width="1.5" opacity="0.22"/>
+  <path d="M0 390 L800 315 V500 H0 Z" fill="#1e3a8a" opacity="0.25"/>
+  <!-- Contract Document -->
+  <rect x="310" y="132" width="156" height="218" rx="14" fill="rgba(15,23,42,0.72)" stroke="#e2e8f0" stroke-width="4.5"/>
+  <line x1="336" y1="176" x2="438" y2="176" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round"/>
+  <line x1="336" y1="206" x2="440" y2="206" stroke="#cbd5e1" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+  <line x1="336" y1="232" x2="424" y2="232" stroke="#cbd5e1" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+  <line x1="336" y1="258" x2="404" y2="258" stroke="#cbd5e1" stroke-width="3.5" stroke-linecap="round" opacity="0.65"/>
+  <!-- Signature wave + wax seal -->
+  <path d="M336 308 Q352 288 366 306 T396 304 Q408 296 418 308" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="436" cy="306" r="14" fill="#f59e0b" opacity="0.9"/>
+  <!-- Fountain Pen -->
+  <g transform="translate(468 232) rotate(35)">
+    <rect x="-12" y="-74" width="24" height="92" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="4"/>
+    <polygon points="-12,18 12,18 0,52" fill="#fcd34d" stroke="#f59e0b" stroke-width="2.5"/>
+    <line x1="0" y1="18" x2="0" y2="38" stroke="#0f172a" stroke-width="2.5"/>
+  </g>
+</svg>

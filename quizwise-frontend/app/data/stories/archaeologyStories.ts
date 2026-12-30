@@ -54,7 +54,7 @@ export const archaeologyStories: Story[] = [
     cefr: "A1-A2",
     readTime: "2-3 dk",
     wordCount: 109,
-    coverImage: "https://images.unsplash.com/photo-1509228468518-180dd4864904?auto=format&fit=crop&w=800&q=80",
+    coverImage: "/images/stories/arch-02-compass.svg",
     topic: "İlk Pusulanın İcadı",
     desc: "Antik Çin'de manyetik lodestone taşından yapılan kaşık şeklindeki ilk yön bulma aletinin serüveni.",
     content: "More than two thousand years ago in ancient Han dynasty China, scholars discovered a curious black mineral known as lodestone. This natural iron ore possessed an invisible magnetic pull. Craftsmen carved the hard lodestone into the shape of a polished spoon with a balanced handle and set it upon a smooth bronze plate.\n\nWhenever someone spun the spoon, it spun freely and always stopped with its handle pointing exactly toward the southern horizon. At first, Chinese diviners used this miraculous tool to align temples and houses with cosmic energies. Later, sailors magnetized thin steel sewing needles, floated them in water bowls, and safely crossed open oceans on cloudy nights.",

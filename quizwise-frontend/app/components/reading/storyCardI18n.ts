@@ -211,8 +211,9 @@ export function localizeStoryCategoryLabel(
 
   const rawCat = normalizeTr(String(story?.category || ""));
   if (rawCat && CATEGORY_TO_KEY_MAP[rawCat]) {
-    // Non-Turkish UI: translate Turkish topics via their parent category label
-    if (language && language !== "tr" && rawTopic && /[ğüşöçıİĞÜŞÖÇâÂîÎûÛ]/.test(rawTopic)) {
+    // Non-Turkish UI: NEVER leak raw Turkish topics (even ASCII-only ones like "Kritik Yol Gecikme Analizi");
+    // always show the localized parent category label unless topic itself matched TOPIC_TO_KEY_MAP above.
+    if (language && language !== "tr") {
       return t(CATEGORY_TO_KEY_MAP[rawCat], rawTopic);
     }
     if (!rawTopic) {

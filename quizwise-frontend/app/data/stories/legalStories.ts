@@ -13,7 +13,7 @@ export const legalStories: Story[] = [
     cefr: "A1-A2",
     readTime: "2-3 dk",
     wordCount: 110,
-    coverImage: "https://images.unsplash.com/photo-1450133064473-71024230f91b?auto=format&fit=crop&w=800&q=80",
+    coverImage: "/images/stories/legal-01-nda-signing.svg",
     topic: "Gizlilik Sözleşmesi (NDA)",
     desc: "İki teknoloji girişimi arasında potansiyel ortaklık öncesi ticari sırları ve müşteri verilerini koruyan gizlilik sözleşmesi.",
     content: "Before two software companies begin discussing a potential merger, their corporate attorneys prepare a mutual Non-Disclosure Agreement, commonly known as an NDA. This legally binding legal contract ensures that neither party will disclose proprietary trade secrets, software code, or confidential customer financial records to outside third parties.\n\nThe contract specifies a strict confidentiality period of three years. It also defines what constitutes protected confidential information and outlines specific exceptions, such as data that is already publicly available. Corporate Counsel Karen reviews the signatures on both sides. By executing this protective agreement first, both executive teams can openly share technical innovations and strategic business models without risking their valuable intellectual property.",
