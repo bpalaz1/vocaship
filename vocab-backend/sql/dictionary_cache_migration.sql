@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS public.dictionary_cache (
     target_lang text NOT NULL DEFAULT 'en',
     native_lang text NOT NULL DEFAULT 'tr',
     context_key text NOT NULL DEFAULT '',
+    lemma text NOT NULL DEFAULT '',
     translation text NOT NULL,
     definition text NOT NULL DEFAULT '',
     phonetic text NOT NULL DEFAULT '',
