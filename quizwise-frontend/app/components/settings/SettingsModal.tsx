@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   X,
   User,
@@ -1761,7 +1762,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          <span>{t("copy", "Kopyala")}</span>
+                          <span>{t("settings_copy_email", "Kopyala")}</span>
                         </>
                       )}
                     </button>
@@ -1775,20 +1776,24 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                     <span>{t("about_legal_title", "Yasal Bilgiler")}</span>
                   </h4>
                   <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href="mailto:info@vocaship.com?subject=Privacy%20Policy"
+                    <Link
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
                     >
                       <span>{t("about_privacy", "Gizlilik Politikası")}</span>
                       <ExternalLink className="w-3 h-3 opacity-70" />
-                    </a>
-                    <a
-                      href="mailto:info@vocaship.com?subject=Terms%20of%20Service"
+                    </Link>
+                    <Link
+                      href="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
                     >
                       <span>{t("about_terms", "Kullanım Koşulları")}</span>
                       <ExternalLink className="w-3 h-3 opacity-70" />
-                    </a>
+                    </Link>
                   </div>
                 </div>
 
@@ -1876,7 +1881,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                   ) : (
                     <>
                       <Copy className="w-3 h-3" />
-                      <span>{t("copy", "Kopyala")}</span>
+                      <span>{t("settings_copy_email", "Kopyala")}</span>
                     </>
                   )}
                 </button>

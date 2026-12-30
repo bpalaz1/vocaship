@@ -4002,6 +4002,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "VocaShip è una piattaforma educativa indipendente e non è ufficialmente affiliata agli enti d'esame menzionati.",
     ru: "VocaShip — независимая образовательная платформа, не связанная официально с упомянутыми экзаменационными организациями.",
   },
+  settings_copy_email: {
+    tr: "Kopyala",
+    en: "Copy",
+    de: "Kopieren",
+    es: "Copiar",
+    fr: "Copier",
+    it: "Copia",
+    ru: "Копировать",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];
