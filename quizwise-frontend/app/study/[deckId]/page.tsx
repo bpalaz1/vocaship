@@ -28,6 +28,7 @@ import AddWordModal, {
 import PronunciationCoach from "../../components/PronunciationCoach";
 import MobileBottomTabbar from "../../components/layout/MobileBottomTabbar";
 import { useLanguage } from "../../context/LanguageContext";
+import { getAuthToken } from "../../context/AuthContext";
 import { VocaShipMark } from "../../components/brand/VocaShipLogo";
 import { API_BASE } from "../../config";
 import { rewardSm2CardMastery } from "../../utils/rewardEngine";
@@ -172,8 +173,13 @@ export default function DeckStudyPage() {
   const handleWordAddedToDeck = useCallback(
     async (savedDeckId: string) => {
       try {
+        const token = getAuthToken();
         const cardsRes = await fetch(
-          `${API_BASE}/api/v1/decks/${encodeURIComponent(savedDeckId)}/cards`
+          `${API_BASE}/api/v1/decks/${encodeURIComponent(savedDeckId)}/cards`,
+          {
+            cache: "no-store",
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          }
         );
         if (cardsRes.ok) {
           const cardsData: Card[] = await cardsRes.json();
@@ -773,6 +779,10 @@ export default function DeckStudyPage() {
       handleSaveCard={addWordCtrl.handleSaveCard}
       isSavingCard={addWordCtrl.isSavingCard}
       lastAutoWordRef={addWordCtrl.lastAutoWordRef}
+      isProUpgradeOpen={addWordCtrl.isProUpgradeOpen}
+      setIsProUpgradeOpen={addWordCtrl.setIsProUpgradeOpen}
+      proUpgradeReason={addWordCtrl.proUpgradeReason}
+      saveError={addWordCtrl.saveError}
     />
   );
 

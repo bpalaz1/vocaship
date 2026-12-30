@@ -6,6 +6,7 @@ import { useLanguage } from "../context/LanguageContext";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import CheckoutModal from "./payments/CheckoutModal";
 import { API_BASE } from "../config";
+import { extractErrorMessage } from "../utils/errorMessage";
 import {
   GUEST_MAX_WORDS,
   getGuestAddedWordCount,
@@ -54,6 +55,7 @@ export function useAddWordController({
   const [enrichedData, setEnrichedData] = useState<EnrichedData | null>(null);
   const [isProUpgradeOpen, setIsProUpgradeOpen] = useState(false);
   const [proUpgradeReason, setProUpgradeReason] = useState<string | undefined>(undefined);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const lastAutoWordRef = useRef("");
   const autoLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,6 +90,7 @@ export function useAddWordController({
         setSelectedDeckForWord((prev) => prev || decks[0].id);
       }
       setEnrichedData(null);
+      setSaveError(null);
       setWordInput("");
       setContextHint("");
       setIsManualMode(false);
@@ -448,6 +451,7 @@ export function useAddWordController({
       return;
     }
     setIsSavingCard(true);
+    setSaveError(null);
     try {
       const cleanWord = enrichedData.word.trim();
       const cleanPhonetic = enrichedData.phonetic.trim();
@@ -459,6 +463,9 @@ export function useAddWordController({
       const token =
         rawTok && rawTok !== "null" && rawTok !== "undefined" ? rawTok.trim() : null;
       if (!token) {
+        setSaveError(
+          t("read_auth_required_add_card", "Kart eklemek için lütfen giriş yapın.")
+        );
         setIsSavingCard(false);
         openAuthModal?.("login");
         return;
@@ -550,33 +557,48 @@ export function useAddWordController({
           try {
             localStorage.removeItem(`vocaship_deck_cards_${targetDeck}`);
           } catch {}
+          window.dispatchEvent(
+            new CustomEvent("vocaship:deck-updated", { detail: { deckId: targetDeck } })
+          );
         }
         setWordInput("");
         setContextHint("");
         setEnrichedData(null);
         setIsManualMode(false);
+        setSaveError(null);
         lastAutoWordRef.current = "";
         setIsOpen(false);
         if (onSaved) {
           await onSaved(targetDeck);
         }
-      } else if (res.status === 403) {
-        try {
-          const errData = await res.json();
-          const errStr = JSON.stringify(errData || {});
-          if (errStr.includes("QUOTA_EXCEEDED")) {
-            setProUpgradeReason(
-              t("quota_free_50_words_msg", "Ücretsiz planda 50 kalıcı kelime kartı sınırına ulaştınız. PRO'ya geçerek sınırsız kelime ve deste oluşturabilirsiniz.")
-            );
-            setIsProUpgradeOpen(true);
-            setIsOpen(false);
-          }
-        } catch {}
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        const errStr = JSON.stringify(errData || {});
+        if (res.status === 403 && errStr.includes("QUOTA_EXCEEDED")) {
+          setProUpgradeReason(
+            t("quota_free_50_words_msg", "Ücretsiz planda 50 kalıcı kelime kartı sınırına ulaştınız. PRO'ya geçerek sınırsız kelime ve deste oluşturabilirsiniz.")
+          );
+          setIsProUpgradeOpen(true);
+          setIsOpen(false);
+          return;
+        }
+        if (res.status === 401 || errStr.includes("AUTH_REQUIRED")) {
+          setSaveError(
+            t("read_auth_required_add_card", "Kart eklemek için lütfen giriş yapın.")
+          );
+          openAuthModal?.("login");
+          return;
+        }
+        setSaveError(
+          extractErrorMessage(errData, t("read_card_add_failed", "Kart eklenemedi."))
+        );
       }
+    } catch {
+      setSaveError(t("read_server_conn_err", "Sunucuya bağlanılamadı."));
     } finally {
       setIsSavingCard(false);
     }
-  }, [selectedDeckForWord, decks, enrichedData, termLang, defLang, onSaved, user, isGuest, openRegistrationGate]);
+  }, [selectedDeckForWord, decks, enrichedData, termLang, defLang, onSaved, user, isGuest, openRegistrationGate, authToken, openAuthModal, t]);
 
   return {
     isOpen,
@@ -605,6 +627,8 @@ export function useAddWordController({
     isProUpgradeOpen,
     setIsProUpgradeOpen,
     proUpgradeReason,
+    saveError,
+    setSaveError,
   };
 }
 
@@ -661,6 +685,7 @@ export interface AddWordModalProps {
   isProUpgradeOpen?: boolean;
   setIsProUpgradeOpen?: (open: boolean) => void;
   proUpgradeReason?: string;
+  saveError?: string | null;
 }
 
 export default function AddWordModal({
@@ -693,6 +718,7 @@ export default function AddWordModal({
   isProUpgradeOpen = false,
   setIsProUpgradeOpen,
   proUpgradeReason,
+  saveError,
 }: AddWordModalProps) {
   const { t } = useLanguage();
 
@@ -1029,7 +1055,13 @@ export default function AddWordModal({
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-slate-800">
+              {saveError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  {saveError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
