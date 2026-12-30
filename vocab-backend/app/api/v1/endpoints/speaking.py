@@ -2478,6 +2478,55 @@ class SpeakingSummaryRequest(_PydanticBaseModel):
     history: Optional[List[Dict[str, Any]]] = None
     target_level: Optional[str] = "B1"
     story_title: Optional[str] = None
+    native_lang: Optional[str] = "tr"
+    ui_lang: Optional[str] = None
+
+
+_SPEAKING_LANG_NAMES: Dict[str, str] = {
+    "tr": "Turkish",
+    "en": "English",
+    "de": "German",
+    "es": "Spanish",
+    "fr": "French",
+    "it": "Italian",
+    "ru": "Russian",
+}
+
+_SPEAKING_FALLBACK_COACH: Dict[str, tuple[str, str]] = {
+    "tr": (
+        "{level} seviyesinde cesurca konuşmaya katılman harika! Cümlelerini kurmaya devam ettikçe akıcılığın çok daha doğal hale gelecek.",
+        "Cümlenin başına 'Honestly' gibi doğal bir konuşma bağlacı eklemek ifadeyi daha akıcı ve samimi kılar.",
+    ),
+    "en": (
+        "Great job speaking actively at the {level} level! Keep forming full sentences and your fluency will sound even more natural.",
+        "Adding a natural discourse marker like 'Honestly' at the start makes the sentence sound smoother and more conversational.",
+    ),
+    "de": (
+        "Großartig, dass du auf dem Niveau {level} so aktiv gesprochen hast! Mit jeder Sitzung klingen deine Sätze noch flüssiger und natürlicher.",
+        "Ein natürlicher Gesprächsmarker wie 'Honestly' am Satzanfang lässt den Ausdruck flüssiger und authentischer klingen.",
+    ),
+    "es": (
+        "¡Excelente trabajo practicando con confianza en el nivel {level}! Cuanto más hables, más fluidas y naturales sonarán tus frases.",
+        "Añadir un conector natural como 'Honestly' al principio hace que la frase suene más fluida y cercana.",
+    ),
+    "fr": (
+        "Bravo pour votre participation active au niveau {level} ! Plus vous pratiquez, plus vos phrases deviennent fluides et naturelles.",
+        "Ajouter un marqueur naturel comme 'Honestly' au début rend la phrase plus fluide et spontanée.",
+    ),
+    "it": (
+        "Ottimo lavoro nel praticare attivamente al livello {level}! Continuando così le tue frasi saranno sempre più fluide e naturali.",
+        "Aggiungere un connettore naturale come 'Honestly' all'inizio rende la frase più scorrevole e autentica.",
+    ),
+    "ru": (
+        "Отличная работа на уровне {level}! Чем больше вы говорите, тем свободнее и естественнее звучит ваша речь.",
+        "Добавление естественного вводного слова вроде 'Honestly' в начале делает фразу более живой и плавной.",
+    ),
+}
+
+
+def _normalize_speaking_native_lang(raw_lang: Optional[str]) -> str:
+    code = str(raw_lang or "tr").strip().lower()[:2]
+    return code if code in _SPEAKING_LANG_NAMES else "tr"
 
 
 _PROPER_NOUN_AND_TITLE_STOPSET = {
@@ -2529,6 +2578,7 @@ def _build_fallback_summary(
     turns: List[Dict[str, str]],
     target_level: str,
     story_title: Optional[str] = None,
+    native_lang: str = "tr",
 ) -> Dict[str, Any]:
     user_lines = [t["text"] for t in turns if t["role"] == "user" and t["text"]]
     longest_user = max(user_lines, key=len) if user_lines else "I enjoyed practicing English today."
@@ -2547,10 +2597,15 @@ def _build_fallback_summary(
         else "Everyday English Chat"
     )
 
+    active_native_lang = _normalize_speaking_native_lang(native_lang)
     try:
-        from app.api.v1.endpoints.ai import lookup_vocab_pool
+        from app.api.v1.endpoints.ai import lookup_vocab_pool, lookup_dictionary_cache
+        from app.core.database import get_db as _get_dict_db
+        _dict_db = _get_dict_db()
     except Exception:
         lookup_vocab_pool = None
+        lookup_dictionary_cache = None
+        _dict_db = None
 
     # Önce kullanıcının kendi cümlelerini tara, ardından AI turlarını tara
     ordered_turns = [t for t in reversed(turns) if t.get("role") == "user"] + [
@@ -2576,8 +2631,15 @@ def _build_fallback_summary(
                 continue
             if raw_w[0].isupper() and _is_mid_sentence_capitalized(msg, m.start()):
                 continue
-            pool_hit = lookup_vocab_pool(lw, "en", "tr") if lookup_vocab_pool else None
-            tr_meaning = str(pool_hit.get("translation") or "").strip() if pool_hit else ""
+            dict_hit = (
+                lookup_dictionary_cache(_dict_db, lw, "en", active_native_lang)
+                if lookup_dictionary_cache and _dict_db is not None
+                else None
+            )
+            tr_meaning = str((dict_hit or {}).get("translation") or "").strip()
+            if not tr_meaning and lookup_vocab_pool:
+                pool_hit = lookup_vocab_pool(lw, "en", active_native_lang)
+                tr_meaning = str(pool_hit.get("translation") or "").strip() if pool_hit else ""
             if not tr_meaning:
                 continue
             seen_words.add(lw)
@@ -2593,19 +2655,19 @@ def _build_fallback_summary(
         if len(dynamic_words) >= 5:
             break
 
+    coach_tpl, reason_tpl = _SPEAKING_FALLBACK_COACH.get(
+        active_native_lang, _SPEAKING_FALLBACK_COACH["en"]
+    )
     return {
         "session_title": title,
         "fluency_score": score,
-        "coach_feedback": (
-            f"{target_level} seviyesinde cesurca konuşmaya katılman harika! "
-            "Cümlelerini kurmaya devam ettikçe akıcılığın çok daha doğal hale gelecek."
-        ),
+        "coach_feedback": coach_tpl.format(level=target_level),
         "golden_sentence": {
             "original": longest_user,
             "improved": f"Honestly, {improved_example[0].lower() + improved_example[1:]}"
             if len(improved_example) > 2
             else "Honestly, I really enjoyed talking about this today.",
-            "reason_tr": "Cümlenin başına 'Honestly' gibi doğal bir konuşma bağlacı eklemek ifadeyi daha akıcı ve samimi kılar.",
+            "reason_tr": reason_tpl,
         },
         "extracted_words": dynamic_words,
     }
@@ -2617,6 +2679,10 @@ def _build_fallback_summary(
 async def evaluate_speaking_session(payload: SpeakingSummaryRequest):
     raw_items = payload.messages if payload.messages is not None else (payload.history or [])
     clean_level = (payload.target_level or "B1").upper().strip()
+    active_native_lang = _normalize_speaking_native_lang(
+        payload.native_lang if payload.native_lang else payload.ui_lang
+    )
+    native_lang_name = _SPEAKING_LANG_NAMES.get(active_native_lang, "Turkish")
 
     turns: List[Dict[str, str]] = []
     for item in raw_items:
@@ -2628,7 +2694,9 @@ async def evaluate_speaking_session(payload: SpeakingSummaryRequest):
         if text:
             turns.append({"role": role, "text": text})
 
-    fallback_result = _build_fallback_summary(turns, clean_level, payload.story_title)
+    fallback_result = _build_fallback_summary(
+        turns, clean_level, payload.story_title, native_lang=active_native_lang
+    )
     user_turns = [t for t in turns if t["role"] == "user"]
 
     # Sohbet çok kısaysa (1-2 mesaj ve hiç kullanıcı cümlesi yoksa) doğrudan anlamlı varsayılan karne dön
@@ -2641,6 +2709,7 @@ async def evaluate_speaking_session(payload: SpeakingSummaryRequest):
     )
 
     eval_prompt = f"""Analyze this English speaking practice conversation (Target CEFR Level: {clean_level}).
+IMPORTANT: Write ALL coaching feedback, golden_sentence.reason_tr, and extracted_words meanings STRICTLY in {native_lang_name} (language code: {active_native_lang}). NEVER write them in Turkish unless {active_native_lang} == "tr".
 Conversation:
 {transcript_text}
 
@@ -2648,16 +2717,16 @@ Return ONLY valid JSON matching this exact structure:
 {{
   "session_title": "3-4 word English topic title",
   "fluency_score": 85,
-  "coach_feedback": "Kullanıcıya Türkçe 2 cümlelik samimi ve motive edici geri bildirim",
+  "coach_feedback": "2 friendly, motivating sentences written STRICTLY in {native_lang_name}",
   "golden_sentence": {{
     "original": "A sentence the user actually said (or closest paraphrase) that can be improved",
     "improved": "A more natural, fluent English version of that sentence",
-    "reason_tr": "Neden daha doğal olduğuna dair 1 cümlelik Türkçe açıklama"
+    "reason_tr": "1 concise sentence explaining why the improved version sounds more natural, written STRICTLY in {native_lang_name}"
   }},
   "extracted_words": [
     {{
       "word": "useful English vocabulary word (NO proper nouns, names like Sarah/Jenny, cities, or titles)",
-      "turkish_meaning": "Gerçek Türkçe anlamı (boş veya yer tutucu olamaz)",
+      "turkish_meaning": "Accurate {native_lang_name} meaning/translation (NEVER empty or placeholder; written strictly in {native_lang_name})",
       "example_sentence": "Natural English example sentence from the conversation context"
     }}
   ]

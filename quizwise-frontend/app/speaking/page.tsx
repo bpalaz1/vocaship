@@ -362,12 +362,14 @@ function extractCandidateSessionWords(
 
 async function fetchRealTurkishMeaning(
   word: string,
-  apiBase: string
+  apiBase: string,
+  nativeLang: string = "tr"
 ): Promise<string | null> {
   const cleanWord = word.trim().toLowerCase();
+  const activeNativeLang = (nativeLang || "tr").trim().toLowerCase().slice(0, 2);
   if (!cleanWord) return null;
 
-  // 1. Önce backend /api/v1/ai/enrich endpoint'ini dene
+  // 1. Önce backend /api/v1/ai/enrich endpoint'ini (dictionary_cache öncelikli) aktif arayüz dilinde dene
   try {
     const ctrl = new AbortController();
     const tId = setTimeout(() => ctrl.abort(), 6000);
@@ -378,7 +380,7 @@ async function fetchRealTurkishMeaning(
       body: JSON.stringify({
         word: cleanWord,
         target_lang: "en",
-        native_lang: "tr",
+        native_lang: activeNativeLang,
       }),
     });
     clearTimeout(tId);
@@ -391,30 +393,36 @@ async function fetchRealTurkishMeaning(
           data?.meanings?.[0]?.translation ||
           ""
       ).trim();
-      if (!isPlaceholderTurkishMeaning(candidate, cleanWord)) {
+      if (
+        candidate &&
+        (activeNativeLang === "en" ||
+          !isPlaceholderTurkishMeaning(candidate, cleanWord))
+      ) {
         return candidate;
       }
     }
   } catch {}
 
-  // 2. Ücretsiz fallback: MyMemory Translate API (en -> tr)
-  try {
-    const ctrl = new AbortController();
-    const tId = setTimeout(() => ctrl.abort(), 6000);
-    const mmRes = await fetch(
-      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanWord)}&langpair=en|tr`,
-      { signal: ctrl.signal }
-    );
-    clearTimeout(tId);
+  // 2. Ücretsiz fallback: MyMemory Translate API (yalnızca target != native)
+  if (activeNativeLang !== "en") {
+    try {
+      const ctrl = new AbortController();
+      const tId = setTimeout(() => ctrl.abort(), 6000);
+      const mmRes = await fetch(
+        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanWord)}&langpair=en|${encodeURIComponent(activeNativeLang)}`,
+        { signal: ctrl.signal }
+      );
+      clearTimeout(tId);
 
-    if (mmRes.ok) {
-      const mmData = await mmRes.json();
-      const translated = String(mmData?.responseData?.translatedText || "").trim();
-      if (!isPlaceholderTurkishMeaning(translated, cleanWord)) {
-        return translated;
+      if (mmRes.ok) {
+        const mmData = await mmRes.json();
+        const translated = String(mmData?.responseData?.translatedText || "").trim();
+        if (!isPlaceholderTurkishMeaning(translated, cleanWord)) {
+          return translated;
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
   return null;
 }
@@ -2255,6 +2263,8 @@ function SpeakingContent() {
             messages: dialogueRef.current,
             target_level: activeLevel,
             story_title: activeStoryTitle,
+            native_lang: language || "tr",
+            ui_lang: language || "tr",
           }),
         }).catch(() => null),
         loadFoldersAndDecks(),
@@ -2305,12 +2315,17 @@ function SpeakingContent() {
               example_sentence: c.example_sentence,
             }));
 
+      const activeUiLang = language || "tr";
       const resolvedWordsRaw = await Promise.all(
         candidateFallback.map(async (item) => {
           if (!isPlaceholderTurkishMeaning(item.turkish_meaning, item.word)) {
             return item;
           }
-          const realMeaning = await fetchRealTurkishMeaning(item.word, API_BASE);
+          const realMeaning = await fetchRealTurkishMeaning(
+            item.word,
+            API_BASE,
+            activeUiLang
+          );
           if (!realMeaning) return null;
           return {
             word: item.word,
@@ -3491,13 +3506,13 @@ function SpeakingContent() {
                 </button>
               </div>
 
-              <p className="text-xs text-slate-600 dark:text-slate-400 line-through">
+              <p className="text-xs text-slate-800 dark:text-slate-300 line-through">
                 &ldquo;{summaryModalData.golden_sentence.original}&rdquo;
               </p>
               <p className="text-sm sm:text-base font-semibold text-emerald-800 dark:text-emerald-300">
                 &ldquo;{summaryModalData.golden_sentence.improved}&rdquo;
               </p>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs text-slate-900 dark:text-slate-200 leading-relaxed">
                 {summaryModalData.golden_sentence.reason_tr}
               </p>
             </div>
