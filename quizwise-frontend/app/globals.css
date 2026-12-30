@@ -53,6 +53,31 @@ html[data-theme="light"] nav.bg-slate-900 {
   color: #ffffff !important;
 }
 
+/* StoryReader Okuma Kartı Tema İzolasyonu (Dark / Sepia / Light) */
+html[data-theme="light"] [data-reader-theme="dark"],
+html[data-theme="dark"] [data-reader-theme="dark"],
+[data-reader-theme="dark"] {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="light"] [data-reader-theme="sepia"],
+html[data-theme="dark"] [data-reader-theme="sepia"],
+[data-reader-theme="sepia"] {
+  background-color: #f4ecd8 !important;
+  border-color: #d6c6a5 !important;
+  color: #3b2f1e !important;
+}
+
+html[data-theme="light"] [data-reader-theme="light"],
+html[data-theme="dark"] [data-reader-theme="light"],
+[data-reader-theme="light"] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
 /* Açık Mod: Parlama yapmayan soft taş grisi zemin (5 ana sayfa dahil) */
 html[data-theme="light"] body,
 html[data-theme="light"] main:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
@@ -67,7 +92,7 @@ html[data-theme="light"] :is(div, section, main):not([data-theme-preserve="dark"
 }
 
 /* Açık Mod: İçerik kartları (bg-slate-900/90, bg-[#111827]/90 vb.) */
-html[data-theme="light"] :is(div, section, article, aside):not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):is(
+html[data-theme="light"] :is(div, section, article, aside):not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not(header):not(header *):not(nav):not(nav *):is(
   [class*="bg-slate-900"],
   [class*="bg-[#111827]"]
 ) {

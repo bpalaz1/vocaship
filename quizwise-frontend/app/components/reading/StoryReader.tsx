@@ -1346,46 +1346,46 @@ export default function StoryReader({
         switch (readerTheme) {
             case "sepia":
                 return {
-                    cardBg: "bg-[#fbf0d9] border-[#ecdcc0] text-[#382e25] shadow-2xl shadow-amber-900/10",
-                    subText: "text-[#7d6b58]",
-                    divider: "border-[#ecdcc0]",
-                    activeSentenceHighlight: "bg-sky-100/90 text-slate-900 rounded-lg px-1.5 py-0.5 transition-colors duration-200",
-                    hoverSentence: "hover:bg-[#f3e4c8]/60 rounded px-1",
-                    wordSaved: "bg-emerald-100/90 text-emerald-950 border-b-2 border-emerald-500 font-semibold rounded px-1 transition-colors duration-200",
+                    cardBg: "bg-[#f4ecd8] border-[#d6c6a5] text-[#3b2f1e] shadow-2xl shadow-amber-900/10",
+                    subText: "text-[#6b5a42]",
+                    divider: "border-[#d6c6a5]",
+                    activeSentenceHighlight: "bg-amber-300/40 text-[#3b2f1e] rounded-lg px-1.5 py-0.5 transition-colors duration-200",
+                    hoverSentence: "hover:bg-[#eadfc4]/70 rounded px-1",
+                    wordSaved: "bg-emerald-200/70 text-emerald-950 border-b-2 border-emerald-600/70 font-semibold rounded px-1 transition-colors duration-200",
                     wordTarget:
-                        "bg-indigo-100/80 text-indigo-950 border-b-2 border-indigo-400/80 hover:bg-indigo-200/80 font-medium rounded px-1 transition-colors duration-200",
-                    wordHover: "hover:bg-slate-200/70 rounded px-0.5 cursor-pointer",
-                    navBtn: "bg-[#eddaba] text-[#382e25] hover:bg-[#e4cead] border-[#dac3a0]",
-                    counterBadge: "bg-[#f3e3ca] text-[#5c4a38] border-[#dfccaF]",
+                        "bg-amber-200/70 text-amber-950 border-b-2 border-amber-600/70 hover:bg-amber-300/70 font-medium rounded px-1 transition-colors duration-200",
+                    wordHover: "hover:bg-amber-200/40 rounded px-0.5 cursor-pointer",
+                    navBtn: "bg-[#e8dcc0] text-[#3b2f1e] hover:bg-[#ddd0b0] border-[#d6c6a5]",
+                    counterBadge: "bg-[#ebe1c9] text-[#5c4a32] border-[#d6c6a5]",
                 };
             case "light":
                 return {
-                    cardBg: "bg-white border-slate-200 text-slate-800 shadow-2xl shadow-slate-200/60",
-                    subText: "text-slate-500",
+                    cardBg: "bg-white border-slate-200 text-slate-900 shadow-2xl shadow-slate-200/60",
+                    subText: "text-slate-600",
                     divider: "border-slate-200",
                     activeSentenceHighlight: "bg-sky-100/90 text-slate-900 rounded-lg px-1.5 py-0.5 transition-colors duration-200",
                     hoverSentence: "hover:bg-slate-50 rounded px-1",
-                    wordSaved: "bg-emerald-100/90 text-emerald-950 border-b-2 border-emerald-500 font-semibold rounded px-1 transition-colors duration-200",
+                    wordSaved: "bg-emerald-100 text-emerald-950 border-b-2 border-emerald-500 font-semibold rounded px-1 transition-colors duration-200",
                     wordTarget:
-                        "bg-indigo-100/80 text-indigo-950 border-b-2 border-indigo-400/80 hover:bg-indigo-200/80 font-medium rounded px-1 transition-colors duration-200",
+                        "bg-indigo-100 text-indigo-950 border-b-2 border-indigo-400 hover:bg-indigo-200 font-medium rounded px-1 transition-colors duration-200",
                     wordHover: "hover:bg-slate-200/70 rounded px-0.5 cursor-pointer",
                     navBtn: "bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300",
-                    counterBadge: "bg-slate-100 text-slate-600 border-slate-200",
+                    counterBadge: "bg-slate-100 text-slate-700 border-slate-200",
                 };
             case "dark":
             default:
                 return {
-                    cardBg: "bg-slate-900/90 border-slate-800 text-slate-200 shadow-2xl",
+                    cardBg: "bg-slate-900 border-slate-700 text-slate-100 shadow-2xl",
                     subText: "text-slate-400",
-                    divider: "border-slate-800",
-                    activeSentenceHighlight: "bg-sky-500/15 text-sky-100 rounded-lg px-1.5 py-0.5 transition-colors duration-200",
-                    hoverSentence: "hover:bg-slate-800/40 rounded px-1",
-                    wordSaved: "bg-emerald-500/20 text-emerald-200 border-b-2 border-emerald-400 font-semibold rounded px-1 transition-colors duration-200",
+                    divider: "border-slate-700/80",
+                    activeSentenceHighlight: "bg-sky-500/20 text-sky-100 rounded-lg px-1.5 py-0.5 transition-colors duration-200",
+                    hoverSentence: "hover:bg-slate-800/50 rounded px-1",
+                    wordSaved: "bg-emerald-500/25 text-emerald-200 border-b-2 border-emerald-400 font-semibold rounded px-1 transition-colors duration-200",
                     wordTarget:
-                        "bg-indigo-500/20 text-indigo-200 border-b-2 border-indigo-400/70 hover:bg-indigo-500/30 font-medium rounded px-1 transition-colors duration-200",
+                        "bg-indigo-500/25 text-indigo-200 border-b-2 border-indigo-400 hover:bg-indigo-500/35 font-medium rounded px-1 transition-colors duration-200",
                     wordHover: "hover:bg-slate-800 rounded px-0.5 cursor-pointer",
                     navBtn: "bg-slate-800 text-slate-200 hover:bg-slate-700 border-slate-700",
-                    counterBadge: "bg-slate-800/80 text-slate-300 border-slate-700/80",
+                    counterBadge: "bg-slate-800 text-slate-200 border-slate-700",
                 };
         }
     }, [readerTheme]);
@@ -1801,6 +1801,8 @@ export default function StoryReader({
 
                         {/* Kitap Sayfası Kartı */}
                         <div
+                            data-reader-theme={readerTheme}
+                            data-theme-preserve={readerTheme === "dark" ? "dark" : undefined}
                             className={`flex-1 rounded-3xl p-6 sm:p-10 border transition-all duration-300 min-h-[420px] flex flex-col justify-between ${themeStyles.cardBg} ${fontFamilyClass}`}
                         >
                             {/* Sayfa İçi İçerik */}
@@ -1943,6 +1945,8 @@ export default function StoryReader({
             ) : (
                 /* ==================== 2. ODAK MODU (FOCUS VIEW) ==================== */
                 <div
+                    data-reader-theme={readerTheme}
+                    data-theme-preserve={readerTheme === "dark" ? "dark" : undefined}
                     className={`rounded-3xl p-6 sm:p-10 border transition-all duration-300 ${themeStyles.cardBg} ${fontFamilyClass}`}
                 >
                     <div className="max-w-2xl mx-auto space-y-6">
