@@ -302,37 +302,37 @@ export const kidsStories: Story[] = [
     categoryName: "Kids & Masallar",
     level: "B",
     cefr: "B1-B2",
-    readTime: "4-5 dk",
-    wordCount: 189,
+    readTime: "2-3 dk",
+    wordCount: 126,
     coverImage: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80",
     topic: "Işık & Kurtarma",
     desc: "Deniz fenerinin dev lambası sönünce binlerce ateş böceğiyle cam kubbeyi aydınlatan ada çocukları.",
-    content: "Perched upon a jagged granite bluff off the Cornish coastline, Beacon Rock guarded the treacherous reef where fishing cutters returned each twilight. Ten-year-old Toby and his sister Clara lived in the white keeper's cottage with their lighthouse keeper grandfather. One stormy autumn evening, a lightning bolt struck the copper lightning rod atop the lantern room, shattering the colossal Fresnel glass lens and extinguishing the main gas burner.\n\nThrough the gathering gale, Toby spotted three local sardine boats tossing dangerously close to the jagged reef, blinded by the impenetrable fog. With the backup oil reservoir compromised, traditional lighting was impossible. Clara suddenly remembered the tranquil marshland behind the cove, home to millions of luminous autumn fireflies.\n\nArmed with woven willow baskets, the siblings dashed into the reeds, singing the rhythmic island firefly lullaby. Attracted by their gentle voices, clouds of bioluminescent beetles swarmed into the baskets. Carrying the glowing insects up the three hundred spiral stone steps, Toby and Clara filled the giant lantern room dome with thousands of synchronized emerald flashes. Piercing the mist like a living emerald sun, the beacon guided every fisherman safely into the calm harbor.",
-    target_words: ["treacherous", "shattering", "reservoir", "bioluminescent"],
+    content: "How do you guide a fishing boat home when the lighthouse goes completely dark? Ten-year-old Toby faced that exact question when lightning struck Beacon Rock, breaking the main glass lens and killing the gas lamp.\n\nOutside, thick fog swallowed the coastline while three small boats drifted straight toward sharp rocks below. \"The backup tank is empty,\" Toby shouted over the wind. His sister Clara looked toward the quiet marsh behind their house and grabbed two woven baskets.\n\nRunning together through the tall grass, they gently gathered hundreds of glowing fireflies. They carried the insects up the steep spiral stairs and released them inside the dark glass dome. Soon a bright pulse of green light cut through the fog, guiding every captain safely back to the harbor.",
+    target_words: ["coastline", "backup", "marsh", "harbor"],
     target_vocabulary: [
-      { word: "treacherous", phonetic: "/ˈtretʃ.ər.əs/", turkish_meaning: "tehlikeli, aldatıcı", context_sentence: "The boats navigated around the treacherous reefs." },
-      { word: "shattering", phonetic: "/ˈʃæt.ər.ɪŋ/", turkish_meaning: "tuzla buz eden, kırıcı", context_sentence: "Lightning struck the glass, shattering the lens." },
-      { word: "reservoir", phonetic: "/ˈrez.ə.vwɑːr/", turkish_meaning: "depo, hazne", context_sentence: "The spare oil reservoir was compromised." },
-      { word: "bioluminescent", phonetic: "/ˌbaɪ.əʊˌluː.mɪˈnes.ənt/", turkish_meaning: "biyoışıldayan, canlı ışık saçan", context_sentence: "Clouds of bioluminescent beetles lit the tower." },
+      { word: "coastline", phonetic: "/ˈkəʊst.laɪn/", turkish_meaning: "kıyı şeridi", context_sentence: "Thick fog swallowed the coastline." },
+      { word: "backup", phonetic: "/ˈbæk.ʌp/", turkish_meaning: "yedek", context_sentence: "The backup tank is empty!" },
+      { word: "marsh", phonetic: "/mɑːʃ/", turkish_meaning: "bataklık, sulak alan", context_sentence: "His sister stared toward the quiet marsh behind their house." },
+      { word: "harbor", phonetic: "/ˈhɑː.bər/", turkish_meaning: "liman", context_sentence: "The light guided every captain safely back to the harbor." },
     ],
     comprehension_questions: [
       {
-        question: "What caused the lighthouse lamp to stop working?",
-        options: ["They ran out of firewood", "A lightning bolt shattered the Fresnel lens and extinguished the burner", "The keeper fell asleep", "A seagull broke the door"],
+        question: "What stopped the lighthouse lamp from working?",
+        options: ["The keeper turned it off", "Lightning broke the lens and killed the gas lamp", "A wave flooded the roof", "The wiring rusted away"],
         correct_answer_index: 1,
-        explanation: "Lightning struck the lightning rod, shattering the glass lens and cutting out the burner."
+        explanation: "A lightning strike broke the main glass lens and killed the gas lamp."
       },
       {
-        question: "What danger threatened the fishermen returning at sea?",
-        options: ["A pirate ship", "Blindness in the fog near the treacherous reef", "A shark attack", "Running out of fuel"],
+        question: "Where did Clara get the idea to make light?",
+        options: ["From her school science book", "From the glowing fireflies in the marsh behind their house", "From car headlights in town", "From a box of birthday candles"],
         correct_answer_index: 1,
-        explanation: "The boats were tossing dangerously close to jagged reefs, blinded by thick fog without the light."
+        explanation: "Clara looked at the quiet marsh where hundreds of glowing fireflies lived."
       },
       {
-        question: "How did Toby and Clara illuminate the lantern room dome?",
-        options: ["With electric flashlights", "By collecting thousands of glowing fireflies in willow baskets", "By burning old furniture", "With fireworks"],
+        question: "How did the children guide the fishing boats back safely?",
+        options: ["By ringing a metal bell", "By releasing hundreds of fireflies inside the glass dome", "By flashing phone screens from the beach", "By rowing out with flares"],
         correct_answer_index: 1,
-        explanation: "They filled the lantern dome with thousands of bioluminescent fireflies gathered from the marsh."
+        explanation: "They carried the fireflies up the stairs and released them in the dark glass dome."
       },
     ],
   },
@@ -429,37 +429,37 @@ export const kidsStories: Story[] = [
     categoryName: "Kids & Masallar",
     level: "C",
     cefr: "C1-C2",
-    readTime: "5-6 dk",
-    wordCount: 226,
+    readTime: "2-3 dk",
+    wordCount: 135,
     coverImage: "https://images.unsplash.com/photo-1517411032315-54ef2cb783bb?auto=format&fit=crop&w=800&q=80",
     topic: "Kuzey Rüzgarları & Dokuma Masalı",
     desc: "Kuzey Kutbu'nda gökyüzü auroralarını ahşap tezgahında dokuyarak kış fırtınasını dindiren cesur kız Freya.",
-    content: "Centuries ago, along the frozen tundra of the Scandinavian archipelago, the winters were dictated by Boreas, the merciless King of the Northern Gale. His frigid breath froze reindeer rivers into solid quartz and buried timber homesteads under relentless glacial avalanches. In a turf-roofed cabin beneath the shadow of the glaciers lived Freya, a humble twelve-year-old girl renowned for her uncanny mastery of the ancient pedal loom.\n\nFreya noticed that the luminous ribbons of the Aurora Borealis were not merely random celestial lights, but the frayed threads of the sky's celestial mantle. Gathering strands of coarse silver wool sheared from wild mountain hares and dyeing them in lichen oils, she sat before her spruce loom and began weaving an enchanted tapestry that mirrored the cosmic magnetic currents of the polar sky.\n\nWhen Boreas descended in a fury of howling blizzards to strip the last pine grove, Freya walked unflinchingly onto the frozen fjord and cast her magnificent woven shawl across the roaring squall. The intricate weave captured the biting vortex, transforming bitter frost into crystalline warmth and calming the ferocious gale into a gentle mountain breeze. Stunned by the mortal girl's artistic audacity and boundless compassion, Boreas bowed his frosty crown. He pledged that henceforth, whenever the emerald northern lights illuminated the zenith, his blizzards would yield to peaceful starry nights, preserving the hearth fires of humanity.",
-    target_words: ["archipelago", "mantle", "unflinchingly", "zenith"],
+    content: "Nobody on the northern islands knew why winter storms lasted longer every year. Twelve-year-old Freya suspected the answer floated right above their frozen roofs. While everyone else boarded up their doors, she watched the bright green bands of the northern lights twist across the sky.\n\n\"Those lights look like torn fabric,\" she told her grandmother, pointing out the window. \"Maybe the sky is just leaking cold air.\"\n\nFreya spent weeks at her wooden loom, spinning thick silver wool and weaving the exact pattern of those waving ribbons. When the next harsh blizzard tore across the bay, she carried the heavy blanket straight onto the ice and spread it open against the wind. Almost immediately, the sharp gusts softened into a steady breeze. The villagers stepped outside in relief, staring up at a calm, clear sky.",
+    target_words: ["suspected", "pattern", "blizzard", "gusts"],
     target_vocabulary: [
-      { word: "archipelago", phonetic: "/ˌɑː.kɪˈpel.ə.ɡəʊ/", turkish_meaning: "takımadalar", context_sentence: "Her village lay in the remote Scandinavian archipelago." },
-      { word: "mantle", phonetic: "/ˈmæn.təl/", turkish_meaning: "örtü, pelerin", context_sentence: "The auroras formed the glowing mantle of the sky." },
-      { word: "unflinchingly", phonetic: "/ʌnˈflɪn.tʃɪŋ.li/", turkish_meaning: "gözünü kırpmadan, cesurca", context_sentence: "Freya walked unflinchingly toward the howling storm." },
-      { word: "zenith", phonetic: "/ˈzen.ɪθ/", turkish_meaning: "göğün en tepe noktası, zirve", context_sentence: "Emerald ribbons flashed across the polar zenith." },
+      { word: "suspected", phonetic: "/səˈspek.tɪd/", turkish_meaning: "şüphelendi, sezdi", context_sentence: "Freya suspected the answer floated above their roofs." },
+      { word: "pattern", phonetic: "/ˈpæt.ən/", turkish_meaning: "desen, örüntü", context_sentence: "She wove the exact pattern of those waving ribbons." },
+      { word: "blizzard", phonetic: "/ˈblɪz.əd/", turkish_meaning: "tipi, şiddetli kar fırtınası", context_sentence: "When the next harsh blizzard tore across the bay, she went outside." },
+      { word: "gusts", phonetic: "/ɡʌsts/", turkish_meaning: "ani rüzgar hamleleri", context_sentence: "The sharp gusts softened into a steady breeze." },
     ],
     comprehension_questions: [
       {
-        question: "What natural phenomenon did Freya interpret as threads of a cosmic mantle?",
-        options: ["Falling snowflakes", "The Aurora Borealis (Northern Lights)", "Ocean tides", "Lightning storms"],
+        question: "What mystery puzzled the people living on the northern islands?",
+        options: ["Fish disappeared from the bay", "Winter storms kept lasting longer every year", "The snow turned dark gray", "Boats refused to sail in summer"],
         correct_answer_index: 1,
-        explanation: "Freya realized that the luminous ribbons of the Aurora Borealis were threads of the sky's mantle."
+        explanation: "Nobody knew why winter storms lasted longer every year."
       },
       {
-        question: "How did Freya soothe the destructive fury of Boreas?",
-        options: ["By offering him a chest of gold", "By casting an enchanted tapestry that transformed the gale into warmth", "By building a stone fortress", "By fleeing south"],
+        question: "What did Freya compare the northern lights to?",
+        options: ["Burning candles", "Torn fabric leaking cold air", "Frozen waterfalls", "Broken mirrors"],
         correct_answer_index: 1,
-        explanation: "She cast her woven shawl across the squall, converting bitter frost into crystalline warmth."
+        explanation: "She told her grandmother the lights looked like torn fabric leaking cold air."
       },
       {
-        question: "What solemn pledge did Boreas make after beholding Freya's tapestry?",
-        options: ["He would never return to Scandinavia", "He would turn all rivers to gold", "His blizzards would yield whenever the northern lights shone", "He would destroy the spruce loom"],
-        correct_answer_index: 2,
-        explanation: "Boreas pledged that blizzards would yield to calm whenever auroras illuminated the zenith."
+        question: "What happened when Freya spread her woven blanket against the blizzard?",
+        options: ["The wind ripped it away", "The sharp gusts softened into a steady breeze", "Heavy rain began to fall", "The ice melted under her feet"],
+        correct_answer_index: 1,
+        explanation: "Spreading the blanket softened the gusts into a steady breeze and calmed the sky."
       },
     ],
   },
@@ -470,37 +470,37 @@ export const kidsStories: Story[] = [
     categoryName: "Kids & Masallar",
     level: "C",
     cefr: "C1-C2",
-    readTime: "5-6 dk",
-    wordCount: 224,
+    readTime: "2-3 dk",
+    wordCount: 132,
     coverImage: "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80",
     topic: "Bülbülün Şarkısı & Doğallık",
     desc: "Mücevherli mekanik bir oyuncağa aldanıp gerçek bülbülü unutan imparatorun bilgelik ve şifa dolu uyanışı.",
-    content: "In the imperial porcelain palace of ancient Cathay, the Emperor was captivated by the exquisite song of a modest gray nightingale dwelling in the coastal bamboo groves. Her fluid cadences possessed such evocative purity that even the weary court ministers wept with wonder. However, on the Emperor's fiftieth birthday, an emissary from the distant Occident presented a mechanical artificial nightingale crafted from solid gold, lacquered ivory, and encrusted with Burmese sapphires.\n\nWound by a jewel-studded key, the mechanical marvel could repeat thirty-three waltzes with mechanical perfection, gleaming magnificently beneath crystal chandeliers. Enthralled by predictable splendor, the imperial court relegated the living gray songbird to obscurity, and she quietly departed back into the misty jade mountains. Years elapsed, until the delicate ruby escapement wheels inside the mechanical bird snapped under persistent friction, silencing its artificial melody forever.\n\nSoon afterward, the aging Emperor fell grievously ill with a melancholic fever that court physicians could not dispel. As Death sat upon the imperial silken bedclothes, a sudden crystalline trill echoed through the open lattice balcony. The true nightingale had returned. Perched upon a jasmine branch, she poured forth an unvarnished anthem of forgiveness, morning dew, and forest serenity. Her poignant song banished the shadowy specters from the chamber and revitalized the Emperor's failing pulse, proving that mechanical ostentation can never substitute for the authentic soul of nature.",
-    target_words: ["cadences", "emissary", "relegated", "ostentation"],
+    content: "Why would an emperor trade a living songbird for a wind-up toy? The day a foreign guest delivered a gold mechanical nightingale, everyone in the palace cheered. The metal bird glittered under the lights and played the same tune thirty times without stopping.\n\n\"Listen how exact it is,\" the emperor boasted. Soon nobody walked into the bamboo garden to hear the real gray bird, and she quietly flew away.\n\nMonths later, a tiny gear snapped inside the gold bird, silencing it right when the emperor fell seriously ill. Resting alone in the quiet room, he suddenly heard a soft melody from the open window. The real nightingale had returned. Her warm, unpredictable voice gave the tired ruler strength to recover, reminding him that simple, real things last far longer than shiny copies.",
+    target_words: ["foreign", "boasted", "snapped", "unpredictable"],
     target_vocabulary: [
-      { word: "cadences", phonetic: "/ˈkeɪ.dəns.ɪz/", turkish_meaning: "melodik ahenk, ses iniş çıkışları", context_sentence: "Her vocal cadences brought tears to the ministers." },
-      { word: "emissary", phonetic: "/ˈem.ɪ.sər.i/", turkish_meaning: "özel elçi", context_sentence: "An emissary presented the jeweled mechanical bird." },
-      { word: "relegated", phonetic: "/ˈrel.ɪ.ɡeɪ.tɪd/", turkish_meaning: "ikinci plana attı, sürgün etti", context_sentence: "The court relegated the living bird to obscurity." },
-      { word: "ostentation", phonetic: "/ˌɒs.tenˈteɪ.ʃən/", turkish_meaning: "gösteriş, şatafat", context_sentence: "Mechanical ostentation could not match true nature." },
+      { word: "foreign", phonetic: "/ˈfɒr.ən/", turkish_meaning: "yabancı, dış ülkeden gelen", context_sentence: "A foreign guest delivered a gold mechanical nightingale." },
+      { word: "boasted", phonetic: "/ˈbəʊ.stɪd/", turkish_meaning: "övündü", context_sentence: "Listen how exact it is, the emperor boasted." },
+      { word: "snapped", phonetic: "/snæpt/", turkish_meaning: "çat diye kırıldı, koptu", context_sentence: "A tiny gear snapped inside the gold bird." },
+      { word: "unpredictable", phonetic: "/ˌʌn.prɪˈdɪk.tə.bəl/", turkish_meaning: "öngörülemeyen, tekdüze olmayan", context_sentence: "Her warm, unpredictable voice gave the tired ruler strength." },
     ],
     comprehension_questions: [
       {
-        question: "Why was the Emperor initially captivated by the living nightingale?",
-        options: ["Because of her sparkling gold feathers", "Because of the profound emotional purity and melody of her song", "Because she could speak Chinese", "Because she did acrobatics"],
+        question: "What impressed the palace crowd about the mechanical bird?",
+        options: ["It could carry messages far away", "It glittered and repeated the same tune exactly", "It warned them about storms", "It built nests out of silk"],
         correct_answer_index: 1,
-        explanation: "Her fluid cadences possessed an evocative purity that moved listeners to tears."
+        explanation: "The metal bird glittered and played the same tune thirty times without stopping."
       },
       {
-        question: "What caused the mechanical nightingale to fall silent?",
-        options: ["It fell into a water well", "Its delicate ruby escapement wheels snapped from friction", "A servant dropped it", "The gold melted"],
+        question: "Why did the gold nightingale stop singing?",
+        options: ["Someone stole its key", "A tiny gear snapped inside it", "It got wet in the rain", "The emperor dropped it"],
         correct_answer_index: 1,
-        explanation: "The mechanical escapement gears broke under persistent friction over the years."
+        explanation: "Months later, a tiny gear snapped inside the mechanical bird."
       },
       {
-        question: "How did the authentic wild nightingale heal the dying Emperor?",
-        options: ["She brought rare herbs from the mountains", "Her heartfelt song of forgiveness and nature revitalized his spirit", "She flew to get a European doctor", "She built a nest on his bed"],
+        question: "What lesson did the real nightingale's return teach the emperor?",
+        options: ["Gold toys need thicker oil", "Simple, real things last longer than shiny copies", "Palace gardens should stay locked", "Birds should live in cages"],
         correct_answer_index: 1,
-        explanation: "Her poignant song of nature and forgiveness chased away illness and revitalized his heart."
+        explanation: "Her return reminded him that simple, real things outlast shiny copies."
       },
     ],
   },
@@ -511,37 +511,37 @@ export const kidsStories: Story[] = [
     categoryName: "Kids & Masallar",
     level: "C",
     cefr: "C1-C2",
-    readTime: "5-6 dk",
-    wordCount: 252,
+    readTime: "2-3 dk",
+    wordCount: 125,
     coverImage: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80",
     topic: "Kelt Efsanesi & Selkie Fedakarlığı",
     desc: "İskoçya kıyılarında deniz kabilesiyle fırtınaya yakalanan balıkçıları kurtaran mühür kızı Mairead'in efsanesi.",
-    content: "Upon the windswept crags of the Scottish Hebrides, ancient folklore recounts the benevolent maritime clan known as Selkies—mystical creatures who swim as sleek harbor seals through Atlantic swells but shed their lustrous pelts to dance in human form under the equinox moon. In a weather-beaten stone croft above the crashing surf lived Cormac, a solitary fisherman whose humble heart was committed to protecting coastal marine life from foreign trawlers.\n\nOne midsummer evening, Cormac discovered a luminous silver seal skin folded neatly upon a basalt sea cave ledge. Beside the foaming tide stood Mairead, a selkie maiden whose silver eyes mirrored the depths of the ocean abyss. Instead of stealing her pelt to force her into terrestrial marriage as wicked chieftains had done in folklore, Cormac reverently handed the pelt back to her, honoring her aquatic autonomy. Deeply moved by the mortal's integrity, Mairead promised an eternal bond of protection over his coastal village.\n\nTwo winters later, the monstrous tempest known as St. Jude's Gale battered the Hebridean coast, trapping seven fishing cobles amidst the jagged churning reefs of the Black Skerries. Understanding that human oars were powerless against the forty-foot Atlantic surges, Mairead embraced Cormac in farewell, slipped into her silver sealcoat, and plunged into the tumultuous abyss. Leading an allied pod of gray seals through blinding brine, she navigated the imperiled boats through the razor-sharp rocks to safety. Though she returned forever to the oceanic deep, fishermen say a gentle silver seal still surfaces beside Cormac's boat on starlit dawns.",
-    target_words: ["equinox", "autonomy", "tempest", "tumultuous"],
+    content: "What would you do if you found a magic sealskin lying on a wet rock at midnight? Cormac, a young fisherman on the Scottish coast, spotted one gleaming beside the tide. A pale woman stepped from the shadows.\n\n\"Please don't hide it,\" she whispered. \"The sea is my only home.\"\n\nOld stories said sailors stole selkie coats to force them onto land, yet Cormac simply folded the coat and handed it back. Nobody owns the tide, he thought. Two winters later, a brutal storm trapped seven local boats among sharp coastal rocks. Before the waves could flip them, a silver seal swam cleanly ahead of the fleet, showing every crew the narrow channel back to safety. Locals still claim she watches quietly over Cormac's harbor.",
+    target_words: ["tide", "brutal", "trapped", "channel"],
     target_vocabulary: [
-      { word: "equinox", phonetic: "/ˈek.wɪ.nɒks/", turkish_meaning: "ekinoks (gece-gündüz eşitliği)", context_sentence: "Selkies danced under the equinox moon." },
-      { word: "autonomy", phonetic: "/ɔːˈtɒn.ə.mi/", turkish_meaning: "özgürlük, özerklik, bağımsız irade", context_sentence: "He respected her aquatic autonomy and freedom." },
-      { word: "tempest", phonetic: "/ˈtem.pɪst/", turkish_meaning: "şiddetli fırtına", context_sentence: "A ferocious tempest trapped the fishing boats." },
-      { word: "tumultuous", phonetic: "/tʃuːˈmʌl.tʃu.əs/", turkish_meaning: "çalkantılı, kargaşalı", context_sentence: "She dived into the tumultuous waves to save them." },
+      { word: "tide", phonetic: "/taɪd/", turkish_meaning: "gelgit, deniz akıntısı", context_sentence: "Cormac spotted the sealskin beside the tide." },
+      { word: "brutal", phonetic: "/ˈbruː.təl/", turkish_meaning: "acımasız, çok sert", context_sentence: "A brutal storm trapped seven local boats." },
+      { word: "trapped", phonetic: "/træpt/", turkish_meaning: "sıkıştırdı, mahsur bıraktı", context_sentence: "The storm trapped the boats among sharp coastal rocks." },
+      { word: "channel", phonetic: "/ˈtʃæn.əl/", turkish_meaning: "geçit, su kanalı", context_sentence: "The silver seal showed every crew the narrow channel to safety." },
     ],
     comprehension_questions: [
       {
-        question: "How did Cormac behave when he discovered Mairead's silver seal pelt?",
-        options: ["He hid it under his mattress to trap her", "He returned it reverently to respect her autonomy", "He sold it to a merchant", "He threw it into the fireplace"],
+        question: "What did Cormac do when he found the sealskin?",
+        options: ["He hid it inside his cabin", "He handed it back so the woman stayed free", "He sold it at the market", "He threw it into the deep sea"],
         correct_answer_index: 1,
-        explanation: "Cormac reverently handed the pelt back, honoring her freedom instead of stealing it."
+        explanation: "He folded the coat and returned it instead of hiding it."
       },
       {
-        question: "What catastrophic event endangered the fishing village two years later?",
-        options: ["A volcanic eruption", "A devastating hurricane (St. Jude's Gale) that trapped boats in reefs", "A severe drought", "An invasion of pirates"],
+        question: "What danger faced the village boats two winters later?",
+        options: ["Thick ice blocked the dock", "A brutal storm trapped them among sharp rocks", "A giant wave broke their sails", "Fuel ran out far from shore"],
         correct_answer_index: 1,
-        explanation: "A monstrous tempest trapped seven fishing cobles amidst the razor-sharp reefs."
+        explanation: "A brutal storm trapped seven local boats among sharp coastal rocks."
       },
       {
-        question: "How did Mairead guide the fishermen to safety?",
-        options: ["By setting a bonfire on the cliff", "By putting on her sealcoat and leading them through the reefs with a pod of seals", "By building a wooden raft", "By whistling from the shore"],
+        question: "How did the silver seal rescue the fishermen?",
+        options: ["She pushed each boat with her tail", "She guided them through the narrow safe channel", "She warned them before they left shore", "She pulled down a signal rope"],
         correct_answer_index: 1,
-        explanation: "She put on her sealcoat, dived into the waves, and guided the trapped boats through the skerry rocks."
+        explanation: "She swam ahead and showed every crew the narrow channel back to safety."
       },
     ],
   },
@@ -552,37 +552,37 @@ export const kidsStories: Story[] = [
     categoryName: "Kids & Masallar",
     level: "C",
     cefr: "C1-C2",
-    readTime: "5-6 dk",
-    wordCount: 219,
+    readTime: "2-3 dk",
+    wordCount: 129,
     coverImage: "https://images.unsplash.com/photo-1509114397022-ed747cca3f65?auto=format&fit=crop&w=800&q=80",
     topic: "Gece Gökkuşağı & Botanik Mucizesi",
     desc: "Köyü kuraklıktan kurtarmak için sadece ay ışığında açan ve gökyüzüne gece gökkuşağı çizen nadir orkidelerin sırrı.",
-    content: "Nestled in an extinct volcanic caldera high above the mist-covered Andean plateaus, the mountain pueblo of San Lorenzo faced a ruinous summer drought. Mountain glaciers that historically replenished the terraced maize fields had receded prematurely, leaving irrigation canals parched and livestock languishing. Ten-year-old Paloma, the granddaughter of the village herbalist, remembered an ancient Quechua parchment describing the 'Arcoíris Nocturno'—a midnight rainbow said to precipitate revivifying moisture from dry air.\n\nAccording to the codex, this atmospheric miracle could only be triggered by the blooming of the Lunar Cattleya, an exceedingly elusive epiphyte that blossomed once every half-century upon the sheer basalt needles of Mount Illimani. Packing roasted maize, a woolen vicuña poncho, and her grandfather's brass magnifying loupe, Paloma embarked upon the perilous alpine ascent beneath a canopy of southern constellations.\n\nReaching the windswept summit at midnight on the lunar full phase, she discovered three dormant white buds clinging to the vertical granite cliff. As silver moonlight struck the crystalline dewdrops nestled inside the opening petals, the blossoms refracted the lunar luminescence through microscopic prism-like silica cells on their stems. Suddenly, an ethereal arch of iridescent indigo, silver, and violet light vaulted across the darkened valley. The celestial phenomenon ionized the high-altitude atmosphere, condensing moisture into sweet, abundant rainfall that filled the pueblo's reservoir and revived the sun-baked terraces.",
-    target_words: ["caldera", "epiphyte", "refracted", "iridescent"],
+    content: "By late July, every water tank in the mountain village of San Lorenzo had run dry. Twelve-year-old Paloma climbed up the dusty trail holding her grandfather's worn notebook. Inside, a simple sketch showed a rare white orchid that only opened under a full moon.\n\n\"Is that flower really worth the climb?\" her friend Mateo asked, catching his breath.\n\n\"If the legend is right, it's the only thing left,\" Paloma replied.\n\nNear midnight, they finally spotted three buds clinging to the steep cliff wall. As moonlight hit the fresh drops resting on the petals, a faint colored arch stretched silently across the dark valley. Cool mist rolled down the ridge almost at once, turning into a steady morning shower. By sunrise, the dry stone channels finally carried clear water again.",
+    target_words: ["sketch", "legend", "clinging", "steady"],
     target_vocabulary: [
-      { word: "caldera", phonetic: "/kælˈdeə.rə/", turkish_meaning: "kaldera, volkanik krater çöküntüsü", context_sentence: "The village sat inside an extinct volcanic caldera." },
-      { word: "epiphyte", phonetic: "/ˈep.ɪ.faɪt/", turkish_meaning: "epifit (ağaç veya kaya üzerinde yaşayan bitki)", context_sentence: "The Lunar Cattleya was a rare mountain epiphyte." },
-      { word: "refracted", phonetic: "/rɪˈfræk.tɪd/", turkish_meaning: "kırdı (ışığı prizma gibi)", context_sentence: "Petals refracted moonlight into radiant colors." },
-      { word: "iridescent", phonetic: "/ˌɪr.ɪˈdes.ənt/", turkish_meaning: "yanardöner, gökkuşağı renkli", context_sentence: "An iridescent rainbow illuminated the night sky." },
+      { word: "sketch", phonetic: "/sketʃ/", turkish_meaning: "karalama çizim, taslak", context_sentence: "A simple sketch showed a rare white orchid." },
+      { word: "legend", phonetic: "/ˈledʒ.ənd/", turkish_meaning: "efsane, söylence", context_sentence: "If the legend is right, it is the only thing left." },
+      { word: "clinging", phonetic: "/ˈklɪŋ.ɪŋ/", turkish_meaning: "sıkıca tutunan", context_sentence: "Three buds were clinging to the steep cliff wall." },
+      { word: "steady", phonetic: "/ˈsted.i/", turkish_meaning: "düzenli, kesintisiz", context_sentence: "Cool mist turned into a steady morning shower." },
     ],
     comprehension_questions: [
       {
-        question: "What environmental crisis threatened the mountain village of San Lorenzo?",
-        options: ["An avalanche of boulders", "A severe drought that dried the irrigation canals", "A massive flood", "A forest fire"],
+        question: "Why did Paloma climb the mountain trail?",
+        options: ["To map a shortcut to the city", "To find a rare orchid that might help end the drought", "To collect firewood before night", "To search for lost goats"],
         correct_answer_index: 1,
-        explanation: "Mountain glaciers had receded, leaving irrigation canals parched and crops thirsty."
+        explanation: "Every water tank in San Lorenzo was dry, so she looked for the orchid from her grandfather's notebook."
       },
       {
-        question: "Where did the rare Lunar Cattleya flower grow?",
-        options: ["In the village plaza fountain", "Upon the vertical granite cliffs of Mount Illimani", "Underground in a coal mine", "Inside a wooden greenhouse"],
+        question: "When did the rare white orchid bloom?",
+        options: ["Only during winter storms", "Under a full moon at night", "Right after midday heat", "Once every sunny weekend"],
         correct_answer_index: 1,
-        explanation: "The epiphyte grew on the sheer basalt needles of Mount Illimani."
+        explanation: "The notebook described a flower that opened only under a full moon."
       },
       {
-        question: "How did the blooming flowers cause rainfall in the valley?",
-        options: ["By attracting giant thunderclouds", "By refracting moonlight into an iridescent rainbow that condensed air moisture", "By shooting seeds into the sky", "By melting ice with heat"],
+        question: "What changed in the valley by sunrise?",
+        options: ["Snow covered the rooftops", "Steady rain refilled the dry stone water channels", "Tourists flooded the trail", "The fog never lifted"],
         correct_answer_index: 1,
-        explanation: "The flowers refracted lunar light, creating a midnight rainbow that ionized the air and catalyzed rain."
+        explanation: "A cool mist became a steady morning shower, and clear water ran through the channels."
       },
     ],
   },
@@ -593,37 +593,37 @@ export const kidsStories: Story[] = [
     categoryName: "Kids & Masallar",
     level: "C",
     cefr: "C1-C2",
-    readTime: "5-6 dk",
-    wordCount: 257,
+    readTime: "2-3 dk",
+    wordCount: 133,
     coverImage: "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=800&q=80",
     topic: "Ateş Kuşu & Alçakgönüllülük",
     desc: "Slav halk masalında parıldayan ateş kuşunun tüyünü bularak kibir yerine bilgeliği seçen genç İvan'ın sınavı.",
-    content: "Deep within the primeval birch taiga of old Muscovy, folklore tells of the fabled Zhar-Ptitsa—the Firebird—whose plumage radiated a blinding incandescent brilliance that eclipsed the noon sun, with eyes resembling faceted garnets and tailfeathers that glowed like molten embers. While patrolling the royal apple orchard where golden apples mysteriously vanished each autumn, Prince Ivan, the youngest and most modest of the Tsar's three heirs, observed a dazzling flash of vermilion light streak across the canopy.\n\nCreeping beneath the fruiting branches, Ivan lunged and grasped a tailfeather as the magnificent celestial avian soared into the twilight heavens. Though the bird escaped, she left behind a single luminous feather that illuminated the dark orchard as brightly as a thousand beeswax tapers. Ivan's elder brothers immediately urged him to present the feather to their covetous father, warning that keeping such power secret would invite royal wrath. However, an elderly woodland hermit counseled Ivan that the feather's magic was a test of temperance rather than an instrument of sovereign greed.\n\nWhen the tyrant Tsar demanded that Ivan capture the living Firebird upon pain of exile, Ivan refused to trap the free creature. Instead, he carried the radiant feather back to the enchanted silver birch grove where the Firebird nested, placing it reverently upon an altar of wild cranberries. Moved by the prince's humility and refusal to hoard beauty for selfish dominion, the Firebird bestowed upon him an apple of everlasting harmony and healed the Tsar's bitter heart, proving that true nobility lies in liberating wonders rather than possessing them.",
-    target_words: ["incandescent", "vermilion", "covetous", "temperance"],
+    content: "Who kept stealing the apples from the king's orchard every night? Young Ivan stayed awake behind a wooden fence to find out. Around midnight, a sudden flash lit the whole garden. A huge bird with bright orange feathers landed on a low branch, grabbed one apple, and vanished—dropping a single glowing feather in the grass.\n\n\"Bring me that bird alive!\" the king ordered when Ivan showed him the feather. \"No excuses.\"\n\nIvan's older brothers laughed, sure he would fail or try to trap the creature for a reward. Instead, Ivan walked quietly back into the birch woods at dusk and laid the feather on a flat rock. \"You don't belong in a cage,\" he whispered. Moments later, warm light brushed the trees, and Ivan returned home knowing some wonders deserve their freedom.",
+    target_words: ["orchard", "vanished", "reward", "deserve"],
     target_vocabulary: [
-      { word: "incandescent", phonetic: "/ˌɪn.kænˈdes.ənt/", turkish_meaning: "akkor halinde, akkor parlaklıkta", context_sentence: "Her plumage radiated an incandescent brilliance." },
-      { word: "vermilion", phonetic: "/vəˈmɪl.jən/", turkish_meaning: "parlak kızıl, alev kırmızısı", context_sentence: "A streak of vermilion light flashed across the canopy." },
-      { word: "covetous", phonetic: "/ˈkʌv.ɪ.təs/", turkish_meaning: "açgözlü, başkasına ait olana tamah eden", context_sentence: "His brothers urged him to satisfy the covetous Tsar." },
-      { word: "temperance", phonetic: "/ˈtem.pər.əns/", turkish_meaning: "ölçülülük, itidal, nefse hakimiyet", context_sentence: "The hermit noted that true magic tested human temperance." },
+      { word: "orchard", phonetic: "/ˈɔː.tʃəd/", turkish_meaning: "meyve bahçesi", context_sentence: "Who kept stealing the apples from the king's orchard?" },
+      { word: "vanished", phonetic: "/ˈvæn.ɪʃt/", turkish_meaning: "bir anda gözden kayboldu", context_sentence: "The bird grabbed one apple and vanished." },
+      { word: "reward", phonetic: "/rɪˈwɔːd/", turkish_meaning: "ödül, karşılık", context_sentence: "His brothers thought he would trap it for a reward." },
+      { word: "deserve", phonetic: "/dɪˈzɜːv/", turkish_meaning: "hak etmek", context_sentence: "Some wonders deserve their freedom." },
     ],
     comprehension_questions: [
       {
-        question: "What mysterious creature did Prince Ivan encounter in the royal orchard?",
-        options: ["A silver wolf", "The incandescent Firebird (Zhar-Ptitsa)", "A golden dragon", "An invisible gnome"],
-        correct_answer_index: 1,
-        explanation: "Ivan spotted the fabled Firebird whose feathers glowed like molten embers."
+        question: "Why did Ivan hide behind the orchard fence at night?",
+        options: ["To catch whoever was stealing the king's apples", "To meet his older brothers secretly", "To fix a broken gate", "To guard the horse stable"],
+        correct_answer_index: 0,
+        explanation: "He stayed awake to find out who kept stealing apples from the orchard."
       },
       {
-        question: "How bright was the single feather left behind by the Firebird?",
-        options: ["Faint like a tiny glowworm", "As bright as a thousand beeswax tapers", "It had no light at all", "It only glowed under water"],
+        question: "What did the king demand after seeing the glowing feather?",
+        options: ["He asked Ivan to sell it", "He ordered Ivan to bring the bird back alive", "He told Ivan to burn the feather", "He closed the orchard forever"],
         correct_answer_index: 1,
-        explanation: "The single feather illuminated the entire orchard as brightly as a thousand beeswax tapers."
+        explanation: "The king told Ivan to bring him the bird alive with no excuses."
       },
       {
-        question: "What moral choice did Prince Ivan make regarding the Firebird?",
-        options: ["He trapped her in an iron cage for the Tsar", "He returned the feather reverently instead of enslaving the bird", "He sold the feather for gold", "He destroyed the orchard"],
+        question: "What choice did Ivan make in the birch woods?",
+        options: ["He built a hidden net", "He left the feather on a rock so the bird stayed free", "He followed the bird to another kingdom", "He gave the feather to his brothers"],
         correct_answer_index: 1,
-        explanation: "Ivan refused to trap the bird and returned the feather, choosing humility over covetous dominion."
+        explanation: "Ivan refused to cage the bird and placed the feather back on a rock."
       },
     ],
   },

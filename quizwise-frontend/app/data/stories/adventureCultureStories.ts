@@ -312,37 +312,38 @@ export const adventureCultureStories: Story[] = [
     categoryName: "Macera & Kültür",
     level: "B",
     cefr: "B1-B2",
-    readTime: "4-5 dk",
-    wordCount: 201,
+    readTime: "3-4 dk",
+    wordCount: 218,
     coverImage: "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=800&q=80",
     topic: "Kuzey Işıkları Avı",
-    desc: "Norveç fiyortlarında dondurucu soğukta yeşil ve menekşe rengi kutup ışıklarını görüntüleyen fotoğrafçılar.",
-    content: "Two hundred miles north of the Arctic Circle, the Norwegian coastal city of Tromsø was enveloped in the quiet chill of the polar night. Bundled in heavy thermal parkas, insulated mittens, and spiked boots, photographer Sophia and her local Sami guide, Lars, drove a four-wheel-drive van away from city glare toward the dark, isolated fjords of Ersfjordbotn.\n\nAt minus fifteen degrees Celsius, the fjord water was as still as dark obsidian glass, reflecting snowy mountain peaks beneath a starry velvet sky. Sophia set up her carbon-fiber tripod and adjusted her manual camera settings: aperture wide open at f/2.8, ISO at 1600, and exposure timer set to eight seconds. For two patient hours, they huddled beside a small driftwood fire, sipping hot lingonberry juice from wooden kåsa cups.\n\nSuddenly, the southern horizon ignited. A faint milky vapor coalesced into an undulating ribbon of electric emerald light that began dancing across the zenith. The Aurora Borealis expanded violently across the heavens, its lower fringe pulsating with vibrant violet and magenta flares as solar electrons collided with atmospheric oxygen and nitrogen. Sophia clicked her remote shutter, capturing breathtaking celestial ribbons reflected upon the tranquil sea—a natural spectacle that left her trembling with reverence.",
-    target_words: ["aurora", "undulating", "obsidian", "coalesced"],
+    desc: "Norveç fiyortlarında dondurucu soğukta yeşil ve mor kutup ışıklarını görüntüleyen fotoğrafçılar.",
+    content: "\"Do you really think the clouds will clear tonight?\" Sophia asked as the van rolled out of Tromsø, and her guide Lars smiled at the frozen windshield. He explained that in the Arctic you never promise anything except staying warm and watching the sky.\n\nTwo hundred miles north of the Arctic Circle, winter turns midday into deep twilight. Lars parked beside a quiet fjord where city lights could not reach the water, while the temperature hovered near minus fifteen. Sophia clipped her camera onto a lightweight tripod and adjusted her shutter speed carefully to catch weak light.\n\nFor nearly two hours, nothing moved overhead as they stood beside a small driftwood fire drinking warm berry juice. Just as Sophia started packing her extra battery, a thin white arc appeared above the peaks and Lars tapped her sleeve.\n\n\"Look south—it is starting right now,\" he whispered excitedly.\n\nWithin seconds, that faint stripe opened into wide waves of bright green and soft purple across the sky. Solar particles were colliding with oxygen and nitrogen high in the atmosphere, painting moving curtains that lit the whole shoreline. Sophia clicked her remote shutter again and again while the colorful reflection rippled softly across the bay. Driving back later with numb fingers, she knew one single frame made the freezing wait worthwhile.",
+    target_words: ["fjord", "shutter", "particles", "reflection", "worthwhile"],
     target_vocabulary: [
-      { word: "aurora", phonetic: "/ɔːˈrɔː.rə/", turkish_meaning: "kutup ışığı, şafak parıltısı", context_sentence: "The Aurora Borealis lit up the arctic sky." },
-      { word: "undulating", phonetic: "/ˈʌn.djʊ.leɪ.tɪŋ/", turkish_meaning: "dalgalanan, kıvrılan", context_sentence: "An undulating ribbon of green danced above." },
-      { word: "obsidian", phonetic: "/əbˈsɪd.i.ən/", turkish_meaning: "obsidyen, parlak siyah volkanik cam", context_sentence: "The fjord was still as black obsidian glass." },
-      { word: "coalesced", phonetic: "/ˌkəʊ.əˈlest/", turkish_meaning: "birleşti, kaynaştı", context_sentence: "Faint streaks coalesced into a blazing light show." },
+      { word: "fjord", phonetic: "/fjɔːd/", turkish_meaning: "fiyort, dar deniz körfezi", context_sentence: "Lars parked beside a quiet fjord away from city lights." },
+      { word: "shutter", phonetic: "/ˈʃʌt.ər/", turkish_meaning: "deklanşör, örtücü", context_sentence: "She dialed in a slow shutter speed to catch weak light." },
+      { word: "particles", phonetic: "/ˈpɑː.tɪ.kəlz/", turkish_meaning: "parçacıklar", context_sentence: "Solar particles were hitting oxygen and nitrogen high up." },
+      { word: "reflection", phonetic: "/rɪˈflek.ʃən/", turkish_meaning: "yansıma", context_sentence: "The reflection rippled softly across the bay." },
+      { word: "worthwhile", phonetic: "/ˌwɜːθˈwaɪl/", turkish_meaning: "zahmete değer", context_sentence: "One frame made the freezing wait completely worthwhile." },
     ],
     comprehension_questions: [
       {
-        question: "Where did Sophia and Lars travel to observe the Northern Lights?",
-        options: ["To a downtown cafe in Oslo", "To the dark fjords of Ersfjordbotn near Tromsø", "To the summit of Mount Everest", "To a beach in Spain"],
+        question: "Why did Sophia and Lars drive away from Tromsø?",
+        options: ["To find a warmer hotel", "To escape city lights and see the northern lights clearly", "To catch an early ferry", "To buy warmer gloves"],
         correct_answer_index: 1,
-        explanation: "They drove away from urban lights to the isolated fjords of Ersfjordbotn near Tromsø."
+        explanation: "They drove to a quiet fjord where city lights could not reach the water."
       },
       {
-        question: "What warm drink did they share beside the driftwood fire?",
-        options: ["Black tea", "Hot lingonberry juice", "Coffee with milk", "Hot chocolate"],
+        question: "What happened right as Sophia started packing her extra battery?",
+        options: ["The van got stuck in snow", "A thin white arc appeared above the distant peaks", "Rain started pouring", "Her camera lens cracked"],
         correct_answer_index: 1,
-        explanation: "They huddled beside the fire drinking hot lingonberry juice from wooden cups."
+        explanation: "Just as she began packing up, the aurora appeared as a thin white arc overhead."
       },
       {
-        question: "What physical process causes the vibrant colors of the aurora?",
-        options: ["Reflection of city neon signs", "Solar electrons colliding with atmospheric oxygen and nitrogen atoms", "Moonlight shining on glaciers", "Volcanic ash in the clouds"],
+        question: "What creates the green and purple glow in the sky?",
+        options: ["Light reflecting off ocean ice", "Solar particles colliding with oxygen and nitrogen in the atmosphere", "Reflections from airport towers", "Volcanic smoke above Norway"],
         correct_answer_index: 1,
-        explanation: "Solar electrons collide with atmospheric oxygen and nitrogen to generate the colors."
+        explanation: "Solar particles hit oxygen and nitrogen high in the atmosphere to create the moving colors."
       },
     ],
   },
@@ -394,37 +395,38 @@ export const adventureCultureStories: Story[] = [
     categoryName: "Macera & Kültür",
     level: "B",
     cefr: "B1-B2",
-    readTime: "4-5 dk",
-    wordCount: 214,
+    readTime: "3-4 dk",
+    wordCount: 213,
     coverImage: "https://images.unsplash.com/photo-1547234935-80c7145ec969?auto=format&fit=crop&w=800&q=80",
     topic: "Çöl Vahası Arayışı",
     desc: "Fas Sahrası'nda kum fırtınasının ardından hurma ağaçlarıyla çevrili gizli vaha havuzunu bulan kâşifler.",
-    content: "Under the relentless midday glare of the Moroccan Sahara, the wind-sculpted sand dunes of Erg Chebbi stretched toward the horizon like frozen golden tidal waves. French geographer Claire and her Tuareg companion, Ibrahim, had traveled for three days on camelback across the stony hamada plateau in search of Ain Zerga, an ancient natural artesian oasis rumored to feed subterranean aquifers beneath the dunes.\n\nA sudden haboob dust storm had earlier forced them to take shelter behind their couched camels, wrapping their indigo tagelmust scarves tightly around their faces as blinding dust whipped across the dunes. When the gale finally subsided, the shifting sands had altered familiar landmarks, leaving only the position of the sun and Ibrahim's hereditary knowledge of desert vegetation to guide their footsteps.\n\nClimbing the ridge of a towering hundred-meter dune in late afternoon, Claire gasped in astonishment. Tucked within a deep depression between crimson sand ridges lay a lush emerald sanctuary. Towering date palms heavy with ripe amber fruit ringed a crystal-clear spring-fed pool of freshwater. Desert swallows dipped their wings in the glistening water, and the shade temperature was ten degrees cooler than the scorching open dunes. Scooping clean water into their leather waterskins, they rested beneath the palms, marveling at nature's miraculous resilience in the world's most unforgiving wilderness.",
-    target_words: ["aquifers", "haboob", "depression", "waterskins"],
+    content: "How fast can a desert storm erase every trail you thought you knew? Claire and her local guide Ibrahim found out on their third afternoon in the Moroccan Sahara when a sudden wall of dust cut visibility down to arm's length.\n\nThey knelt quietly behind their resting camels and pulled long cotton scarves across their faces while sand rattled against their packs like dry rice. When the air finally cleared an hour later, every familiar ridge along the route looked completely different.\n\n\"My GPS lost signal again,\" Claire admitted, tapping the blank screen in frustration. Ibrahim pointed calmly toward a cluster of hardy green shrubs near the valley edge, reminding her that plant roots always reveal where underground water hides.\n\nThey climbed one last tall ridge as the fierce afternoon heat finally began to ease. Below them, tucked inside a wide dip in the sand, stretched a welcome pocket of life where tall date palms surrounded a clear natural pool. Swallows skimmed across the cool spring water. The two exhausted travelers refilled their empty water bottles and rested beneath the quiet shade. Watching the wind erase their tracks, Claire thanked Ibrahim warmly for trusting hard-won experience over modern technology. In a shifting desert landscape, knowing how to read the ground still saves lives.",
+    target_words: ["visibility", "ridge", "cluster", "underground", "landscape"],
     target_vocabulary: [
-      { word: "aquifers", phonetic: "/ˈæk.wɪ.fərz/", turkish_meaning: "yeraltı su havzaları, akiferler", context_sentence: "The natural oasis was fed by deep subterranean aquifers." },
-      { word: "haboob", phonetic: "/həˈbuːb/", turkish_meaning: "şiddetli çöl kum fırtınası", context_sentence: "A blinding haboob storm swept over the dunes." },
-      { word: "depression", phonetic: "/dɪˈpreʃ.ən/", turkish_meaning: "çöküntü alanı, çukur havza", context_sentence: "The oasis was nestled in a sheltered sand depression." },
-      { word: "waterskins", phonetic: "/ˈwɔː.tə.skɪnz/", turkish_meaning: "deri su kırbaları", context_sentence: "They filled their leather waterskins with fresh spring water." },
+      { word: "visibility", phonetic: "/ˌvɪz.əˈbɪl.ə.ti/", turkish_meaning: "görüş mesafesi", context_sentence: "Visibility dropped to arm's length in under a minute." },
+      { word: "ridge", phonetic: "/rɪdʒ/", turkish_meaning: "sırt, tepe çizgisi", context_sentence: "Every familiar ridge looked completely different." },
+      { word: "cluster", phonetic: "/ˈklʌs.tər/", turkish_meaning: "küme, topluluk", context_sentence: "He pointed toward a cluster of hardy shrubs." },
+      { word: "underground", phonetic: "/ˌʌn.dəˈɡraʊnd/", turkish_meaning: "yer altı", context_sentence: "Their roots always know where underground water hides." },
+      { word: "landscape", phonetic: "/ˈlænd.skeɪp/", turkish_meaning: "arazi, doğal görünüm", context_sentence: "In a landscape that shifts every hour, reading the ground matters." },
     ],
     comprehension_questions: [
       {
-        question: "What desert region were Claire and Ibrahim traversing?",
-        options: ["The Gobi Desert", "The Erg Chebbi dunes in the Moroccan Sahara", "The Atacama Desert", "The Mojave Desert"],
+        question: "What problem did the sandstorm create after it ended?",
+        options: ["Their camels ran away", "It erased familiar trails and changed how the ridges looked", "Their water bottles broke", "It flooded the valley"],
         correct_answer_index: 1,
-        explanation: "They were traveling across the Erg Chebbi dunes in the Moroccan Sahara."
+        explanation: "When the air cleared, every familiar ridge looked completely different."
       },
       {
-        question: "How did the travelers protect themselves during the sudden sandstorm?",
-        options: ["Inside a brick house", "By sheltering behind couched camels and wrapping indigo scarves over their faces", "Under an umbrella", "In a metal vehicle"],
+        question: "How did Ibrahim navigate when Claire's GPS lost signal?",
+        options: ["By using a paper highway map", "By following hardy desert shrubs that grow near underground water", "By calling a rescue helicopter", "By climbing a stone tower"],
         correct_answer_index: 1,
-        explanation: "They sheltered behind their camels with indigo tagelmust scarves over their faces."
+        explanation: "He explained that shrub roots indicate where underground water hides."
       },
       {
-        question: "What vegetation surrounded the freshwater pool at the oasis?",
-        options: ["Pine and oak trees", "Towering date palms bearing ripe fruit", "Cactus plants only", "Apple orchards"],
+        question: "What did they discover on the other side of the final ridge?",
+        options: ["An abandoned highway", "A natural spring pool surrounded by date palms", "A small mountain village", "A rock tunnel"],
         correct_answer_index: 1,
-        explanation: "The spring was ringed by towering date palms heavy with amber fruit."
+        explanation: "They found tall date palms circling a clear pool fed by an underground spring."
       },
     ],
   },

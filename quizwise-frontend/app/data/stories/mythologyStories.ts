@@ -94,36 +94,37 @@ export const mythologyStories: Story[] = [
     level: "A",
     cefr: "A1-A2",
     readTime: "2-3 dk",
-    wordCount: 102,
+    wordCount: 133,
     coverImage: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80",
     topic: "Deniz Kızı Şarkısı",
-    desc: "Masmavi okyanus sularında fırtınalı gecelerde kaybolan denizcilere yol gösteren yardımsever deniz kızının ezgisi.",
-    content: "Fishermen along the rocky coast told tales of Marina, a gentle mermaid who lived in a coral grotto. She possessed emerald scales and long shimmering hair like sea kelp. Whenever violent fog rolled across the water, lighthouse lanterns could not pierce the mist. Lost ships risked hitting jagged rocks.\n\nMarina would swim near the shore and sing a melodious song with clear crystal notes. Her enchanting voice guided the captains away from the reefs and toward the calm harbor. Sailors never saw her face clearly, but they left gifts of silver coins and seashell necklaces on the rocks to say thank you.",
-    target_words: ["grotto", "shimmering", "melodious", "enchanting"],
+    desc: "Fırtınalı ve sisli gecelerde kaybolan denizcilere şarkısıyla yol gösteren yardımsever deniz kızının hikâyesi.",
+    content: "Every winter, thick fog covers the cliffs near Harbor Bay. One dark night, a young captain heard a soft voice across the water. \"Turn left before the rocks,\" it called gently. He could not see the harbor lights, so he followed the sound.\n\nOld fishermen say that voice belongs to Marina, a friendly mermaid who lives in a sea cave under the cliff. When storms hide the shoreline, she swims close to the surface and sings clear, steady notes. Her song helps tired crews steer safely away from sharp stones and back to the dock.\n\nNobody knows for sure if Marina is real. Still, local sailors never forget her help. \"Always leave a shell by the pier,\" the older crews tell new workers. Every morning, small gifts wait quietly on the wet rocks.",
+    target_words: ["fog", "captain", "shoreline", "steer", "pier"],
     target_vocabulary: [
-      { word: "grotto", phonetic: "/ˈɡrɒt.əʊ/", turkish_meaning: "küçük mağara, oyuk", context_sentence: "The mermaid slept in a quiet sea grotto." },
-      { word: "shimmering", phonetic: "/ˈʃɪm.ər.ɪŋ/", turkish_meaning: "parıldayan, ışıldayan", context_sentence: "Her hair was shimmering like moonlit waves." },
-      { word: "melodious", phonetic: "/məˈləʊ.di.əs/", turkish_meaning: "ezgili, ahenkli", context_sentence: "She sang a sweet melodious tune." },
-      { word: "enchanting", phonetic: "/ɪnˈtʃɑːn.tɪŋ/", turkish_meaning: "büyüleyici, mest edici", context_sentence: "Her voice possessed an enchanting quality." },
+      { word: "fog", phonetic: "/fɒɡ/", turkish_meaning: "sis", context_sentence: "Every winter, thick fog covers the cliffs." },
+      { word: "captain", phonetic: "/ˈkæp.tɪn/", turkish_meaning: "kaptan", context_sentence: "A young captain heard a soft voice across the water." },
+      { word: "shoreline", phonetic: "/ˈʃɔː.laɪn/", turkish_meaning: "kıyı şeridi", context_sentence: "When storms hide the shoreline, she swims near the surface." },
+      { word: "steer", phonetic: "/stɪər/", turkish_meaning: "dümen kırmak, yönlendirmek", context_sentence: "Her song helps crews steer safely away from sharp stones." },
+      { word: "pier", phonetic: "/pɪər/", turkish_meaning: "iskele", context_sentence: "Always leave a shell by the pier." },
     ],
     comprehension_questions: [
       {
-        question: "What made it difficult for sailors to navigate near the coast?",
-        options: ["Extreme heat", "Heavy fog and jagged rocks", "Strong wind blowing inland", "Pirate fleets"],
+        question: "Why couldn't the young captain see the harbor lights?",
+        options: ["The bulbs broke", "Thick fog covered the cliffs", "He forgot his glasses", "Rain flooded the deck"],
         correct_answer_index: 1,
-        explanation: "Violent fog rolled across the water and lost ships risked hitting jagged rocks."
+        explanation: "Every winter, thick fog covers the cliffs near Harbor Bay."
       },
       {
-        question: "How did Marina help lost ships in the mist?",
-        options: ["She pushed them with sea turtles", "She lit bonfires on the beach", "She sang a clear song that guided them to safety", "She climbed aboard to steer"],
-        correct_answer_index: 2,
-        explanation: "Marina sang a melodious song that guided the captains away from reefs toward the harbor."
+        question: "How does Marina help sailors during storms?",
+        options: ["She sends bright flares", "She swims near the surface and sings clear notes", "She pushes boats with her hands", "She rings a loud bell"],
+        correct_answer_index: 1,
+        explanation: "She sings clear, steady notes so crews can steer away from sharp stones."
       },
       {
-        question: "What did sailors leave on the rocks as gratitude?",
-        options: ["Loaves of fresh bread", "Silver coins and seashell necklaces", "Old compasses", "Fishing nets"],
+        question: "What do older sailors tell new workers to leave by the pier?",
+        options: ["Fresh bread", "A shell", "Old ropes", "Warm blankets"],
         correct_answer_index: 1,
-        explanation: "They left gifts of silver coins and seashell necklaces on the coastal rocks."
+        explanation: "The older crews tell new workers to leave a shell by the pier."
       },
     ],
   },
@@ -429,37 +430,38 @@ export const mythologyStories: Story[] = [
     categoryName: "Mitoloji & Efsaneler",
     level: "C",
     cefr: "C1-C2",
-    readTime: "5-6 dk",
-    wordCount: 290,
+    readTime: "4-5 dk",
+    wordCount: 287,
     coverImage: "https://images.unsplash.com/photo-1511497584788-87676104235f?auto=format&fit=crop&w=800&q=80",
     topic: "İskandinav Kozmolojisi & Yggdrasil",
     desc: "Dokuz diyarı birbirine bağlayan kadim dünya ağacı Yggdrasil, kaderin iplikleri ve evrensel denge.",
-    content: "In the profound metaphysical architecture of Norse cosmology, the universe is conceptualized not as a detached mechanical void, but as an organic, living totality centered upon Yggdrasil—the monumental World Ash Tree. Towering across the primordial expanse of Ginnungagap, its branches sustain the canopy of the heavens, while three gargantuan subterranean roots anchor into fundamentally distinct metaphysical realms of reality.\n\nThe first root penetrates Asgard, the celestial citadel of the Aesir deities, where the radiant rainbow bridge Bifrost connects divine halls to mortal Midgard. The second root plunges into the frosty waste of Jotunheim, terminating beside Mimir's Well—the sacred reservoir of cosmic comprehension where Odin sacrificed his right eye to obtain transcendent illumination. The third root descends into the freezing abyss of Niflheim, hovering directly above Hvergelmir, the churning primordial spring. Here, the serpentine wyrm Nidhogg relentlessly gnaws at the living wood, personifying the inexorable thermodynamic entropy that slowly erodes every cosmic structure.\n\nBeside the sacred Well of Urd beneath the ash tree's canopy reside the three Norns: Urd (Fate), Verdandi (Present Being), and Skuld (Future Necessity). These enigmatic weavers do not merely observe the passage of temporal events; they actively carve irrevocable destinies into the fibrous bark. Daily, they draw loam-infused water from the crystalline spring to nourish the colossal limbs, defending the tree against rot.\n\nYggdrasil stands as a contemplative monument to ecological interdependence and cosmic fragility. It depicts an existence continuously besieged by entropic dissolution yet maintained through reciprocal vigilance and conscious sacrifice. Even as ancient prophecies presage the catastrophic twilight of Ragnarok—when the sky will fracture and the cosmic ash tree will shudder in agony—Yggdrasil endures the inferno, safeguarding within its trunk the seeds of human rebirth to regenerate a verdant, tranquil tomorrow.",
-    target_words: ["totality", "illumination", "inexorable", "irrevocable"],
+    content: "What holds an entire universe together without gears, engines, or complex gravity equations? Old Norse storytellers answered that question with a single unforgettable image: Yggdrasil, an enormous ash tree stretching across nine interconnected worlds.\n\nInstead of treating the cosmos as cold, empty space, they pictured reality as a living network whose branches supported the sky and whose three deep roots anchored completely different realms. One root connected Asgard, home of the gods, directly with Midgard, where ordinary humans lived and farmed. Another reached beneath the frozen lands of giants toward a hidden spring of wisdom where Odin reportedly traded his right eye for one drink. \"Real knowledge always demands a price,\" the old poets reminded every generation that heard the tale.\n\nThe third root rested above a dark northern spring where a massive dragon steadily chewed on the living wood. For modern readers, that ancient symbol feels surprisingly clear because every natural system faces constant wear, decay, and imbalance if people ignore it. Beside the trunk lived three sisters called the Norns, who represented past, present, and future while tending the tree every morning with fresh water and clay. Their quiet daily routine turned a dramatic myth into a practical warning about shared responsibility.\n\nAs scholars frequently note, \"Even a world tree survives only while someone cares for its roots.\" Although Norse legends also predicted Ragnarok—a final collapse when skies would split and old orders would fall—the story deliberately refused to end in total defeat. Deep inside Yggdrasil's hollow trunk, two human survivors waited safely until the storm passed and green shoots returned across the land. That steady balance between fragility and long-term renewal explains why the myth still feels surprisingly relevant to readers today.",
+    target_words: ["interconnected", "demands", "imbalance", "responsibility", "renewal"],
     target_vocabulary: [
-      { word: "totality", phonetic: "/təʊˈtæl.ə.ti/", turkish_meaning: "bütünlük, tümlük", context_sentence: "The cosmic tree represents the organic totality of the universe." },
-      { word: "illumination", phonetic: "/ɪˌluː.mɪˈneɪ.ʃən/", turkish_meaning: "aydınlanma, irfan", context_sentence: "Odin traded his eye to achieve transcendent spiritual illumination." },
-      { word: "inexorable", phonetic: "/ɪnˈek.sər.ə.bəl/", turkish_meaning: "durdurulamaz, amansız", context_sentence: "The serpent symbolizes the inexorable passage of entropy." },
-      { word: "irrevocable", phonetic: "/ɪˈrev.ə.kə.bəl/", turkish_meaning: "geri dönülemez, değiştirilemez", context_sentence: "The Norns carve irrevocable destinies into the tree." },
+      { word: "interconnected", phonetic: "/ˌɪn.tə.kəˈnek.tɪd/", turkish_meaning: "birbirine bağlı", context_sentence: "A massive ash tree stretches across nine interconnected worlds." },
+      { word: "demands", phonetic: "/dɪˈmɑːndz/", turkish_meaning: "gerektirir, talep eder", context_sentence: "Knowledge always demands a price." },
+      { word: "imbalance", phonetic: "/ɪmˈbæl.əns/", turkish_meaning: "dengesizlik", context_sentence: "Every structure faces wear and imbalance if left unattended." },
+      { word: "responsibility", phonetic: "/rɪˌspɒn.səˈbɪl.ə.ti/", turkish_meaning: "sorumluluk", context_sentence: "Their routine turns the myth into a lesson about responsibility." },
+      { word: "renewal", phonetic: "/rɪˈnjuː.əl/", turkish_meaning: "yenilenme, yeniden doğuş", context_sentence: "That balance between fragility and renewal keeps it relevant." },
     ],
     comprehension_questions: [
       {
-        question: "What physical sacrifice did Odin make at Mimir's Well?",
-        options: ["His golden spear", "His right eye", "His winged helmet", "His memory of childhood"],
+        question: "What did Odin trade to drink from the spring of wisdom?",
+        options: ["His golden sword", "His right eye", "His royal crown", "Half of his memories"],
         correct_answer_index: 1,
-        explanation: "Odin surrendered his right eye at Mimir's Well to obtain transcendent cosmic comprehension."
+        explanation: "According to legend, Odin traded his right eye just to drink one cup from the spring."
       },
       {
-        question: "What metaphysical concept does the gnawing serpent Nidhogg embody?",
-        options: ["Fertility and renewal", "Thermodynamic entropy and inevitable decay", "Cold oceanic currents", "The seasonal rhythm of winter"],
+        question: "How do the three Norns keep Yggdrasil healthy?",
+        options: ["They cut off old branches every winter", "They pour fresh water and clay over the trunk every morning", "They build stone walls around the dragon", "They move the tree closer to the sun"],
         correct_answer_index: 1,
-        explanation: "Nidhogg embodies the inexorable thermodynamic entropy that gradually erodes all worldly order."
+        explanation: "Every morning, the Norns pour fresh water and clay over the trunk so the roots do not dry out."
       },
       {
-        question: "What is the primary role of the three Norns residing at the Well of Urd?",
-        options: ["Guarding the gates against giants", "Weaving and carving the irrevocable destinies of existence", "Brewing mead for fallen warriors", "Polishing Thor's armor"],
+        question: "Why does the myth remain hopeful even after Ragnarok?",
+        options: ["The gods build a metal ship", "Two human survivors stay hidden inside the trunk so life grows back", "The dragon switches sides to help humans", "The oceans freeze into solid roads"],
         correct_answer_index: 1,
-        explanation: "The Norns actively weave and carve the irrevocable destinies of gods and mortals alike into the tree bark."
+        explanation: "Two human survivors shelter inside the trunk, allowing life to grow back after the storm."
       },
     ],
   },
