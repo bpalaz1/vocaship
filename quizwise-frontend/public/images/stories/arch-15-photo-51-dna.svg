@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Photo 51 and the Molecular Architecture of the Double Helix">
+  <defs>
+    <linearGradient id="g_arch_15_photo_51_dna" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(133 .5 .5)">
+      <stop offset="0%" stop-color="#0e7490"/>
+      <stop offset="52%" stop-color="#92400e"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+    <radialGradient id="r_arch_15_photo_51_dna" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#cffafe" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1c1917" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_arch_15_photo_51_dna" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#cffafe" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_arch_15_photo_51_dna)"/>
+  <rect width="800" height="500" fill="url(#p_arch_15_photo_51_dna)"/>
+  <circle cx="138" cy="-74" r="-2" fill="#0e7490" opacity="0.28"/>
+  <circle cx="493" cy="116" r="-6" fill="#cffafe" opacity="0.12"/>
+  <path d="M0 297 Q 200 242, 400 297 T 800 272 V500 H0 Z" fill="#1c1917" opacity="0.35"/>
+  <path d="M0 304 Q 260 349, 520 284 T 800 319 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="129" cy="96" r="2.5" fill="#cffafe" opacity="0.20"/><circle cx="254" cy="207" r="3.4" fill="#cffafe" opacity="0.37"/><circle cx="379" cy="318" r="1.6" fill="#cffafe" opacity="0.54"/><circle cx="504" cy="89" r="2.5" fill="#cffafe" opacity="0.26"/><circle cx="629" cy="200" r="3.4" fill="#cffafe" opacity="0.43"/><circle cx="754" cy="311" r="1.6" fill="#cffafe" opacity="0.60"/><circle cx="169" cy="82" r="2.5" fill="#cffafe" opacity="0.32"/><circle cx="294" cy="193" r="3.4" fill="#cffafe" opacity="0.49"/><circle cx="419" cy="304" r="1.6" fill="#cffafe" opacity="0.21"/><circle cx="544" cy="75" r="2.5" fill="#cffafe" opacity="0.38"/>
+  <circle cx="400" cy="245" r="116" fill="url(#r_arch_15_photo_51_dna)"/>
+  <circle cx="400" cy="245" r="76" fill="rgba(15,23,42,0.34)" stroke="#cffafe" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="62" fill="none" stroke="#cffafe" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <polygon points="400,178 468,292 332,292" fill="none" stroke="#cffafe" stroke-width="5" stroke-linejoin="round" opacity="0.92"/>
+              <line x1="364" y1="238" x2="436" y2="238" stroke="#cffafe" stroke-width="3" opacity="0.65"/>
+              <circle cx="400" cy="264" r="10" fill="#cffafe" opacity="0.85"/>
+</svg>

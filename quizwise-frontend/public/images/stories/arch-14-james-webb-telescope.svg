@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The James Webb Observatory: Peering into the Cosmic Dawn">
+  <defs>
+    <linearGradient id="g_arch_14_james_webb_telescope" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(55 .5 .5)">
+      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="52%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+    <radialGradient id="r_arch_14_james_webb_telescope" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#fde68a" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1c1917" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_arch_14_james_webb_telescope" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#fde68a" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_arch_14_james_webb_telescope)"/>
+  <rect width="800" height="500" fill="url(#p_arch_14_james_webb_telescope)"/>
+  <circle cx="200" cy="-93" r="25" fill="#b45309" opacity="0.28"/>
+  <circle cx="400" cy="52" r="51" fill="#fde68a" opacity="0.12"/>
+  <path d="M0 255 Q 200 200, 400 255 T 800 230 V500 H0 Z" fill="#1c1917" opacity="0.35"/>
+  <path d="M0 317 Q 260 362, 520 297 T 800 332 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="235" cy="110" r="1.6" fill="#fde68a" opacity="0.20"/><circle cx="632" cy="223" r="2.5" fill="#fde68a" opacity="0.37"/><circle cx="319" cy="336" r="3.4" fill="#fde68a" opacity="0.54"/><circle cx="716" cy="109" r="1.6" fill="#fde68a" opacity="0.26"/><circle cx="403" cy="222" r="2.5" fill="#fde68a" opacity="0.43"/><circle cx="90" cy="335" r="3.4" fill="#fde68a" opacity="0.60"/><circle cx="487" cy="108" r="1.6" fill="#fde68a" opacity="0.32"/><circle cx="174" cy="221" r="2.5" fill="#fde68a" opacity="0.49"/><circle cx="571" cy="334" r="3.4" fill="#fde68a" opacity="0.21"/><circle cx="258" cy="107" r="1.6" fill="#fde68a" opacity="0.38"/>
+  <circle cx="400" cy="245" r="120" fill="url(#r_arch_14_james_webb_telescope)"/>
+  <circle cx="400" cy="245" r="80" fill="rgba(15,23,42,0.34)" stroke="#fde68a" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="66" fill="none" stroke="#fde68a" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <polygon points="400,178 468,292 332,292" fill="none" stroke="#fde68a" stroke-width="5" stroke-linejoin="round" opacity="0.92"/>
+              <line x1="364" y1="238" x2="436" y2="238" stroke="#fde68a" stroke-width="3" opacity="0.65"/>
+              <circle cx="400" cy="264" r="10" fill="#fde68a" opacity="0.85"/>
+</svg>

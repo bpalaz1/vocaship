@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Weekly Lookahead Coordination Meeting">
+  <defs>
+    <linearGradient id="g_proj_04_weekly_coordination" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(41 .5 .5)">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="52%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="r_proj_04_weekly_coordination" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#fdba74" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#090d16" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_proj_04_weekly_coordination" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#fdba74" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_proj_04_weekly_coordination)"/>
+  <rect width="800" height="500" fill="url(#p_proj_04_weekly_coordination)"/>
+  <circle cx="286" cy="-73" r="33" fill="#ea580c" opacity="0.28"/>
+  <circle cx="520" cy="60" r="82" fill="#fdba74" opacity="0.12"/>
+  <path d="M0 234 Q 200 179, 400 234 T 800 209 V500 H0 Z" fill="#090d16" opacity="0.35"/>
+  <path d="M0 321 Q 260 366, 520 301 T 800 336 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="313" cy="152" r="2.5" fill="#fdba74" opacity="0.20"/><circle cx="736" cy="271" r="3.4" fill="#fdba74" opacity="0.37"/><circle cx="449" cy="50" r="1.6" fill="#fdba74" opacity="0.54"/><circle cx="162" cy="169" r="2.5" fill="#fdba74" opacity="0.26"/><circle cx="585" cy="288" r="3.4" fill="#fdba74" opacity="0.43"/><circle cx="298" cy="67" r="1.6" fill="#fdba74" opacity="0.60"/><circle cx="721" cy="186" r="2.5" fill="#fdba74" opacity="0.32"/><circle cx="434" cy="305" r="3.4" fill="#fdba74" opacity="0.49"/><circle cx="147" cy="84" r="1.6" fill="#fdba74" opacity="0.21"/><circle cx="570" cy="203" r="2.5" fill="#fdba74" opacity="0.38"/>
+  <circle cx="400" cy="245" r="130" fill="url(#r_proj_04_weekly_coordination)"/>
+  <circle cx="400" cy="245" r="90" fill="rgba(15,23,42,0.34)" stroke="#fdba74" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="76" fill="none" stroke="#fdba74" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <rect x="336" y="196" width="84" height="18" rx="6" fill="#fdba74" opacity="0.88"/>
+              <rect x="368" y="232" width="96" height="18" rx="6" fill="#fdba74" opacity="0.72"/>
+              <rect x="348" y="268" width="108" height="18" rx="6" fill="#fdba74" opacity="0.56"/>
+              <line x1="330" y1="184" x2="330" y2="300" stroke="#fdba74" stroke-width="4" opacity="0.85"/>
+</svg>

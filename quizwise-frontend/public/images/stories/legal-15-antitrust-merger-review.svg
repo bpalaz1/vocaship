@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Cross-Border Merger Antitrust Scrutiny and Clayton Act Defense">
+  <defs>
+    <linearGradient id="g_legal_15_antitrust_merger_review" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(114 .5 .5)">
+      <stop offset="0%" stop-color="#57534e"/>
+      <stop offset="52%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <radialGradient id="r_legal_15_antitrust_merger_review" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#ddd6fe" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_legal_15_antitrust_merger_review" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ddd6fe" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_legal_15_antitrust_merger_review)"/>
+  <rect width="800" height="500" fill="url(#p_legal_15_antitrust_merger_review)"/>
+  <circle cx="259" cy="-41" r="107" fill="#57534e" opacity="0.28"/>
+  <circle cx="450" cy="153" r="49" fill="#ddd6fe" opacity="0.12"/>
+  <path d="M0 248 Q 200 193, 400 248 T 800 223 V500 H0 Z" fill="#09090b" opacity="0.35"/>
+  <path d="M0 358 Q 260 403, 520 338 T 800 373 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="692" cy="83" r="3.4" fill="#ddd6fe" opacity="0.20"/><circle cx="58" cy="95" r="1.6" fill="#ddd6fe" opacity="0.37"/><circle cx="134" cy="107" r="2.5" fill="#ddd6fe" opacity="0.54"/><circle cx="210" cy="119" r="3.4" fill="#ddd6fe" opacity="0.26"/><circle cx="286" cy="131" r="1.6" fill="#ddd6fe" opacity="0.43"/><circle cx="362" cy="143" r="2.5" fill="#ddd6fe" opacity="0.60"/><circle cx="438" cy="155" r="3.4" fill="#ddd6fe" opacity="0.32"/><circle cx="514" cy="167" r="1.6" fill="#ddd6fe" opacity="0.49"/><circle cx="590" cy="179" r="2.5" fill="#ddd6fe" opacity="0.21"/><circle cx="666" cy="191" r="3.4" fill="#ddd6fe" opacity="0.38"/>
+  <circle cx="400" cy="245" r="115" fill="url(#r_legal_15_antitrust_merger_review)"/>
+  <circle cx="400" cy="245" r="75" fill="rgba(15,23,42,0.34)" stroke="#ddd6fe" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="61" fill="none" stroke="#ddd6fe" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <line x1="400" y1="182" x2="400" y2="302" stroke="#ddd6fe" stroke-width="5" stroke-linecap="round" opacity="0.92"/>
+              <line x1="340" y1="204" x2="460" y2="204" stroke="#ddd6fe" stroke-width="5" stroke-linecap="round" opacity="0.92"/>
+              <path d="M346 204 L328 248 H364 Z M454 204 L436 248 H472 Z" fill="none" stroke="#ddd6fe" stroke-width="3.5" stroke-linejoin="round" opacity="0.85"/>
+              <line x1="370" y1="302" x2="430" y2="302" stroke="#ddd6fe" stroke-width="6" stroke-linecap="round" opacity="0.92"/>
+</svg>

@@ -144,7 +144,11 @@ export function getStoryReadTime(story: any, tier: "A" | "B" | "C"): string {
  * Hikayenin kapak görseli URL'ini çözer (kesintisiz görsel garantisi)
  */
 export function getStoryCover(story: any): string {
-  if (story?.coverImage && typeof story.coverImage === "string" && story.coverImage.startsWith("http")) {
+  if (
+    story?.coverImage &&
+    typeof story.coverImage === "string" &&
+    (story.coverImage.startsWith("http") || story.coverImage.startsWith("/"))
+  ) {
     return story.coverImage;
   }
   const cat = String(story?.category || "").toLowerCase();

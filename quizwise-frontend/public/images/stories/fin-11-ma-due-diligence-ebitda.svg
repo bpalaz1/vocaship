@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Cross-Border M&A Due Diligence and Quality of Earnings EBITDA Normalization">
+  <defs>
+    <linearGradient id="g_fin_11_ma_due_diligence_ebitda" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(122 .5 .5)">
+      <stop offset="0%" stop-color="#ca8a04"/>
+      <stop offset="52%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <radialGradient id="r_fin_11_ma_due_diligence_ebitda" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_fin_11_ma_due_diligence_ebitda" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#fef08a" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_fin_11_ma_due_diligence_ebitda)"/>
+  <rect width="800" height="500" fill="url(#p_fin_11_ma_due_diligence_ebitda)"/>
+  <circle cx="187" cy="185" r="205" fill="#ca8a04" opacity="0.28"/>
+  <circle cx="659" cy="244" r="220" fill="#fef08a" opacity="0.12"/>
+  <path d="M0 345 Q 200 290, 400 345 T 800 320 V500 H0 Z" fill="#020617" opacity="0.35"/>
+  <path d="M0 407 Q 260 452, 520 387 T 800 422 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="316" cy="259" r="3.4" fill="#fef08a" opacity="0.20"/><circle cx="740" cy="199" r="1.6" fill="#fef08a" opacity="0.37"/><circle cx="454" cy="139" r="2.5" fill="#fef08a" opacity="0.54"/><circle cx="168" cy="79" r="3.4" fill="#fef08a" opacity="0.26"/><circle cx="592" cy="359" r="1.6" fill="#fef08a" opacity="0.43"/><circle cx="306" cy="299" r="2.5" fill="#fef08a" opacity="0.60"/><circle cx="730" cy="239" r="3.4" fill="#fef08a" opacity="0.32"/><circle cx="444" cy="179" r="1.6" fill="#fef08a" opacity="0.49"/><circle cx="158" cy="119" r="2.5" fill="#fef08a" opacity="0.21"/><circle cx="582" cy="59" r="3.4" fill="#fef08a" opacity="0.38"/>
+  <circle cx="400" cy="245" r="174" fill="url(#r_fin_11_ma_due_diligence_ebitda)"/>
+  <circle cx="400" cy="245" r="134" fill="rgba(15,23,42,0.34)" stroke="#fef08a" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="120" fill="none" stroke="#fef08a" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <rect x="336" y="264" width="24" height="38" rx="4" fill="#fef08a" opacity="0.6"/>
+              <rect x="374" y="238" width="24" height="64" rx="4" fill="#fef08a" opacity="0.75"/>
+              <rect x="412" y="210" width="24" height="92" rx="4" fill="#fef08a" opacity="0.88"/>
+              <rect x="450" y="182" width="24" height="120" rx="4" fill="#fef08a" opacity="0.98"/>
+              <polyline points="334,250 386,216 424,196 468,166" fill="none" stroke="#fef08a" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
+</svg>

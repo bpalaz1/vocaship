@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Riddle of the Forged Masterpiece">
+  <defs>
+    <linearGradient id="g_sci_phil_09" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(43 .5 .5)">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="52%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <radialGradient id="r_sci_phil_09" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#ddd6fe" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_sci_phil_09" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ddd6fe" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_sci_phil_09)"/>
+  <rect width="800" height="500" fill="url(#p_sci_phil_09)"/>
+  <circle cx="228" cy="48" r="58" fill="#7c3aed" opacity="0.28"/>
+  <circle cx="369" cy="233" r="39" fill="#ddd6fe" opacity="0.12"/>
+  <path d="M0 277 Q 200 222, 400 277 T 800 252 V500 H0 Z" fill="#1e1b4b" opacity="0.35"/>
+  <path d="M0 334 Q 260 379, 520 314 T 800 349 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="579" cy="166" r="1.6" fill="#ddd6fe" opacity="0.20"/><circle cx="144" cy="287" r="2.5" fill="#ddd6fe" opacity="0.37"/><circle cx="419" cy="68" r="3.4" fill="#ddd6fe" opacity="0.54"/><circle cx="694" cy="189" r="1.6" fill="#ddd6fe" opacity="0.26"/><circle cx="259" cy="310" r="2.5" fill="#ddd6fe" opacity="0.43"/><circle cx="534" cy="91" r="3.4" fill="#ddd6fe" opacity="0.60"/><circle cx="99" cy="212" r="1.6" fill="#ddd6fe" opacity="0.32"/><circle cx="374" cy="333" r="2.5" fill="#ddd6fe" opacity="0.49"/><circle cx="649" cy="114" r="3.4" fill="#ddd6fe" opacity="0.21"/><circle cx="214" cy="235" r="1.6" fill="#ddd6fe" opacity="0.38"/>
+  <circle cx="400" cy="245" r="144" fill="url(#r_sci_phil_09)"/>
+  <circle cx="400" cy="245" r="104" fill="rgba(15,23,42,0.34)" stroke="#ddd6fe" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="90" fill="none" stroke="#ddd6fe" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <circle cx="400" cy="245" r="56" fill="none" stroke="#ddd6fe" stroke-width="3" opacity="0.45"/>
+              <ellipse cx="400" cy="245" rx="82" ry="28" fill="none" stroke="#ddd6fe" stroke-width="3.5" transform="rotate(-22 400 245)" opacity="0.85"/>
+              <ellipse cx="400" cy="245" rx="82" ry="28" fill="none" stroke="#ddd6fe" stroke-width="3.5" transform="rotate(22 400 245)" opacity="0.85"/>
+              <circle cx="400" cy="245" r="12" fill="#ddd6fe" opacity="0.95"/>
+</svg>

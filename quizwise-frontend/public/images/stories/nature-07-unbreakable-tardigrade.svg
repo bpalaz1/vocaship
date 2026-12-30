@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Unbreakable Tardigrade">
+  <defs>
+    <linearGradient id="g_nature_07_unbreakable_tardigrade" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(42 .5 .5)">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="52%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#064e3b"/>
+    </linearGradient>
+    <radialGradient id="r_nature_07_unbreakable_tardigrade" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#a5f3fc" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#064e3b" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_nature_07_unbreakable_tardigrade" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#a5f3fc" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_nature_07_unbreakable_tardigrade)"/>
+  <rect width="800" height="500" fill="url(#p_nature_07_unbreakable_tardigrade)"/>
+  <circle cx="227" cy="-76" r="23" fill="#0284c7" opacity="0.28"/>
+  <circle cx="461" cy="207" r="90" fill="#a5f3fc" opacity="0.12"/>
+  <path d="M0 258 Q 200 203, 400 258 T 800 233 V500 H0 Z" fill="#064e3b" opacity="0.35"/>
+  <path d="M0 316 Q 260 361, 520 296 T 800 331 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="136" cy="99" r="2.5" fill="#a5f3fc" opacity="0.20"/><circle cx="500" cy="259" r="3.4" fill="#a5f3fc" opacity="0.37"/><circle cx="154" cy="79" r="1.6" fill="#a5f3fc" opacity="0.54"/><circle cx="518" cy="239" r="2.5" fill="#a5f3fc" opacity="0.26"/><circle cx="172" cy="59" r="3.4" fill="#a5f3fc" opacity="0.43"/><circle cx="536" cy="219" r="1.6" fill="#a5f3fc" opacity="0.60"/><circle cx="190" cy="39" r="2.5" fill="#a5f3fc" opacity="0.32"/><circle cx="554" cy="199" r="3.4" fill="#a5f3fc" opacity="0.49"/><circle cx="208" cy="359" r="1.6" fill="#a5f3fc" opacity="0.21"/><circle cx="572" cy="179" r="2.5" fill="#a5f3fc" opacity="0.38"/>
+  <circle cx="400" cy="245" r="120" fill="url(#r_nature_07_unbreakable_tardigrade)"/>
+  <circle cx="400" cy="245" r="80" fill="rgba(15,23,42,0.34)" stroke="#a5f3fc" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="66" fill="none" stroke="#a5f3fc" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <path d="M400 310 C338 282 335 208 400 175 C465 208 462 282 400 310 Z" fill="none" stroke="#a5f3fc" stroke-width="5" opacity="0.92"/>
+              <line x1="400" y1="190" x2="400" y2="306" stroke="#a5f3fc" stroke-width="3.5" opacity="0.8"/>
+              <path d="M400 240 L424 222 M400 264 L374 246 M400 278 L422 262" stroke="#a5f3fc" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+</svg>

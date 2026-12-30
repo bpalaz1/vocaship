@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Born Runners: Kinetic Philosophy of the Rarámuri">
+  <defs>
+    <linearGradient id="g_cult_14_tarahumara_runners" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(51 .5 .5)">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="52%" stop-color="#be123c"/>
+      <stop offset="100%" stop-color="#1c0f13"/>
+    </linearGradient>
+    <radialGradient id="r_cult_14_tarahumara_runners" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#fed7aa" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1c0f13" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_cult_14_tarahumara_runners" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#fed7aa" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_cult_14_tarahumara_runners)"/>
+  <rect width="800" height="500" fill="url(#p_cult_14_tarahumara_runners)"/>
+  <circle cx="276" cy="-103" r="54" fill="#ea580c" opacity="0.28"/>
+  <circle cx="424" cy="95" r="11" fill="#fed7aa" opacity="0.12"/>
+  <path d="M0 310 Q 200 255, 400 310 T 800 285 V500 H0 Z" fill="#1c0f13" opacity="0.35"/>
+  <path d="M0 332 Q 260 377, 520 312 T 800 347 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="653" cy="122" r="3.4" fill="#fed7aa" opacity="0.20"/><circle cx="716" cy="91" r="1.6" fill="#fed7aa" opacity="0.37"/><circle cx="69" cy="60" r="2.5" fill="#fed7aa" opacity="0.54"/><circle cx="132" cy="369" r="3.4" fill="#fed7aa" opacity="0.26"/><circle cx="195" cy="338" r="1.6" fill="#fed7aa" opacity="0.43"/><circle cx="258" cy="307" r="2.5" fill="#fed7aa" opacity="0.60"/><circle cx="321" cy="276" r="3.4" fill="#fed7aa" opacity="0.32"/><circle cx="384" cy="245" r="1.6" fill="#fed7aa" opacity="0.49"/><circle cx="447" cy="214" r="2.5" fill="#fed7aa" opacity="0.21"/><circle cx="510" cy="183" r="3.4" fill="#fed7aa" opacity="0.38"/>
+  <circle cx="400" cy="245" r="112" fill="url(#r_cult_14_tarahumara_runners)"/>
+  <circle cx="400" cy="245" r="72" fill="rgba(15,23,42,0.34)" stroke="#fed7aa" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="58" fill="none" stroke="#fed7aa" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <circle cx="378" cy="245" r="44" fill="none" stroke="#fed7aa" stroke-width="4.5" opacity="0.88"/>
+              <circle cx="422" cy="245" r="44" fill="none" stroke="#fed7aa" stroke-width="4.5" opacity="0.88"/>
+              <circle cx="400" cy="245" r="10" fill="#fed7aa" opacity="0.9"/>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Critical Path Slippage on LNG Cryogenic Piping">
+  <defs>
+    <linearGradient id="g_proj_06_critical_path_slippage" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(115 .5 .5)">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="52%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="r_proj_06_critical_path_slippage" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_proj_06_critical_path_slippage" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#7dd3fc" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_proj_06_critical_path_slippage)"/>
+  <rect width="800" height="500" fill="url(#p_proj_06_critical_path_slippage)"/>
+  <circle cx="120" cy="-51" r="-4" fill="#0284c7" opacity="0.28"/>
+  <circle cx="392" cy="226" r="38" fill="#7dd3fc" opacity="0.12"/>
+  <path d="M0 229 Q 200 174, 400 229 T 800 204 V500 H0 Z" fill="#0f172a" opacity="0.35"/>
+  <path d="M0 303 Q 260 348, 520 283 T 800 318 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="655" cy="230" r="2.5" fill="#7dd3fc" opacity="0.20"/><circle cx="482" cy="263" r="3.4" fill="#7dd3fc" opacity="0.37"/><circle cx="309" cy="296" r="1.6" fill="#7dd3fc" opacity="0.54"/><circle cx="136" cy="329" r="2.5" fill="#7dd3fc" opacity="0.26"/><circle cx="673" cy="362" r="3.4" fill="#7dd3fc" opacity="0.43"/><circle cx="500" cy="55" r="1.6" fill="#7dd3fc" opacity="0.60"/><circle cx="327" cy="88" r="2.5" fill="#7dd3fc" opacity="0.32"/><circle cx="154" cy="121" r="3.4" fill="#7dd3fc" opacity="0.49"/><circle cx="691" cy="154" r="1.6" fill="#7dd3fc" opacity="0.21"/><circle cx="518" cy="187" r="2.5" fill="#7dd3fc" opacity="0.38"/>
+  <circle cx="400" cy="245" r="116" fill="url(#r_proj_06_critical_path_slippage)"/>
+  <circle cx="400" cy="245" r="76" fill="rgba(15,23,42,0.34)" stroke="#7dd3fc" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="62" fill="none" stroke="#7dd3fc" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <rect x="336" y="196" width="84" height="18" rx="6" fill="#7dd3fc" opacity="0.88"/>
+              <rect x="368" y="232" width="96" height="18" rx="6" fill="#7dd3fc" opacity="0.72"/>
+              <rect x="348" y="268" width="108" height="18" rx="6" fill="#7dd3fc" opacity="0.56"/>
+              <line x1="330" y1="184" x2="330" y2="300" stroke="#7dd3fc" stroke-width="4" opacity="0.85"/>
+</svg>

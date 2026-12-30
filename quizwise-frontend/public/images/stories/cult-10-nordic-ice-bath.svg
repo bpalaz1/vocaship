@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="The Frigid Plunge: The Nordic Winter Bathing Ritual">
+  <defs>
+    <linearGradient id="g_cult_10_nordic_ice_bath" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(102 .5 .5)">
+      <stop offset="0%" stop-color="#db2777"/>
+      <stop offset="52%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#1f102f"/>
+    </linearGradient>
+    <radialGradient id="r_cult_10_nordic_ice_bath" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#fbcfe8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1f102f" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_cult_10_nordic_ice_bath" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#fbcfe8" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_cult_10_nordic_ice_bath)"/>
+  <rect width="800" height="500" fill="url(#p_cult_10_nordic_ice_bath)"/>
+  <circle cx="127" cy="8" r="83" fill="#db2777" opacity="0.28"/>
+  <circle cx="349" cy="96" r="22" fill="#fbcfe8" opacity="0.12"/>
+  <path d="M0 276 Q 200 221, 400 276 T 800 251 V500 H0 Z" fill="#1f102f" opacity="0.35"/>
+  <path d="M0 346 Q 260 391, 520 326 T 800 361 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="696" cy="159" r="1.6" fill="#fbcfe8" opacity="0.20"/><circle cx="300" cy="279" r="2.5" fill="#fbcfe8" opacity="0.37"/><circle cx="614" cy="59" r="3.4" fill="#fbcfe8" opacity="0.54"/><circle cx="218" cy="179" r="1.6" fill="#fbcfe8" opacity="0.26"/><circle cx="532" cy="299" r="2.5" fill="#fbcfe8" opacity="0.43"/><circle cx="136" cy="79" r="3.4" fill="#fbcfe8" opacity="0.60"/><circle cx="450" cy="199" r="1.6" fill="#fbcfe8" opacity="0.32"/><circle cx="54" cy="319" r="2.5" fill="#fbcfe8" opacity="0.49"/><circle cx="368" cy="99" r="3.4" fill="#fbcfe8" opacity="0.21"/><circle cx="682" cy="219" r="1.6" fill="#fbcfe8" opacity="0.38"/>
+  <circle cx="400" cy="245" r="119" fill="url(#r_cult_10_nordic_ice_bath)"/>
+  <circle cx="400" cy="245" r="79" fill="rgba(15,23,42,0.34)" stroke="#fbcfe8" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="65" fill="none" stroke="#fbcfe8" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <circle cx="378" cy="245" r="44" fill="none" stroke="#fbcfe8" stroke-width="4.5" opacity="0.88"/>
+              <circle cx="422" cy="245" r="44" fill="none" stroke="#fbcfe8" stroke-width="4.5" opacity="0.88"/>
+              <circle cx="400" cy="245" r="10" fill="#fbcfe8" opacity="0.9"/>
+</svg>

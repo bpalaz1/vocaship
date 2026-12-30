@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Marie Curie and the Glowing Test Tubes">
+  <defs>
+    <linearGradient id="g_arch_09_curie_laboratory" x1="0%" y1="0%" x2="100%" y2="100%" gradientTransform="rotate(37 .5 .5)">
+      <stop offset="0%" stop-color="#a16207"/>
+      <stop offset="52%" stop-color="#57534e"/>
+      <stop offset="100%" stop-color="#0c0a09"/>
+    </linearGradient>
+    <radialGradient id="r_arch_09_curie_laboratory" cx="50%" cy="49%" r="48%">
+      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0c0a09" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="p_arch_09_curie_laboratory" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#fef08a" stroke-width="0.6" opacity="0.09"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#g_arch_09_curie_laboratory)"/>
+  <rect width="800" height="500" fill="url(#p_arch_09_curie_laboratory)"/>
+  <circle cx="122" cy="-70" r="38" fill="#a16207" opacity="0.28"/>
+  <circle cx="459" cy="142" r="72" fill="#fef08a" opacity="0.12"/>
+  <path d="M0 241 Q 200 186, 400 241 T 800 216 V500 H0 Z" fill="#0c0a09" opacity="0.35"/>
+  <path d="M0 324 Q 260 369, 520 304 T 800 339 V500 H0 Z" fill="#020617" opacity="0.38"/>
+  <circle cx="171" cy="284" r="2.5" fill="#fef08a" opacity="0.20"/><circle cx="310" cy="179" r="3.4" fill="#fef08a" opacity="0.37"/><circle cx="449" cy="74" r="1.6" fill="#fef08a" opacity="0.54"/><circle cx="588" cy="309" r="2.5" fill="#fef08a" opacity="0.26"/><circle cx="727" cy="204" r="3.4" fill="#fef08a" opacity="0.43"/><circle cx="156" cy="99" r="1.6" fill="#fef08a" opacity="0.60"/><circle cx="295" cy="334" r="2.5" fill="#fef08a" opacity="0.32"/><circle cx="434" cy="229" r="3.4" fill="#fef08a" opacity="0.49"/><circle cx="573" cy="124" r="1.6" fill="#fef08a" opacity="0.21"/><circle cx="712" cy="359" r="2.5" fill="#fef08a" opacity="0.38"/>
+  <circle cx="400" cy="245" r="134" fill="url(#r_arch_09_curie_laboratory)"/>
+  <circle cx="400" cy="245" r="94" fill="rgba(15,23,42,0.34)" stroke="#fef08a" stroke-width="1.5" opacity="0.45"/>
+  <circle cx="400" cy="245" r="80" fill="none" stroke="#fef08a" stroke-width="1" stroke-dasharray="6 8" opacity="0.35"/>
+  <polygon points="400,178 468,292 332,292" fill="none" stroke="#fef08a" stroke-width="5" stroke-linejoin="round" opacity="0.92"/>
+              <line x1="364" y1="238" x2="436" y2="238" stroke="#fef08a" stroke-width="3" opacity="0.65"/>
+              <circle cx="400" cy="264" r="10" fill="#fef08a" opacity="0.85"/>
+</svg>
