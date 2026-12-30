@@ -346,7 +346,7 @@ export const mythologyStories: Story[] = [
     cefr: "B1-B2",
     readTime: "4-5 dk",
     wordCount: 186,
-    coverImage: "https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=800&q=80",
+    coverImage: "/images/stories/myth-09-anubis-temple.svg",
     topic: "Mısır Anubis Tapınağı",
     desc: "Nil kıyısındaki antik tapınaklarda ruhun kaderini belirleyen altın terazi ve Ma'at tüyü töreni.",
     content: "In the shadow of the colossal limestone pyramids along the Nile River, ancient Egyptian priests conducted solemn ceremonies in honor of Anubis, the jackal-headed guardian of the necropolis and patron of embalming. According to sacred hieroglyphic texts, Anubis served as the divine guide escorting souls across the threshold of mortal life into the Hall of Two Truths.\n\nWithin this shadowy judgment hall stood a balance scale of gilded bronze. The deceased stood before the divine court as Anubis carefully extracted their heart and placed it upon one pan of the scale. On the opposing pan, he rested the pristine white ostrich feather of Ma'at, representing cosmic truth, harmony, and righteousness. Thoth, the ibis-headed scribe, stood nearby holding a reed pen to record the verdict.\n\nIf the departed had lived an honorable life free of cruelty and deceit, the heart balanced as light as the feather. Anubis would then usher the joyous soul into the paradisiacal Reed Fields of Osiris. However, if the heart was weighed down by misdeeds and wickedness, it plummeted heavily, where the monstrous chimera Ammit swallowed it, extinguishing the unworthy soul from eternity.",

@@ -4,7 +4,7 @@ import React from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import {
   localizeStoryLevelBadge,
-  getLocalizedCategoryLabel,
+  localizeStoryCategoryLabel,
 } from "./storyCardI18n";
 import {
   Rocket,
@@ -388,7 +388,7 @@ const THEME_CONFIGS: Record<CoverTheme, ThemeConfig> = {
 };
 
 export default function StoryVectorCover(props: StoryVectorCoverProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const themeKey = resolveTheme(props);
   const theme = THEME_CONFIGS[themeKey];
 
@@ -403,9 +403,12 @@ export default function StoryVectorCover(props: StoryVectorCoverProps) {
       : theme.defaultLevelText;
 
   const topicLabel =
-    getLocalizedCategoryLabel(props.topic, t) ||
-    getLocalizedCategoryLabel(props.category, t) ||
-    theme.defaultCategoryText;
+    localizeStoryCategoryLabel(
+      { category: props.category, topic: props.topic },
+      props.isUserStory,
+      t,
+      language
+    ) || theme.defaultCategoryText;
 
   return (
     <div

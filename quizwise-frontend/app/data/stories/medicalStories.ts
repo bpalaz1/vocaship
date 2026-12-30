@@ -13,7 +13,7 @@ export const medicalStories: Story[] = [
     cefr: "A1-A2",
     readTime: "2-3 dk",
     wordCount: 115,
-    coverImage: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80",
+    coverImage: "/images/stories/med-01-outpatient-intake.svg",
     topic: "Poliklinik Hasta Kabulü",
     desc: "Genel dahiliye polikliniğinde yeni hastanın tıbbi geçmişi, kronik hastalıkları ve alerji kaydının alınması.",
     content: "When sixty-two-year-old Robert arrives for his annual health checkup at the outpatient clinic, Intake Nurse Sarah welcomes him into the examination room. Before the physician conducts the physical examination, Sarah verifies Robert's biographical information and records a thorough medical history in the electronic health record system.\n\nShe asks Robert about his current daily medications, any known drug allergies, and past surgical operations. Robert mentions that he takes a daily pill for mild hypertension and is severely allergic to penicillin antibiotics. Sarah flags his penicillin allergy with a bright red warning banner on the digital chart to prevent adverse medication errors. Taking an accurate medical history ensures patient safety and provides doctors with essential clinical context.",
