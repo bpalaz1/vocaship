@@ -6,6 +6,11 @@ const WordCardModal = dynamic(() => import("./WordCardModal"), { ssr: false });
 const SentenceShadowingWidget = dynamic(() => import("./SentenceShadowingWidget"), { ssr: false });
 const SentenceXRayModal = dynamic(() => import("./SentenceXRayModal"), { ssr: false });
 import TargetVocabularyFlashcards from "./TargetVocabularyFlashcards";
+import {
+    getCompactCefrBadge,
+    localizeStoryReadTime,
+    localizeStoryCategoryLabel,
+} from "./storyCardI18n";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
 import { useUserStories } from "../../context/UserStoriesContext";
@@ -35,6 +40,7 @@ import {
     Mic,
     Lightbulb,
     Loader2,
+    Clock,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import {
@@ -60,6 +66,9 @@ interface StoryData {
     id?: string;
     title: string;
     level: string;
+    cefr?: string;
+    category?: string;
+    readTime?: string;
     topic?: string;
     content: string;
     target_vocabulary?: Array<{
@@ -217,6 +226,23 @@ export default function StoryReader({
     const { saveUserStory, isStorySaved } = useUserStories();
     const [showSaveToast, setShowSaveToast] = useState(false);
     const isSaved = isStorySaved(story.id || story.title);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const [coverImgError, setCoverImgError] = useState(false);
+
+    // Hikâye açıldığında veya değiştiğinde sayfayı anında en üste (kapak fotoğrafına) kaydır
+    useEffect(() => {
+        setCoverImgError(false);
+        if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+        }
+        let parent: HTMLElement | null = rootRef.current?.parentElement || null;
+        while (parent) {
+            if (parent.scrollTop > 0) {
+                parent.scrollTop = 0;
+            }
+            parent = parent.parentElement;
+        }
+    }, [story.id, story.title]);
 
     const handleSaveToLibrary = () => {
         saveUserStory({
@@ -1371,8 +1397,41 @@ export default function StoryReader({
             ? Math.round(((activeSentenceIdx + 1) / allSentences.length) * 100)
             : 0;
 
+    const heroFallbackGradient = useMemo(() => {
+        const cat = String(story.category || "").toLowerCase();
+        if (cat === "kids") return "from-amber-600 via-orange-600 to-slate-950";
+        if (cat === "adult_basic") return "from-sky-700 via-blue-800 to-slate-950";
+        if (cat === "adult_intermediate") return "from-emerald-700 via-teal-800 to-slate-950";
+        if (cat === "adult_advanced") return "from-violet-700 via-indigo-800 to-slate-950";
+        if (cat === "mythology") return "from-amber-700 via-red-900 to-slate-950";
+        if (cat === "archaeology") return "from-yellow-800 via-stone-800 to-slate-950";
+        if (cat === "nature_miracles") return "from-emerald-700 via-cyan-900 to-slate-950";
+        if (cat === "human_culture") return "from-rose-700 via-amber-800 to-slate-950";
+        if (cat === "project_controls") return "from-sky-800 via-slate-800 to-slate-950";
+        if (cat === "legal_contracts") return "from-slate-700 via-indigo-950 to-slate-950";
+        if (cat === "medical_clinical") return "from-cyan-800 via-teal-900 to-slate-950";
+        if (cat === "finance_accounting") return "from-emerald-800 via-slate-900 to-slate-950";
+        return "from-indigo-800 via-slate-900 to-slate-950";
+    }, [story.category]);
+
+    const heroLevelTier: "A" | "B" | "C" = useMemo(() => {
+        const raw = String(story.cefr || story.level || "B").toUpperCase();
+        if (raw.startsWith("A")) return "A";
+        if (raw.startsWith("C")) return "C";
+        return "B";
+    }, [story.cefr, story.level]);
+
+    const heroWordCount = useMemo(() => {
+        if (typeof story.wordCount === "number" && story.wordCount > 0) return story.wordCount;
+        const text = String(story.content || "").trim();
+        return text ? text.split(/\s+/).length : 0;
+    }, [story.wordCount, story.content]);
+
     return (
-        <div className="w-full max-w-4xl mx-auto space-y-6 pb-36 animate-in fade-in duration-200 relative">
+        <div
+            ref={rootRef}
+            className="w-full max-w-4xl mx-auto space-y-5 pb-36 animate-in fade-in duration-200 relative"
+        >
             {/* Yeşil Bildirim (Toast) */}
             {showSaveToast && (
                 <div className="fixed top-20 right-6 z-50 flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-emerald-600 text-white shadow-2xl shadow-emerald-950/60 border border-emerald-400/40 animate-in fade-in slide-in-from-top-4 duration-300 font-bold text-xs sm:text-sm">
@@ -1381,51 +1440,94 @@ export default function StoryReader({
                 </div>
             )}
 
+            {/* SİNEMATİK HERO KAPAK FOTOĞRAFI */}
+            <div
+                data-testid="story-reader-hero-cover"
+                className="h-56 sm:h-72 md:h-80 w-full relative overflow-hidden rounded-3xl shadow-2xl border border-slate-800/80 bg-slate-950"
+            >
+                {story.coverImage && !coverImgError ? (
+                    <img
+                        src={story.coverImage}
+                        alt={story.title}
+                        className="w-full h-full object-cover"
+                        onError={() => setCoverImgError(true)}
+                    />
+                ) : (
+                    <div
+                        className={`w-full h-full bg-gradient-to-br ${heroFallbackGradient}`}
+                        aria-hidden="true"
+                    />
+                )}
+
+                {/* Okunabilirlik Gradyanı */}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent pointer-events-none" />
+
+                {/* Üst Satır: Sol Üstte Geri Dön Butonu, Sağ Üstte Okundu Rozeti */}
+                <div className="absolute top-3.5 inset-x-3.5 sm:top-4 sm:inset-x-4 flex items-center justify-between gap-2 z-10">
+                    {onBackToLibrary ? (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                stopAudio();
+                                onBackToLibrary();
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/60 hover:bg-slate-900/85 text-white border border-white/15 backdrop-blur-md text-xs font-bold shadow-lg transition cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        >
+                            <ArrowLeft className="w-3.5 h-3.5" />
+                            <span>{t("btn_back_to_library", "Kütüphaneye Dön")}</span>
+                        </button>
+                    ) : (
+                        <span />
+                    )}
+
+                    {isCompleted && (
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/90 text-slate-950 shadow-md flex items-center gap-1 backdrop-blur-md whitespace-nowrap shrink-0">
+                            <BookmarkCheck className="w-3.5 h-3.5" />
+                            <span>{t("reading_completed_badge", "Okundu")}</span>
+                        </span>
+                    )}
+                </div>
+
+                {/* Alt Kısım: Kompakt Seviye, Süre, Kelime Sayısı & Hikâye Başlığı */}
+                <div className="absolute bottom-0 inset-x-0 p-4 sm:p-6 z-10 space-y-2">
+                    <div className="flex items-center flex-wrap gap-2">
+                        <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-indigo-500/85 text-white border border-indigo-300/30 backdrop-blur-md shadow-sm whitespace-nowrap shrink-0">
+                            {getCompactCefrBadge(story, "B1-B2")}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-950/65 text-slate-200 border border-white/15 backdrop-blur-md whitespace-nowrap shrink-0">
+                            {localizeStoryCategoryLabel(story, story.isUserStory, t, language)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-950/65 text-slate-200 border border-white/15 backdrop-blur-md whitespace-nowrap shrink-0">
+                            <Clock className="w-3 h-3 text-amber-400 shrink-0" />
+                            <span>{localizeStoryReadTime(story.readTime, heroLevelTier, t)}</span>
+                            {heroWordCount > 0 && (
+                                <span className="text-slate-300 font-mono">
+                                    • {heroWordCount} {t("unit_words_short", "k")}
+                                </span>
+                            )}
+                        </span>
+                    </div>
+                    <h2 className="text-xl sm:text-3xl font-black text-white tracking-tight leading-tight drop-shadow-md">
+                        {story.title}
+                    </h2>
+                </div>
+            </div>
+
             {/* ÜST ARAÇ ÇUBUĞU (Segment Kontrolü & Apple [Aa] Menüsü) */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-slate-900/80 border border-slate-800 rounded-3xl backdrop-blur-md shadow-xl overflow-visible relative z-40">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        {onBackToLibrary && (
-                            <button
-                                onClick={() => {
-                                    stopAudio();
-                                    onBackToLibrary();
-                                }}
-                                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition mr-1 cursor-pointer"
-                                title={t("btn_back_to_library", "Kitaplığa Geri Dön")}
-                            >
-                                <ArrowLeft className="w-4 h-4" />
-                            </button>
-                        )}
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                            {story.level}
-                        </span>
-                        {story.topic && (
-                            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-                                {story.topic}
-                            </span>
-                        )}
-                        {isCompleted && (
-                            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                                <BookmarkCheck className="w-3.5 h-3.5" /> {t("reading_completed_badge", "Okundu")}
-                            </span>
-                        )}
-                    </div>
-                    <h2 className="text-2xl font-black text-white tracking-tight">{story.title}</h2>
-                    <div className="text-[11px] text-slate-400 flex items-center gap-2">
-                        <span>
-                            {readerView === "book"
-                                ? t("page_counter", "Sayfa {cur} / {total}", {
-                                    cur: currentPage + 1,
-                                    total: totalPages,
-                                })
-                                : `${t("reading_paragraph", "Paragraf")}: ${lastReadParagraph + 1} / ${paragraphs.length}`}
-                        </span>
-                        <span>•</span>
-                        <span className="text-indigo-400 font-medium">
-                            {t("label_auto_saved", "İlerleme otomatik kaydediliyor")}
-                        </span>
-                    </div>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-5 py-3.5 bg-slate-900/80 border border-slate-800 rounded-2xl backdrop-blur-md shadow-xl overflow-visible relative z-40">
+                <div className="text-xs text-slate-400 flex items-center flex-wrap gap-2">
+                    <span className="font-semibold text-slate-200">
+                        {readerView === "book"
+                            ? t("page_counter", "Sayfa {cur} / {total}", {
+                                cur: currentPage + 1,
+                                total: totalPages,
+                            })
+                            : `${t("reading_paragraph", "Paragraf")}: ${lastReadParagraph + 1} / ${paragraphs.length}`}
+                    </span>
+                    <span>•</span>
+                    <span className="text-indigo-400 font-medium">
+                        {t("label_auto_saved", "İlerleme otomatik kaydediliyor")}
+                    </span>
                 </div>
 
                 {/* Sağ Taraf: Dual-Reader Segment Butonları & [Aa] Menüsü & Paylaşım */}
