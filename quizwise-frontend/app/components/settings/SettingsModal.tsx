@@ -553,7 +553,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
         }}
       >
         <div
-          className="relative w-full max-w-xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 my-auto"
+          className="relative w-full max-w-3xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 my-auto"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
@@ -588,12 +588,12 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
           </div>
 
           {/* 5'li Sekme Çubuğu */}
-          <div className="relative z-10 px-6 pt-4 pb-2 border-b border-slate-200 dark:border-slate-800/60 bg-slate-100/70 dark:bg-slate-950/40">
+          <div className="relative z-10 px-4 sm:px-6 pt-4 pb-2 border-b border-slate-200 dark:border-slate-800/60 bg-slate-100/70 dark:bg-slate-950/40">
             <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-200/80 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setActiveTab("profile")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "profile"
+                className={`flex-1 min-w-fit shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "profile"
                   ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                   : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
@@ -605,7 +605,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("learning")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "learning"
+                className={`flex-1 min-w-fit shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "learning"
                   ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                   : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
@@ -617,7 +617,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("audio_theme")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "audio_theme"
+                className={`flex-1 min-w-fit shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "audio_theme"
                   ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                   : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
@@ -629,7 +629,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("payout")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "payout"
+                className={`flex-1 min-w-fit shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "payout"
                   ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
                   : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
@@ -641,7 +641,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               <button
                 type="button"
                 onClick={() => setActiveTab("about")}
-                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "about"
+                className={`flex-1 min-w-fit shrink-0 whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "about"
                   ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                   : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   }`}
