@@ -29,7 +29,10 @@ import {
   Landmark,
   Mail,
   Copy,
+  Info,
+  ExternalLink,
 } from "lucide-react";
+import { VocaShipMark } from "../brand/VocaShipLogo";
 import { useAuth } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
 import { useAppTheme } from "../../context/ThemeContext";
@@ -51,7 +54,7 @@ import {
 export interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: "profile" | "learning" | "audio_theme" | "payout";
+  initialTab?: "profile" | "learning" | "audio_theme" | "payout" | "about";
 }
 
 export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsModalProps) {
@@ -61,8 +64,8 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
   const { language, setLanguage, t } = useLanguage();
   const { selectedCharacter, setSelectedCharacter } = usePersona();
 
-  // Aktif Sekme (1: Profil, 2: Öğrenme, 3: Ses & Görünüm, 4: Ödeme & Hakediş)
-  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "audio_theme" | "payout">("profile");
+  // Aktif Sekme (1: Profil, 2: Öğrenme, 3: Ses & Görünüm, 4: Ödeme & Hakediş, 5: Hakkında)
+  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "audio_theme" | "payout" | "about">("profile");
 
   // Sekme 1: Profil & Kimlik Form Durumları
   const [fullName, setFullName] = useState("");
@@ -583,59 +586,72 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
             </button>
           </div>
 
-          {/* 4'lü Sekme Çubuğu */}
+          {/* 5'li Sekme Çubuğu */}
           <div className="relative z-10 px-6 pt-4 pb-2 border-b border-slate-200 dark:border-slate-800/60 bg-slate-100/70 dark:bg-slate-950/40">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-200/80 dark:bg-slate-950 border border-slate-300 dark:border-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-200/80 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setActiveTab("profile")}
-                className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === "profile"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <User className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t("settings_tab_profile")}</span>
+                <span>{t("settings_tab_profile")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("learning")}
-                className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === "learning"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t("settings_tab_learning")}</span>
+                <span>{t("settings_tab_learning")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("audio_theme")}
-                className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === "audio_theme"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t("settings_tab_audio_theme")}</span>
+                <span>{t("settings_tab_audio_theme")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("payout")}
-                className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === "payout"
                     ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
                     : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
                 <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t("settings_tab_payout", "Ödeme & Hakediş")}</span>
+                <span>{t("settings_tab_payout", "Ödeme & Hakediş")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("about")}
+                className={`flex-1 shrink-0 whitespace-nowrap py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  activeTab === "about"
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                    : "text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("settings_tab_about", "Hakkında")}</span>
               </button>
             </div>
           </div>
@@ -1680,8 +1696,114 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
               );
             })()}
 
+            {/* =================================================================== */}
+            {/* SEKME 5: HAKKINDA & İLETİŞİM                                        */}
+            {/* =================================================================== */}
+            {activeTab === "about" && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                {/* 1. Marka & Sürüm Kartı */}
+                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shrink-0 shadow-md shadow-indigo-600/25">
+                    <VocaShipMark className="w-7 h-7" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+                        VocaShip
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/40">
+                        v1.0
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {t(
+                        "about_tagline",
+                        "Çok dilli akıllı kelime, okuma, konuşma ve canlı kulüp platformu."
+                      )}
+                    </p>
+                    <a
+                      href="https://vocaship.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 transition pt-0.5"
+                    >
+                      <span>https://vocaship.com</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+
+                {/* 2. İletişim & Destek Kartı */}
+                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-2.5">
+                  <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>{t("about_contact_title", "İletişim & Destek")}</span>
+                  </h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    <a
+                      href="mailto:info@vocaship.com"
+                      className="text-sm font-mono font-bold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 hover:underline underline-offset-2 transition"
+                    >
+                      info@vocaship.com
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySupportEmail()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                    >
+                      {supportEmailCopied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            {t("settings_email_copied", "Kopyalandı")}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>{t("copy", "Kopyala")}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3. Yasal & Politika Satırı */}
+                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-2.5">
+                  <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{t("about_legal_title", "Yasal Bilgiler")}</span>
+                  </h4>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href="mailto:info@vocaship.com?subject=Privacy%20Policy"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+                    >
+                      <span>{t("about_privacy", "Gizlilik Politikası")}</span>
+                      <ExternalLink className="w-3 h-3 opacity-70" />
+                    </a>
+                    <a
+                      href="mailto:info@vocaship.com?subject=Terms%20of%20Service"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500/60 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+                    >
+                      <span>{t("about_terms", "Kullanım Koşulları")}</span>
+                      <ExternalLink className="w-3 h-3 opacity-70" />
+                    </a>
+                  </div>
+                </div>
+
+                {/* 4. Bağımsız Platform Notu */}
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 px-1">
+                  {t(
+                    "about_disclaimer",
+                    "VocaShip bağımsız bir eğitim platformudur; adı geçen sınav kuruluşlarıyla resmî bir bağlantısı yoktur."
+                  )}
+                </p>
+              </div>
+            )}
+
             {/* Bildirim Alanı */}
-            {successToast && activeTab !== "payout" && (
+            {successToast && activeTab !== "payout" && activeTab !== "about" && (
               <div className="mt-4 p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs text-center font-bold animate-in fade-in flex items-center justify-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>{successToast}</span>
@@ -1689,7 +1811,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
             )}
 
             {/* Alt Eylem Butonları */}
-            {activeTab !== "payout" ? (
+            {activeTab !== "payout" && activeTab !== "about" ? (
               <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
