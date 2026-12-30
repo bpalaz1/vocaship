@@ -136,12 +136,17 @@ def seed_custom_words(db, words: list[str], target_lang: str = "en", native_lang
 
 if __name__ == "__main__":
     db = get_write_db() or get_db()
-    seed_from_stories(db)
+    seed_from_stories(db)  # story_library içindeki TR karşılıkları ekler
 
-    # İsterseniz buraya 100-500-1000 kelimelik temel listenizi ekleyebilirsiniz
     STARTER_WORDS = [
         "achieve", "allocate", "analyze", "benefit", "challenge",
         "consider", "create", "develop", "effective", "environment",
         "hang over", "shut down", "stand out", "hearing", "corridor",
     ]
-    seed_custom_words(db, STARTER_WORDS, target_lang="en", native_lang="tr")
+
+    # Öğrenilen dil (en) -> Diğer tüm arayüz dilleri
+    UI_LANGS = ["tr", "de", "es", "fr", "it", "ru"]
+
+    for lang in UI_LANGS:
+        print(f"\n--- en -> {lang} yükleniyor ---")
+        seed_custom_words(db, STARTER_WORDS, target_lang="en", native_lang=lang)
