@@ -113,15 +113,28 @@ def _build_dynamic_story_fallback(
     all_sentences = [s.strip() + "." for p in paragraphs for s in p.split(". ") if s.strip()]
 
     target_vocabulary = []
+    try:
+        from app.api.v1.endpoints.ai import lookup_dictionary_cache
+        from app.core.database import get_db as _get_dict_db
+        _dict_db = _get_dict_db()
+    except Exception:
+        lookup_dictionary_cache = None
+        _dict_db = None
+
     for idx, word in enumerate(active_words[:6]):
         matched_sentence = next(
             (s.rstrip("..") + "." if not s.endswith(".") else s for s in all_sentences if word.lower() in s.lower()),
             f"In the context of {clean_topic}, '{word}' plays an essential role in the story."
         )
+        cached_entry = (
+            lookup_dictionary_cache(_dict_db, word, "en", "tr")
+            if lookup_dictionary_cache is not None
+            else None
+        )
         target_vocabulary.append({
             "word": word,
-            "phonetic": "",
-            "turkish_meaning": f"Hedef kelime #{idx + 1} ({clean_topic} bağlamında)",
+            "phonetic": (cached_entry or {}).get("phonetic") or "",
+            "turkish_meaning": (cached_entry or {}).get("translation") or f"Hedef kelime #{idx + 1} ({clean_topic} bağlamında)",
             "context_sentence": matched_sentence.replace("..", "."),
         })
 

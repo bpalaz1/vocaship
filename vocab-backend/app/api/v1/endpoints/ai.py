@@ -32,6 +32,7 @@ class EnrichRequest(BaseModel):
     target_lang: Optional[str] = "en"
     native_lang: Optional[str] = "tr"
     context_hint: Optional[str] = None
+    context_key: Optional[str] = None
     memory_only: Optional[bool] = False
     force_ai: Optional[bool] = False
     force_refresh: Optional[bool] = False
@@ -57,6 +58,10 @@ def _get_local_cache_client(db: Any) -> Optional[LocalDatabaseClient]:
         return None
 
 
+def _normalize_context_key(context_key: Optional[str]) -> str:
+    return " ".join((context_key or "").strip().lower().split())[:120]
+
+
 def _is_valid_translation_for_lang(
     translation: str,
     word: str,
@@ -66,17 +71,155 @@ def _is_valid_translation_for_lang(
     clean = (translation or "").strip()
     if not clean:
         return False
+    low = clean.lower()
+    norm_word = _normalize_word(word)
+    # Üç nokta, tırnak artığı veya yarım / yer tutucu çıktıları reddet
+    if "..." in clean or "…" in clean:
+        return False
+    if clean.startswith(('"', "'", "“", "”")) or clean.endswith(('"', "'", "“", "”")):
+        return False
+    bad_markers = (
+        "hedef kelime #",
+        "detay görmek için",
+        "detayları incelemek için",
+        "konuşma bağlamından çıkarılan kelime",
+        "click to view",
+    )
+    if any(marker in low for marker in bad_markers):
+        return False
     # Rusça hedef dilinde mutlaka Kiril harfi olmalı (eski Türkçe/İngilizce sızıntısını önler)
     if native_lang == "ru" and not re.search(r"[\u0400-\u04FF]", clean):
         return False
-    # Aynı olmayan dillerde sadece İngilizce kelimenin kendisini geri döndürmüşse (ve İngilizce tanım değilse) reddet
-    if (
-        target_lang != native_lang
-        and native_lang in ("tr", "ru")
-        and clean.lower() == word.lower()
-    ):
+    # Farklı dillerde kelimenin kendisini geri döndürmüşse reddet
+    if target_lang != native_lang and low == norm_word:
         return False
     return True
+
+
+def _is_clean_for_dictionary_cache(
+    translation: str,
+    word: str,
+    target_lang: str,
+    native_lang: str,
+) -> bool:
+    """Ortak Supabase dictionary_cache tablosuna yalnızca temiz ve doğrulanabilir anlamlar yazılır."""
+    return _is_valid_translation_for_lang(translation, word, target_lang, native_lang)
+
+
+def lookup_dictionary_cache(
+    db: Any,
+    word: str,
+    target_lang: str = "en",
+    native_lang: str = "tr",
+    context_key: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Supabase ortak dictionary_cache tablosundan (word, target_lang, native_lang, context_key) okur."""
+    if db is None or isinstance(db, LocalDatabaseClient):
+        return None
+    norm_word = _normalize_word(word)
+    t_lang = _normalize_lang(target_lang, "en")
+    n_lang = _normalize_lang(native_lang, "tr")
+    ctx = _normalize_context_key(context_key)
+    if not norm_word:
+        return None
+
+    try:
+        candidates = [ctx] if ctx == "" else [ctx, ""]
+        for ck in candidates:
+            res = (
+                db.table("dictionary_cache")
+                .select("*")
+                .eq("word", norm_word)
+                .eq("target_lang", t_lang)
+                .eq("native_lang", n_lang)
+                .eq("context_key", ck)
+                .limit(1)
+                .execute()
+            )
+            rows = res.data or []
+            if not rows:
+                continue
+            row = rows[0]
+            trans = (row.get("translation") or "").strip()
+            if not _is_clean_for_dictionary_cache(trans, norm_word, t_lang, n_lang):
+                continue
+            return _build_response(
+                word=norm_word,
+                target_lang=t_lang,
+                native_lang=n_lang,
+                phonetic=row.get("phonetic") or "",
+                translation=trans,
+                definition=row.get("definition") or "",
+                part_of_speech=row.get("part_of_speech") or "",
+                example_target=row.get("example_target") or "",
+                example_native=row.get("example_native") or "",
+                notes=row.get("notes") or "",
+                source=row.get("source") or "dictionary_cache",
+                saved_to_cache=True,
+                cached=True,
+            )
+    except Exception as exc:
+        logger.debug("[Dictionary Cache Lookup] skipped: %s", exc)
+    return None
+
+
+def upsert_dictionary_cache(
+    db: Any,
+    *,
+    word: str,
+    target_lang: str,
+    native_lang: str,
+    translation: str,
+    context_key: Optional[str] = None,
+    phonetic: str = "",
+    definition: str = "",
+    part_of_speech: str = "",
+    example_target: str = "",
+    example_native: str = "",
+    notes: str = "",
+    source: str = "gemini",
+    is_verified: bool = False,
+) -> bool:
+    """Temiz çıktıları tüm kullanıcıların paylaştığı Supabase dictionary_cache tablosuna upsert eder."""
+    if db is None or isinstance(db, LocalDatabaseClient):
+        return False
+    norm_word = _normalize_word(word)
+    t_lang = _normalize_lang(target_lang, "en")
+    n_lang = _normalize_lang(native_lang, "tr")
+    ctx = _normalize_context_key(context_key)
+    clean_trans = (translation or "").strip()
+    if not _is_clean_for_dictionary_cache(clean_trans, norm_word, t_lang, n_lang):
+        return False
+
+    clean_ex_t = (example_target or "").strip()
+    clean_ex_n = (example_native or "").strip()
+    if "..." in clean_ex_t or "..." in clean_ex_n:
+        clean_ex_t = "" if "..." in clean_ex_t else clean_ex_t
+        clean_ex_n = "" if "..." in clean_ex_n else clean_ex_n
+
+    record = {
+        "word": norm_word,
+        "target_lang": t_lang,
+        "native_lang": n_lang,
+        "context_key": ctx,
+        "translation": clean_trans,
+        "definition": (definition or "").strip(),
+        "phonetic": _sanitize_phonetic(phonetic, norm_word),
+        "part_of_speech": (part_of_speech or "").strip(),
+        "example_target": clean_ex_t,
+        "example_native": clean_ex_n,
+        "notes": (notes or "").strip(),
+        "source": (source or "gemini").strip(),
+        "is_verified": bool(is_verified),
+    }
+    try:
+        db.table("dictionary_cache").upsert(
+            record, on_conflict="word,target_lang,native_lang,context_key"
+        ).execute()
+        return True
+    except Exception as exc:
+        logger.debug("[Dictionary Cache Upsert] skipped: %s", exc)
+        return False
 
 
 def _sanitize_phonetic(phonetic: str, word: str) -> str:
@@ -109,6 +252,7 @@ def _build_response(
     notes: str = "",
     source: str = "memory_cache",
     saved_to_cache: bool = False,
+    cached: bool = False,
 ) -> Dict[str, Any]:
     clean_ex_target = (example_target or "").strip()
     clean_ex_native = (example_native or "").strip() if clean_ex_target else ""
@@ -118,6 +262,7 @@ def _build_response(
 
     return {
         "found": bool(clean_trans),
+        "cached": bool(cached and clean_trans),
         "saved_to_cache": bool(saved_to_cache and clean_trans),
         "word": word,
         "target_lang": target_lang,
@@ -171,15 +316,16 @@ def save_word_to_cache(
     example_native: str = "",
     notes: str = "",
     source: str = "memory_cache",
+    context_key: Optional[str] = None,
 ) -> None:
     """
-    Sonucu hem süreç içi RAM önbelleğine hem de kalıcı SQLite word_cache tablosuna kaydeder.
-    Böylece aynı (kelime, target_lang, native_lang) tekrar sorulduğunda AI'ya hiç gidilmez.
+    Sonucu RAM önbelleğine, yerel SQLite word_cache tablosuna ve ortak Supabase
+    dictionary_cache tablosuna kaydeder (yalnızca temiz/geçerli çıktılar).
     """
     norm_word = _normalize_word(word)
     t_lang = _normalize_lang(target_lang, "en")
     n_lang = _normalize_lang(native_lang, "tr")
-    if not _is_valid_translation_for_lang(translation, norm_word, t_lang, n_lang):
+    if not _is_clean_for_dictionary_cache(translation, norm_word, t_lang, n_lang):
         return
 
     clean_phonetic = _sanitize_phonetic(phonetic, norm_word)
@@ -196,6 +342,7 @@ def save_word_to_cache(
         notes=notes,
         source="memory_cache" if source in ("gemini", "translate_fallback") else source,
         saved_to_cache=True,
+        cached=True,
     )
 
     if len(WORD_MEMORY_CACHE) >= _MAX_RAM_CACHE_SIZE:
@@ -203,10 +350,11 @@ def save_word_to_cache(
             WORD_MEMORY_CACHE.pop(next(iter(WORD_MEMORY_CACHE)))
         except StopIteration:
             pass
-    WORD_MEMORY_CACHE[(t_lang, n_lang, norm_word)] = cache_payload
+    if not _normalize_context_key(context_key):
+        WORD_MEMORY_CACHE[(t_lang, n_lang, norm_word)] = cache_payload
 
     local_client = _get_local_cache_client(db)
-    if local_client:
+    if local_client and not _normalize_context_key(context_key):
         local_client.upsert_word_cache(
             word=norm_word,
             target_lang=t_lang,
@@ -220,6 +368,23 @@ def save_word_to_cache(
             notes=notes,
             source=cache_payload["source"],
         )
+
+    upsert_dictionary_cache(
+        db,
+        word=norm_word,
+        target_lang=t_lang,
+        native_lang=n_lang,
+        context_key=context_key,
+        translation=translation,
+        phonetic=clean_phonetic,
+        definition=definition,
+        part_of_speech=part_of_speech,
+        example_target=example_target,
+        example_native=example_native,
+        notes=notes,
+        source=source or "gemini",
+        is_verified=False,
+    )
 
 
 def _lookup_flashcards_matching_lang(
@@ -321,6 +486,7 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
     target_lang = _normalize_lang(payload.target_lang, "en")
     native_lang = _normalize_lang(payload.native_lang, "tr")
     context_hint = (payload.context_hint or "").strip()
+    context_key = _normalize_context_key(payload.context_key)
     skip_memory = bool(payload.force_refresh or payload.force_ai)
     is_multi_word = " " in word
 
@@ -330,23 +496,33 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
         WORD_MEMORY_CACHE.pop(cache_key, None)
 
     if not skip_memory:
-        # 1. KADEME: Süreç içi RAM Hafızası (0ms — boş veya geçersiz kayıt cache miss sayılır)
-        ram_hit = WORD_MEMORY_CACHE.get(cache_key)
-        if ram_hit:
-            ram_trans = (
-                (ram_hit.get("translation") or "").strip()
-                or (
-                    (ram_hit.get("meanings") or [{}])[0].get("translation", "").strip()
-                    if isinstance(ram_hit.get("meanings"), list) and ram_hit.get("meanings")
-                    else ""
+        # 1. KADEME: Süreç içi RAM Hafızası (0ms — context_key yoksa)
+        if not context_key:
+            ram_hit = WORD_MEMORY_CACHE.get(cache_key)
+            if ram_hit:
+                ram_trans = (
+                    (ram_hit.get("translation") or "").strip()
+                    or (
+                        (ram_hit.get("meanings") or [{}])[0].get("translation", "").strip()
+                        if isinstance(ram_hit.get("meanings"), list) and ram_hit.get("meanings")
+                        else ""
+                    )
                 )
-            )
-            if (
-                _normalize_word(ram_hit.get("word") or "") == _normalize_word(word)
-                and _is_valid_translation_for_lang(ram_trans, word, target_lang, native_lang)
-            ):
-                return ram_hit
-            WORD_MEMORY_CACHE.pop(cache_key, None)
+                if (
+                    _normalize_word(ram_hit.get("word") or "") == _normalize_word(word)
+                    and _is_clean_for_dictionary_cache(ram_trans, word, target_lang, native_lang)
+                ):
+                    return {**ram_hit, "cached": True}
+                WORD_MEMORY_CACHE.pop(cache_key, None)
+
+        # 2. KADEME: Ortak Supabase dictionary_cache (tüm kullanıcılar için paylaşımlı)
+        shared_hit = lookup_dictionary_cache(
+            db, word, target_lang, native_lang, context_key=context_key
+        )
+        if shared_hit:
+            if not context_key:
+                WORD_MEMORY_CACHE[cache_key] = shared_hit
+            return shared_hit
 
         # 2. KADEME: Yerel Çok Dilli Hızlı Sözlük Havuzu (0ms — tüm 7 dil çifti, çapraz indeksli, tam eşleşme)
         pool_hit = lookup_vocab_pool(word, target_lang, native_lang)
@@ -589,14 +765,19 @@ async def enrich_word(payload: EnrichRequest, db: Any = Depends(get_db)):
     )
     final_phonetic = _sanitize_phonetic(phonetic, word) if final_translation else ""
 
-    # Yalnızca geçerli ve boş olmayan anlam/çeviri varsa hafızaya ve SQLite önbelleğine kaydet
+    # Yalnızca temiz ve geçerli anlam/çeviri varsa RAM + SQLite + ortak dictionary_cache'e kaydet
     did_save_to_cache = False
-    if final_translation and not context_hint:
+    if (
+        final_translation
+        and _is_clean_for_dictionary_cache(final_translation, word, target_lang, native_lang)
+        and (not context_hint or context_key)
+    ):
         save_word_to_cache(
             db,
             word=word,
             target_lang=target_lang,
             native_lang=native_lang,
+            context_key=context_key,
             translation=final_translation,
             phonetic=final_phonetic,
             definition=final_definition,
