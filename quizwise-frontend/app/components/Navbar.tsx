@@ -25,6 +25,7 @@ import {
   Sparkles,
   Landmark,
   Wallet,
+  Info,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import LanguageSelector from "./LanguageSelector";
@@ -561,6 +562,21 @@ export default function Navbar() {
                         className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition flex items-center gap-2.5 cursor-pointer text-left"
                       >
                         <span>🔊 {t("nav_audio_theme")}</span>
+                      </button>
+
+                      {/* ℹ️ Hakkında */}
+                      <button
+                        type="button"
+                        data-testid="navbar-about-dropdown-item"
+                        onClick={() => {
+                          setIsUserDropdownOpen(false);
+                          setSettingsInitialTab("about");
+                          setIsSettingsModalOpen(true);
+                        }}
+                        className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition flex items-center gap-2.5 cursor-pointer text-left"
+                      >
+                        <Info className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
+                        <span>{t("settings_tab_about", "Hakkında")}</span>
                       </button>
 
                       {/* 🚪 Yalnızca Çıkış Yap */}

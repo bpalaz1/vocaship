@@ -56,8 +56,8 @@ export interface ProfileContextType {
   refreshProfile: () => Promise<void>;
   isSettingsModalOpen: boolean;
   setIsSettingsModalOpen: (open: boolean) => void;
-  settingsInitialTab?: "profile" | "learning" | "audio_theme" | "payout";
-  setSettingsInitialTab: (tab: "profile" | "learning" | "audio_theme" | "payout") => void;
+  settingsInitialTab?: "profile" | "learning" | "audio_theme" | "payout" | "about";
+  setSettingsInitialTab: (tab: "profile" | "learning" | "audio_theme" | "payout" | "about") => void;
 }
 
 const STORAGE_KEY = "vocaship_profile";
@@ -101,7 +101,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [userProfile, setUserProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<
-    "profile" | "learning" | "audio_theme" | "payout"
+    "profile" | "learning" | "audio_theme" | "payout" | "about"
   >("profile");
 
   // 1. Sayfa yüklendiğinde yalnızca gerçek oturum varsa localStorage'dan profili geri yükle
