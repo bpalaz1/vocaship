@@ -1063,7 +1063,7 @@ function ClassroomContent() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <div className="divide-y divide-slate-800/70 rounded-xl border border-slate-800/80 bg-slate-900/40 overflow-hidden">
                       {completedClasses.map((cls) => {
                         const isTeacher =
                           cls.user_role === "teacher" ||
@@ -1078,48 +1078,56 @@ function ClassroomContent() {
                         return (
                           <div
                             key={`completed-${cls.id}`}
-                            className="p-5 rounded-3xl border border-slate-800 bg-slate-900/40 opacity-70 grayscale flex flex-col justify-between gap-4 select-none"
+                            className="px-4 py-3 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 opacity-80 hover:opacity-100 hover:bg-slate-800/40 transition select-none"
                           >
-                            <div className="space-y-2.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300">
-                                  {isTeacher ? t("cls_role_teaching", "🔵 Verdiğim Sınıf") : t("cls_role_attending", "🟢 Aldığım Sınıf")}
-                                </span>
-                                {isExpiredArchive ? (
-                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200">
-                                    ⌛ {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")} ({missed}/{total || missed})
-                                  </span>
-                                ) : (
-                                  <div className="flex flex-wrap items-center gap-1">
-                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-emerald-500/30 bg-slate-800 text-emerald-200">
-                                      ✅ {attended}/{total || attended} {t("cls_progress_done", "Ders Tamamlandı")}
-                                    </span>
-                                    {missed > 0 && (
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200">
-                                        ({missed} {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")})
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-
-                              <h3 className="text-base font-bold text-slate-200 truncate">
+                            {/* Sol: Sınıf Adı + Rol Rozeti */}
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <h3 className="text-sm font-bold text-slate-200 truncate">
                                 {cls.name}
                               </h3>
-
-                              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                                <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                                <span>{cls.student_count || 0} {t("cls_students_unit", "Öğrenci")}</span>
-                              </div>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 whitespace-nowrap shrink-0">
+                                {isTeacher
+                                  ? t("cls_role_teaching", "🔵 Verdiğim Sınıf")
+                                  : t("cls_role_attending", "🟢 Aldığım Sınıf")}
+                              </span>
                             </div>
 
-                            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+                            {/* Orta: Durum Rozetleri */}
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {isExpiredArchive ? (
+                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200 whitespace-nowrap">
+                                  ⌛ {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")} ({missed}/{total || missed})
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-emerald-500/30 bg-slate-800 text-emerald-200 whitespace-nowrap">
+                                    ✅ {attended}/{total || attended} {t("cls_progress_done", "Ders Tamamlandı")}
+                                  </span>
+                                  {missed > 0 && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200 whitespace-nowrap">
+                                      ({missed} {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")})
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </div>
+
+                            {/* Sağ: Öğrenci Sayısı + Arşiv Rozeti + Sınıf Kodu */}
+                            <div className="flex items-center gap-3 text-[11px] text-slate-400 shrink-0 whitespace-nowrap">
                               <span className="inline-flex items-center gap-1">
-                                <Archive className="w-3.5 h-3.5 text-slate-500" />
+                                <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                <span>
+                                  {cls.student_count || 0} {t("cls_students_unit", "Öğrenci")}
+                                </span>
+                              </span>
+
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/70 border border-slate-700/70 text-[10px] text-slate-400">
+                                <Archive className="w-3 h-3 text-slate-500 shrink-0" />
                                 <span>{t("cls_readonly_archive", "Salt Okunur Arşiv")}</span>
                               </span>
+
                               {(cls.invite_slug || cls.code) && (
-                                <span className="font-mono text-[10px] text-slate-500">
+                                <span className="font-mono text-[10px] text-slate-500 min-w-[64px] text-right">
                                   {cls.invite_slug || cls.code}
                                 </span>
                               )}
