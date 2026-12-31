@@ -474,7 +474,7 @@ def _resolve_host_name_and_initials(u: Dict[str, Any]) -> Tuple[str, str]:
 
 
 def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
-    """Organizatörün vitrin özetini (full_name, initials, username, avg_host_rating) döner."""
+    """Organizatörün vitrin özetini (full_name, initials, username, avg_host_rating, host_rating_count) döner."""
     clean_hid = str(host_id or "").strip()
     fallback = {
         "id": clean_hid,
@@ -482,6 +482,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
         "initials": "",
         "username": "",
         "avg_host_rating": 0.0,
+        "host_rating_count": 0,
         "avatar_url": None,
         "completed_events_count": 0,
     }
@@ -499,6 +500,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
                 "initials": host_initials,
                 "username": str(u.get("username") or ""),
                 "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
+                "host_rating_count": max(0, int(u.get("host_rating_count") or 0)),
                 "avatar_url": u.get("avatar_url"),
                 "completed_events_count": int(u.get("completed_events_count") or 0),
             }
@@ -609,6 +611,7 @@ def fetch_bulk_host_summaries(
             "initials": "",
             "username": "",
             "avg_host_rating": 0.0,
+            "host_rating_count": 0,
             "avatar_url": None,
             "completed_events_count": 0,
         }
@@ -621,7 +624,7 @@ def fetch_bulk_host_summaries(
     try:
         res = (
             db.table("users")
-            .select("id, full_name, username, avg_host_rating, avatar_url")
+            .select("id, full_name, username, avg_host_rating, host_rating_count, avatar_url")
             .in_("id", clean_ids)
             .execute()
         )
@@ -630,14 +633,23 @@ def fetch_bulk_host_summaries(
         try:
             res = (
                 db.table("users")
-                .select("id, full_name, username, avatar_url")
+                .select("id, full_name, username, avg_host_rating, avatar_url")
                 .in_("id", clean_ids)
                 .execute()
             )
             rows = res.data or []
-        except Exception as exc:
-            logger.debug(f"[Events] Bulk host lookup warning: {exc}")
-            return result
+        except Exception:
+            try:
+                res = (
+                    db.table("users")
+                    .select("id, full_name, username, avatar_url")
+                    .in_("id", clean_ids)
+                    .execute()
+                )
+                rows = res.data or []
+            except Exception as exc:
+                logger.debug(f"[Events] Bulk host lookup warning: {exc}")
+                return result
 
     for u in rows:
         hid = str(u.get("id") or "").strip()
@@ -650,6 +662,7 @@ def fetch_bulk_host_summaries(
             "initials": host_initials,
             "username": str(u.get("username") or ""),
             "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
+            "host_rating_count": max(0, int(u.get("host_rating_count") or 0)),
             "avatar_url": u.get("avatar_url"),
             "completed_events_count": int(u.get("completed_events_count") or 0),
         }
@@ -704,11 +717,12 @@ def enrich_and_rank_events(
         }
 
         avg_rating = float(host_info.get("avg_host_rating") or 0.0)
+        rating_count = max(0, int(host_info.get("host_rating_count") or 0))
         speaker_count = int(stats["speaker_count"])
         listener_count = int(stats["listener_count"])
         total_attendees = int(stats["total_attendees"])
         max_participants = int(ev.get("max_participants") or 12)
-        quality_score = round(avg_rating * 2.0 + speaker_count, 3)
+        quality_score = round((avg_rating if rating_count >= 5 else 4.2) * 2.0 + speaker_count, 3)
 
         sched_dt = parse_iso_utc(ev.get("scheduled_at"))
         sort_ts = sched_dt.timestamp() if sched_dt else far_future_ts
@@ -722,12 +736,15 @@ def enrich_and_rank_events(
             "quality_score": quality_score,
             "host_name": host_info["full_name"],
             "host_initials": host_info.get("initials", ""),
+            "host_rating": avg_rating,
+            "host_rating_count": rating_count,
             "host": {
                 "id": host_info["id"],
                 "full_name": host_info["full_name"],
                 "initials": host_info.get("initials", ""),
                 "username": host_info["username"],
                 "avg_host_rating": avg_rating,
+                "host_rating_count": rating_count,
                 "avatar_url": host_info.get("avatar_url"),
             },
         }

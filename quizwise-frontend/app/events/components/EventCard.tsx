@@ -154,6 +154,7 @@ export default function EventCard({
     event.is_room_full || (isSpeakerFull && listeners >= maxListeners)
   );
   const ratingVal = Number(event.host_rating || 0);
+  const ratingCount = Math.max(0, Number(event.host_rating_count || 0));
   const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language, effectiveTimezone);
   const priceLabel = hasActiveTicketOrRegistration
     ? t("event_ticket_active_badge", "✓ Biletin Aktif")
@@ -577,16 +578,30 @@ export default function EventCard({
             </span>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[11px] shrink-0 ${
-              isDark
-                ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
-                : "bg-amber-100 border-amber-300 text-amber-800"
-            }`}
-          >
-            <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-            <span>★ {ratingVal.toFixed(1)}</span>
-          </span>
+          {ratingCount < 5 ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
+                isDark
+                  ? "bg-indigo-500/15 border-indigo-400/35 text-indigo-200"
+                  : "bg-indigo-100 border-indigo-300 text-indigo-800"
+              }`}
+            >
+              <span>{t("events_new_host_badge", "Yeni")}</span>
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[11px] shrink-0 whitespace-nowrap ${
+                isDark
+                  ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                  : "bg-amber-100 border-amber-300 text-amber-800"
+              }`}
+            >
+              <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+              <span>
+                {ratingVal.toFixed(1)} ({ratingCount})
+              </span>
+            </span>
+          )}
         </div>
 
         {/* Doluluk İlerleme Çubuğu */}

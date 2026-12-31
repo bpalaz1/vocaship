@@ -1366,6 +1366,48 @@ export default function EventsDiscoverPage() {
           /* YÖNETTİĞİM KULÜPLER SEKMESİ                                       */
           /* ================================================================= */
           <section className="space-y-4 animate-in fade-in duration-200">
+            {/* Organizatör Puan Durumu Şeridi (5 oy eşiği / Bayesyen ortalama) */}
+            {currentUserId && (() => {
+              const hostSample = managedHostEvents[0];
+              const hostAvg = Number(hostSample?.host_rating || 0);
+              const hostCount = Math.max(0, Number(hostSample?.host_rating_count || 0));
+              const isNewHost = hostCount < 5;
+              return (
+                <div
+                  className={`px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-bold ${
+                    isDark
+                      ? isNewHost
+                        ? "bg-indigo-950/40 border-indigo-500/35 text-indigo-200"
+                        : "bg-amber-950/30 border-amber-500/40 text-amber-200"
+                      : isNewHost
+                      ? "bg-indigo-50 border-indigo-300 text-indigo-900"
+                      : "bg-amber-50 border-amber-300 text-amber-900"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Crown className="w-4 h-4 shrink-0 text-amber-400" />
+                    <span>
+                      {isNewHost
+                        ? t("events_managed_new_host", "Yeni Ev Sahibi • {count}/5 oy").replace(
+                            "{count}",
+                            String(hostCount)
+                          )
+                        : t(
+                            "events_managed_rated_host",
+                            "⭐ {avg} ({count} değerlendirme)"
+                          )
+                            .replace("{avg}", hostAvg.toFixed(1))
+                            .replace("{count}", String(hostCount))}
+                    </span>
+                  </span>
+                  {isNewHost && (
+                    <span className="text-[11px] font-mono opacity-80">
+                      {hostCount}/5
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
             {loading && managedHostEvents.length === 0 && currentUserId ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 animate-pulse">
                 {[1, 2].map((sk) => (

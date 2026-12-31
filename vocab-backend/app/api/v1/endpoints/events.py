@@ -989,6 +989,7 @@ def get_my_managed_events(
             "host_name": host_info.get("full_name"),
             "host_username": host_info.get("username"),
             "host_rating": host_info.get("avg_host_rating", 0.0),
+            "host_rating_count": int(host_info.get("host_rating_count") or 0),
             "speaker_count": stats["speaker_count"],
             "listener_count": stats["listener_count"],
             "total_attendees": stats["total_attendees"],
@@ -1239,6 +1240,7 @@ def get_event_by_invite_slug(
         "host_initials": host_info.get("initials") or "",
         "host_username": host_info.get("username"),
         "host_rating": host_info.get("avg_host_rating", 0.0),
+        "host_rating_count": int(host_info.get("host_rating_count") or 0),
         "max_listeners": max_listeners,
         "speaker_count": stats["speaker_count"],
         "listener_count": stats["listener_count"],
@@ -2159,15 +2161,29 @@ def rate_event_host(
     db: Any = Depends(get_db),
 ):
     """
-    Katılımcının organizatöre 1-5 arası yıldız puanı vermesini kaydeder,
-    organizatörün tüm etkinliklerindeki puanlanmış kayıtların ortalamasını hesaplayıp
-    users.avg_host_rating alanını günceller.
+    Katılımcının organizatöre 1-5 arası yıldız puanı vermesini kaydeder:
+    - Kendi kendine oy verme (user_id == event.host_id) hesaba dahil edilmez (ignored_self_vote: True).
+    - Geçerli gerçek oylar (v = host_rating_count, R = ham ortalama) üzerinden Bayesyen puan hesaplanır:
+      bayesian_score = ((v * R) + (5 * 4.2)) / (v + 5)
+    - users.avg_host_rating ve users.host_rating_count alanlarını güvenli şekilde günceller.
     """
     event_row = _get_event_by_id(db, event_id)
     if not event_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EVENT_NOT_FOUND")
 
     host_id = str(event_row.get("host_id") or "").strip()
+    voter_id = str(payload.user_id or "").strip()
+
+    # Kendi kendine oy engeli: avg_host_rating ve host_rating_count hesabına dahil etme
+    if host_id and voter_id and voter_id.lower() == host_id.lower():
+        host_summary = fetch_host_summary(db, host_id)
+        return {
+            "status": "ignored",
+            "ignored_self_vote": True,
+            "event_id": event_id,
+            "new_host_rating": float(host_summary.get("avg_host_rating") or 0.0),
+            "host_rating_count": int(host_summary.get("host_rating_count") or 0),
+        }
 
     # 1. event_attendees kaydında rating sütununu güncelle (kayıt yoksa oluştur)
     attendee_row: Optional[Dict[str, Any]] = None
@@ -2176,7 +2192,7 @@ def rate_event_host(
             db.table("event_attendees")
             .select("*")
             .eq("event_id", event_id)
-            .eq("user_id", payload.user_id)
+            .eq("user_id", voter_id)
             .limit(1)
             .execute()
         )
@@ -2194,14 +2210,14 @@ def rate_event_host(
             {
                 "id": str(uuid.uuid4()),
                 "event_id": event_id,
-                "user_id": payload.user_id,
+                "user_id": voter_id,
                 "role": "speaker",
                 "rating": int(payload.rating),
                 "created_at": datetime.now(timezone.utc).isoformat(),
             },
         )
 
-    # 2. Organizatörün tüm etkinliklerindeki puanlanmış event_attendees.rating ortalamasını hesapla
+    # 2. Organizatörün tüm etkinliklerindeki gerçek (ev sahibi olmayan) oylardan Bayesyen ortalama hesapla
     ratings_list: List[float] = []
     if host_id:
         host_event_ids: List[str] = []
@@ -2221,8 +2237,11 @@ def rate_event_host(
 
         for he_id in host_event_ids:
             try:
-                r_res = db.table("event_attendees").select("rating").eq("event_id", he_id).execute()
+                r_res = db.table("event_attendees").select("user_id, rating").eq("event_id", he_id).execute()
                 for row in (r_res.data or []):
+                    row_uid = str(row.get("user_id") or "").strip()
+                    if row_uid and row_uid.lower() == host_id.lower():
+                        continue
                     raw_r = row.get("rating")
                     if raw_r is not None:
                         try:
@@ -2234,20 +2253,47 @@ def rate_event_host(
             except Exception:
                 pass
 
-    new_avg = round(sum(ratings_list) / len(ratings_list), 2) if ratings_list else round(float(payload.rating), 2)
+    if not ratings_list:
+        ratings_list = [float(payload.rating)]
 
-    # 3. users tablosunda avg_host_rating güncelle
+    v = len(ratings_list)
+    raw_avg = sum(ratings_list) / v
+    BAYESIAN_M = 5.0
+    BAYESIAN_C = 4.2
+    new_avg = round(((v * raw_avg) + (BAYESIAN_M * BAYESIAN_C)) / (v + BAYESIAN_M), 2)
+
+    # 3. users tablosunda avg_host_rating ve host_rating_count güvenli güncelle
     if host_id:
+        updated_both = False
         try:
-            _safe_update_row(db, "users", host_id, {"avg_host_rating": new_avg})
-        except Exception as exc:
-            logger.warning(f"[Events Rate] Could not update avg_host_rating for {host_id}: {exc}")
+            db.table("users").update(
+                {"avg_host_rating": new_avg, "host_rating_count": v}
+            ).eq("id", host_id).execute()
+            updated_both = True
+        except Exception:
+            updated_both = False
+        if not updated_both:
+            try:
+                _safe_update_row(db, "users", host_id, {"avg_host_rating": new_avg})
+            except Exception as exc:
+                logger.warning(f"[Events Rate] Could not update avg_host_rating for {host_id}: {exc}")
+
+    # Önbellekleri temizle ki vitrin & yönettiğim kulüpler yeni puanı hemen göstersin
+    try:
+        with _EVENTS_CACHE_LOCK:
+            _DISCOVER_CACHE.clear()
+            _MY_EVENTS_CACHE.clear()
+    except Exception:
+        pass
 
     return {
         "status": "rated",
+        "ignored_self_vote": False,
         "event_id": event_id,
         "rating": int(payload.rating),
+        "raw_average": round(raw_avg, 2),
         "new_host_rating": new_avg,
+        "host_rating_count": v,
     }
 
 

@@ -42,6 +42,7 @@ export interface EventItem {
   host_initials?: string;
   host_username?: string;
   host_rating?: number;
+  host_rating_count?: number;
   title: string;
   description?: string | null;
   topic?: string | null;
