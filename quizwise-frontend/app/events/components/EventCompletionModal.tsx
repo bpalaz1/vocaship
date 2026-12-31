@@ -51,13 +51,31 @@ export default function EventCompletionModal({
 }: EventCompletionModalProps) {
   const { t } = useLanguage();
   const { isDark } = useAppTheme();
-  // 1. 5 Yıldızlı Organizatör Puanlama
+  // 1. 5 Yıldızlı Organizatör Puanlama & Anonim Pozitif Etiketler
   const [selectedRating, setSelectedRating] = useState<number>(5);
   const [hoveredRating, setHoveredRating] = useState<number>(0);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [ratingSubmitting, setRatingSubmitting] = useState<boolean>(false);
   const [ratingSubmitted, setRatingSubmitted] = useState<boolean>(false);
   const [updatedHostRating, setUpdatedHostRating] = useState<number | null>(null);
   const [ratingError, setRatingError] = useState<string | null>(null);
+
+  const FEEDBACK_TAGS = useMemo(
+    () => [
+      { key: "on_time", label: t("ev_tag_on_time", "⏰ Zamanında başladı") },
+      { key: "welcoming", label: t("ev_tag_welcoming", "🤝 Sıcak ortam") },
+      { key: "engaging_topic", label: t("ev_tag_engaging_topic", "💡 İlgi çekici konu") },
+      { key: "balanced_turns", label: t("ev_tag_balanced_turns", "🎙️ Dengeli söz hakkı") },
+      { key: "helpful_feedback", label: t("ev_tag_helpful_feedback", "🎯 Faydalı geri bildirim") },
+    ],
+    [t]
+  );
+
+  const handleToggleTag = (key: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
 
   // 2. İsteğe Bağlı SM-2 Kelime Aktarımı
   const selectableWords: SelectableWord[] = useMemo(() => {
@@ -112,6 +130,7 @@ export default function EventCompletionModal({
     setImportedResult(null);
     setImportError(null);
     setRatingError(null);
+    setSelectedTags([]);
 
     let active = true;
     const fetchUserDecks = async () => {
@@ -171,6 +190,7 @@ export default function EventCompletionModal({
           body: JSON.stringify({
             user_id: userId,
             rating: selectedRating,
+            tags: selectedTags,
           }),
         }
       );
@@ -324,44 +344,77 @@ export default function EventCompletionModal({
                   )}
                 </div>
               ) : (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onMouseEnter={() => setHoveredRating(star)}
-                        onMouseLeave={() => setHoveredRating(0)}
-                        onClick={() => setSelectedRating(star)}
-                        className="p-1 transition-transform hover:scale-110 active:scale-95 cursor-pointer"
-                        aria-label={`${star} ★`}
-                      >
-                        <Star
-                          className={`w-7 h-7 transition-colors ${
-                            star <= displayStars
-                              ? "text-amber-400 fill-amber-400 drop-shadow"
-                              : isDark
-                              ? "text-slate-600"
-                              : "text-slate-300"
-                          }`}
-                        />
-                      </button>
-                    ))}
+                <div className="space-y-3">
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onMouseEnter={() => setHoveredRating(star)}
+                          onMouseLeave={() => setHoveredRating(0)}
+                          onClick={() => setSelectedRating(star)}
+                          className="p-1 transition-transform hover:scale-110 active:scale-95 cursor-pointer"
+                          aria-label={`${star} ★`}
+                        >
+                          <Star
+                            className={`w-7 h-7 transition-colors ${
+                              star <= displayStars
+                                ? "text-amber-400 fill-amber-400 drop-shadow"
+                                : isDark
+                                ? "text-slate-600"
+                                : "text-slate-300"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={ratingSubmitting || !userId}
+                      onClick={() => void handleSubmitRating()}
+                      className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 transition cursor-pointer disabled:opacity-50"
+                    >
+                      {ratingSubmitting ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                      )}
+                      <span>⭐ {t("ev_done_submit_rating", "Puanı Gönder")}</span>
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={ratingSubmitting || !userId}
-                    onClick={() => void handleSubmitRating()}
-                    className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 transition cursor-pointer disabled:opacity-50"
-                  >
-                    {ratingSubmitting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Star className="w-3.5 h-3.5 fill-current" />
-                    )}
-                    <span>⭐ {t("ev_done_submit_rating", "Puanı Gönder")}</span>
-                  </button>
+                  {/* Anonim Pozitif Geri Bildirim Etiket Hapları */}
+                  <div className="space-y-1.5 pt-1">
+                    <p className={`text-[11px] font-semibold ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                      {t("ev_done_tags_optional", "Öne çıkanları seçin (isteğe bağlı, anonim):")}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {FEEDBACK_TAGS.map((tag) => {
+                        const active = selectedTags.includes(tag.key);
+                        return (
+                          <button
+                            key={tag.key}
+                            type="button"
+                            onClick={() => handleToggleTag(tag.key)}
+                            aria-pressed={active}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer active:scale-95 ${
+                              active
+                                ? isDark
+                                  ? "bg-amber-500/25 border-amber-400 text-amber-200"
+                                  : "bg-amber-200 border-amber-500 text-amber-950"
+                                : isDark
+                                ? "bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400/40"
+                                : "bg-white border-slate-300 text-slate-700 hover:border-amber-400"
+                            }`}
+                          >
+                            {tag.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 

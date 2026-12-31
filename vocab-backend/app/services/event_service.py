@@ -473,8 +473,128 @@ def _resolve_host_name_and_initials(u: Dict[str, Any]) -> Tuple[str, str]:
     return full_name, initials
 
 
+ALLOWED_FEEDBACK_TAGS: Tuple[str, ...] = (
+    "on_time",
+    "welcoming",
+    "engaging_topic",
+    "balanced_turns",
+    "helpful_feedback",
+)
+
+
+def sanitize_feedback_tags(raw_tags: Any) -> List[str]:
+    if not isinstance(raw_tags, list):
+        return []
+    seen = set()
+    clean: List[str] = []
+    for item in raw_tags:
+        key = str(item or "").strip().lower()
+        if key in ALLOWED_FEEDBACK_TAGS and key not in seen:
+            seen.add(key)
+            clean.append(key)
+    return clean
+
+
+def _normalize_tag_counts(raw: Any) -> Dict[str, int]:
+    if not isinstance(raw, dict):
+        return {}
+    out: Dict[str, int] = {}
+    for k, v in raw.items():
+        key = str(k or "").strip().lower()
+        if key not in ALLOWED_FEEDBACK_TAGS:
+            continue
+        try:
+            cnt = int(v)
+            if cnt > 0:
+                out[key] = cnt
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def fetch_bulk_event_rating_stats(
+    db: Any,
+    event_ids: List[str],
+    host_id_by_event: Optional[Dict[str, str]] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Gizlilik korumalı toplu etkinlik puan istatistiği döndürür:
+    her event_id için yalnızca { event_avg_rating, event_rating_count, top_tags }.
+    Hiçbir kullanıcı kimliği veya bireysel oy yanıta dahil edilmez.
+    """
+    clean_ids = list({str(eid).strip() for eid in event_ids if str(eid or "").strip()})
+    result: Dict[str, Dict[str, Any]] = {
+        eid: {"event_avg_rating": None, "event_rating_count": 0, "top_tags": []}
+        for eid in clean_ids
+    }
+    if not clean_ids or db is None:
+        return result
+
+    rows: List[Dict[str, Any]] = []
+    try:
+        res = (
+            db.table("event_attendees")
+            .select("event_id, user_id, rating, feedback_tags")
+            .in_("event_id", clean_ids)
+            .execute()
+        )
+        rows = res.data or []
+    except Exception:
+        try:
+            res = (
+                db.table("event_attendees")
+                .select("event_id, user_id, rating")
+                .in_("event_id", clean_ids)
+                .execute()
+            )
+            rows = res.data or []
+        except Exception as exc:
+            logger.debug(f"[Events] Bulk rating stats warning: {exc}")
+            return result
+
+    ratings_by_event: Dict[str, List[float]] = {}
+    tags_by_event: Dict[str, Dict[str, int]] = {}
+    host_map = host_id_by_event or {}
+
+    for row in rows:
+        eid = str(row.get("event_id") or "").strip()
+        if eid not in result:
+            continue
+        uid = str(row.get("user_id") or "").strip().lower()
+        hid = str(host_map.get(eid) or "").strip().lower()
+        if hid and uid and uid == hid:
+            continue
+
+        raw_r = row.get("rating")
+        if raw_r is not None:
+            try:
+                val = float(raw_r)
+                if 1.0 <= val <= 5.0:
+                    ratings_by_event.setdefault(eid, []).append(val)
+            except (TypeError, ValueError):
+                pass
+
+        for tag in sanitize_feedback_tags(row.get("feedback_tags")):
+            bucket = tags_by_event.setdefault(eid, {})
+            bucket[tag] = bucket.get(tag, 0) + 1
+
+    for eid in clean_ids:
+        r_list = ratings_by_event.get(eid, [])
+        t_map = tags_by_event.get(eid, {})
+        top_tags = [
+            {"tag": k, "count": c}
+            for k, c in sorted(t_map.items(), key=lambda pair: (-pair[1], pair[0]))[:3]
+        ]
+        result[eid] = {
+            "event_avg_rating": round(sum(r_list) / len(r_list), 1) if r_list else None,
+            "event_rating_count": len(r_list),
+            "top_tags": top_tags,
+        }
+    return result
+
+
 def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
-    """Organizatörün vitrin özetini (full_name, initials, username, avg_host_rating, host_rating_count) döner."""
+    """Organizatörün vitrin özetini (full_name, initials, username, avg_host_rating, host_rating_count, host_rating_tags) döner."""
     clean_hid = str(host_id or "").strip()
     fallback = {
         "id": clean_hid,
@@ -483,6 +603,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
         "username": "",
         "avg_host_rating": 0.0,
         "host_rating_count": 0,
+        "host_rating_tags": {},
         "avatar_url": None,
         "completed_events_count": 0,
     }
@@ -501,6 +622,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
                 "username": str(u.get("username") or ""),
                 "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
                 "host_rating_count": max(0, int(u.get("host_rating_count") or 0)),
+                "host_rating_tags": _normalize_tag_counts(u.get("host_rating_tags")),
                 "avatar_url": u.get("avatar_url"),
                 "completed_events_count": int(u.get("completed_events_count") or 0),
             }

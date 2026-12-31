@@ -922,10 +922,24 @@ def get_classroom_timeline(
     active_events: List[Dict[str, Any]] = []
     archived_events: List[Dict[str, Any]] = []
     closed_vis = ("completed", "expired", "cancelled", "no_show")
+    ev_rating_stats: Dict[str, Dict[str, Any]] = {}
+    try:
+        from app.services.event_service import fetch_bulk_event_rating_stats
+
+        ev_host_map = {eid: str(ev.get("host_id") or "").strip() for eid, ev in my_events_map.items()}
+        ev_rating_stats = fetch_bulk_event_rating_stats(db, list(my_events_map.keys()), ev_host_map)
+    except Exception:
+        ev_rating_stats = {}
+
     for eid, ev in my_events_map.items():
         vis = str(ev.get("visibility_status") or "draft_invite_only").strip().lower()
         is_host_val = bool(ev.get("_is_host"))
         active_in_cal = bool(ev.get("_active_in_calendar", is_host_val))
+        r_stats = ev_rating_stats.get(eid) or {
+            "event_avg_rating": None,
+            "event_rating_count": 0,
+            "top_tags": [],
+        }
         item = {
             "id": eid,
             "title": str(ev.get("title") or "Dil Kulübü"),
@@ -941,6 +955,9 @@ def get_classroom_timeline(
             "user_role": "host" if is_host_val else "participant",
             "in_calendar": active_in_cal,
             "is_favorite": active_in_cal,
+            "event_avg_rating": r_stats["event_avg_rating"],
+            "event_rating_count": r_stats["event_rating_count"],
+            "top_tags": r_stats["top_tags"],
         }
         if vis in closed_vis:
             archived_events.append(item)

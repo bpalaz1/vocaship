@@ -1464,6 +1464,39 @@ export default function EventsDiscoverPage() {
                       ).replace("{remaining}", String(remainingToSuper))}
                     </p>
                   )}
+
+                  {/* En Çok Alınan İlk 3 Pozitif Etiket */}
+                  {(() => {
+                    const tagMap = hostSample?.host_rating_tags || {};
+                    const tagLabels: Record<string, string> = {
+                      on_time: t("ev_tag_on_time", "⏰ Zamanında başladı"),
+                      welcoming: t("ev_tag_welcoming", "🤝 Sıcak ortam"),
+                      engaging_topic: t("ev_tag_engaging_topic", "💡 İlgi çekici konu"),
+                      balanced_turns: t("ev_tag_balanced_turns", "🎙️ Dengeli söz hakkı"),
+                      helpful_feedback: t("ev_tag_helpful_feedback", "🎯 Faydalı geri bildirim"),
+                    };
+                    const topThree = Object.entries(tagMap)
+                      .filter(([k, v]) => k in tagLabels && Number(v) > 0)
+                      .sort((a, b) => Number(b[1]) - Number(a[1]))
+                      .slice(0, 3);
+                    if (topThree.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {topThree.map(([key, count]) => (
+                          <span
+                            key={key}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              isDark
+                                ? "bg-slate-950/60 border-white/15 text-slate-100"
+                                : "bg-white/80 border-slate-300 text-slate-800"
+                            }`}
+                          >
+                            {tagLabels[key]} ({Number(count)})
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })()}

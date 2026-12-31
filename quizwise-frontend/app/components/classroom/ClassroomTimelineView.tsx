@@ -224,6 +224,10 @@ function parseTimelinePayload(data: any): ParsedTimelineSnapshot {
         visibility_status: vis,
         is_host: isHostEvent,
         user_role: isHostEvent ? ("host" as const) : ("participant" as const),
+        event_avg_rating:
+          typeof ev.event_avg_rating === "number" ? ev.event_avg_rating : null,
+        event_rating_count: Math.max(0, Number(ev.event_rating_count || 0)),
+        top_tags: Array.isArray(ev.top_tags) ? ev.top_tags : [],
       };
     });
 
@@ -1137,6 +1141,21 @@ export default function ClassroomTimelineView({
                         <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                         <span>✅ {t("cal_completed_status", "Tamamlandı")}</span>
                       </span>
+                    )}
+                    {isEventHost && (
+                      Number(session.event_rating_count || 0) > 0 &&
+                      typeof session.event_avg_rating === "number" ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-800 dark:text-amber-300 text-[10px] font-mono font-bold inline-flex items-center gap-1">
+                          <span>
+                            ⭐ {session.event_avg_rating.toFixed(1)} • {Number(session.event_rating_count)}{" "}
+                            {t("ev_archive_votes_short", "oy")}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-[10px] font-semibold">
+                          {t("ev_archive_awaiting_rating", "Değerlendirme bekleniyor")}
+                        </span>
+                      )
                     )}
                   </div>
                 </div>

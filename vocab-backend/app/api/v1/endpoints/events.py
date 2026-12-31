@@ -31,6 +31,7 @@ from app.services.quota_service import check_and_consume_monthly_club_quota
 from app.services.event_service import (
     enrich_and_rank_events,
     fetch_bulk_event_attendee_stats,
+    fetch_bulk_event_rating_stats,
     fetch_event_attendee_stats,
     fetch_host_summary,
     fetch_linked_class_summary,
@@ -39,6 +40,7 @@ from app.services.event_service import (
     moderate_event_content,
     parse_iso_utc,
     run_stale_events_cleanup,
+    sanitize_feedback_tags,
     spawn_next_recurring_event,
 )
 
@@ -967,9 +969,10 @@ def get_my_managed_events(
     )
 
     host_info = fetch_host_summary(db, clean_uid)
-    bulk_stats = fetch_bulk_event_attendee_stats(
-        db, [str(ev.get("id") or "").strip() for ev in active_rows]
-    )
+    ev_ids = [str(ev.get("id") or "").strip() for ev in active_rows]
+    bulk_stats = fetch_bulk_event_attendee_stats(db, ev_ids)
+    host_map_for_ratings = {eid: str(ev.get("host_id") or "").strip() for eid, ev in zip(ev_ids, active_rows)}
+    bulk_ratings = fetch_bulk_event_rating_stats(db, ev_ids, host_map_for_ratings)
     enriched: List[Dict[str, Any]] = []
     for ev in active_rows:
         ev_id = str(ev.get("id") or "").strip()
@@ -977,6 +980,11 @@ def get_my_managed_events(
             "speaker_count": 0,
             "listener_count": 0,
             "total_attendees": 0,
+        }
+        r_stats = bulk_ratings.get(ev_id) or {
+            "event_avg_rating": None,
+            "event_rating_count": 0,
+            "top_tags": [],
         }
         max_participants = int(ev.get("max_participants") or 12)
         age_v, topic_v, tags_v = _normalize_event_age_and_tags(ev)
@@ -990,6 +998,10 @@ def get_my_managed_events(
             "host_username": host_info.get("username"),
             "host_rating": host_info.get("avg_host_rating", 0.0),
             "host_rating_count": int(host_info.get("host_rating_count") or 0),
+            "host_rating_tags": host_info.get("host_rating_tags") or {},
+            "event_avg_rating": r_stats["event_avg_rating"],
+            "event_rating_count": r_stats["event_rating_count"],
+            "top_tags": r_stats["top_tags"],
             "speaker_count": stats["speaker_count"],
             "listener_count": stats["listener_count"],
             "total_attendees": stats["total_attendees"],
@@ -1086,10 +1098,19 @@ def get_archived_events_for_user(
     except Exception as exc:
         logger.debug(f"[Events Archive] Participant lookup warning for {clean_uid}: {exc}")
 
+    arch_event_ids = list(merged_map.keys())
+    arch_host_map = {eid: str(ev.get("host_id") or "").strip() for eid, ev in merged_map.items()}
+    arch_rating_stats = fetch_bulk_event_rating_stats(db, arch_event_ids, arch_host_map)
+
     items: List[Dict[str, Any]] = []
     for eid, ev in merged_map.items():
         is_host_val = bool(ev.get("_is_host"))
         age_v, topic_v, tags_v = _normalize_event_age_and_tags(ev)
+        r_stats = arch_rating_stats.get(eid) or {
+            "event_avg_rating": None,
+            "event_rating_count": 0,
+            "top_tags": [],
+        }
         clean_ev = {k: v for k, v in ev.items() if not k.startswith("_")}
         items.append({
             **clean_ev,
@@ -1098,6 +1119,9 @@ def get_archived_events_for_user(
             "topic_tags": tags_v,
             "is_host": is_host_val,
             "user_role": "host" if is_host_val else "participant",
+            "event_avg_rating": r_stats["event_avg_rating"],
+            "event_rating_count": r_stats["event_rating_count"],
+            "top_tags": r_stats["top_tags"],
         })
 
     items.sort(
@@ -2173,8 +2197,9 @@ def rate_event_host(
 
     host_id = str(event_row.get("host_id") or "").strip()
     voter_id = str(payload.user_id or "").strip()
+    selected_tags = sanitize_feedback_tags(getattr(payload, "tags", []))
 
-    # Kendi kendine oy engeli: avg_host_rating ve host_rating_count hesabına dahil etme
+    # Kendi kendine oy engeli: avg_host_rating, host_rating_count ve etiket hesabına dahil etme
     if host_id and voter_id and voter_id.lower() == host_id.lower():
         host_summary = fetch_host_summary(db, host_id)
         return {
@@ -2183,9 +2208,10 @@ def rate_event_host(
             "event_id": event_id,
             "new_host_rating": float(host_summary.get("avg_host_rating") or 0.0),
             "host_rating_count": int(host_summary.get("host_rating_count") or 0),
+            "host_rating_tags": host_summary.get("host_rating_tags") or {},
         }
 
-    # 1. event_attendees kaydında rating sütununu güncelle (kayıt yoksa oluştur)
+    # 1. event_attendees kaydında rating ve feedback_tags sütunlarını güncelle (kayıt yoksa oluştur)
     attendee_row: Optional[Dict[str, Any]] = None
     try:
         a_res = (
@@ -2202,23 +2228,53 @@ def rate_event_host(
         logger.debug(f"[Events Rate] Attendee lookup warning: {exc}")
 
     if attendee_row and attendee_row.get("id"):
-        _safe_update_row(db, "event_attendees", str(attendee_row["id"]), {"rating": int(payload.rating)})
+        att_id = str(attendee_row["id"])
+        updated_with_tags = False
+        try:
+            db.table("event_attendees").update(
+                {"rating": int(payload.rating), "feedback_tags": selected_tags}
+            ).eq("id", att_id).execute()
+            updated_with_tags = True
+        except Exception:
+            updated_with_tags = False
+        if not updated_with_tags:
+            _safe_update_row(db, "event_attendees", att_id, {"rating": int(payload.rating)})
     else:
-        _safe_insert_row(
-            db,
-            "event_attendees",
-            {
-                "id": str(uuid.uuid4()),
-                "event_id": event_id,
-                "user_id": voter_id,
-                "role": "speaker",
-                "rating": int(payload.rating),
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            },
-        )
+        inserted_with_tags = False
+        row_id = str(uuid.uuid4())
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            db.table("event_attendees").insert(
+                {
+                    "id": row_id,
+                    "event_id": event_id,
+                    "user_id": voter_id,
+                    "role": "speaker",
+                    "rating": int(payload.rating),
+                    "feedback_tags": selected_tags,
+                    "created_at": now_iso,
+                }
+            ).execute()
+            inserted_with_tags = True
+        except Exception:
+            inserted_with_tags = False
+        if not inserted_with_tags:
+            _safe_insert_row(
+                db,
+                "event_attendees",
+                {
+                    "id": row_id,
+                    "event_id": event_id,
+                    "user_id": voter_id,
+                    "role": "speaker",
+                    "rating": int(payload.rating),
+                    "created_at": now_iso,
+                },
+            )
 
-    # 2. Organizatörün tüm etkinliklerindeki gerçek (ev sahibi olmayan) oylardan Bayesyen ortalama hesapla
+    # 2. Organizatörün tüm etkinliklerindeki gerçek (ev sahibi olmayan) oylardan Bayesyen ortalama & pozitif etiket toplamı hesapla
     ratings_list: List[float] = []
+    agg_tags: Dict[str, int] = {}
     if host_id:
         host_event_ids: List[str] = []
         try:
@@ -2236,22 +2292,31 @@ def rate_event_host(
             host_event_ids.append(event_id)
 
         for he_id in host_event_ids:
+            rows_for_he: List[Dict[str, Any]] = []
             try:
-                r_res = db.table("event_attendees").select("user_id, rating").eq("event_id", he_id).execute()
-                for row in (r_res.data or []):
-                    row_uid = str(row.get("user_id") or "").strip()
-                    if row_uid and row_uid.lower() == host_id.lower():
-                        continue
-                    raw_r = row.get("rating")
-                    if raw_r is not None:
-                        try:
-                            val = float(raw_r)
-                            if 1.0 <= val <= 5.0:
-                                ratings_list.append(val)
-                        except (TypeError, ValueError):
-                            pass
+                r_res = db.table("event_attendees").select("user_id, rating, feedback_tags").eq("event_id", he_id).execute()
+                rows_for_he = r_res.data or []
             except Exception:
-                pass
+                try:
+                    r_res = db.table("event_attendees").select("user_id, rating").eq("event_id", he_id).execute()
+                    rows_for_he = r_res.data or []
+                except Exception:
+                    rows_for_he = []
+
+            for row in rows_for_he:
+                row_uid = str(row.get("user_id") or "").strip()
+                if row_uid and row_uid.lower() == host_id.lower():
+                    continue
+                raw_r = row.get("rating")
+                if raw_r is not None:
+                    try:
+                        val = float(raw_r)
+                        if 1.0 <= val <= 5.0:
+                            ratings_list.append(val)
+                    except (TypeError, ValueError):
+                        pass
+                for tag in sanitize_feedback_tags(row.get("feedback_tags")):
+                    agg_tags[tag] = agg_tags.get(tag, 0) + 1
 
     if not ratings_list:
         ratings_list = [float(payload.rating)]
@@ -2262,21 +2327,34 @@ def rate_event_host(
     BAYESIAN_C = 4.2
     new_avg = round(((v * raw_avg) + (BAYESIAN_M * BAYESIAN_C)) / (v + BAYESIAN_M), 2)
 
-    # 3. users tablosunda avg_host_rating ve host_rating_count güvenli güncelle
+    # 3. users tablosunda avg_host_rating, host_rating_count ve host_rating_tags güvenli güncelle
     if host_id:
-        updated_both = False
+        updated_all = False
         try:
             db.table("users").update(
-                {"avg_host_rating": new_avg, "host_rating_count": v}
+                {
+                    "avg_host_rating": new_avg,
+                    "host_rating_count": v,
+                    "host_rating_tags": agg_tags,
+                }
             ).eq("id", host_id).execute()
-            updated_both = True
+            updated_all = True
         except Exception:
-            updated_both = False
-        if not updated_both:
+            updated_all = False
+        if not updated_all:
+            updated_pair = False
             try:
-                _safe_update_row(db, "users", host_id, {"avg_host_rating": new_avg})
-            except Exception as exc:
-                logger.warning(f"[Events Rate] Could not update avg_host_rating for {host_id}: {exc}")
+                db.table("users").update(
+                    {"avg_host_rating": new_avg, "host_rating_count": v}
+                ).eq("id", host_id).execute()
+                updated_pair = True
+            except Exception:
+                updated_pair = False
+            if not updated_pair:
+                try:
+                    _safe_update_row(db, "users", host_id, {"avg_host_rating": new_avg})
+                except Exception as exc:
+                    logger.warning(f"[Events Rate] Could not update avg_host_rating for {host_id}: {exc}")
 
     # Önbellekleri temizle ki vitrin & yönettiğim kulüpler yeni puanı hemen göstersin
     try:
@@ -2291,9 +2369,11 @@ def rate_event_host(
         "ignored_self_vote": False,
         "event_id": event_id,
         "rating": int(payload.rating),
+        "tags": selected_tags,
         "raw_average": round(raw_avg, 2),
         "new_host_rating": new_avg,
         "host_rating_count": v,
+        "host_rating_tags": agg_tags,
     }
 
 
