@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Highlighter,
   PenTool,
+  Pencil,
   Eraser,
   Trash2,
   Hand,
@@ -4689,43 +4690,6 @@ function SmartBoardConsoleInner({
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {isTeacher && (
             <>
-              {/* Ortak Çalışma Modu: Öğrenciye Kalem Ver / Kalemi Geri Al */}
-              <button
-                type="button"
-                onClick={handleToggleAllStudentDraw}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${hasAnyStudentDrawAccess
-                  ? "bg-emerald-500/20 hover:bg-rose-600/25 text-emerald-200 hover:text-rose-200 border-emerald-400/70 hover:border-rose-400/70 ring-1 ring-emerald-400/40"
-                  : "bg-slate-800 hover:bg-indigo-600/25 text-slate-200 hover:text-white border-slate-700 hover:border-indigo-400/60"
-                  }`}
-                title={
-                  hasAnyStudentDrawAccess
-                    ? t("brd_revoke_pen_tip", "Tüm öğrencilerin tahtada yazma/çizme iznini anında kapat")
-                    : t("brd_grant_pen_tip", "Öğrencilere aktif PDF/tahta üzerinde yazma ve çizme izni ver (sayfa kontrolü sizde kalır)")
-                }
-              >
-                {hasAnyStudentDrawAccess ? (
-                  <>
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                    <Lock className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden xl:inline">
-                      🔒 {t("board_revoke_pen_btn", "Kalemi Geri Al")}
-                      {!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}
-                    </span>
-                    <span className="xl:hidden">
-                      🔒 {t("brd_revoke_pen_short", "Geri Al")}
-                      {!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <PenTool className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="hidden xl:inline">✏️ {t("board_give_pen_btn", "Öğrenciye Kalem Ver")}</span>
-                    <span className="hidden sm:inline xl:hidden">✏️ {t("brd_grant_pen_short", "Kalem Ver")}</span>
-                    <span className="sm:hidden">✏️</span>
-                  </>
-                )}
-              </button>
-
               {/* İsteğe Bağlı Öğretmen İzni: Öğrenci Snapshot Aç/Kapat */}
               <button
                 type="button"
@@ -5426,8 +5390,35 @@ function SmartBoardConsoleInner({
                   <Trash2 className="w-4 h-4" />
                 </button>
 
-                {/* Grup 5: Ders Yardımcıları (Süre / Sayaç ve Materyal Gönder) */}
+                {/* Grup 5: Ders Yardımcıları (Öğrenci Kalem İzni, Süre / Sayaç ve Materyal Gönder) */}
                 <div className="w-7 border-t border-slate-700/80 my-0.5" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAllToolPopovers();
+                    handleToggleAllStudentDraw();
+                  }}
+                  aria-pressed={hasAnyStudentDrawAccess}
+                  className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${hasAnyStudentDrawAccess
+                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent"
+                    }`}
+                  title={
+                    hasAnyStudentDrawAccess
+                      ? `${t("board_revoke_pen_btn", "Kalemi Geri Al")}${!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}`
+                      : t("board_give_pen_btn", "Öğrenciye Kalem Ver")
+                  }
+                  aria-label={
+                    hasAnyStudentDrawAccess
+                      ? `${t("board_revoke_pen_btn", "Kalemi Geri Al")}${!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}`
+                      : t("board_give_pen_btn", "Öğrenciye Kalem Ver")
+                  }
+                >
+                  {hasAnyStudentDrawAccess && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  )}
+                  <Pencil className="w-4 h-4" />
+                </button>
                 <button
                   type="button"
                   onClick={() => {
