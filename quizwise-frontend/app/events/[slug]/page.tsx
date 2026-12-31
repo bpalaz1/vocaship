@@ -240,6 +240,8 @@ function ClubLiveStage({
   // Planlanan süre + 30 dakikalık tampon (grace period) takibi
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [isAutoArchiving, setIsAutoArchiving] = useState<boolean>(false);
+  const [isGraceBannerDismissed, setIsGraceBannerDismissed] = useState<boolean>(false);
+  const graceAutoCollapsedRef = useRef<boolean>(false);
   const autoCloseTriggeredRef = useRef<boolean>(false);
 
   const scheduledMs = useMemo(() => {
@@ -261,6 +263,16 @@ function ClubLiveStage({
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Uyarı şeridi ilk açıldığında 8 saniye sonra otomatik olarak kompakt rozete küçülsün
+  useEffect(() => {
+    if (!isOvertime || isAutoArchiving || graceAutoCollapsedRef.current) return;
+    const collapseTimer = setTimeout(() => {
+      graceAutoCollapsedRef.current = true;
+      setIsGraceBannerDismissed(true);
+    }, 8000);
+    return () => clearTimeout(collapseTimer);
+  }, [isOvertime, isAutoArchiving]);
 
   // 30 dakikalık tampon süre tamamen dolduğunda oturumu 'completed' yapıp /events'e yönlendir
   useEffect(() => {
@@ -886,6 +898,25 @@ function ClubLiveStage({
                 : `🎧 ${t("ev_room_role_listener", "Dinleyici")}`}
             </span>
 
+            {!isAutoArchiving && isOvertime && isGraceBannerDismissed && (
+              <button
+                type="button"
+                onClick={() => setIsGraceBannerDismissed(false)}
+                title={t("ev_room_show_grace_banner", "Süre sonu uyarısını göster")}
+                aria-label={t("ev_room_show_grace_banner", "Süre sonu uyarısını göster")}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-mono font-black flex items-center gap-1 transition cursor-pointer shadow-sm shrink-0 ${
+                  isDark
+                    ? "bg-amber-950/80 hover:bg-amber-900/80 border-amber-500/50 text-amber-200"
+                    : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900"
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span>
+                  {remainingGraceMin} {t("events_min_short", "dk")}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void handleCopyRoomInvite()}
@@ -959,7 +990,7 @@ function ClubLiveStage({
             </span>
           </div>
         </div>
-      ) : isOvertime ? (
+      ) : isOvertime && !isGraceBannerDismissed ? (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
           <div
             className={`px-4 py-3 rounded-2xl border text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-3 shadow-md ${
@@ -987,21 +1018,40 @@ function ClubLiveStage({
               </span>
             </div>
 
-            {isHost && (
+            <div className="flex items-center gap-2 shrink-0">
+              {isHost && (
+                <button
+                  type="button"
+                  disabled={statusLoading !== null}
+                  onClick={() => setShowEndSessionModal(true)}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {statusLoading === "complete" ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <span>🏁</span>
+                  )}
+                  <span>{t("ev_room_end_now_btn", "Etkinliği Şimdi Bitir")}</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                disabled={statusLoading !== null}
-                onClick={() => setShowEndSessionModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-rose-600/25 transition cursor-pointer disabled:opacity-50 shrink-0"
+                onClick={() => {
+                  graceAutoCollapsedRef.current = true;
+                  setIsGraceBannerDismissed(true);
+                }}
+                title={t("ev_room_hide_banner", "Şeridi gizle")}
+                aria-label={t("ev_room_close_warning", "Uyarıyı kapat")}
+                className={`p-1.5 rounded-xl border transition cursor-pointer shrink-0 ${
+                  isDark
+                    ? "bg-amber-950/60 hover:bg-amber-900/80 border-amber-500/40 text-amber-200 hover:text-white"
+                    : "bg-amber-200/70 hover:bg-amber-300/80 border-amber-400/70 text-amber-950"
+                }`}
               >
-                {statusLoading === "complete" ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <span>🏁</span>
-                )}
-                <span>{t("ev_room_end_now_btn", "Etkinliği Şimdi Bitir")}</span>
+                <X className="w-4 h-4" />
               </button>
-            )}
+            </div>
           </div>
         </div>
       ) : null}
