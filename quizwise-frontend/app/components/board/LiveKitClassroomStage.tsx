@@ -41,6 +41,8 @@ import {
   PenTool,
   Lock,
   Image as ImageIcon,
+  MessageSquare,
+  Send,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { getAuthToken } from "../../context/AuthContext";
@@ -586,6 +588,15 @@ export interface TeamsParticipantGalleryProps {
   onToggleCollapsePanel?: () => void;
 }
 
+interface ClassroomChatMessage {
+  id: string;
+  senderName: string;
+  senderIdentity?: string;
+  isTeacher: boolean;
+  text: string;
+  timestamp: number;
+}
+
 export function TeamsParticipantGallery({
   role,
   raisedHands = {},
@@ -605,17 +616,103 @@ export function TeamsParticipantGallery({
   const [viewMode, setViewMode] = useState<"grid" | "speaker">("grid");
   const [collapsed, setCollapsed] = useState(false);
   const [pinnedIdentity, setPinnedIdentity] = useState<string | null>(null);
+  const [sidebarTab, setSidebarTab] = useState<"participants" | "chat">("participants");
+  const [chatMessages, setChatMessages] = useState<ClassroomChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState<string>("");
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const sidebarTabRef = useRef<"participants" | "chat">("participants");
+  sidebarTabRef.current = sidebarTab;
   const {
+    localIdentity,
+    localName,
     isMicEnabled,
     isCameraEnabled,
     isScreenShareEnabled,
     toggleMicrophone,
     toggleCamera,
     toggleScreenShare,
+    publishBoardData,
+    subscribeBoardData,
     virtualBg,
     isVirtualBgOpen,
     setIsVirtualBgOpen,
   } = useLiveKitBoard();
+
+  // LiveKit DataChannel: Anlık sınıf içi sohbet dinleyicisi ($0 maliyet)
+  useEffect(() => {
+    return subscribeBoardData((msg: any, senderIdentity?: string) => {
+      if (!msg || msg.type !== "CHAT_MESSAGE") return;
+      const text = typeof msg.text === "string" ? msg.text.trim() : "";
+      if (!text) return;
+      const msgId =
+        typeof msg.id === "string" && msg.id
+          ? msg.id
+          : `${msg.timestamp || Date.now()}-${senderIdentity || "peer"}`;
+      const resolvedSender =
+        typeof msg.senderIdentity === "string" && msg.senderIdentity
+          ? msg.senderIdentity
+          : senderIdentity;
+      const item: ClassroomChatMessage = {
+        id: msgId,
+        senderName: typeof msg.senderName === "string" && msg.senderName ? msg.senderName : "Guest",
+        senderIdentity: resolvedSender,
+        isTeacher: Boolean(msg.isTeacher),
+        text,
+        timestamp: typeof msg.timestamp === "number" ? msg.timestamp : Date.now(),
+      };
+      setChatMessages((prev) => {
+        if (prev.some((m) => m.id === item.id)) return prev;
+        return [...prev.slice(-199), item];
+      });
+      const isSelf = Boolean(localIdentity && resolvedSender === localIdentity);
+      if (!isSelf && sidebarTabRef.current !== "chat") {
+        setUnreadCount((c) => c + 1);
+      }
+    });
+  }, [subscribeBoardData, localIdentity]);
+
+  // Sohbet sekmesindeyken yeni mesaj geldiğinde otomatik en alta kaydır
+  useEffect(() => {
+    if (sidebarTab === "chat" && !collapsed) {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [chatMessages.length, sidebarTab, collapsed]);
+
+  const handleSelectChatTab = () => {
+    setSidebarTab("chat");
+    setUnreadCount(0);
+    if (collapsed) setCollapsed(false);
+  };
+
+  const handleSendChat = () => {
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+    const item: ClassroomChatMessage = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      senderName:
+        localName ||
+        (role === "teacher" ? t("board_chat_teacher_badge", "Eğitmen") : t("brd_self_badge", "SEN")),
+      senderIdentity: localIdentity || undefined,
+      isTeacher: role === "teacher",
+      text: trimmed,
+      timestamp: Date.now(),
+    };
+    setChatMessages((prev) => [...prev.slice(-199), item]);
+    setChatInput("");
+    void publishBoardData(
+      {
+        type: "CHAT_MESSAGE",
+        id: item.id,
+        senderName: item.senderName,
+        senderIdentity: item.senderIdentity,
+        isTeacher: item.isTeacher,
+        text: item.text,
+        timestamp: item.timestamp,
+      },
+      { reliable: true }
+    );
+  };
 
   const participants = useParticipants();
   const cameraTracks = useTracks(
@@ -958,46 +1055,169 @@ export function TeamsParticipantGallery({
             </button>
           </div>
         )}
+
+        {/* Dikey Sağ/Sol Sütun Sekmeleri: Katılımcılar | Sohbet (PDF tuvalini daraltmaz) */}
+        {!isHorizontal && (
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-950/90 border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setSidebarTab("participants")}
+              className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                sidebarTab === "participants"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-400 hover:text-white hover:bg-slate-800/70"
+              }`}
+            >
+              <Users className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                {t("board_tab_participants", "Katılımcılar")} ({totalCount})
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSelectChatTab}
+              className={`relative py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                sidebarTab === "chat"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-400 hover:text-white hover:bg-slate-800/70"
+              }`}
+            >
+              <MessageSquare className="w-3 h-3 shrink-0" />
+              <span className="truncate">{t("board_tab_chat", "Sohbet")}</span>
+              {unreadCount > 0 && sidebarTab !== "chat" && (
+                <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center leading-none shadow">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Kaydırılabilir Adaptif Katılımcı Galerisi (Dikey: 1/2 Sütun Izgara | Yatay: Sabit Genişlikli Şerit) */}
-      {(!collapsed || isHorizontal) && (
-        <div
-          className={`flex-1 min-h-0 min-w-0 scrollbar-thin ${
-            isHorizontal
-              ? "flex flex-row items-center gap-2 overflow-x-auto overflow-y-hidden px-2 py-1.5 h-full"
-              : "overflow-y-auto p-2.5 space-y-2.5"
-          }`}
-        >
-          {/* Sabitlenmiş (Pinned) Büyük Önizleme (Dikey modda) */}
-          {!isHorizontal && pinnedTrack && (
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 px-0.5 block">
-                📌 Sabitlenen Görünüm
-              </span>
-              {renderTile(pinnedTrack, true)}
-            </div>
-          )}
+      {/* Kaydırılabilir İçerik Alanı: Katılımcı Galerisi veya Canlı Sohbet */}
+      {(!collapsed || isHorizontal) &&
+        (isHorizontal || sidebarTab === "participants" ? (
+          <div
+            className={`flex-1 min-h-0 min-w-0 scrollbar-thin ${
+              isHorizontal
+                ? "flex flex-row items-center gap-2 overflow-x-auto overflow-y-hidden px-2 py-1.5 h-full"
+                : "overflow-y-auto p-2.5 space-y-2.5"
+            }`}
+          >
+            {/* Sabitlenmiş (Pinned) Büyük Önizleme (Dikey modda) */}
+            {!isHorizontal && pinnedTrack && (
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 px-0.5 block">
+                  📌 Sabitlenen Görünüm
+                </span>
+                {renderTile(pinnedTrack, true)}
+              </div>
+            )}
 
-          {/* Adaptif Izgara / Yatay Şerit */}
-          {visibleGridTracks.length === 0 ? (
-            <div className="py-4 px-3 text-center text-[11px] text-slate-400 whitespace-nowrap">
-              Odaya bağlanılıyor...
+            {/* Adaptif Izgara / Yatay Şerit */}
+            {visibleGridTracks.length === 0 ? (
+              <div className="py-4 px-3 text-center text-[11px] text-slate-400 whitespace-nowrap">
+                Odaya bağlanılıyor...
+              </div>
+            ) : (
+              <div
+                className={
+                  isHorizontal
+                    ? "flex flex-row items-center gap-2 h-full"
+                    : `grid gap-2 ${useTwoColGrid ? "grid-cols-2" : "grid-cols-1"}`
+                }
+              >
+                {isHorizontal && pinnedTrack && renderTile(pinnedTrack, false)}
+                {visibleGridTracks.map((tr) => renderTile(tr, false))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex-1 min-h-0 flex flex-col bg-slate-950/50">
+            {/* Mesaj Listesi */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 scrollbar-thin">
+              {chatMessages.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-400 gap-2">
+                  <MessageSquare className="w-6 h-6 text-slate-600" />
+                  <p className="text-[11px] leading-snug">
+                    {t("board_chat_empty", "Henüz mesaj yok. İlk mesajı siz yazın!")}
+                  </p>
+                </div>
+              ) : (
+                chatMessages.map((m) => {
+                  const isSelf = Boolean(localIdentity && m.senderIdentity === localIdentity);
+                  const timeStr = new Date(m.timestamp).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col max-w-[92%] ${
+                        isSelf ? "ml-auto items-end" : "mr-auto items-start"
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 mb-0.5 px-0.5">
+                        <span
+                          className={`text-[10px] font-bold truncate max-w-[140px] ${
+                            m.isTeacher ? "text-indigo-300" : "text-slate-300"
+                          }`}
+                        >
+                          {m.senderName}
+                        </span>
+                        {m.isTeacher && (
+                          <span className="px-1 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-[8px] font-black uppercase tracking-wide leading-none">
+                            {t("board_chat_teacher_badge", "Eğitmen")}
+                          </span>
+                        )}
+                        <span className="text-[9px] text-slate-500 font-mono">{timeStr}</span>
+                      </div>
+                      <div
+                        className={`px-2.5 py-1.5 rounded-xl border text-xs leading-snug whitespace-pre-wrap break-words ${
+                          m.isTeacher
+                            ? "bg-indigo-600/20 border-indigo-400/45 text-indigo-50"
+                            : isSelf
+                            ? "bg-emerald-600/20 border-emerald-500/40 text-emerald-50"
+                            : "bg-slate-900 border-slate-800 text-slate-100"
+                        }`}
+                      >
+                        {m.text}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={chatEndRef} />
             </div>
-          ) : (
-            <div
-              className={
-                isHorizontal
-                  ? "flex flex-row items-center gap-2 h-full"
-                  : `grid gap-2 ${useTwoColGrid ? "grid-cols-2" : "grid-cols-1"}`
-              }
-            >
-              {isHorizontal && pinnedTrack && renderTile(pinnedTrack, false)}
-              {visibleGridTracks.map((tr) => renderTile(tr, false))}
+
+            {/* Mesaj Yazma Kutusu (Enter gönder, Shift+Enter yeni satır) */}
+            <div className="shrink-0 p-2 border-t border-slate-800/80 bg-slate-900/90 flex items-end gap-1.5">
+              <textarea
+                rows={1}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendChat();
+                  }
+                }}
+                placeholder={t("board_chat_placeholder", "Mesaj yazın...")}
+                className="flex-1 min-w-0 max-h-20 resize-none px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-400"
+              />
+              <button
+                type="button"
+                onClick={handleSendChat}
+                disabled={!chatInput.trim()}
+                className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white transition cursor-pointer shrink-0 active:scale-95"
+                title={t("board_chat_send", "Gönder")}
+                aria-label={t("board_chat_send", "Gönder")}
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        ))}
 
       {/* B) Canlı İletişim Kontrol Şeridi */}
       <div
