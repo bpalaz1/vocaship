@@ -1690,12 +1690,50 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                         v1.0
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 leading-snug">
                       {t(
                         "about_tagline",
-                        "Çok dilli akıllı kelime, okuma, konuşma ve canlı kulüp platformu."
+                        "Yapay zekâ destekli çok dilli dil öğrenme platformu."
                       )}
                     </p>
+                    <ul className="space-y-1 pt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                      <li className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
+                        <span>
+                          {t(
+                            "about_bullet_vocab",
+                            "Akıllı Kelime: Aralıklı tekrar kartları (SM-2)"
+                          )}
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
+                        <span>
+                          {t(
+                            "about_bullet_reading",
+                            "Okuma Odası: Seviyeli hikâyeler ve mesleki vakalar"
+                          )}
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
+                        <span>
+                          {t(
+                            "about_bullet_speaking_writing",
+                            "Konuşma & Yazma: Canlı AI pratiği ve geri bildirim"
+                          )}
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
+                        <span>
+                          {t(
+                            "about_bullet_games_classroom",
+                            "Oyun & Sınıf: Eğitsel oyun arenaları ve akıllı tahta araçları"
+                          )}
+                        </span>
+                      </li>
+                    </ul>
                     <a
                       href="https://vocaship.com"
                       target="_blank"
