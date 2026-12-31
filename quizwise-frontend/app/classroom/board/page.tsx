@@ -36,6 +36,7 @@ import {
   Circle,
   Ruler,
   ChevronDown,
+  ChevronUp,
   Power,
   ArrowUpRight,
   Type,
@@ -715,6 +716,37 @@ function SmartBoardConsoleInner({
   const [dragPreviewDock, setDragPreviewDock] = useState<"left" | "bottom" | null>(null);
   const [toolbarDragPos, setToolbarDragPos] = useState<{ x: number; y: number } | null>(null);
   const [popoverAnchor, setPopoverAnchor] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const toolbarScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollUp, setCanScrollUp] = useState(false);
+  const [canScrollDown, setCanScrollDown] = useState(false);
+
+  const updateToolbarScrollState = useCallback(() => {
+    const el = toolbarScrollRef.current;
+    if (!el || toolbarDock !== "left") {
+      setCanScrollUp(false);
+      setCanScrollDown(false);
+      return;
+    }
+    setCanScrollUp(el.scrollTop > 2);
+    setCanScrollDown(el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+  }, [toolbarDock]);
+
+  useEffect(() => {
+    const el = toolbarScrollRef.current;
+    if (!el || toolbarDock !== "left") {
+      setCanScrollUp(false);
+      setCanScrollDown(false);
+      return;
+    }
+    updateToolbarScrollState();
+    const ro = new ResizeObserver(updateToolbarScrollState);
+    ro.observe(el);
+    window.addEventListener("resize", updateToolbarScrollState);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updateToolbarScrollState);
+    };
+  }, [toolbarDock, isTeacher, updateToolbarScrollState]);
 
   useEffect(() => {
     try {
@@ -5067,18 +5099,17 @@ function SmartBoardConsoleInner({
             )}
             {isTeacher && (
               <div
-                onScroll={closeAllToolPopovers}
                 className={
                   toolbarDock === "bottom"
-                    ? `fixed bottom-[64px] left-1/2 -translate-x-1/2 ${isVideoPanelCollapsed ? "" : "lg:left-[calc(50%-160px)]"} z-30 max-w-[95vw] overflow-x-auto no-scrollbar rounded-2xl bg-slate-900/92 border border-slate-700/75 backdrop-blur-md shadow-xl p-1.5 flex flex-row items-center gap-1`
-                    : "absolute left-3 top-1/2 -translate-y-1/2 z-30 max-h-[calc(100vh-88px)] overflow-y-auto no-scrollbar rounded-2xl bg-slate-900/92 border border-slate-700/75 backdrop-blur-md shadow-xl p-1.5 flex flex-col items-center gap-1"
+                    ? `fixed bottom-[64px] left-1/2 -translate-x-1/2 ${isVideoPanelCollapsed ? "" : "lg:left-[calc(50%-160px)]"} z-30 max-w-[95vw] overflow-hidden rounded-2xl bg-slate-900/92 border border-slate-700/75 backdrop-blur-md shadow-xl p-1 flex flex-row items-center gap-1`
+                    : "absolute left-3 top-1/2 -translate-y-1/2 z-30 max-h-[calc(100vh-80px)] overflow-hidden rounded-2xl bg-slate-900/92 border border-slate-700/75 backdrop-blur-md shadow-xl p-1 flex flex-col items-center gap-1"
                 }
               >
-                {/* Sürükle-Taşı Tutamacı */}
+                {/* Sürükle-Taşı Tutamacı (Sabit Üst/Sol) */}
                 <button
                   type="button"
                   onPointerDown={handleToolbarGripPointerDown}
-                  className={`${toolbarDock === "bottom" ? "w-6 h-9" : "w-9 h-6"} rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition cursor-grab active:cursor-grabbing touch-none shrink-0`}
+                  className={`${toolbarDock === "bottom" ? "w-5 h-8" : "w-8 h-5"} rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition cursor-grab active:cursor-grabbing touch-none shrink-0`}
                   title={t("board_toolbar_drag_tip", "Araç çubuğunu taşı (Sol veya alt kenara bırak)")}
                   aria-label={t("board_toolbar_drag_tip", "Araç çubuğunu taşı (Sol veya alt kenara bırak)")}
                 >
@@ -5089,6 +5120,33 @@ function SmartBoardConsoleInner({
                   )}
                 </button>
 
+                {/* Dikey mod yukarı kaydırma oku */}
+                {toolbarDock === "left" && canScrollUp && (
+                  <button
+                    type="button"
+                    onClick={() => toolbarScrollRef.current?.scrollBy({ top: -120, behavior: "smooth" })}
+                    className="w-8 h-5 rounded-lg flex items-center justify-center bg-slate-800/85 hover:bg-indigo-600/35 text-indigo-300 border border-slate-700/80 hover:border-indigo-400/50 transition cursor-pointer shrink-0"
+                    title="Scroll up"
+                    aria-label="Scroll up"
+                  >
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {/* İç Kaydırılabilir İkon Listesi */}
+                <div
+                  ref={toolbarScrollRef}
+                  onScroll={() => {
+                    closeAllToolPopovers();
+                    updateToolbarScrollState();
+                  }}
+                  className={
+                    toolbarDock === "bottom"
+                      ? "flex-1 min-w-0 overflow-x-auto no-scrollbar scroll-smooth flex flex-row items-center gap-1"
+                      : "flex-1 min-h-0 overflow-y-auto no-scrollbar scroll-smooth flex flex-col items-center gap-1"
+                  }
+                >
+
                 {/* Grup 1: Gezinme & Odak (Pan + Lazer + Odak Perdesi & Büyüteç Çekmecesi) */}
                 <button
                   type="button"
@@ -5097,7 +5155,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${(activeTool === "pan" || activeTool === "none") && !isMagnifierActive
+                  className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${(activeTool === "pan" || activeTool === "none") && !isMagnifierActive
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
@@ -5116,7 +5174,7 @@ function SmartBoardConsoleInner({
                       setIsMagnifierActive(false);
                       setIsLaserPopoverOpen(next);
                     }}
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "laser"
+                    className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "laser"
                       ? "bg-slate-800 text-white border border-rose-400/60 shadow-md"
                       : "text-slate-400 hover:text-rose-400 hover:bg-slate-800"
                       }`}
@@ -5144,7 +5202,7 @@ function SmartBoardConsoleInner({
                       closeAllToolPopovers();
                       setIsFocusPopoverOpen(next);
                     }}
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${isMagnifierActive
+                    className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer relative ${isMagnifierActive
                       ? "bg-indigo-600 text-white border border-indigo-400 shadow-md shadow-indigo-600/35"
                       : spotlight.active || isFocusPopoverOpen
                         ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
@@ -5178,7 +5236,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "highlighter"
+                  className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "highlighter"
                     ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
                     : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
                     }`}
@@ -5198,7 +5256,7 @@ function SmartBoardConsoleInner({
                       setActiveTool("pen_red");
                       setIsPenPopoverOpen(next);
                     }}
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "pen_red" || activeTool === "pen_blue"
+                    className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "pen_red" || activeTool === "pen_blue"
                       ? "bg-slate-800 text-white border border-indigo-400/60 shadow-md"
                       : "text-slate-400 hover:text-white hover:bg-slate-800"
                       }`}
@@ -5219,7 +5277,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "text"
+                  className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "text"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
@@ -5238,7 +5296,7 @@ function SmartBoardConsoleInner({
                       closeAllToolPopovers();
                       setIsToolsPopoverOpen(next);
                     }}
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "cloze" || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
+                    className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "cloze" || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
                       ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-md"
                       : "text-slate-400 hover:text-emerald-300 hover:bg-slate-800"
                       }`}
@@ -5264,7 +5322,7 @@ function SmartBoardConsoleInner({
                       setActiveTool(lastShapeTool);
                       setIsShapePopoverOpen(next);
                     }}
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "line" ||
+                    className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "line" ||
                       activeTool === "circle" ||
                       activeTool === "rect" ||
                       activeTool === "arrow"
@@ -5290,7 +5348,7 @@ function SmartBoardConsoleInner({
                       closeAllToolPopovers();
                       setIsTemplatePopoverOpen(next);
                     }}
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${boardBackground !== "none" || boardTemplate !== "none" || isTemplatePopoverOpen
+                    className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer relative ${boardBackground !== "none" || boardTemplate !== "none" || isTemplatePopoverOpen
                       ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                       : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                       }`}
@@ -5312,7 +5370,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "eraser"
+                  className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "eraser"
                     ? "bg-slate-700 text-white border border-slate-500 shadow-md"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
@@ -5324,7 +5382,7 @@ function SmartBoardConsoleInner({
                   type="button"
                   onClick={handleUndoCanvas}
                   disabled={activePageStrokeCount === 0}
-                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-amber-500/15 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
+                  className="w-8 h-8 p-1.5 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-amber-500/15 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
                   title={t("brd_undo_ctrl_z", "↩️ Geri Al (Ctrl+Z — Öğrenci çizimleri dahil)")}
                 >
                   <Undo2 className="w-4 h-4" />
@@ -5332,7 +5390,7 @@ function SmartBoardConsoleInner({
                 <button
                   type="button"
                   onClick={handleClearCanvas}
-                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
+                  className="w-8 h-8 p-1.5 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
                   title={t("brd_tool_clear", "🗑️ Sayfayı Temizle (Öğrenci çizimleri dahil)")}
                 >
                   <Trash2 className="w-4 h-4" />
@@ -5347,7 +5405,7 @@ function SmartBoardConsoleInner({
                     handleToggleAllStudentDraw();
                   }}
                   aria-pressed={hasAnyStudentDrawAccess}
-                  className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${hasAnyStudentDrawAccess
+                  className={`relative w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${hasAnyStudentDrawAccess
                     ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
                     : "text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent"
                     }`}
@@ -5373,7 +5431,7 @@ function SmartBoardConsoleInner({
                     closeAllToolPopovers();
                     setIsTimerOpen((prev) => !prev);
                   }}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${isTimerOpen
+                  className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${isTimerOpen
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                     }`}
@@ -5388,7 +5446,7 @@ function SmartBoardConsoleInner({
                     closeAllToolPopovers();
                     setIsSendMaterialOpen(true);
                   }}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${isSendMaterialOpen
+                  className={`w-8 h-8 p-1.5 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${isSendMaterialOpen
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                     }`}
@@ -5409,7 +5467,7 @@ function SmartBoardConsoleInner({
                     type="button"
                     onClick={handleZoomIn}
                     disabled={scale >= 2.5}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
+                    className="w-8 h-8 p-1.5 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
                     title={t("board_zoom_in", "Yakınlaştır (+)")}
                     aria-label={t("board_zoom_in", "Yakınlaştır (+)")}
                   >
@@ -5418,7 +5476,7 @@ function SmartBoardConsoleInner({
                   <button
                     type="button"
                     onClick={handleResetZoom}
-                    className={`${toolbarDock === "bottom" ? "px-1.5 h-8" : "w-9 h-6"} rounded-lg flex items-center justify-center text-[10px] font-bold tabular-nums text-indigo-300 bg-slate-800/80 hover:bg-slate-700/80 hover:text-white transition cursor-pointer shrink-0`}
+                    className={`${toolbarDock === "bottom" ? "px-1.5 h-7" : "w-8 h-5"} rounded-lg flex items-center justify-center text-[10px] font-bold tabular-nums text-indigo-300 bg-slate-800/80 hover:bg-slate-700/80 hover:text-white transition cursor-pointer shrink-0`}
                     title={t("board_zoom_reset", "Yakınlaştırmayı Sıfırla (%100)")}
                     aria-label={t("board_zoom_reset", "Yakınlaştırmayı Sıfırla (%100)")}
                   >
@@ -5428,7 +5486,7 @@ function SmartBoardConsoleInner({
                     type="button"
                     onClick={handleZoomOut}
                     disabled={scale <= 0.8}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
+                    className="w-8 h-8 p-1.5 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
                     title={t("board_zoom_out", "Uzaklaştır (−)")}
                     aria-label={t("board_zoom_out", "Uzaklaştır (−)")}
                   >
@@ -5437,13 +5495,27 @@ function SmartBoardConsoleInner({
                   <button
                     type="button"
                     onClick={handleSnapshot}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
+                    className="w-8 h-8 p-1.5 rounded-xl flex items-center justify-center text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
                     title={t("board_snapshot_btn", "Tahta Görüntüsünü PNG İndir")}
                     aria-label={t("board_snapshot_btn", "Tahta Görüntüsünü PNG İndir")}
                   >
                     <Camera className="w-4 h-4" />
                   </button>
                 </div>
+                </div>
+
+                {/* Dikey mod aşağı kaydırma oku (en altta gizlenir) */}
+                {toolbarDock === "left" && canScrollDown && (
+                  <button
+                    type="button"
+                    onClick={() => toolbarScrollRef.current?.scrollBy({ top: 120, behavior: "smooth" })}
+                    className="w-8 h-5 rounded-lg flex items-center justify-center bg-indigo-600/25 hover:bg-indigo-600/45 text-indigo-200 border border-indigo-400/50 shadow-[0_0_8px_rgba(99,102,241,0.45)] animate-pulse transition cursor-pointer shrink-0"
+                    title="Scroll down"
+                    aria-label="Scroll down"
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
 
