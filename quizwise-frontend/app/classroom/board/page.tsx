@@ -1741,7 +1741,7 @@ function SmartBoardConsoleInner({
     [isTeacher, localIdentity, localName, userProfile.full_name, userProfile.username, publishBoardData]
   );
 
-  // Öğrenci kalem izni kapatıldığı anda aktif çizimi ve metin kutusunu sıfırla
+  // Öğrenci kalem izni kapatıldığı anda aktif çizimi, lazeri ve metin kutusunu sıfırla
   const revokeLocalStudentDraw = useCallback(() => {
     allowStudentDrawRef.current = false;
     setAllowStudentDraw(false);
@@ -1749,11 +1749,14 @@ function SmartBoardConsoleInner({
     setTextInputBox(null);
     setActiveTool("pan");
     isDrawingRef.current = false;
+    isLaserDownRef.current = false;
     activeStrokeRef.current = null;
     lastCoordRef.current = null;
     startCoordRef.current = null;
     lastShapeEndRef.current = null;
     shapeSnapshotRef.current = null;
+    setLaserTrail([]);
+    setLaserPings([]);
     redrawAllStrokesRef.current();
   }, []);
 
@@ -3513,6 +3516,40 @@ function SmartBoardConsoleInner({
         return;
       }
 
+      // 0c. ÇİFT YÖNLÜ CANLI LAZER AKIŞI (Eğitmen + yetkili öğrenci — BOARD_VIEWPORT/PDF_UPDATED/CLEAR_PAGE kilitli kalır)
+      if (msg.type === "LASER_MOVE") {
+        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
+        if (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity)) {
+          return;
+        }
+        if (msg.authorRole === "student" && !isAuthorizedDrawSender(msg, senderIdentity)) {
+          return;
+        }
+        if (msg.visible === false) {
+          setLaserTrail([]);
+          return;
+        }
+        if (typeof msg.x === "number" && typeof msg.y === "number") {
+          const clampedX = Math.max(0, Math.min(1, msg.x));
+          const clampedY = Math.max(0, Math.min(1, msg.y));
+          const remoteColor =
+            typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#ff1744";
+          setLaserTrail((prev) => [
+            ...prev.slice(-14),
+            {
+              nx: clampedX,
+              ny: clampedY,
+              ts: Date.now(),
+              color: remoteColor,
+            },
+          ]);
+          if (msg.ping) {
+            triggerLaserPing(clampedX, clampedY, remoteColor);
+          }
+        }
+        return;
+      }
+
       // 1. EĞİTMEN: Geç katılan öğrencinin tam senkronizasyon isteğini yanıtla
       if (isTeacher) {
         if (msg.type === "REQUEST_FULL_SYNC") {
@@ -3781,32 +3818,6 @@ function SmartBoardConsoleInner({
         }
         setStrokeVersion((v) => v + 1);
         redrawAllStrokes();
-      } else if (msg.type === "LASER_MOVE" && msg.visible !== false) {
-        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
-        if (
-          isTeacher ||
-          (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity))
-        ) {
-          return;
-        }
-        if (typeof msg.x === "number" && typeof msg.y === "number") {
-          const clampedX = Math.max(0, Math.min(1, msg.x));
-          const clampedY = Math.max(0, Math.min(1, msg.y));
-          const remoteColor =
-            typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#ff1744";
-          setLaserTrail((prev) => [
-            ...prev.slice(-14),
-            {
-              nx: clampedX,
-              ny: clampedY,
-              ts: Date.now(),
-              color: remoteColor,
-            },
-          ]);
-          if (msg.ping) {
-            triggerLaserPing(clampedX, clampedY, remoteColor);
-          }
-        }
       } else if (msg.type === "CLEAR_PAGE") {
         const pNum = typeof msg.pageNum === "number" ? msg.pageNum : 1;
         strokesByPageRef.current[pNum] = [];
@@ -4125,13 +4136,14 @@ function SmartBoardConsoleInner({
   };
 
   const pushLaserPoint = (clientX: number, clientY: number, isPing = false) => {
+    if (!isTeacher && !allowStudentDrawRef.current) return;
     const targetEl = stageRef.current || workspaceRef.current;
     if (!targetEl) return;
     const rect = targetEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-    const activeLaserColor = laserColor || "#ff1744";
+    const activeLaserColor = laserColor || "#EF4444";
     const now = Date.now();
     setLaserTrail((prev) => [
       ...prev.slice(-14),
@@ -4140,22 +4152,39 @@ function SmartBoardConsoleInner({
     if (isPing) {
       triggerLaserPing(nx, ny, activeLaserColor);
     }
-    if (isTeacher && (isPing || now - lastLaserNetEmitRef.current >= 28)) {
+    if (isPing || now - lastLaserNetEmitRef.current >= 28) {
       lastLaserNetEmitRef.current = now;
-      broadcastLaser(nx, ny, activeLaserColor, isPing);
-      teacherPublish(
-        {
-          type: "LASER_MOVE",
-          senderId: localIdentity || undefined,
-          x: nx,
-          y: ny,
-          color: activeLaserColor,
-          ping: isPing,
-          pageNum: currentPdfPage,
-          visible: true,
-        },
-        { reliable: isPing }
-      );
+      if (isTeacher) {
+        broadcastLaser(nx, ny, activeLaserColor, isPing);
+        teacherPublish(
+          {
+            type: "LASER_MOVE",
+            senderId: localIdentity || undefined,
+            x: nx,
+            y: ny,
+            color: activeLaserColor,
+            ping: isPing,
+            pageNum: currentPdfPage,
+            visible: true,
+          },
+          { reliable: isPing }
+        );
+      } else if (allowStudentDrawRef.current) {
+        boardDrawPublish(
+          {
+            type: "LASER_MOVE",
+            senderId: localIdentity || undefined,
+            x: nx,
+            y: ny,
+            color: activeLaserColor,
+            ping: isPing,
+            pageNum: currentPdfPage,
+            visible: true,
+            authorRole: "student",
+          },
+          { reliable: false }
+        );
+      }
     }
   };
 
@@ -4165,7 +4194,8 @@ function SmartBoardConsoleInner({
     tool === "pen_red" ||
     tool === "pen_blue" ||
     tool === "eraser" ||
-    tool === "text";
+    tool === "text" ||
+    tool === "laser";
 
   const startDrawing = (clientX: number, clientY: number) => {
     if (!isTeacher && !allowStudentDrawRef.current) return;
@@ -4173,7 +4203,6 @@ function SmartBoardConsoleInner({
     if (!isTeacher && !isStudentAllowedTool(activeTool)) return;
 
     if (activeTool === "laser") {
-      if (!isTeacher) return;
       isLaserDownRef.current = true;
       pushLaserPoint(clientX, clientY, true);
       return;
@@ -6309,6 +6338,55 @@ function SmartBoardConsoleInner({
               <Eraser className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Silgi</span>
             </button>
+
+            {/* Lazer İşaretçi + Kompakt Renk Paleti (Yalnızca allowStudentDraw === true iken) */}
+            <div className="flex items-center gap-1 pl-1.5 border-l border-slate-700/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTool("laser")}
+                className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "laser"
+                  ? "bg-rose-500 text-white shadow"
+                  : "text-slate-200 hover:bg-slate-800"
+                  }`}
+                title={t("brd_tool_laser", "🔴 Lazer İşaretçi (Renk Seç)")}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t("brd_tool_laser_short", "Lazer")}</span>
+              </button>
+              {activeTool === "laser" && (
+                <div className="flex items-center gap-1 pr-0.5">
+                  {(
+                    [
+                      { color: "#EF4444", label: "Kırmızı Lazer" },
+                      { color: "#10B981", label: "Yeşil Lazer" },
+                      { color: "#3B82F6", label: "Mavi Lazer" },
+                      { color: "#F59E0B", label: "Sarı Lazer" },
+                    ] as const
+                  ).map((c) => {
+                    const isSelected =
+                      laserColor.toUpperCase() === c.color.toUpperCase() ||
+                      (c.color === "#EF4444" && laserColor.toLowerCase() === "#ff1744");
+                    return (
+                      <button
+                        key={c.color}
+                        type="button"
+                        onClick={() => {
+                          setLaserColor(c.color);
+                          setActiveTool("laser");
+                        }}
+                        style={{ backgroundColor: c.color }}
+                        className={`w-4.5 h-4.5 rounded-full border-2 transition cursor-pointer touch-manipulation active:scale-90 ${isSelected
+                          ? "border-white scale-115 ring-2 ring-white/50 shadow"
+                          : "border-slate-600 opacity-85 hover:opacity-100"
+                          }`}
+                        title={c.label}
+                        aria-label={c.label}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
