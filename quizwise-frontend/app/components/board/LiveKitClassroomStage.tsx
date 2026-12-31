@@ -1062,10 +1062,10 @@ export function TeamsParticipantGallery({
                 ? "bg-amber-500/20 text-amber-300 border border-amber-400/70 ring-2 ring-amber-400/30"
                 : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
             }`}
-            title={isHandRaised ? "Eli İndir" : "Söz İste (El Kaldır)"}
+            title={isHandRaised ? t("brd_hand_lower", "Eli İndir") : t("brd_hand_raise", "El Kaldır")}
           >
             <Hand className={`w-3.5 h-3.5 shrink-0 ${isHandRaised ? "text-amber-300" : "text-amber-400/80"}`} />
-            <span>{isHandRaised ? "Eli İndir" : "El Kaldır"}</span>
+            <span>{isHandRaised ? t("brd_hand_lower", "Eli İndir") : t("brd_hand_raise", "El Kaldır")}</span>
           </button>
         )}
 
@@ -1105,6 +1105,7 @@ export function MobileLiveVideoStrip({
   role,
   raisedHands = {},
 }: MobileLiveVideoStripProps) {
+  const { t } = useLanguage();
   const {
     isConnected,
     localIdentity,
@@ -1199,11 +1200,11 @@ export function MobileLiveVideoStrip({
 
                 {isTeacher ? (
                   <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-indigo-600/90 text-[8px] font-black text-white leading-none shadow">
-                    EĞİTMEN
+                    {t("brd_teacher_badge", "EĞİTMEN")}
                   </span>
                 ) : isSelf ? (
                   <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-sky-600/90 text-[8px] font-black text-white leading-none shadow">
-                    SEN
+                    {t("brd_self_badge", "SEN")}
                   </span>
                 ) : isRaised ? (
                   <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-amber-400 text-[9px] font-black text-slate-950 leading-none shadow">

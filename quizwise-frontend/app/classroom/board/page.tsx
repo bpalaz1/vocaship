@@ -678,6 +678,8 @@ function SmartBoardConsoleInner({
   const [allowedStudentIdentities, setAllowedStudentIdentities] = useState<Record<string, boolean>>({});
   const [roomAllowAllDraw, setRoomAllowAllDraw] = useState<boolean>(false);
   const [studentDrawNotice, setStudentDrawNotice] = useState<boolean>(false);
+  const [studentDrawRevokedNotice, setStudentDrawRevokedNotice] = useState<boolean>(false);
+  const studentDrawRevokedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [strokeVersion, setStrokeVersion] = useState<number>(0);
 
   const allowStudentDrawRef = useRef<boolean>(false);
@@ -833,6 +835,7 @@ function SmartBoardConsoleInner({
     return () => {
       if (raiseHandToastTimerRef.current) clearTimeout(raiseHandToastTimerRef.current);
       if (speakGrantToastTimerRef.current) clearTimeout(speakGrantToastTimerRef.current);
+      if (studentDrawRevokedTimerRef.current) clearTimeout(studentDrawRevokedTimerRef.current);
     };
   }, []);
 
@@ -3359,10 +3362,20 @@ function SmartBoardConsoleInner({
         setAllowStudentDraw(true);
         setActiveTool("pen_red");
         if (showNoticeOnGrant) {
+          setStudentDrawRevokedNotice(false);
           setStudentDrawNotice(true);
         }
       } else if (!nextAllowed && wasAllowed) {
         revokeLocalStudentDraw();
+        if (showNoticeOnGrant) {
+          setStudentDrawRevokedNotice(true);
+          if (studentDrawRevokedTimerRef.current) {
+            clearTimeout(studentDrawRevokedTimerRef.current);
+          }
+          studentDrawRevokedTimerRef.current = setTimeout(() => {
+            setStudentDrawRevokedNotice(false);
+          }, 3500);
+        }
       } else if (nextAllowed !== wasAllowed) {
         allowStudentDrawRef.current = nextAllowed;
         setAllowStudentDraw(nextAllowed);
@@ -4621,7 +4634,7 @@ function SmartBoardConsoleInner({
             >
               <span>
                 {allowStudentDraw
-                  ? "✏️ Ortak Çalışma Açık"
+                  ? t("board_drawing_enabled", "✏️ Ortak Çalışma Açık")
                   : t("brd_watching_live", "🟢 Canlı Ders İzleniyor")}
               </span>
               {isRealtimeConnected && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />}
@@ -4686,8 +4699,8 @@ function SmartBoardConsoleInner({
                   }`}
                 title={
                   hasAnyStudentDrawAccess
-                    ? "Tüm öğrencilerin tahtada yazma/çizme iznini anında kapat"
-                    : "Öğrencilere aktif PDF/tahta üzerinde yazma ve çizme izni ver (sayfa kontrolü sizde kalır)"
+                    ? t("brd_revoke_pen_tip", "Tüm öğrencilerin tahtada yazma/çizme iznini anında kapat")
+                    : t("brd_grant_pen_tip", "Öğrencilere aktif PDF/tahta üzerinde yazma ve çizme izni ver (sayfa kontrolü sizde kalır)")
                 }
               >
                 {hasAnyStudentDrawAccess ? (
@@ -4695,19 +4708,19 @@ function SmartBoardConsoleInner({
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                     <Lock className="w-3.5 h-3.5 shrink-0" />
                     <span className="hidden xl:inline">
-                      🔒 Kalemi Geri Al
+                      🔒 {t("brd_revoke_pen_btn", "Kalemi Geri Al")}
                       {!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}
                     </span>
                     <span className="xl:hidden">
-                      🔒 Geri Al
+                      🔒 {t("brd_revoke_pen_short", "Geri Al")}
                       {!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}
                     </span>
                   </>
                 ) : (
                   <>
                     <PenTool className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="hidden xl:inline">✏️ Öğrenciye Kalem Ver</span>
-                    <span className="hidden sm:inline xl:hidden">✏️ Kalem Ver</span>
+                    <span className="hidden xl:inline">✏️ {t("brd_grant_pen_btn", "Öğrenciye Kalem Ver")}</span>
+                    <span className="hidden sm:inline xl:hidden">✏️ {t("brd_grant_pen_short", "Kalem Ver")}</span>
                     <span className="sm:hidden">✏️</span>
                   </>
                 )}
@@ -5400,7 +5413,7 @@ function SmartBoardConsoleInner({
                   onClick={handleUndoCanvas}
                   disabled={activePageStrokeCount === 0}
                   className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-amber-500/15 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
-                  title="↩️ Geri Al (Ctrl+Z — Öğrenci çizimleri dahil)"
+                  title={t("brd_undo_ctrl_z", "↩️ Geri Al (Ctrl+Z — Öğrenci çizimleri dahil)")}
                 >
                   <Undo2 className="w-4 h-4" />
                 </button>
@@ -5420,12 +5433,29 @@ function SmartBoardConsoleInner({
               <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[92%] px-3.5 py-2 rounded-full bg-emerald-950/95 border border-emerald-400/70 ring-2 ring-emerald-400/25 shadow-2xl backdrop-blur-md flex items-center gap-2 text-emerald-100 animate-in fade-in slide-in-from-top-2 duration-200">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                 <span className="text-[11px] sm:text-xs font-extrabold leading-tight">
-                  ✏️ Eğitmen size tahtada yazma/çizme izni verdi
+                  {t("board_pen_permission_granted", "✏️ Eğitmen size tahtada yazma/çizme izni verdi")}
                 </span>
                 <button
                   type="button"
                   onClick={() => setStudentDrawNotice(false)}
                   className="p-0.5 rounded-full text-emerald-300 hover:text-white hover:bg-emerald-800/70 transition cursor-pointer shrink-0"
+                  aria-label={t("close", "Kapat")}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {!isTeacher && !allowStudentDraw && studentDrawRevokedNotice && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[92%] px-3.5 py-2 rounded-full bg-slate-900/95 border border-rose-400/70 ring-2 ring-rose-400/20 shadow-2xl backdrop-blur-md flex items-center gap-2 text-rose-100 animate-in fade-in slide-in-from-top-2 duration-200">
+                <Lock className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                <span className="text-[11px] sm:text-xs font-extrabold leading-tight">
+                  {t("board_pen_permission_revoked", "🔒 Eğitmen tahta yazma/çizme iznini geri aldı")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStudentDrawRevokedNotice(false)}
+                  className="p-0.5 rounded-full text-rose-300 hover:text-white hover:bg-rose-800/70 transition cursor-pointer shrink-0"
                   aria-label={t("close", "Kapat")}
                 >
                   <X className="w-3.5 h-3.5" />
@@ -6270,9 +6300,9 @@ function SmartBoardConsoleInner({
               />
               {(
                 [
-                  { color: "#ef4444", label: "Kırmızı Kalem" },
-                  { color: "#3b82f6", label: "Mavi Kalem" },
-                  { color: "#10b981", label: "Yeşil Kalem" },
+                  { color: "#ef4444", label: t("brd_student_pen_red", "Kırmızı Kalem") },
+                  { color: "#3b82f6", label: t("brd_student_pen_blue", "Mavi Kalem") },
+                  { color: "#10b981", label: t("brd_student_pen_green", "Yeşil Kalem") },
                 ] as const
               ).map((c) => {
                 const isSelected =
@@ -6305,10 +6335,10 @@ function SmartBoardConsoleInner({
                 ? "bg-amber-400 text-slate-950 shadow"
                 : "text-slate-200 hover:bg-slate-800"
                 }`}
-              title="🟡 Fosforlu Kalem"
+              title={t("brd_tool_highlight", "🟡 Fosforlu Kalem")}
             >
               <Highlighter className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Fosforlu</span>
+              <span className="hidden sm:inline">{t("brd_student_highlighter", "Fosforlu")}</span>
             </button>
 
             {/* Metin */}
@@ -6319,10 +6349,10 @@ function SmartBoardConsoleInner({
                 ? "bg-indigo-500 text-white shadow"
                 : "text-slate-200 hover:bg-slate-800"
                 }`}
-              title="🔤 Metin Ekle"
+              title={t("brd_student_text", "Metin")}
             >
               <Type className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Metin</span>
+              <span className="hidden sm:inline">{t("brd_student_text", "Metin")}</span>
             </button>
 
             {/* Silgi */}
@@ -6333,10 +6363,10 @@ function SmartBoardConsoleInner({
                 ? "bg-slate-200 text-slate-950 shadow"
                 : "text-slate-200 hover:bg-slate-800"
                 }`}
-              title="🧹 Silgi"
+              title={t("brd_student_eraser", "Silgi")}
             >
               <Eraser className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Silgi</span>
+              <span className="hidden sm:inline">{t("brd_student_eraser", "Silgi")}</span>
             </button>
 
             {/* Lazer İşaretçi + Kompakt Renk Paleti (Yalnızca allowStudentDraw === true iken) */}
