@@ -1171,14 +1171,14 @@ export function TeamsParticipantGallery({
 
         {/* Dikey Sağ/Sol Sütun Sekmeleri: Katılımcılar | Sohbet (PDF tuvalini daraltmaz) */}
         {!isHorizontal && (
-          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-950/90 border border-slate-800">
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-100 border border-slate-300 dark:bg-slate-950/90 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setSidebarTab("participants")}
               className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 sidebarTab === "participants"
                   ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800/70"
+                  : "text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/70"
               }`}
             >
               <Users className="w-3 h-3 shrink-0" />
@@ -1192,7 +1192,7 @@ export function TeamsParticipantGallery({
               className={`relative py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 sidebarTab === "chat"
                   ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800/70"
+                  : "text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/70"
               }`}
             >
               <MessageSquare className="w-3 h-3 shrink-0" />
@@ -1246,12 +1246,12 @@ export function TeamsParticipantGallery({
             )}
           </div>
         ) : (
-          <div className="flex-1 min-h-0 flex flex-col bg-slate-950/50">
+          <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-950/50">
             {/* Mesaj Listesi */}
             <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 scrollbar-thin">
               {chatMessages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-400 gap-2">
-                  <MessageSquare className="w-6 h-6 text-slate-600" />
+                <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-600 dark:text-slate-400 gap-2">
+                  <MessageSquare className="w-6 h-6 text-slate-400 dark:text-slate-600" />
                   <p className="text-[11px] leading-snug">
                     {t("board_chat_empty", "Henüz mesaj yok. İlk mesajı siz yazın!")}
                   </p>
@@ -1271,27 +1271,25 @@ export function TeamsParticipantGallery({
                       }`}
                     >
                       <div className="flex items-center gap-1.5 mb-0.5 px-0.5">
-                        <span
-                          className={`text-[10px] font-bold truncate max-w-[140px] ${
-                            m.isTeacher ? "text-indigo-300" : "text-slate-300"
-                          }`}
-                        >
+                        <span className="text-[10px] font-semibold truncate max-w-[140px] text-slate-900 dark:text-slate-100">
                           {m.senderName}
                         </span>
                         {m.isTeacher && (
-                          <span className="px-1 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-[8px] font-black uppercase tracking-wide leading-none">
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white dark:bg-indigo-500/30 dark:text-indigo-200 text-[8px] font-bold uppercase tracking-wide leading-none">
                             {t("board_chat_teacher_badge", "Eğitmen")}
                           </span>
                         )}
-                        <span className="text-[9px] text-slate-500 font-mono">{timeStr}</span>
+                        <span className="text-[9px] text-slate-500 dark:text-slate-400 font-mono">
+                          {timeStr}
+                        </span>
                       </div>
                       <div
                         className={`px-2.5 py-1.5 rounded-xl border text-xs leading-snug whitespace-pre-wrap break-words ${
                           m.isTeacher
-                            ? "bg-indigo-600/20 border-indigo-400/45 text-indigo-50"
+                            ? "bg-indigo-100 border-indigo-300 text-indigo-950 font-medium dark:bg-indigo-600/30 dark:border-indigo-500/40 dark:text-indigo-50"
                             : isSelf
-                            ? "bg-emerald-600/20 border-emerald-500/40 text-emerald-50"
-                            : "bg-slate-900 border-slate-800 text-slate-100"
+                            ? "bg-emerald-100 border-emerald-300 text-emerald-950 font-medium dark:bg-emerald-600/30 dark:border-emerald-500/40 dark:text-emerald-50"
+                            : "bg-slate-200 border-slate-300 text-slate-900 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100"
                         }`}
                       >
                         {m.text}
@@ -1304,7 +1302,7 @@ export function TeamsParticipantGallery({
             </div>
 
             {/* Mesaj Yazma Kutusu (Enter gönder, Shift+Enter yeni satır) */}
-            <div className="shrink-0 p-2 border-t border-slate-800/80 bg-slate-900/90 flex items-end gap-1.5">
+            <div className="shrink-0 p-2 border-t border-slate-300 bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/90 flex items-end gap-1.5">
               <textarea
                 rows={1}
                 value={chatInput}
@@ -1316,13 +1314,13 @@ export function TeamsParticipantGallery({
                   }
                 }}
                 placeholder={t("board_chat_placeholder", "Mesaj yazın...")}
-                className="flex-1 min-w-0 max-h-20 resize-none px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-400"
+                className="flex-1 min-w-0 max-h-20 resize-none px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
               />
               <button
                 type="button"
                 onClick={handleSendChat}
                 disabled={!chatInput.trim()}
-                className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white transition cursor-pointer shrink-0 active:scale-95"
+                className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition cursor-pointer shrink-0 active:scale-95"
                 title={t("board_chat_send", "Gönder")}
                 aria-label={t("board_chat_send", "Gönder")}
               >
@@ -1334,10 +1332,10 @@ export function TeamsParticipantGallery({
 
       {/* B) Canlı İletişim Kontrol Şeridi */}
       <div
-        className={`shrink-0 flex items-center justify-center gap-1.5 bg-slate-900/95 ${
+        className={`shrink-0 flex items-center justify-center gap-1.5 bg-slate-50 dark:bg-slate-900/95 ${
           isHorizontal
-            ? "flex-wrap px-2 py-1.5 border-l border-slate-800/80 max-w-[200px]"
-            : "p-2.5 border-t border-slate-800/80"
+            ? "flex-wrap px-2 py-1.5 border-l border-slate-300 dark:border-slate-800/80 max-w-[200px]"
+            : "p-2.5 border-t border-slate-300 dark:border-slate-800/80"
         }`}
       >
         <button
@@ -1345,12 +1343,16 @@ export function TeamsParticipantGallery({
           onClick={toggleMicrophone}
           className={`flex-1 py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
             isMicEnabled
-              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-sm ring-1 ring-emerald-400/40"
-              : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
+              ? "bg-emerald-600 text-white border border-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/50 dark:ring-1 dark:ring-emerald-400/40"
+              : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
           }`}
           title={isMicEnabled ? t("mic_mute_tooltip", "Mikrofonu Kapat") : t("mic_unmute_tooltip", "Mikrofonu Aç")}
         >
-          {isMicEnabled ? <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <MicOff className="w-3.5 h-3.5 shrink-0" />}
+          {isMicEnabled ? (
+            <Mic className="w-3.5 h-3.5 text-white dark:text-emerald-400 shrink-0" />
+          ) : (
+            <MicOff className="w-3.5 h-3.5 shrink-0" />
+          )}
           <span>{t("mic_label_short", "Mikrofon")}</span>
         </button>
 
@@ -1359,12 +1361,16 @@ export function TeamsParticipantGallery({
           onClick={toggleCamera}
           className={`flex-1 py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
             isCameraEnabled
-              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-sm ring-1 ring-emerald-400/40"
-              : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
+              ? "bg-emerald-600 text-white border border-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/50 dark:ring-1 dark:ring-emerald-400/40"
+              : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
           }`}
           title={isCameraEnabled ? t("cam_off_tooltip", "Kamerayı Kapat") : t("cam_on_tooltip", "Kamerayı Aç")}
         >
-          {isCameraEnabled ? <Video className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <VideoOff className="w-3.5 h-3.5 shrink-0" />}
+          {isCameraEnabled ? (
+            <Video className="w-3.5 h-3.5 text-white dark:text-emerald-400 shrink-0" />
+          ) : (
+            <VideoOff className="w-3.5 h-3.5 shrink-0" />
+          )}
           <span>{t("cam_label_short", "Kamera")}</span>
         </button>
 
@@ -1373,13 +1379,19 @@ export function TeamsParticipantGallery({
           onClick={() => setIsVirtualBgOpen((prev) => !prev)}
           className={`relative py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
             virtualBg.isActive || isVirtualBgOpen
-              ? "bg-indigo-600/25 text-indigo-200 border border-indigo-400/60 shadow-sm ring-1 ring-indigo-400/40"
-              : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
+              ? "bg-indigo-600 text-white border border-indigo-700 shadow-sm dark:bg-indigo-600/25 dark:text-indigo-200 dark:border-indigo-400/60 dark:ring-1 dark:ring-indigo-400/40"
+              : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
           }`}
           title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
           aria-label={t("vbg_btn_label", "Arka Plan")}
         >
-          <ImageIcon className="w-3.5 h-3.5 shrink-0 text-indigo-300" />
+          <ImageIcon
+            className={`w-3.5 h-3.5 shrink-0 ${
+              virtualBg.isActive || isVirtualBgOpen
+                ? "text-white dark:text-indigo-300"
+                : "text-indigo-600 dark:text-indigo-300"
+            }`}
+          />
           <span className="hidden xl:inline">{t("vbg_btn_label", "Arka Plan")}</span>
           {virtualBg.isActive && (
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-1 right-1" />
@@ -1392,12 +1404,18 @@ export function TeamsParticipantGallery({
             onClick={onToggleRaiseHand}
             className={`flex-1 py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap active:scale-95 ${
               isHandRaised
-                ? "bg-amber-500/20 text-amber-300 border border-amber-400/70 ring-2 ring-amber-400/30"
-                : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                ? "bg-amber-400 text-slate-950 border border-amber-500 ring-2 ring-amber-400/30 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400/70"
+                : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
             }`}
             title={isHandRaised ? t("brd_hand_lower", "Eli İndir") : t("brd_hand_raise", "El Kaldır")}
           >
-            <Hand className={`w-3.5 h-3.5 shrink-0 ${isHandRaised ? "text-amber-300" : "text-amber-400/80"}`} />
+            <Hand
+              className={`w-3.5 h-3.5 shrink-0 ${
+                isHandRaised
+                  ? "text-slate-950 dark:text-amber-300"
+                  : "text-amber-600 dark:text-amber-400/80"
+              }`}
+            />
             <span>{isHandRaised ? t("brd_hand_lower", "Eli İndir") : t("brd_hand_raise", "El Kaldır")}</span>
           </button>
         )}
@@ -1409,9 +1427,9 @@ export function TeamsParticipantGallery({
             className={`py-2 px-2.5 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 text-xs font-bold ${
               isScreenShareEnabled
                 ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/50"
-                : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
+                : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
             }`}
-            title={isScreenShareEnabled ? "Ekran Paylaşımını Durdur" : "Ekran Paylaş"}
+            title={isScreenShareEnabled ? t("brd_stop_share", "Paylaşımı Bitir") : t("brd_share_screen", "Ekranı Paylaş")}
           >
             {isScreenShareEnabled ? (
               <MonitorUp className="w-4 h-4 text-white" />

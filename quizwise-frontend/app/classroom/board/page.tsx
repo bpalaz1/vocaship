@@ -6289,8 +6289,8 @@ function SmartBoardConsoleInner({
 
           {/* 3. ALT DURUM BİLGİSİ (Yalnızca Dikey Modda) */}
           {!isVideoDockHorizontal && (
-            <div className="shrink-0 p-2 rounded-xl bg-slate-950/80 border border-slate-800/80 text-[10px] text-slate-400 flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <div className="shrink-0 p-2 rounded-xl bg-slate-100 border border-slate-300 text-[10px] text-slate-600 dark:bg-slate-950/80 dark:border-slate-800/80 dark:text-slate-400 flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse shrink-0" />
               <span>{t("brd_zero_audio_badge", "🔒 Sıfır Ses Kaydı • LiveKit SFU Aktif")}</span>
             </div>
           )}
