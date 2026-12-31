@@ -985,6 +985,7 @@ function SmartBoardConsoleInner({
     const dy = e.clientY - panStartRef.current.startY;
     container.scrollLeft = panStartRef.current.startScrollLeft - dx;
     container.scrollTop = panStartRef.current.startScrollTop - dy;
+    if (isTeacher) emitViewportThrottled();
   };
 
   const handlePanMouseUp = () => {
@@ -1019,6 +1020,7 @@ function SmartBoardConsoleInner({
       const dy = e.touches[0].clientY - panStartRef.current.startY;
       container.scrollLeft = panStartRef.current.startScrollLeft - dx;
       container.scrollTop = panStartRef.current.startScrollTop - dy;
+      if (isTeacher) emitViewportThrottled();
     }
   };
 
@@ -1678,6 +1680,16 @@ function SmartBoardConsoleInner({
   const viewportTrailingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestScaleRef = useRef<number>(1.0);
   const latestPageRef = useRef<number>(1);
+  const broadcastViewportRef = useRef<
+    | ((payload: {
+        pageNum: number;
+        zoom: number;
+        scrollRatioX: number;
+        scrollRatioY: number;
+        pdfFileName?: string | null;
+      }) => void)
+    | null
+  >(null);
   latestScaleRef.current = scale;
   latestPageRef.current = currentPdfPage;
 
@@ -1854,16 +1866,23 @@ function SmartBoardConsoleInner({
         const scrollRatioY = el ? Math.max(0, Math.min(1, el.scrollTop / maxScrollY)) : 0;
         const scrollRatioX = el ? Math.max(0, Math.min(1, el.scrollLeft / maxScrollX)) : 0;
         lastViewportEmitTsRef.current = Date.now();
+        const payload = {
+          pageNum: overrides?.pageNum ?? latestPageRef.current,
+          zoom: overrides?.zoom ?? latestScaleRef.current,
+          scrollRatioX,
+          scrollRatioY,
+        };
         teacherPublish(
           {
             type: "BOARD_VIEWPORT",
-            pageNum: overrides?.pageNum ?? latestPageRef.current,
-            zoom: overrides?.zoom ?? latestScaleRef.current,
-            scrollRatioX,
-            scrollRatioY,
+            ...payload,
           },
           { reliable: true }
         );
+        broadcastViewportRef.current?.({
+          ...payload,
+          pdfFileName: pdfFileNameRef.current || null,
+        });
       };
 
       const elapsed = Date.now() - lastViewportEmitTsRef.current;
@@ -2955,6 +2974,7 @@ function SmartBoardConsoleInner({
     broadcastLaser,
     broadcastClear,
     broadcastPdfState,
+    broadcastViewport,
     broadcastPdfPage,
     broadcastPdfClear,
     startWebRtcBroadcast,
@@ -3081,38 +3101,56 @@ function SmartBoardConsoleInner({
       img.src = dataUrl;
     },
     onRemotePdfState: (payload: BoardPdfStateEvent) => {
+      const targetPage = payload.pageNum || payload.currentPage || 1;
+      if (typeof payload.zoom === "number" && payload.zoom >= 0.5 && payload.zoom <= 3) {
+        setScale(payload.zoom);
+      }
+      const hasViewportScroll =
+        typeof payload.scrollRatioX === "number" || typeof payload.scrollRatioY === "number";
       // Sunucudan tam kaliteli PDF zaten yüklüyse veya indiriliyorsa Realtime önizleme paketiyle mevcut sayfaları ezme
       if (
         (lastLoadedFileUrlRef.current !== "" || lastProcessedPdfUrlRef.current !== "") &&
         pdfPageImagesCountRef.current > 0
       ) {
-        const targetPage = payload.currentPage || 1;
         if (targetPage >= 1 && targetPage !== latestPageRef.current) {
           setCurrentPdfPage(targetPage);
-          const el = pdfPageRefs.current[targetPage - 1];
-          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (!hasViewportScroll) {
+            const el = pdfPageRefs.current[targetPage - 1];
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
+        if (hasViewportScroll) {
+          applyStudentViewportScroll(payload.scrollRatioX, payload.scrollRatioY);
         }
         return;
       }
-      const targetPage = payload.currentPage || 1;
       let nextPages = Array.isArray(payload.pdfPageImages) ? [...payload.pdfPageImages] : [];
       if (nextPages.length === 0 && payload.activePageImage) {
         nextPages = [payload.activePageImage];
       }
-      // Boş getSyncState önizleme paketleri aktif/yüklenen PDF durumunu asla sıfırlamasın
-      if (nextPages.length === 0) return;
+      // Boş getSyncState/viewport paketleri aktif/yüklenen PDF durumunu sıfırlamasın; ancak zoom/scroll uygulansın
+      if (nextPages.length === 0) {
+        if (targetPage >= 1 && targetPage !== latestPageRef.current) {
+          setCurrentPdfPage(targetPage);
+        }
+        if (hasViewportScroll) {
+          applyStudentViewportScroll(payload.scrollRatioX, payload.scrollRatioY);
+        }
+        return;
+      }
       setPdfFileName(payload.pdfFileName || "Ders Dokümanı.pdf");
       pdfPageImagesCountRef.current = nextPages.length;
       setPdfPageImages(nextPages);
       setPdfUrl("remote-synced");
       setCurrentPdfPage(nextPages.length === 1 ? 1 : targetPage);
-      if (isTeacher && typeof payload.zoom === "number" && payload.zoom >= 0.5 && payload.zoom <= 3) {
-        setScale(payload.zoom);
-      }
       setTimeout(() => {
         syncCanvasSize();
-        const el = pdfPageRefs.current[(nextPages.length === 1 ? 1 : targetPage) - 1];
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (hasViewportScroll) {
+          applyStudentViewportScroll(payload.scrollRatioX, payload.scrollRatioY);
+        } else {
+          const el = pdfPageRefs.current[(nextPages.length === 1 ? 1 : targetPage) - 1];
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }, 100);
     },
     onRemotePdfPage: (page: number) => {
@@ -3141,14 +3179,23 @@ function SmartBoardConsoleInner({
       }
     },
     onRemoteScreenStream: () => {},
-    getSyncState: () => ({
-      pdfFileName,
-      pdfPageImages: [],
-      currentPage: currentPdfPage,
-      canvasDataUrl: null,
-      screenStream: null,
-    }),
+    getSyncState: () => {
+      const el = scrollContainerRef.current;
+      const maxY = el ? Math.max(1, el.scrollHeight - el.clientHeight) : 1;
+      const maxX = el ? Math.max(1, el.scrollWidth - el.clientWidth) : 1;
+      return {
+        pdfFileName,
+        pdfPageImages: [],
+        currentPage: currentPdfPage,
+        zoom: latestScaleRef.current,
+        scrollRatioX: el ? Math.max(0, Math.min(1, el.scrollLeft / maxX)) : 0,
+        scrollRatioY: el ? Math.max(0, Math.min(1, el.scrollTop / maxY)) : 0,
+        canvasDataUrl: null,
+        screenStream: null,
+      };
+    },
   });
+  broadcastViewportRef.current = broadcastViewport;
 
   // LiveKit bağlantı ve eğitmen varlık ref'lerini güncel tut
   isLiveKitConnectedRef.current = isLiveKitConnected;
@@ -3579,7 +3626,7 @@ function SmartBoardConsoleInner({
           syncLocalStudentPermission(effective, true);
         }
         setStrokeVersion((v) => v + 1);
-        if (isTeacher && typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
+        if (typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
           setScale(msg.zoom);
         }
         if (
@@ -3618,7 +3665,7 @@ function SmartBoardConsoleInner({
         ) {
           setCurrentPdfPage(msg.pageNum);
         }
-        if (isTeacher && typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
+        if (typeof msg.zoom === "number" && msg.zoom >= 0.5 && msg.zoom <= 3) {
           setScale(msg.zoom);
         }
         applyStudentViewportScroll(msg.scrollRatioX, msg.scrollRatioY);
@@ -5414,6 +5461,9 @@ function SmartBoardConsoleInner({
           {isScreenSharing ? (
             <div
               ref={scrollContainerRef}
+              onScroll={() => {
+                if (isTeacher) emitViewportThrottled();
+              }}
               onMouseDown={handlePanMouseDown}
               onMouseMove={handlePanMouseMove}
               onMouseUp={handlePanMouseUp}
@@ -5511,16 +5561,16 @@ function SmartBoardConsoleInner({
                 const availW = Math.max(160, stageViewportSize.width - 16);
                 const availH = Math.max(160, stageViewportSize.height - 16);
                 const pptFitScale = Math.min(availW / PPT_VIRTUAL_WIDTH, availH / PPT_VIRTUAL_HEIGHT);
-                const effectivePptScale = Math.max(0.15, isTeacher ? pptFitScale * scale : pptFitScale);
+                const effectivePptScale = Math.max(0.15, pptFitScale * scale);
                 const docFitScale = Math.min(1, availW / DOC_VIRTUAL_WIDTH);
-                const effectiveDocScale = Math.max(0.15, isTeacher ? docFitScale * scale : docFitScale);
+                const effectiveDocScale = Math.max(0.15, docFitScale * scale);
 
                 if (isFixedPpt) {
                   return (
                     <div
                       ref={pdfWrapperRef}
                       className={`relative min-h-full flex p-2 ${
-                        isTeacher && scale > 1
+                        scale > 1
                           ? "min-w-fit items-start justify-start"
                           : "w-full items-center justify-center"
                       }`}
@@ -5579,7 +5629,7 @@ function SmartBoardConsoleInner({
                     <div
                       ref={pdfWrapperRef}
                       className={`relative flex flex-col py-3 px-2 ${
-                        isTeacher && scale > 1
+                        scale > 1
                           ? "min-w-fit items-start justify-start"
                           : "w-full items-center"
                       }`}
@@ -5643,7 +5693,7 @@ function SmartBoardConsoleInner({
                   <div
                     ref={pdfWrapperRef}
                     className={`relative flex flex-col ${
-                      isTeacher && scale > 1
+                      scale > 1
                         ? "min-w-fit items-start justify-start"
                         : "w-full items-center"
                     } ${isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"}`}
@@ -5652,20 +5702,12 @@ function SmartBoardConsoleInner({
                     <div
                       ref={stageRef}
                       data-document-stage="true"
-                      style={
-                        isTeacher
-                          ? {
-                              width: `${scaledPdfW}px`,
-                              flexShrink: 0,
-                            }
-                          : undefined
-                      }
+                      style={{
+                        width: `${scaledPdfW}px`,
+                        flexShrink: 0,
+                      }}
                       className={`relative shrink-0 bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none ${
-                        !isTeacher
-                          ? "w-full max-w-4xl mx-auto my-auto"
-                          : scale <= 1
-                          ? "mx-auto"
-                          : ""
+                        scale <= 1 ? "mx-auto" : ""
                       }`}
                     >
                       {activeFileType !== "pdf" ? (
@@ -5743,6 +5785,9 @@ function SmartBoardConsoleInner({
             /* Eğitmen boş tahta / şablon / defter zemini sahnesi (gerçek zoom boyutlu, kaydırılabilir) */
             <div
               ref={scrollContainerRef}
+              onScroll={() => {
+                if (isTeacher) emitViewportThrottled();
+              }}
               onMouseDown={handlePanMouseDown}
               onMouseMove={handlePanMouseMove}
               onMouseUp={handlePanMouseUp}

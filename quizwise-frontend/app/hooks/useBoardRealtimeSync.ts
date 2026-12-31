@@ -45,8 +45,11 @@ export interface BoardPdfStateEvent {
   pdfPageImages: string[];
   activePageImage?: string | null;
   currentPage: number;
+  pageNum?: number;
   totalPages?: number;
   zoom?: number;
+  scrollRatioX?: number;
+  scrollRatioY?: number;
   canvasDataUrl?: string | null;
 }
 
@@ -67,6 +70,9 @@ export interface UseBoardRealtimeSyncOptions {
     pdfFileName: string | null;
     pdfPageImages: string[];
     currentPage: number;
+    zoom?: number;
+    scrollRatioX?: number;
+    scrollRatioY?: number;
     canvasDataUrl: string | null;
     screenStream: MediaStream | null;
   };
@@ -292,7 +298,11 @@ export function useBoardRealtimeSync({
         if (event === "board-request-sync" || event === "request-sync") {
           const state = cb.getSyncState?.();
           if (state) {
-            if (state.pdfPageImages.length > 0 || state.pdfFileName) {
+            if (
+              state.pdfPageImages.length > 0 ||
+              state.pdfFileName ||
+              typeof state.zoom === "number"
+            ) {
               const activeIdx = Math.max(0, (state.currentPage || 1) - 1);
               const activeImg = state.pdfPageImages[activeIdx] || state.pdfPageImages[0] || null;
               emitEvent("board-state", {
@@ -300,7 +310,11 @@ export function useBoardRealtimeSync({
                 pdfPageImages: state.pdfPageImages.length <= 2 ? state.pdfPageImages : [],
                 activePageImage: activeImg,
                 currentPage: state.currentPage,
+                pageNum: state.currentPage,
                 totalPages: state.pdfPageImages.length,
+                zoom: state.zoom,
+                scrollRatioX: state.scrollRatioX,
+                scrollRatioY: state.scrollRatioY,
               });
             }
             if (state.canvasDataUrl) {
@@ -469,12 +483,37 @@ export function useBoardRealtimeSync({
             : [],
         activePageImage: activeImg,
         currentPage: payload.currentPage,
+        pageNum: payload.pageNum ?? payload.currentPage,
         totalPages: payload.totalPages ?? payload.pdfPageImages?.length ?? 1,
         zoom: payload.zoom,
+        scrollRatioX: payload.scrollRatioX,
+        scrollRatioY: payload.scrollRatioY,
         canvasDataUrl: payload.canvasDataUrl,
       };
       emitEvent("board-state", compactPayload);
       emitEvent("board-pdf-state", compactPayload);
+    },
+    [isTeacher, emitEvent]
+  );
+
+  const broadcastViewport = useCallback(
+    (payload: {
+      pageNum: number;
+      zoom: number;
+      scrollRatioX: number;
+      scrollRatioY: number;
+      pdfFileName?: string | null;
+    }) => {
+      if (!isTeacher) return;
+      emitEvent("board-state", {
+        pdfFileName: payload.pdfFileName ?? null,
+        pdfPageImages: [],
+        currentPage: payload.pageNum,
+        pageNum: payload.pageNum,
+        zoom: payload.zoom,
+        scrollRatioX: payload.scrollRatioX,
+        scrollRatioY: payload.scrollRatioY,
+      });
     },
     [isTeacher, emitEvent]
   );
@@ -516,6 +555,7 @@ export function useBoardRealtimeSync({
     broadcastLaser,
     broadcastClear,
     broadcastPdfState,
+    broadcastViewport,
     broadcastPdfPage,
     broadcastPdfClear,
     startWebRtcBroadcast,
