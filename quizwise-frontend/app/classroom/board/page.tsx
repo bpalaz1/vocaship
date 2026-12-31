@@ -4762,56 +4762,24 @@ function SmartBoardConsoleInner({
                     {t("brd_stop_share", "⏹️ Paylaşımı Bitir")}
                   </button>
                 </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  {pdfFileName ? (
-                    <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 py-1.5 px-3 rounded-xl text-xs">
-                      <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="text-white font-medium truncate max-w-[110px] sm:max-w-[160px]">
-                        {pdfFileName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleClearPdf}
-                        className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
-                        title={t("brd_close_mat_tip", "Materyali Kapat")}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700 text-xs font-bold text-slate-200 hover:text-white transition cursor-pointer shadow-sm active:scale-95"
-                      title={t("brd_upload_file_tip", "PDF, PowerPoint, Word veya Excel dosyası aç")}
-                    >
-                      <FolderOpen className="w-3.5 h-3.5 text-indigo-400" />
-                      <span className="hidden sm:inline">{t("board_file_btn", "Dosya")}</span>
-                      <span className="sm:hidden">{t("board_file_btn", "Dosya")}</span>
-                    </button>
-                  )}
+              ) : pdfFileName ? (
+                <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 py-1.5 px-3 rounded-xl text-xs">
+                  <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="text-white font-medium truncate max-w-[110px] sm:max-w-[160px]">
+                    {pdfFileName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearPdf}
+                    className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
+                    title={t("brd_close_mat_tip", "Materyali Kapat")}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
                 </div>
-              )}
+              ) : null}
             </>
           )}
-
-          {/* Sanal Arka Plan (Virtual Background) Popover Tetikleyici */}
-          <button
-            type="button"
-            onClick={() => setIsVirtualBgOpen((prev) => !prev)}
-            className={`relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 ${virtualBg.isActive || isVirtualBgOpen
-              ? "bg-indigo-600/25 text-indigo-200 border-indigo-400/60 hover:bg-indigo-600/35 ring-1 ring-indigo-400/40"
-              : "bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border-slate-700"
-              }`}
-            title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
-          >
-            <ImageIcon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
-            <span className="hidden md:inline">{t("vbg_btn_label", "Arka Plan")}</span>
-            {virtualBg.isActive && (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            )}
-          </button>
 
           {/* Gerçek Tarayıcı Tam Ekran Butonu */}
           <button
