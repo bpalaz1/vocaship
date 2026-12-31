@@ -4708,7 +4708,7 @@ function SmartBoardConsoleInner({
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                     <Lock className="w-3.5 h-3.5 shrink-0" />
                     <span className="hidden xl:inline">
-                      🔒 {t("brd_revoke_pen_btn", "Kalemi Geri Al")}
+                      🔒 {t("board_revoke_pen_btn", "Kalemi Geri Al")}
                       {!allowStudentDraw && individualDrawCount > 0 ? ` (${individualDrawCount})` : ""}
                     </span>
                     <span className="xl:hidden">
@@ -4719,7 +4719,7 @@ function SmartBoardConsoleInner({
                 ) : (
                   <>
                     <PenTool className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="hidden xl:inline">✏️ {t("brd_grant_pen_btn", "Öğrenciye Kalem Ver")}</span>
+                    <span className="hidden xl:inline">✏️ {t("board_give_pen_btn", "Öğrenciye Kalem Ver")}</span>
                     <span className="hidden sm:inline xl:hidden">✏️ {t("brd_grant_pen_short", "Kalem Ver")}</span>
                     <span className="sm:hidden">✏️</span>
                   </>
@@ -4744,8 +4744,8 @@ function SmartBoardConsoleInner({
                 <Camera className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden 2xl:inline">
                   {allowStudentSnapshot
-                    ? t("brd_student_snapshot_on", "Snapshot Açık")
-                    : t("brd_student_snapshot_off", "Snapshot Kapalı")}
+                    ? t("board_snapshot_on", "Snapshot Açık")
+                    : t("board_snapshot_off", "Snapshot Kapalı")}
                 </span>
               </button>
 
@@ -4787,8 +4787,8 @@ function SmartBoardConsoleInner({
                       title={t("brd_upload_file_tip", "PDF, PowerPoint, Word veya Excel dosyası aç")}
                     >
                       <FolderOpen className="w-3.5 h-3.5 text-indigo-400" />
-                      <span className="hidden sm:inline">📂 Dosya (File)</span>
-                      <span className="sm:hidden">📂 Dosya</span>
+                      <span className="hidden sm:inline">{t("board_file_btn", "Dosya")}</span>
+                      <span className="sm:hidden">{t("board_file_btn", "Dosya")}</span>
                     </button>
                   )}
                 </div>
@@ -6073,7 +6073,7 @@ function SmartBoardConsoleInner({
                       className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition flex items-center gap-2 cursor-pointer active:scale-95"
                     >
                       <FolderOpen className="w-4 h-4" />
-                      <span>📂 Dosya (File)</span>
+                      <span>{t("board_file_btn", "Dosya")}</span>
                     </button>
                     <button
                       type="button"
