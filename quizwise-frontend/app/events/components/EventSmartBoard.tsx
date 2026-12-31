@@ -12,6 +12,7 @@ import {
 import { RoomEvent, Track } from "livekit-client";
 import {
   FileUp,
+  Hand,
   Pencil,
   Highlighter,
   Eraser,
@@ -69,7 +70,7 @@ export interface EventSmartBoardProps {
   onNotify?: (msg: string) => void;
 }
 
-type BoardTool = "pen" | "highlighter" | "eraser" | "text" | "laser";
+type BoardTool = "pan" | "pen" | "highlighter" | "eraser" | "text" | "laser";
 
 interface BoardStroke {
   tool: "pen" | "highlighter" | "eraser";
@@ -188,7 +189,23 @@ export default function EventSmartBoard({
 
   // Viewport & Stage referansları (gerçek zoom boyutlandırma ve kaydırma için)
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const docScrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const [isPanning, setIsPanning] = useState<boolean>(false);
+  const panStartRef = useRef<{
+    startX: number;
+    startY: number;
+    startScrollLeft: number;
+    startScrollTop: number;
+    targetEl: HTMLDivElement | null;
+  }>({
+    startX: 0,
+    startY: 0,
+    startScrollLeft: 0,
+    startScrollTop: 0,
+    targetEl: null,
+  });
+  const lastViewportSendRef = useRef<number>(0);
   const lastLoadedBoardPdfUrlRef = useRef<string>("");
   const lastProcessedPdfUrlRef = useRef<string>("");
   const lastLoadedBoardPdfVersionRef = useRef<string>("");
@@ -718,6 +735,20 @@ export default function EventSmartBoard({
             String(msg.color || "#ff1744"),
             Boolean(msg.ping)
           );
+        } else if (msg.type === "EVENT_BOARD_VIEWPORT") {
+          if (myIdentity && remoteSender && remoteSender === myIdentity) return;
+          const vp = viewportRef.current;
+          if (!vp) return;
+          const ratioX = typeof msg.scrollRatioX === "number" ? msg.scrollRatioX : null;
+          const ratioY = typeof msg.scrollRatioY === "number" ? msg.scrollRatioY : null;
+          if (ratioX !== null && Number.isFinite(ratioX)) {
+            const maxX = Math.max(0, vp.scrollWidth - vp.clientWidth);
+            vp.scrollLeft = Math.max(0, Math.min(maxX, ratioX * maxX));
+          }
+          if (ratioY !== null && Number.isFinite(ratioY)) {
+            const maxY = Math.max(0, vp.scrollHeight - vp.clientHeight);
+            vp.scrollTop = Math.max(0, Math.min(maxY, ratioY * maxY));
+          }
         } else if (msg.type === "EVENT_BOARD_DRAW_PERM") {
           const allowed = Boolean(msg.allowed);
           setAllowParticipantDraw(allowed);
@@ -897,8 +928,88 @@ export default function EventSmartBoard({
     return { x, y };
   };
 
+  const emitBoardViewport = useCallback(() => {
+    if (!isHost) return;
+    const now = Date.now();
+    if (now - lastViewportSendRef.current < 80) return;
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const maxX = Math.max(1, vp.scrollWidth - vp.clientWidth);
+    const maxY = Math.max(1, vp.scrollHeight - vp.clientHeight);
+    const scrollRatioX = Math.max(0, Math.min(1, vp.scrollLeft / maxX));
+    const scrollRatioY = Math.max(0, Math.min(1, vp.scrollTop / maxY));
+    lastViewportSendRef.current = now;
+    void publishBoardData(
+      {
+        type: "EVENT_BOARD_VIEWPORT",
+        senderId: localParticipant?.identity || undefined,
+        scrollRatioX,
+        scrollRatioY,
+      },
+      false
+    );
+  }, [isHost, localParticipant?.identity, publishBoardData]);
+
+  // El / Pan aracı ile sürükleyerek kaydırma (Drag-to-Scroll)
+  const handlePanPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool !== "pan" || isMagnifierActive) return;
+    if ((e.target as HTMLElement).closest("button, input, select, a")) return;
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const docEl = docScrollRef.current;
+    const useDocScroll =
+      Boolean(docEl) &&
+      docEl!.scrollHeight > docEl!.clientHeight + 2 &&
+      vp.scrollHeight <= vp.clientHeight + 2 &&
+      vp.scrollWidth <= vp.clientWidth + 2;
+    const targetEl = useDocScroll ? docEl : vp;
+    if (!targetEl) return;
+
+    setIsPanning(true);
+    panStartRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startScrollLeft: targetEl.scrollLeft,
+      startScrollTop: targetEl.scrollTop,
+      targetEl,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePanPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPanning || activeTool !== "pan" || isMagnifierActive) return;
+    const targetEl = panStartRef.current.targetEl || viewportRef.current;
+    if (!targetEl) return;
+    e.preventDefault();
+    targetEl.scrollLeft = panStartRef.current.startScrollLeft - (e.clientX - panStartRef.current.startX);
+    targetEl.scrollTop = panStartRef.current.startScrollTop - (e.clientY - panStartRef.current.startY);
+    if (targetEl === viewportRef.current) {
+      emitBoardViewport();
+    }
+  };
+
+  const handlePanPointerUp = () => {
+    if (isPanning) {
+      setIsPanning(false);
+      emitBoardViewport();
+    }
+  };
+
+  useEffect(() => {
+    if (!isPanning) return;
+    const onWinUp = () => setIsPanning(false);
+    window.addEventListener("pointerup", onWinUp);
+    window.addEventListener("pointercancel", onWinUp);
+    return () => {
+      window.removeEventListener("pointerup", onWinUp);
+      window.removeEventListener("pointercancel", onWinUp);
+    };
+  }, [isPanning]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!canDraw || isMagnifierActive) return;
+    if (!canDraw || isMagnifierActive || activeTool === "pan") return;
     const pt = getNormalizedPoint(e);
 
     if (activeTool === "laser") {
@@ -939,7 +1050,7 @@ export default function EventSmartBoard({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!canDraw || isMagnifierActive) return;
+    if (!canDraw || isMagnifierActive || activeTool === "pan") return;
     const pt = getNormalizedPoint(e);
 
     if (activeTool === "laser") {
@@ -1038,6 +1149,24 @@ export default function EventSmartBoard({
                     : "bg-white border-slate-300"
                 }`}
               >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTool("pan");
+                    setIsMagnifierActive(false);
+                  }}
+                  title={t("ev_board_tool_pan", "El Aracı / Dokümanı Kaydır (Pan)")}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                    activeTool === "pan"
+                      ? "bg-sky-600 text-white shadow-sm shadow-sky-600/30"
+                      : isDark || isBoardFullscreen
+                      ? "text-slate-400 hover:text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Hand className="w-3.5 h-3.5" />
+                  <span className="hidden 2xl:inline">{t("ev_board_tool_pan_short", "El")}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setActiveTool("pen")}
@@ -1312,9 +1441,21 @@ export default function EventSmartBoard({
       {/* ANA TAHTA SAHNESİ: EKRAN PAYLAŞIMI VEYA PDF + ŞEFFAF ÇİZİM TUVALİ */}
       <div
         ref={viewportRef}
+        onScroll={emitBoardViewport}
+        onPointerDown={handlePanPointerDown}
+        onPointerMove={handlePanPointerMove}
+        onPointerUp={handlePanPointerUp}
+        onPointerLeave={handlePanPointerUp}
+        onPointerCancel={handlePanPointerUp}
         className={`relative flex-1 w-full h-full bg-slate-950/90 overflow-auto p-2 flex ${
           zoom > 100 ? "items-start justify-start" : "items-center justify-center"
-        } ${isBoardFullscreen ? "min-h-0" : "min-h-[460px] max-h-[calc(100vh-11rem)]"}`}
+        } ${isBoardFullscreen ? "min-h-0" : "min-h-[460px] max-h-[calc(100vh-11rem)]"} ${
+          activeTool === "pan" && !isMagnifierActive
+            ? isPanning
+              ? "cursor-grabbing select-none"
+              : "cursor-grab select-none"
+            : ""
+        }`}
       >
         {activeScreenTrack && isTrackReference(activeScreenTrack) ? (
           <div className="w-full space-y-2">
@@ -1403,6 +1544,7 @@ export default function EventSmartBoard({
                   </div>
                 ) : isDocOrSheet ? (
                   <div
+                    ref={docScrollRef}
                     key={activeRemotePdfUrl || pdfFilename || "ev-doc"}
                     className="w-full h-full overflow-y-auto overflow-x-hidden bg-white select-none"
                   >
@@ -1466,13 +1608,13 @@ export default function EventSmartBoard({
               className={`absolute inset-0 w-full h-full touch-none ${
                 isMagnifierActive
                   ? "cursor-zoom-in"
-                  : canDraw
-                  ? activeTool === "text"
-                    ? "cursor-text"
-                    : activeTool === "laser"
-                    ? "cursor-none"
-                    : "cursor-crosshair"
-                  : "pointer-events-none"
+                  : !canDraw || activeTool === "pan"
+                  ? "pointer-events-none"
+                  : activeTool === "text"
+                  ? "cursor-text"
+                  : activeTool === "laser"
+                  ? "cursor-none"
+                  : "cursor-crosshair"
               }`}
             />
 
