@@ -4913,10 +4913,10 @@ function SmartBoardConsoleInner({
                   {isLaserPopoverOpen && (
                     <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
                       {[
-                        { color: "#ff1744", label: "Kırmızı Lazer" },
-                        { color: "#10B981", label: "Yeşil Lazer" },
-                        { color: "#3B82F6", label: "Mavi Lazer" },
-                        { color: "#F59E0B", label: "Sarı / Amber Lazer" },
+                        { color: "#ff1744", label: t("brd_laser_red", "Kırmızı Lazer") },
+                        { color: "#10B981", label: t("brd_laser_green", "Yeşil Lazer") },
+                        { color: "#3B82F6", label: t("brd_laser_blue", "Mavi Lazer") },
+                        { color: "#F59E0B", label: t("brd_laser_yellow", "Sarı Lazer") },
                       ].map((c) => (
                         <button
                           key={c.color}
@@ -4960,8 +4960,8 @@ function SmartBoardConsoleInner({
                       }`}
                     title={
                       isMagnifierActive
-                        ? "🔍 Büyüteç Aktif (Kapatmak için tıkla veya Esc)"
-                        : "🔦 Odak Perdesi & 🔍 Büyüteç"
+                        ? t("brd_focus_magnifier_active_tip", "🔍 Büyüteç Aktif (Kapatmak için tıkla veya Esc)")
+                        : t("brd_focus_drawer_tip", "🔦 Odak Perdesi & 🔍 Büyüteç")
                     }
                   >
                     {isMagnifierActive ? (
@@ -4978,7 +4978,7 @@ function SmartBoardConsoleInner({
                   {isFocusPopoverOpen && (
                     <div className="absolute left-13 top-0 z-50 w-56 p-2.5 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-1.5 text-left">
                       <div className="px-1.5 pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                        Gezinme &amp; Odak
+                        {t("brd_focus_drawer_header", "Gezinme & Odak")}
                       </div>
                       <button
                         type="button"
@@ -4993,9 +4993,11 @@ function SmartBoardConsoleInner({
                       >
                         <span className="flex items-center gap-2">
                           <Flashlight className="w-3.5 h-3.5" />
-                          🔦 Odak Perdesi
+                          {t("brd_focus_spotlight_label", "🔦 Odak Perdesi")}
                         </span>
-                        <span className="text-[10px] font-mono">{spotlight.active ? "AÇIK" : "KAPALI"}</span>
+                        <span className="text-[10px] font-mono">
+                          {spotlight.active ? t("brd_state_on", "AÇIK") : t("brd_state_off", "KAPALI")}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -5011,9 +5013,11 @@ function SmartBoardConsoleInner({
                       >
                         <span className="flex items-center gap-2">
                           <Search className="w-3.5 h-3.5" />
-                          🔍 Büyüteç (2x)
+                          {t("brd_focus_magnifier_label", "🔍 Büyüteç (2x)")}
                         </span>
-                        <span className="text-[10px] font-mono">{isMagnifierActive ? "AÇIK" : "KAPALI"}</span>
+                        <span className="text-[10px] font-mono">
+                          {isMagnifierActive ? t("brd_state_on", "AÇIK") : t("brd_state_off", "KAPALI")}
+                        </span>
                       </button>
                     </div>
                   )}
@@ -5118,7 +5122,8 @@ function SmartBoardConsoleInner({
                       ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-md"
                       : "text-slate-400 hover:text-emerald-300 hover:bg-slate-800"
                       }`}
-                    title="🧰 Araçlar: Kelime Gizle, Yapışkan Not, Cetvel"
+                    title={t("board_tool_drawer_tooltip", "🧰 Araçlar: Kelime Gizle, Yapışkan Not, Cetvel")}
+                    aria-label={t("board_tool_drawer_tooltip", "🧰 Araçlar: Kelime Gizle, Yapışkan Not, Cetvel")}
                   >
                     <StickyNote className="w-4 h-4" />
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/80 absolute bottom-1 right-1" />
@@ -5127,7 +5132,7 @@ function SmartBoardConsoleInner({
                   {isToolsPopoverOpen && (
                     <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 w-60 p-3 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-2.5 text-left">
                       <div className="pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                        Yazma &amp; Akıllı Araçlar
+                        {t("brd_tools_drawer_header", "Yazma & Akıllı Araçlar")}
                       </div>
 
                       {/* Tek tıkla Kelime Gizle / Boşluk Doldurma Maskesi (Cloze) */}
@@ -5146,21 +5151,25 @@ function SmartBoardConsoleInner({
                       >
                         <span className="flex items-center gap-1.5">
                           <Eye className="w-3.5 h-3.5 text-indigo-300" />
-                          👁️ Kelime Gizle (Cloze)
+                          {t("brd_tool_cloze_label", "👁️ Kelime Gizle (Cloze)")}
                         </span>
-                        <span className="text-[9px] font-mono">{activeTool === "cloze" ? "ÇİZ" : "SEÇ"}</span>
+                        <span className="text-[9px] font-mono">
+                          {activeTool === "cloze" ? t("brd_state_draw", "ÇİZ") : t("brd_state_select", "SEÇ")}
+                        </span>
                       </button>
 
                       {/* Renkli Yapışkan Notlar */}
                       <div className="space-y-1">
-                        <div className="text-[10px] font-bold text-slate-300">🟨 Yapışkan Not Ekle</div>
+                        <div className="text-[10px] font-bold text-slate-300">
+                          {t("brd_sticky_add_header", "🟨 Yapışkan Not Ekle")}
+                        </div>
                         <div className="grid grid-cols-4 gap-1.5">
                           {(
                             [
-                              { id: "yellow", label: "Sarı", cls: "bg-amber-300 hover:bg-amber-200 text-amber-950" },
-                              { id: "pink", label: "Pembe", cls: "bg-pink-300 hover:bg-pink-200 text-pink-950" },
-                              { id: "blue", label: "Mavi", cls: "bg-sky-300 hover:bg-sky-200 text-sky-950" },
-                              { id: "green", label: "Yeşil", cls: "bg-emerald-300 hover:bg-emerald-200 text-emerald-950" },
+                              { id: "yellow", label: t("brd_sticky_color_yellow", "Sarı"), cls: "bg-amber-300 hover:bg-amber-200 text-amber-950" },
+                              { id: "pink", label: t("brd_sticky_color_pink", "Pembe"), cls: "bg-pink-300 hover:bg-pink-200 text-pink-950" },
+                              { id: "blue", label: t("brd_sticky_color_blue", "Mavi"), cls: "bg-sky-300 hover:bg-sky-200 text-sky-950" },
+                              { id: "green", label: t("brd_sticky_color_green", "Yeşil"), cls: "bg-emerald-300 hover:bg-emerald-200 text-emerald-950" },
                             ] as Array<{ id: StickyNoteColor; label: string; cls: string }>
                           ).map((nc) => (
                             <button
@@ -5171,7 +5180,7 @@ function SmartBoardConsoleInner({
                                 setIsToolsPopoverOpen(false);
                               }}
                               className={`py-1.5 rounded-lg text-[10px] font-black transition active:scale-95 cursor-pointer shadow ${nc.cls}`}
-                              title={`${nc.label} yapışkan not ekle`}
+                              title={t("brd_sticky_add_tip", "{color} yapışkan not ekle", { color: nc.label })}
                             >
                               +
                             </button>
@@ -5194,9 +5203,11 @@ function SmartBoardConsoleInner({
                         >
                           <span className="flex items-center gap-1.5">
                             <Ruler className="w-3.5 h-3.5" />
-                            <span>📏 Sanal Cetvel</span>
+                            <span>{t("brd_tool_ruler_label", "📏 Sanal Cetvel")}</span>
                           </span>
-                          <span className="text-[9px] font-mono">{isRulerOpen ? "AÇIK" : "AÇ"}</span>
+                          <span className="text-[9px] font-mono">
+                            {isRulerOpen ? t("brd_state_on", "AÇIK") : t("brd_state_open", "AÇ")}
+                          </span>
                         </button>
                       </div>
 
@@ -5214,7 +5225,7 @@ function SmartBoardConsoleInner({
                       >
                         <span className="flex items-center gap-1.5">
                           <Bookmark className="w-3.5 h-3.5" />
-                          🔖 Terim Yakalayıcı
+                          {t("brd_tool_term_catcher_label", "🔖 Terim Yakalayıcı")}
                         </span>
                         <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 text-[10px] font-mono">
                           {capturedTerms.length}
@@ -5328,15 +5339,17 @@ function SmartBoardConsoleInner({
 
                       {/* Defter Zeminleri */}
                       <div className="space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400">Defter Zeminleri</div>
+                        <div className="text-[10px] font-bold text-slate-400">
+                          {t("brd_tpl_section_bg", "Defter Zeminleri")}
+                        </div>
                         <div className="grid grid-cols-3 gap-1">
                           {(
                             [
-                              { id: "none", label: "Yok" },
-                              { id: "blank_light", label: "Beyaz" },
-                              { id: "blank_dark", label: "Koyu" },
-                              { id: "grid", label: "Kareli" },
-                              { id: "handwriting", label: "4 Çizgi" },
+                              { id: "none", label: t("brd_bg_none", "Yok") },
+                              { id: "blank_light", label: t("brd_bg_light", "Beyaz") },
+                              { id: "blank_dark", label: t("brd_bg_dark", "Koyu") },
+                              { id: "grid", label: t("brd_bg_grid", "Kareli") },
+                              { id: "handwriting", label: t("brd_bg_handwriting", "4 Çizgi") },
                             ] as Array<{ id: BoardBackgroundType; label: string }>
                           ).map((bg) => (
                             <button
@@ -5359,14 +5372,16 @@ function SmartBoardConsoleInner({
 
                       {/* Diyagram Şablonları */}
                       <div className="space-y-1 pt-1 border-t border-slate-800">
-                        <div className="text-[10px] font-bold text-slate-400">Diyagram Şablonları</div>
+                        <div className="text-[10px] font-bold text-slate-400">
+                          {t("brd_tpl_section_diagram", "Diyagram Şablonları")}
+                        </div>
                         <div className="grid grid-cols-2 gap-1">
                           {(
                             [
-                              { id: "none", label: "Temizle" },
-                              { id: "t_chart", label: "T-Chart (Pros/Cons)" },
-                              { id: "venn", label: "Venn Şeması" },
-                              { id: "timeline", label: "Zaman Çizelgesi" },
+                              { id: "none", label: t("brd_tpl_clear", "Temizle") },
+                              { id: "t_chart", label: t("brd_tpl_tchart", "T-Chart (Pros/Cons)") },
+                              { id: "venn", label: t("brd_tpl_venn", "Venn Şeması") },
+                              { id: "timeline", label: t("brd_tpl_timeline", "Zaman Çizelgesi") },
                             ] as Array<{ id: BoardTemplateType; label: string }>
                           ).map((tpl) => (
                             <button
@@ -6387,10 +6402,10 @@ function SmartBoardConsoleInner({
                 <div className="flex items-center gap-1 pr-0.5">
                   {(
                     [
-                      { color: "#EF4444", label: "Kırmızı Lazer" },
-                      { color: "#10B981", label: "Yeşil Lazer" },
-                      { color: "#3B82F6", label: "Mavi Lazer" },
-                      { color: "#F59E0B", label: "Sarı Lazer" },
+                      { color: "#EF4444", label: t("brd_laser_red", "Kırmızı Lazer") },
+                      { color: "#10B981", label: t("brd_laser_green", "Yeşil Lazer") },
+                      { color: "#3B82F6", label: t("brd_laser_blue", "Mavi Lazer") },
+                      { color: "#F59E0B", label: t("brd_laser_yellow", "Sarı Lazer") },
                     ] as const
                   ).map((c) => {
                     const isSelected =

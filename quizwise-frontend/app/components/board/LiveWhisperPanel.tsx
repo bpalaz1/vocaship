@@ -673,7 +673,7 @@ export default function LiveWhisperPanel({
                 type="button"
                 onClick={() => speakText(word)}
                 className="px-2.5 py-1 rounded-xl bg-emerald-950/60 hover:bg-emerald-800/80 border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 hover:text-white text-xs font-bold font-mono flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
-                title="Telaffuzu Dinlet"
+                title={t("brd_listen_pronunciation", "Telaffuzu Dinlet")}
               >
                 <Check className="w-3 h-3 text-emerald-400 stroke-[3]" />
                 <span>{word}</span>
