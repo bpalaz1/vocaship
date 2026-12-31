@@ -4690,7 +4690,7 @@ function SmartBoardConsoleInner({
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {isTeacher && (
             <>
-              {/* İsteğe Bağlı Öğretmen İzni: Öğrenci Snapshot Aç/Kapat */}
+              {/* İsteğe Bağlı Öğretmen İzni: Öğrenci Tahta Görüntüsü (PNG) Aç/Kapat */}
               <button
                 type="button"
                 onClick={handleToggleStudentSnapshot}
@@ -4701,15 +4701,20 @@ function SmartBoardConsoleInner({
                   }`}
                 title={
                   allowStudentSnapshot
-                    ? t("brd_student_snapshot_on_tip", "Öğrenci Snapshot izni açık (kapatmak için tıklayın)")
-                    : t("brd_student_snapshot_off_tip", "Öğrenci Snapshot izni kapalı (açmak için tıklayın)")
+                    ? t("board_snapshot_tooltip_on", "Öğrenciler ekranda görünen tahta alanını PNG olarak indirebilir. Kapatmak için tıklayın.")
+                    : t("board_snapshot_tooltip_off", "Öğrencilerin tahta görüntüsünü PNG olarak indirme izni kapalı. Açmak için tıklayın.")
+                }
+                aria-label={
+                  allowStudentSnapshot
+                    ? t("board_snapshot_tooltip_on", "Öğrenciler ekranda görünen tahta alanını PNG olarak indirebilir. Kapatmak için tıklayın.")
+                    : t("board_snapshot_tooltip_off", "Öğrencilerin tahta görüntüsünü PNG olarak indirme izni kapalı. Açmak için tıklayın.")
                 }
               >
                 <Camera className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden 2xl:inline">
                   {allowStudentSnapshot
-                    ? t("board_snapshot_on", "Snapshot Açık")
-                    : t("board_snapshot_off", "Snapshot Kapalı")}
+                    ? t("board_snapshot_on", "Öğrenci Görüntü İzni: Açık")
+                    : t("board_snapshot_off", "Öğrenci Görüntü İzni: Kapalı")}
                 </span>
               </button>
 
