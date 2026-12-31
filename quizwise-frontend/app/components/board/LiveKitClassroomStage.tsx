@@ -597,6 +597,34 @@ interface ClassroomChatMessage {
   timestamp: number;
 }
 
+function playChatPing() {
+  try {
+    if (typeof window === "undefined") return;
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(784, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1046.5, ctx.currentTime + 0.06);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.12);
+    osc.onended = () => {
+      try {
+        void ctx.close();
+      } catch {}
+    };
+  } catch {
+    // Autoplay veya ses kısıtlarını sessizce yoksay
+  }
+}
+
 export function TeamsParticipantGallery({
   role,
   raisedHands = {},
@@ -620,9 +648,13 @@ export function TeamsParticipantGallery({
   const [chatMessages, setChatMessages] = useState<ClassroomChatMessage[]>([]);
   const [chatInput, setChatInput] = useState<string>("");
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [chatToast, setChatToast] = useState<ClassroomChatMessage | null>(null);
+  const chatToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const sidebarTabRef = useRef<"participants" | "chat">("participants");
+  const collapsedRef = useRef<boolean>(false);
   sidebarTabRef.current = sidebarTab;
+  collapsedRef.current = collapsed;
   const {
     localIdentity,
     localName,
@@ -639,7 +671,15 @@ export function TeamsParticipantGallery({
     setIsVirtualBgOpen,
   } = useLiveKitBoard();
 
-  // LiveKit DataChannel: Anlık sınıf içi sohbet dinleyicisi ($0 maliyet)
+  useEffect(() => {
+    return () => {
+      if (chatToastTimerRef.current) {
+        clearTimeout(chatToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // LiveKit DataChannel: Anlık sınıf içi sohbet dinleyicisi + toast & ses uyarısı ($0 maliyet)
   useEffect(() => {
     return subscribeBoardData((msg: any, senderIdentity?: string) => {
       if (!msg || msg.type !== "CHAT_MESSAGE") return;
@@ -652,6 +692,8 @@ export function TeamsParticipantGallery({
       const resolvedSender =
         typeof msg.senderIdentity === "string" && msg.senderIdentity
           ? msg.senderIdentity
+          : typeof msg.senderId === "string" && msg.senderId
+          ? msg.senderId
           : senderIdentity;
       const item: ClassroomChatMessage = {
         id: msgId,
@@ -665,12 +707,31 @@ export function TeamsParticipantGallery({
         if (prev.some((m) => m.id === item.id)) return prev;
         return [...prev.slice(-199), item];
       });
-      const isSelf = Boolean(localIdentity && resolvedSender === localIdentity);
-      if (!isSelf && sidebarTabRef.current !== "chat") {
-        setUnreadCount((c) => c + 1);
+      const isFromOther = !(
+        localIdentity &&
+        (resolvedSender === localIdentity || msg.senderId === localIdentity)
+      );
+      if (isFromOther) {
+        const isChatHidden =
+          sidebarTabRef.current !== "chat" || collapsedRef.current || isHorizontal;
+        const isTabHidden = typeof document !== "undefined" && document.hidden;
+        if (isChatHidden || isTabHidden) {
+          playChatPing();
+        }
+        if (isChatHidden) {
+          setUnreadCount((c) => c + 1);
+          setChatToast(item);
+          if (chatToastTimerRef.current) {
+            clearTimeout(chatToastTimerRef.current);
+          }
+          chatToastTimerRef.current = setTimeout(() => {
+            setChatToast(null);
+            chatToastTimerRef.current = null;
+          }, 4000);
+        }
       }
     });
-  }, [subscribeBoardData, localIdentity]);
+  }, [subscribeBoardData, localIdentity, isHorizontal]);
 
   // Sohbet sekmesindeyken yeni mesaj geldiğinde otomatik en alta kaydır
   useEffect(() => {
@@ -682,6 +743,11 @@ export function TeamsParticipantGallery({
   const handleSelectChatTab = () => {
     setSidebarTab("chat");
     setUnreadCount(0);
+    setChatToast(null);
+    if (chatToastTimerRef.current) {
+      clearTimeout(chatToastTimerRef.current);
+      chatToastTimerRef.current = null;
+    }
     if (collapsed) setCollapsed(false);
   };
 
@@ -958,6 +1024,53 @@ export function TeamsParticipantGallery({
         isHorizontal ? "flex-row items-stretch h-full" : "flex-col"
       }`}
     >
+      {/* Tıklanabilir Gelen Mesaj Toast Kartı (Sağ Üst — 4 sn, üst üste yığmaz) */}
+      {chatToast && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleSelectChatTab}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleSelectChatTab();
+            }
+          }}
+          className="fixed top-20 right-4 z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 rounded-2xl bg-slate-900/95 border border-indigo-400/60 ring-2 ring-indigo-500/20 shadow-2xl backdrop-blur-md cursor-pointer hover:bg-slate-800/95 transition animate-in fade-in slide-in-from-top-2 duration-200 text-left"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <MessageSquare className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <span className="text-[11px] font-black text-indigo-200 truncate">
+                {t("board_chat_new_message", "Yeni mesaj")} • {chatToast.senderName}
+              </span>
+              {chatToast.isTeacher && (
+                <span className="px-1 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/50 text-indigo-100 text-[8px] font-black uppercase leading-none shrink-0">
+                  {t("board_chat_teacher_badge", "Eğitmen")}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setChatToast(null);
+                if (chatToastTimerRef.current) {
+                  clearTimeout(chatToastTimerRef.current);
+                  chatToastTimerRef.current = null;
+                }
+              }}
+              className="p-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-700/70 transition cursor-pointer shrink-0"
+              aria-label={t("close", "Kapat")}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-slate-200 truncate">
+            {chatToast.text.slice(0, 60)}
+          </p>
+        </div>
+      )}
       {/* Başlık Barı + 4 Yönlü Yerleşim Seçici */}
       <div
         className={`shrink-0 bg-slate-900/90 flex flex-col justify-center gap-1.5 ${
@@ -1085,7 +1198,7 @@ export function TeamsParticipantGallery({
               <MessageSquare className="w-3 h-3 shrink-0" />
               <span className="truncate">{t("board_tab_chat", "Sohbet")}</span>
               {unreadCount > 0 && sidebarTab !== "chat" && (
-                <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center leading-none shadow">
+                <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center leading-none shadow animate-pulse">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               )}
