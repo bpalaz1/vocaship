@@ -4836,34 +4836,9 @@ function SmartBoardConsoleInner({
             )}
           </button>
 
-          {/* Eğitmen Ders Eylemleri (Sağ sütundan üst çubuğa taşındı — Timer, Material, End Lesson) */}
+          {/* Eğitmen: Dersi Bitir (Timer ve Material sol dikey araç çubuğuna taşındı) */}
           {isTeacher && (
-            <div className="flex items-center gap-1.5 pl-2 ml-0.5 border-l border-slate-700/80 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsTimerOpen((prev) => !prev)}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${isTimerOpen
-                  ? "bg-indigo-600/30 border-indigo-400/70 text-indigo-100 ring-1 ring-indigo-400/40"
-                  : "bg-slate-800 hover:bg-slate-750 border-slate-700 text-slate-200 hover:text-white"
-                  }`}
-                title={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
-                aria-label={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
-              >
-                <Timer className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="hidden xl:inline">{t("brd_timer_btn", "⏱️ Süre")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsSendMaterialOpen(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
-                title={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
-                aria-label={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
-              >
-                <Send className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="hidden xl:inline">{t("brd_mat_btn", "📧 Materyal")}</span>
-              </button>
-
+            <div className="flex items-center pl-2 ml-0.5 border-l border-slate-700/80 shrink-0">
               <button
                 type="button"
                 disabled={isEndingLesson}
@@ -5481,6 +5456,39 @@ function SmartBoardConsoleInner({
                   title={t("brd_tool_clear", "🗑️ Sayfayı Temizle (Öğrenci çizimleri dahil)")}
                 >
                   <Trash2 className="w-4 h-4" />
+                </button>
+
+                {/* Grup 5: Ders Yardımcıları (Süre / Sayaç ve Materyal Gönder) */}
+                <div className="w-7 border-t border-slate-700/80 my-0.5" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAllToolPopovers();
+                    setIsTimerOpen((prev) => !prev);
+                  }}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${isTimerOpen
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                    : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
+                    }`}
+                  title={t("board_timer_btn", "Süre / Sayaç")}
+                  aria-label={t("board_timer_btn", "Süre / Sayaç")}
+                >
+                  <Timer className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAllToolPopovers();
+                    setIsSendMaterialOpen(true);
+                  }}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${isSendMaterialOpen
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                    : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
+                    }`}
+                  title={t("board_material_btn", "Materyal Gönder")}
+                  aria-label={t("board_material_btn", "Materyal Gönder")}
+                >
+                  <Send className="w-4 h-4" />
                 </button>
               </div>
             )}
