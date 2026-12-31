@@ -657,6 +657,7 @@ function SmartBoardConsoleInner({
   const [isFocusPopoverOpen, setIsFocusPopoverOpen] = useState(false);
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState(false);
   const [isTemplatePopoverOpen, setIsTemplatePopoverOpen] = useState(false);
+  const templatePopoverRef = useRef<HTMLDivElement | null>(null);
   const [lastShapeTool, setLastShapeTool] = useState<"line" | "circle" | "rect" | "arrow">("rect");
 
   // 5a. Hafif Akıllı Tahta Araçları & Sayfa Bazlı Katman Haritası
@@ -711,6 +712,21 @@ function SmartBoardConsoleInner({
     setIsToolsPopoverOpen(false);
     setIsTemplatePopoverOpen(false);
   }, []);
+
+  // Dışarı tıklandığında Zemin / Şablon popover'ını otomatik kapat
+  useEffect(() => {
+    if (!isTemplatePopoverOpen) return;
+    const handleOutsideClick = (e: PointerEvent) => {
+      if (
+        templatePopoverRef.current &&
+        !templatePopoverRef.current.contains(e.target as Node)
+      ) {
+        setIsTemplatePopoverOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handleOutsideClick);
+    return () => document.removeEventListener("pointerdown", handleOutsideClick);
+  }, [isTemplatePopoverOpen]);
   const [incomingMaterial, setIncomingMaterial] = useState<SharedMaterialPayload | null>(null);
   const [incomingDeck, setIncomingDeck] = useState<SharedDeckPayload | null>(null);
   const [isCloningIncomingDeck, setIsCloningIncomingDeck] = useState(false);
@@ -5241,7 +5257,7 @@ function SmartBoardConsoleInner({
                 </div>
 
                 {/* Grup 3 Akıllı Çekmece: Defter Zeminleri & Diyagram Şablonları */}
-                <div className="relative">
+                <div ref={templatePopoverRef} className="relative">
                   <button
                     type="button"
                     onClick={() => {
@@ -5253,17 +5269,18 @@ function SmartBoardConsoleInner({
                       ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                       : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                       }`}
-                    title="📐 Zeminler & Diyagram Şablonları"
+                    title={t("brd_bg_template_title", "Zemin / Şablon")}
+                    aria-label={t("brd_bg_template_title", "Zemin / Şablon")}
                   >
                     <LayoutGrid className="w-4 h-4" />
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-400/90 absolute bottom-1 right-1" />
                   </button>
 
                   {isTemplatePopoverOpen && (
-                    <div className="absolute left-13 bottom-0 translate-y-16 z-50 w-72 max-h-[75vh] overflow-y-auto p-3 rounded-2xl bg-slate-900/96 border border-slate-700 shadow-2xl backdrop-blur-md space-y-3 text-left">
+                    <div className="absolute left-13 bottom-0 translate-y-16 z-50 w-72 max-h-[75vh] overflow-y-auto p-3 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md space-y-3 text-left">
                       <div className="pb-1 border-b border-slate-800">
                         <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
-                          📐 Zemin &amp; Şablonlar
+                          📐 {t("brd_bg_template_title", "Zemin / Şablon")}
                         </span>
                       </div>
 
@@ -5283,7 +5300,10 @@ function SmartBoardConsoleInner({
                             <button
                               key={bg.id}
                               type="button"
-                              onClick={() => handleSelectBackground(bg.id)}
+                              onClick={() => {
+                                handleSelectBackground(bg.id);
+                                setIsTemplatePopoverOpen(false);
+                              }}
                               className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${boardBackground === bg.id
                                 ? "bg-indigo-600 border-indigo-400 text-white"
                                 : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
@@ -5310,7 +5330,10 @@ function SmartBoardConsoleInner({
                             <button
                               key={tpl.id}
                               type="button"
-                              onClick={() => handleSelectTemplate(tpl.id)}
+                              onClick={() => {
+                                handleSelectTemplate(tpl.id);
+                                setIsTemplatePopoverOpen(false);
+                              }}
                               className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition cursor-pointer truncate ${boardTemplate === tpl.id
                                 ? "bg-emerald-600 border-emerald-400 text-white"
                                 : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
@@ -6000,17 +6023,6 @@ function SmartBoardConsoleInner({
                     >
                       <MonitorUp className="w-4 h-4 text-emerald-400" />
                       <span>{t("brd_share_screen", "Ekranı Paylaş")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsWhiteboardOpen(true);
-                        if (boardBackground === "none") handleSelectBackground("blank_light");
-                      }}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95"
-                    >
-                      <LayoutGrid className="w-4 h-4" />
-                      <span>📐 Boş Tahta / Şablon</span>
                     </button>
                   </div>
                 )}
