@@ -20,6 +20,7 @@ import {
   Clock,
   Star,
   Users,
+  MessageSquare,
   Lock,
   Copy,
   Check,
@@ -58,6 +59,11 @@ import EventCompletionModal from "../components/EventCompletionModal";
 import EventSmartBoard from "../components/EventSmartBoard";
 import { useVirtualBackground } from "../../components/board/useVirtualBackground";
 import { VirtualBackgroundModal } from "../../components/board/VirtualBackgroundModal";
+import {
+  LiveRoomChatPanel,
+  playChatPing,
+  type LiveRoomChatMessage,
+} from "../../components/board/LiveRoomChatPanel";
 import {
   useVideoDockPosition,
   getDockContainerFlexClass,
@@ -221,6 +227,18 @@ function ClubLiveStage({
   const [isVirtualBgOpen, setIsVirtualBgOpen] = useState(false);
   const [showEndSessionModal, setShowEndSessionModal] = useState(false);
   const eventEndedHandledRef = useRef(false);
+
+  // Canlı Sohbet (LiveKit DataChannel) durumları
+  const [activeRightTab, setActiveRightTab] = useState<"participants" | "chat">("participants");
+  const [chatMessages, setChatMessages] = useState<LiveRoomChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [chatToast, setChatToast] = useState<{ senderName: string; text: string; isHost: boolean } | null>(null);
+  const activeRightTabRef = useRef<"participants" | "chat">("participants");
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isVideoPanelCollapsedRef = useRef(false);
+  activeRightTabRef.current = activeRightTab;
   const {
     effectiveDockPosition: videoDockPosition,
     setDockPosition: setVideoDockPosition,
@@ -233,6 +251,33 @@ function ClubLiveStage({
     isVideoPanelCollapsed,
     toggleVideoPanelCollapsed,
   } = useVideoDockPosition("right");
+  isVideoPanelCollapsedRef.current = isVideoPanelCollapsed;
+
+  useEffect(() => {
+    if (activeRightTab === "chat" && !isVideoPanelCollapsed) {
+      setUnreadCount(0);
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [chatMessages.length, activeRightTab, isVideoPanelCollapsed]);
+
+  useEffect(() => {
+    return () => {
+      if (chatToastTimerRef.current) clearTimeout(chatToastTimerRef.current);
+    };
+  }, []);
+
+  const openChatFromToast = useCallback(() => {
+    setActiveRightTab("chat");
+    setUnreadCount(0);
+    setChatToast(null);
+    if (isVideoPanelCollapsed) {
+      toggleVideoPanelCollapsed();
+    }
+    if (chatToastTimerRef.current) {
+      clearTimeout(chatToastTimerRef.current);
+      chatToastTimerRef.current = null;
+    }
+  }, [isVideoPanelCollapsed, toggleVideoPanelCollapsed]);
 
   const virtualBg = useVirtualBackground({
     room,
@@ -329,11 +374,44 @@ function ClubLiveStage({
   // DataChannel dinleyicisi: soru senkronizasyonu & organizatör moderasyon komutları (mute / kick)
   useEffect(() => {
     if (!room) return;
-    const handleData = (payload: Uint8Array) => {
+    const handleData = (payload: Uint8Array, participant?: { identity?: string }) => {
       try {
         const text = new TextDecoder().decode(payload);
         const msg = JSON.parse(text);
         if (!msg || typeof msg !== "object") return;
+
+        if (msg.type === "CHAT_MESSAGE") {
+          const msgText = String(msg.text || "").trim();
+          if (!msgText) return;
+          const myId = String(localParticipant?.identity || userId || "");
+          const senderId = String(msg.senderId || msg.senderIdentity || participant?.identity || "");
+          const senderName = String(msg.senderName || t("ev_room_participant", "Katılımcı"));
+          const msgIsHost = Boolean(msg.isHost || msg.isTeacher);
+          const item: LiveRoomChatMessage = {
+            id: String(msg.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+            senderId,
+            senderName,
+            isHost: msgIsHost,
+            text: msgText,
+            timestamp: typeof msg.timestamp === "number" ? msg.timestamp : Date.now(),
+          };
+          setChatMessages((prev) => (prev.some((m) => m.id === item.id) ? prev : [...prev, item]));
+          const isFromOther = !myId || senderId !== myId;
+          if (isFromOther && (activeRightTabRef.current !== "chat" || isVideoPanelCollapsedRef.current)) {
+            playChatPing();
+            setUnreadCount((c) => c + 1);
+            setChatToast({
+              senderName,
+              text: msgText.slice(0, 60),
+              isHost: msgIsHost,
+            });
+            if (chatToastTimerRef.current) clearTimeout(chatToastTimerRef.current);
+            chatToastTimerRef.current = setTimeout(() => {
+              setChatToast(null);
+            }, 4000);
+          }
+          return;
+        }
 
         if (msg.type === "PROMPT_INDEX" && typeof msg.index === "number") {
           setPromptIndex(Math.max(0, Math.min(Math.max(0, prompts.length - 1), msg.index)));
@@ -634,6 +712,26 @@ function ClubLiveStage({
       void publishRoomCommand({ type: "PROMPT_INDEX", index: clamped });
     }
   };
+
+  const handleSendChat = useCallback(() => {
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+    const myId = String(localParticipant?.identity || userId || "");
+    const myName = String(
+      localParticipant?.name || userName || t("ev_room_participant", "Katılımcı")
+    );
+    const msg: LiveRoomChatMessage = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      senderId: myId,
+      senderName: myName,
+      isHost,
+      text: trimmed,
+      timestamp: Date.now(),
+    };
+    setChatMessages((prev) => [...prev, msg]);
+    setChatInput("");
+    void publishRoomCommand({ type: "CHAT_MESSAGE", ...msg });
+  }, [chatInput, localParticipant, userId, userName, isHost, publishRoomCommand, t]);
 
   const handleToggleMic = async () => {
     if (!canPublish) return;
@@ -1076,6 +1174,28 @@ function ClubLiveStage({
         </div>
       ) : null}
 
+      {/* TIKLANABİLİR CANLI SOHBET TOAST BİLDİRİMİ (Tam ekran tahtanın üzerinde z-[70]) */}
+      {chatToast && (
+        <button
+          type="button"
+          onClick={openChatFromToast}
+          className="fixed top-20 right-4 z-[70] w-72 max-w-[calc(100vw-2rem)] p-3 rounded-2xl bg-slate-900/95 border border-indigo-400/60 ring-2 ring-indigo-500/20 shadow-2xl backdrop-blur-md cursor-pointer hover:bg-slate-800/95 transition animate-in fade-in slide-in-from-top-2 duration-200 text-left"
+        >
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <MessageSquare className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+            <span className="text-[11px] font-bold text-indigo-200 truncate">
+              {t("board_chat_new_message", "Yeni mesaj")} • {chatToast.senderName}
+            </span>
+            {chatToast.isHost && (
+              <span className="px-1 py-0.5 rounded bg-indigo-500/30 text-indigo-200 text-[8px] font-bold uppercase leading-none shrink-0">
+                {t("board_chat_teacher_badge", "Eğitmen")}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-200 truncate">{chatToast.text}</p>
+        </button>
+      )}
+
       {/* BİLDİRİM TOAST */}
       {roomToast && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
@@ -1439,21 +1559,73 @@ function ClubLiveStage({
           }
           className={`${
             isVideoPanelCollapsed ? "hidden" : "flex"
-          } shrink-0 flex-col gap-2.5 min-w-0 min-h-0 ${
+          } shrink-0 flex-col gap-2.5 min-w-0 min-h-0 h-full ${
             isVideoDockHorizontal
               ? "w-full overflow-hidden"
               : "max-h-[calc(100vh-8rem)] overflow-hidden"
           }`}
         >
           <div
-            className={`rounded-3xl border shrink-0 ${
+            className={`rounded-3xl border flex flex-col overflow-hidden ${
               isVideoDockHorizontal
-                ? "p-2.5 h-full flex flex-col gap-2 overflow-hidden"
-                : "p-3 space-y-2.5"
+                ? "p-2.5 h-full gap-2 shrink-0"
+                : activeRightTab === "chat"
+                ? "p-2.5 flex-1 min-h-0 gap-2"
+                : "p-3 space-y-2.5 shrink-0"
             } ${
               isDark ? "bg-slate-900/90 border-slate-800 shadow-xl" : "bg-[#f8fafc] border-slate-300 shadow-sm"
             }`}
           >
+            {/* Katılımcılar / Sohbet Sekme Çubuğu */}
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-100 border border-slate-300 dark:bg-slate-950/90 dark:border-slate-800 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveRightTab("participants")}
+                className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  activeRightTab === "participants"
+                    ? "bg-white text-indigo-700 shadow-sm dark:bg-slate-800 dark:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {t("board_tab_participants", "Katılımcılar")} ({participants.length})
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRightTab("chat");
+                  setUnreadCount(0);
+                  setChatToast(null);
+                }}
+                className={`relative flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  activeRightTab === "chat"
+                    ? "bg-white text-indigo-700 shadow-sm dark:bg-slate-800 dark:text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t("board_tab_chat", "Sohbet")}</span>
+                {unreadCount > 0 && activeRightTab !== "chat" && (
+                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black leading-none animate-pulse">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {activeRightTab === "chat" ? (
+              <LiveRoomChatPanel
+                messages={chatMessages}
+                localIdentity={String(localParticipant?.identity || userId || "")}
+                input={chatInput}
+                onInputChange={setChatInput}
+                onSend={handleSendChat}
+                chatEndRef={chatEndRef}
+              />
+            ) : (
+              <>
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h2
@@ -1713,6 +1885,8 @@ function ClubLiveStage({
                     })}
                 </div>
               </div>
+            )}
+              </>
             )}
           </div>
 
