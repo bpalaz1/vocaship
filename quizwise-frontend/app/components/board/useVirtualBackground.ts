@@ -134,6 +134,8 @@ export interface UseVirtualBackgroundResult {
   clearError: () => void;
 }
 
+const LOCAL_MEDIAPIPE_WASM_URL = "/mediapipe/wasm";
+const LOCAL_SELFIE_SEGMENTER_MODEL_URL = "/mediapipe/selfie_segmenter.tflite";
 const MEDIAPIPE_WASM_URL =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm";
 const SELFIE_SEGMENTER_MODEL_URL =
@@ -973,30 +975,71 @@ async function getOrCreateImageSegmenter() {
   sharedSegmenterPromise = (async () => {
     const visionModule = await import("@mediapipe/tasks-vision");
     const { FilesetResolver, ImageSegmenter } = visionModule;
-    const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
 
-    let segmenter: MediaPipeImageSegmenter;
-    try {
-      segmenter = (await ImageSegmenter.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: SELFIE_SEGMENTER_MODEL_URL,
-          delegate: "GPU",
-        },
-        runningMode: "VIDEO",
-        outputCategoryMask: false,
-        outputConfidenceMasks: true,
-      })) as unknown as MediaPipeImageSegmenter;
-    } catch {
-      // Fallback to CPU delegate when WebGL2/GPU delegate is unavailable
-      segmenter = (await ImageSegmenter.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: SELFIE_SEGMENTER_MODEL_URL,
-          delegate: "CPU",
-        },
-        runningMode: "VIDEO",
-        outputCategoryMask: false,
-        outputConfidenceMasks: true,
-      })) as unknown as MediaPipeImageSegmenter;
+    const sources = [
+      {
+        name: "local",
+        wasmUrl: LOCAL_MEDIAPIPE_WASM_URL,
+        modelUrl: LOCAL_SELFIE_SEGMENTER_MODEL_URL,
+      },
+      {
+        name: "cdn",
+        wasmUrl: MEDIAPIPE_WASM_URL,
+        modelUrl: SELFIE_SEGMENTER_MODEL_URL,
+      },
+    ];
+
+    let segmenter: MediaPipeImageSegmenter | null = null;
+    let lastError: unknown = null;
+
+    for (const src of sources) {
+      let vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
+      try {
+        vision = await FilesetResolver.forVisionTasks(src.wasmUrl);
+      } catch (wasmErr) {
+        lastError = wasmErr;
+        console.warn(`[VirtualBG init error] WASM load failed (${src.name}):`, wasmErr);
+        continue;
+      }
+
+      try {
+        segmenter = (await ImageSegmenter.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: src.modelUrl,
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          outputCategoryMask: false,
+          outputConfidenceMasks: true,
+        })) as unknown as MediaPipeImageSegmenter;
+        break;
+      } catch (gpuErr) {
+        lastError = gpuErr;
+        console.warn(
+          `[VirtualBG init warning] GPU delegate failed (${src.name}), falling back to CPU:`,
+          gpuErr
+        );
+      }
+
+      try {
+        segmenter = (await ImageSegmenter.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: src.modelUrl,
+            delegate: "CPU",
+          },
+          runningMode: "VIDEO",
+          outputCategoryMask: false,
+          outputConfidenceMasks: true,
+        })) as unknown as MediaPipeImageSegmenter;
+        break;
+      } catch (cpuErr) {
+        lastError = cpuErr;
+        console.warn(`[VirtualBG init error] CPU delegate failed (${src.name}):`, cpuErr);
+      }
+    }
+
+    if (!segmenter) {
+      throw lastError || new Error("ImageSegmenter could not be initialized.");
     }
 
     let personMaskIndex = 1;
@@ -1635,7 +1678,7 @@ export function useVirtualBackground({
         processorRef.current = processor;
         attachedTrackSidRef.current = trackSid;
       } catch (err: any) {
-        console.warn("[VirtualBackground] Başlatma hatası:", err);
+        console.warn("[VirtualBG init error]", err);
         if (!cancelled) {
           setError(
             "Sanal arka plan AI modeli başlatılamadı (WebGL/CDN kısıtı). Orijinal kamera akışı kesintisiz devam ediyor."
