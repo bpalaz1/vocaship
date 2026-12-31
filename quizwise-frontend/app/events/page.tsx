@@ -1366,44 +1366,103 @@ export default function EventsDiscoverPage() {
           /* YÖNETTİĞİM KULÜPLER SEKMESİ                                       */
           /* ================================================================= */
           <section className="space-y-4 animate-in fade-in duration-200">
-            {/* Organizatör Puan Durumu Şeridi (5 oy eşiği / Bayesyen ortalama) */}
+            {/* Organizatör İtibarı Özet Kartı (5 oy eşiği + Süper Organizatör ilerleme çubuğu) */}
             {currentUserId && (() => {
               const hostSample = managedHostEvents[0];
-              const hostAvg = Number(hostSample?.host_rating || 0);
-              const hostCount = Math.max(0, Number(hostSample?.host_rating_count || 0));
+              const rawAvg = Number(hostSample?.host_rating);
+              const hostAvg = Number.isFinite(rawAvg) && rawAvg > 0 ? rawAvg : 0;
+              const rawCount = Number(hostSample?.host_rating_count);
+              const hostCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
               const isNewHost = hostCount < 5;
+              const isSuperHost = hostCount >= 20 && hostAvg >= 4.7;
+              const remainingToStar = Math.max(0, 5 - hostCount);
+              const remainingToSuper = Math.max(0, 20 - hostCount);
+              const progressPct = isNewHost
+                ? Math.min(100, Math.round((hostCount / 5) * 100))
+                : isSuperHost
+                ? 100
+                : Math.min(100, Math.round((hostCount / 20) * 100));
+
               return (
                 <div
-                  className={`px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-bold ${
+                  className={`p-4 rounded-2xl border space-y-2.5 ${
                     isDark
-                      ? isNewHost
-                        ? "bg-indigo-950/40 border-indigo-500/35 text-indigo-200"
-                        : "bg-amber-950/30 border-amber-500/40 text-amber-200"
+                      ? isSuperHost
+                        ? "bg-amber-950/30 border-amber-400/45 text-amber-100"
+                        : isNewHost
+                        ? "bg-indigo-950/35 border-indigo-400/30 text-indigo-100"
+                        : "bg-emerald-950/25 border-emerald-500/35 text-emerald-100"
+                      : isSuperHost
+                      ? "bg-amber-50 border-amber-300 text-amber-950"
                       : isNewHost
-                      ? "bg-indigo-50 border-indigo-300 text-indigo-900"
-                      : "bg-amber-50 border-amber-300 text-amber-900"
+                      ? "bg-indigo-50 border-indigo-300 text-indigo-950"
+                      : "bg-emerald-50 border-emerald-300 text-emerald-950"
                   }`}
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Crown className="w-4 h-4 shrink-0 text-amber-400" />
-                    <span>
-                      {isNewHost
-                        ? t("events_managed_new_host", "Yeni Ev Sahibi • {count}/5 oy").replace(
-                            "{count}",
-                            String(hostCount)
-                          )
-                        : t(
-                            "events_managed_rated_host",
-                            "⭐ {avg} ({count} değerlendirme)"
-                          )
-                            .replace("{avg}", hostAvg.toFixed(1))
-                            .replace("{count}", String(hostCount))}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-[10px] font-black uppercase tracking-wider opacity-75">
+                        {t("events_host_reputation_title", "Organizatör İtibarı")}
+                      </div>
+                      <div className="text-xs sm:text-sm font-black flex items-center gap-1.5 flex-wrap">
+                        <Crown className="w-4 h-4 shrink-0 text-amber-400" />
+                        <span>
+                          {isSuperHost
+                            ? t(
+                                "events_managed_super_host",
+                                "🏆 {avg} • Süper Organizatör ({count} değerlendirme)"
+                              )
+                                .replace("{avg}", hostAvg.toFixed(1))
+                                .replace("{count}", String(hostCount))
+                            : isNewHost
+                            ? t(
+                                "events_managed_new_host",
+                                "Yeni Ev Sahibi • {count}/5 değerlendirme"
+                              ).replace("{count}", String(hostCount))
+                            : t(
+                                "events_managed_trusted_host",
+                                "⭐ {avg} • Güvenilir Ev Sahibi ({count} değerlendirme)"
+                              )
+                                .replace("{avg}", hostAvg.toFixed(1))
+                                .replace("{count}", String(hostCount))}
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black bg-slate-950/40 border border-white/10 shrink-0">
+                      {isNewHost ? `${hostCount}/5` : isSuperHost ? "20+ ★" : `${hostCount}/20`}
                     </span>
-                  </span>
+                  </div>
+
+                  {/* İlerleme Çubuğu */}
+                  <div className="w-full h-1.5 rounded-full bg-slate-950/40 dark:bg-slate-800/80 overflow-hidden">
+                    <div
+                      style={{ width: `${progressPct}%` }}
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isSuperHost
+                          ? "bg-gradient-to-r from-amber-400 to-yellow-300"
+                          : isNewHost
+                          ? "bg-gradient-to-r from-indigo-500 to-violet-400"
+                          : "bg-gradient-to-r from-emerald-400 to-amber-400"
+                      }`}
+                    />
+                  </div>
+
                   {isNewHost && (
-                    <span className="text-[11px] font-mono opacity-80">
-                      {hostCount}/5
-                    </span>
+                    <p className="text-[11px] opacity-85 leading-snug">
+                      {t(
+                        "events_managed_new_host_hint",
+                        "Vitrinde yıldızınızın açılması için {remaining} geçerli katılımcı oyu kaldı."
+                      ).replace("{remaining}", String(remainingToStar))}
+                    </p>
+                  )}
+                  {!isNewHost && !isSuperHost && (
+                    <p className="text-[11px] opacity-85 leading-snug">
+                      {t(
+                        "events_managed_super_goal",
+                        "Süper Organizatör hedefine {remaining} oy kaldı (20+ oy, 4.7+ puan)."
+                      ).replace("{remaining}", String(remainingToSuper))}
+                    </p>
                   )}
                 </div>
               );

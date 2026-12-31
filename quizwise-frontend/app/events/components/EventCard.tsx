@@ -153,8 +153,10 @@ export default function EventCard({
   const isRoomFull = Boolean(
     event.is_room_full || (isSpeakerFull && listeners >= maxListeners)
   );
-  const ratingVal = Number(event.host_rating || 0);
-  const ratingCount = Math.max(0, Number(event.host_rating_count || 0));
+  const rawRating = Number(event.host_rating);
+  const ratingVal = Number.isFinite(rawRating) && rawRating > 0 ? rawRating : 0;
+  const rawCount = Number(event.host_rating_count);
+  const ratingCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
   const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language, effectiveTimezone);
   const priceLabel = hasActiveTicketOrRegistration
     ? t("event_ticket_active_badge", "✓ Biletin Aktif")
@@ -582,21 +584,21 @@ export default function EventCard({
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
                 isDark
-                  ? "bg-indigo-500/15 border-indigo-400/35 text-indigo-200"
-                  : "bg-indigo-100 border-indigo-300 text-indigo-800"
+                  ? "bg-indigo-500/15 text-indigo-300 border-indigo-400/25"
+                  : "bg-indigo-50 text-indigo-800 border-indigo-300"
               }`}
             >
-              <span>{t("events_new_host_badge", "Yeni")}</span>
+              <span>{t("events_new_host_badge", "✨ Yeni Ev Sahibi")}</span>
             </span>
           ) : (
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[11px] shrink-0 whitespace-nowrap ${
                 isDark
-                  ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
-                  : "bg-amber-100 border-amber-300 text-amber-800"
+                  ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
+                  : "bg-amber-50 text-amber-800 border-amber-300"
               }`}
             >
-              <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+              <Star className="w-3 h-3 fill-amber-500 text-amber-500 shrink-0" />
               <span>
                 {ratingVal.toFixed(1)} ({ratingCount})
               </span>

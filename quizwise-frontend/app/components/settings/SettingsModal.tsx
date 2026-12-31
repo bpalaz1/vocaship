@@ -107,6 +107,38 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [supportEmailCopied, setSupportEmailCopied] = useState(false);
+  const [hostReputation, setHostReputation] = useState<{
+    managedCount: number;
+    avgRating: number;
+    ratingCount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== "profile") return;
+    const uid = String(user?.id || userProfile?.id || "").trim();
+    if (!uid) return;
+    let cancelled = false;
+    fetch(`${API_BASE}/api/v1/events/my-events?user_id=${encodeURIComponent(uid)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (cancelled || !json) return;
+        const evs = Array.isArray(json.events) ? json.events : [];
+        const first = evs[0];
+        const rawAvg = Number(first?.host_rating);
+        const rawCnt = Number(first?.host_rating_count);
+        setHostReputation({
+          managedCount: Math.max(evs.length, Number(json.count || 0)),
+          avgRating: Number.isFinite(rawAvg) && rawAvg > 0 ? rawAvg : 0,
+          ratingCount: Number.isFinite(rawCnt) && rawCnt > 0 ? Math.floor(rawCnt) : 0,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeTab, user?.id, userProfile?.id]);
 
   const handleCopySupportEmail = async () => {
     try {
@@ -902,6 +934,42 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                     </div>
                   )}
                 </div>
+
+                {/* Organizatör İtibarı (yalnızca en az 1 kulüp yönetmiş veya oy almış kullanıcılarda) */}
+                {hostReputation &&
+                  (hostReputation.managedCount >= 1 || hostReputation.ratingCount >= 1) && (
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {t("events_host_reputation_title", "Organizatör İtibarı")}
+                      </span>
+                      {hostReputation.ratingCount >= 20 && hostReputation.avgRating >= 4.7 ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/35 whitespace-nowrap shrink-0">
+                          {t(
+                            "events_managed_super_host",
+                            "🏆 {avg} • Süper Organizatör ({count} değerlendirme)"
+                          )
+                            .replace("{avg}", hostReputation.avgRating.toFixed(1))
+                            .replace("{count}", String(hostReputation.ratingCount))}
+                        </span>
+                      ) : hostReputation.ratingCount >= 5 ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30 whitespace-nowrap shrink-0">
+                          {t(
+                            "events_managed_trusted_host",
+                            "⭐ {avg} • Güvenilir Ev Sahibi ({count} değerlendirme)"
+                          )
+                            .replace("{avg}", hostReputation.avgRating.toFixed(1))
+                            .replace("{count}", String(hostReputation.ratingCount))}
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/25 whitespace-nowrap shrink-0">
+                          {t(
+                            "events_managed_new_host",
+                            "Yeni Ev Sahibi • {count}/5 değerlendirme"
+                          ).replace("{count}", String(hostReputation.ratingCount))}
+                        </span>
+                      )}
+                    </div>
+                  )}
               </div>
             )}
 
