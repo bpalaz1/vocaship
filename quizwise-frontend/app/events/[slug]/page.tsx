@@ -179,6 +179,7 @@ function ClubLiveStage({
   onLeaveRoom,
 }: ClubLiveStageProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const { t } = useLanguage();
   const { isDark } = useAppTheme();
   const room = useRoomContext();
@@ -204,6 +205,8 @@ function ClubLiveStage({
   const [activeSpokenWord, setActiveSpokenWord] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState<"start" | "complete" | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [reportCategory, setReportCategory] = useState<string>("audio_disruption");
+  const [reportTargetUserId, setReportTargetUserId] = useState<string>("");
   const [reportReason, setReportReason] = useState("");
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [roomToast, setRoomToast] = useState<string | null>(null);
@@ -757,25 +760,42 @@ function ClubLiveStage({
     setReportSubmitting(true);
     try {
       const cleanBase = API_BASE.replace(/\/+$/, "");
-      const res = await fetch(`${cleanBase}/api/v1/events/${encodeURIComponent(event.id)}/report`, {
+      const token = getAuthToken();
+      const res = await fetch(`${cleanBase}/api/v1/reports`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
-          user_id: userId,
-          reason: reportReason.trim() || t("ev_report_default_reason", "Uygunsuz içerik veya davranış"),
+          event_id: event.id,
+          reporter_id: userId || user?.id || null,
+          reporter_email: user?.email || null,
+          reported_user_id: reportTargetUserId || null,
+          category: reportCategory,
+          details: reportReason.trim() || null,
         }),
       });
       if (res.ok) {
-        const data = await res.json();
         setReportOpen(false);
         setReportReason("");
-        if (data?.removed_from_discover) {
-          onEventUpdated({ visibility_status: "expired" });
-          showToast(t("ev_room_report_removed", "Şikayetiniz alındı. Etkinlik vitrinden kaldırıldı."));
-        } else {
-          showToast(t("ev_room_report_sent", "Şikayetiniz moderasyon ekibine iletildi."));
-        }
+        setReportTargetUserId("");
+        setReportCategory("audio_disruption");
+        showToast(
+          t(
+            "ev_room_report_received",
+            "Raporunuz incelenmek üzere ekibimize iletildi."
+          )
+        );
+      } else {
+        showToast(
+          t("ev_room_report_error", "Rapor gönderilemedi. Lütfen tekrar deneyin.")
+        );
       }
+    } catch {
+      showToast(
+        t("ev_room_report_error", "Rapor gönderilemedi. Lütfen tekrar deneyin.")
+      );
     } finally {
       setReportSubmitting(false);
     }
@@ -1759,17 +1779,74 @@ function ClubLiveStage({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <textarea
-              rows={3}
-              value={reportReason}
-              onChange={(e) => setReportReason(e.target.value)}
-              placeholder={t("ev_room_report_placeholder", "Şikayet nedeninizi kısaca yazın (spam, uygunsuz davranış vb.)...")}
-              className={`w-full px-3.5 py-2.5 rounded-xl border focus:border-rose-500 text-xs focus:outline-none ${
-                isDark
-                  ? "bg-slate-950 border-slate-800 text-white placeholder-slate-500"
-                  : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400"
-              }`}
-            />
+            <div className="space-y-3">
+              {/* Kategori Seçimi */}
+              <div className="space-y-1">
+                <label className={`text-[11px] font-bold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                  {t("ev_room_report_category_lbl", "Kategori")}
+                </label>
+                <select
+                  value={reportCategory}
+                  onChange={(e) => setReportCategory(e.target.value)}
+                  className={`w-full px-3 py-2 rounded-xl border text-xs font-semibold focus:border-rose-500 focus:outline-none ${
+                    isDark
+                      ? "bg-slate-950 border-slate-800 text-white"
+                      : "bg-slate-50 border-slate-300 text-slate-900"
+                  }`}
+                >
+                  <option value="audio_disruption">{t("ev_report_cat_audio", "Ses / Gürültü Rahatsızlığı")}</option>
+                  <option value="off_topic">{t("ev_report_cat_off_topic", "Konu Dışı Davranış")}</option>
+                  <option value="disrespect">{t("ev_report_cat_disrespect", "Saygısızlık")}</option>
+                  <option value="spam">{t("ev_report_cat_spam", "Spam / Reklam")}</option>
+                  <option value="harassment">{t("ev_report_cat_harassment", "Taciz / Tehdit (Kritik)")}</option>
+                  <option value="inappropriate_media">{t("ev_report_cat_media", "Uygunsuz Medya / Ekran (Kritik)")}</option>
+                  <option value="other">{t("ev_report_cat_other", "Diğer")}</option>
+                </select>
+              </div>
+
+              {/* Opsiyonel Hedef Kişi Seçimi */}
+              <div className="space-y-1">
+                <label className={`text-[11px] font-bold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                  {t("ev_room_report_target_lbl", "İlgili Katılımcı (İsteğe Bağlı)")}
+                </label>
+                <select
+                  value={reportTargetUserId}
+                  onChange={(e) => setReportTargetUserId(e.target.value)}
+                  className={`w-full px-3 py-2 rounded-xl border text-xs font-semibold focus:border-rose-500 focus:outline-none ${
+                    isDark
+                      ? "bg-slate-950 border-slate-800 text-white"
+                      : "bg-slate-50 border-slate-300 text-slate-900"
+                  }`}
+                >
+                  <option value="">{t("ev_room_report_target_general", "Genel / Oda Raporu")}</option>
+                  {participants
+                    .filter((p) => p.identity && p.identity !== userId)
+                    .map((p) => (
+                      <option key={p.identity} value={p.identity}>
+                        {p.name || p.identity}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {/* Kısa Açıklama */}
+              <div className="space-y-1">
+                <label className={`text-[11px] font-bold block ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+                  {t("ev_room_report_details_lbl", "Kısa Açıklama")}
+                </label>
+                <textarea
+                  rows={3}
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value)}
+                  placeholder={t("ev_room_report_placeholder", "Şikayet nedeninizi kısaca yazın (spam, uygunsuz davranış vb.)...")}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border focus:border-rose-500 text-xs focus:outline-none ${
+                    isDark
+                      ? "bg-slate-950 border-slate-800 text-white placeholder-slate-500"
+                      : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400"
+                  }`}
+                />
+              </div>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"

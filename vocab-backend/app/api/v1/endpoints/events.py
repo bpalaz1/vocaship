@@ -1306,6 +1306,21 @@ def register_for_event(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=_BANNED_DETAIL_MESSAGE,
         )
+    if not is_host:
+        try:
+            from app.api.v1.endpoints.reports import get_event_cooldown_remaining_minutes
+
+            cd_min = get_event_cooldown_remaining_minutes(db, payload.user_id)
+            if cd_min > 0:
+                cd_hours = max(1, (cd_min + 59) // 60)
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Canlı etkinliklere katılımınız geçici olarak donduruldu (~{cd_hours} saat kaldı). Kelime ve okuma özelliklerini kullanmaya devam edebilirsiniz.",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
 
     stats_before = fetch_event_attendee_stats(db, event_id)
     max_participants = int(event_row.get("max_participants") or 12)
@@ -1747,6 +1762,21 @@ def create_event_livekit_token(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=_BANNED_DETAIL_MESSAGE,
         )
+    if not is_host:
+        try:
+            from app.api.v1.endpoints.reports import get_event_cooldown_remaining_minutes
+
+            cd_min = get_event_cooldown_remaining_minutes(db, payload.user_id)
+            if cd_min > 0:
+                cd_hours = max(1, (cd_min + 59) // 60)
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Canlı etkinliklere katılımınız geçici olarak donduruldu (~{cd_hours} saat kaldı). Kelime ve okuma özelliklerini kullanmaya devam edebilirsiniz.",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
     max_participants = int(event_row.get("max_participants") or 12)
     event_price = float(event_row.get("price") or 0.0)
     effective_visibility_status = current_status

@@ -23,9 +23,11 @@ import {
   Trash2,
   CheckCircle2,
   Loader2,
+  Flag,
 } from "lucide-react";
 import { API_BASE } from "../config";
 import { useAuth, getAuthToken } from "../context/AuthContext";
+import ModerationReportsTab from "./components/ModerationReportsTab";
 
 const ADMIN_EMAIL = "bpalaz1@gmail.com";
 
@@ -179,6 +181,8 @@ export default function AdminDashboardPage() {
   const [isClearingWarnings, setIsClearingWarnings] = useState(false);
   const [suspendingKey, setSuspendingKey] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string>("");
+  const [adminTab, setAdminTab] = useState<"overview" | "reports">("overview");
+  const [pendingReportsCount, setPendingReportsCount] = useState<number>(0);
 
   const isAuthorizedAdmin = Boolean(
     user?.email && user.email.toLowerCase().trim() === ADMIN_EMAIL
@@ -244,6 +248,20 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!isAuthReady || !isAuthorizedAdmin) return;
     fetchOverview(false);
+    const token = getAuthToken();
+    if (token) {
+      fetch(`${API_BASE}/api/v1/admin/reports`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (j?.summary && typeof j.summary.pending === "number") {
+            setPendingReportsCount(j.summary.pending);
+          }
+        })
+        .catch(() => {});
+    }
     const interval = setInterval(() => {
       fetchOverview(true);
     }, 30000);
@@ -509,6 +527,43 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
+        {/* Üst Sekme Anahtarı: Genel Bakış vs Raporlar & Moderasyon */}
+        <div className="flex flex-wrap items-center gap-2 p-1 rounded-2xl bg-slate-900/90 border border-slate-800 w-fit">
+          <button
+            type="button"
+            onClick={() => setAdminTab("overview")}
+            className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
+              adminTab === "overview"
+                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>Genel Bakış &amp; Güvenlik</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdminTab("reports")}
+            className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition cursor-pointer ${
+              adminTab === "reports"
+                ? "bg-rose-600 text-white shadow-md shadow-rose-600/25"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <Flag className="w-3.5 h-3.5" />
+            <span>Raporlar &amp; Moderasyon</span>
+            {pendingReportsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-black font-mono leading-none">
+                {pendingReportsCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {adminTab === "reports" ? (
+          <ModerationReportsTab onPendingCountChange={setPendingReportsCount} />
+        ) : (
+        <>
         {errorMsg && (
           <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-center gap-2.5">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
@@ -1099,6 +1154,8 @@ export default function AdminDashboardPage() {
             </div>
           </>
         ) : null}
+        </>
+        )}
       </div>
     </div>
   );
