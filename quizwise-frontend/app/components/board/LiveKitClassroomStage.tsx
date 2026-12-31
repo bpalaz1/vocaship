@@ -101,6 +101,7 @@ const DEFAULT_VIRTUAL_BG: UseVirtualBackgroundResult = {
   setMode: () => {},
   selectPreset: () => {},
   setBlendStrength: () => {},
+  applySettings: () => {},
   uploadCustomBackground: async () => ({ ok: false }),
   removeCustomBackground: async () => {},
   clearBackground: () => {},

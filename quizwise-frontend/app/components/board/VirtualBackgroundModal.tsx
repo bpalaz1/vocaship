@@ -6,7 +6,7 @@ import {
   Check,
   Image as ImageIcon,
   Loader2,
-  RefreshCw,
+  Save,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -21,6 +21,7 @@ import {
   VIRTUAL_BG_PRESETS,
   VIRTUAL_BACKGROUND_PRESET_IDS,
   type UseVirtualBackgroundResult,
+  type VirtualBackgroundMode,
   type VirtualBackgroundPresetId,
 } from "./useVirtualBackground";
 
@@ -45,17 +46,45 @@ export function VirtualBackgroundModal({
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"presets" | "custom">("presets");
   const [uploading, setUploading] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
-  const presetPreviews = useMemo<Partial<Record<VirtualBackgroundPresetId, string>>>(() => {
+  // Taslak state'leri: kullanıcı "Kaydet ve Uygula" diyene kadar aktif kamerayı değiştirmez
+  const [draftMode, setDraftMode] = useState<VirtualBackgroundMode>(virtualBg.mode);
+  const [draftPreset, setDraftPreset] = useState<VirtualBackgroundPresetId>(virtualBg.presetId);
+  const [draftStrength, setDraftStrength] = useState<number>(virtualBg.blendStrength);
+  const [draftCustomUrl, setDraftCustomUrl] = useState<string | null>(virtualBg.customImageUrl);
+  const [draftCustomName, setDraftCustomName] = useState<string | null>(virtualBg.customImageName);
+
+  // Modal her açıldığında taslağı mevcut kayıtlı/aktif ayarlardan yükle
+  useEffect(() => {
+    if (!isOpen) return;
+    setDraftMode(virtualBg.mode);
+    setDraftPreset(virtualBg.presetId);
+    setDraftStrength(virtualBg.blendStrength);
+    setDraftCustomUrl(virtualBg.customImageUrl);
+    setDraftCustomName(virtualBg.customImageName);
+    setActiveTab(virtualBg.mode === "custom" ? "custom" : "presets");
+  }, [
+    isOpen,
+    virtualBg.mode,
+    virtualBg.presetId,
+    virtualBg.blendStrength,
+    virtualBg.customImageUrl,
+    virtualBg.customImageName,
+  ]);
+
+  const fallbackPreviews = useMemo<Partial<Record<VirtualBackgroundPresetId, string>>>(() => {
     if (!isOpen) return {};
     const map: Partial<Record<VirtualBackgroundPresetId, string>> = {};
     for (const id of VIRTUAL_BACKGROUND_PRESET_IDS) {
-      map[id] = getPresetPreviewDataUrl(id);
+      if (failedImages[id]) {
+        map[id] = getPresetPreviewDataUrl(id);
+      }
     }
     return map;
-  }, [isOpen]);
+  }, [isOpen, failedImages]);
 
   // Close on Escape key
   useEffect(() => {
@@ -72,23 +101,23 @@ export function VirtualBackgroundModal({
   if (!isOpen) return null;
 
   const {
-    mode,
-    presetId,
-    customImageUrl,
-    customImageName,
-    blendStrength,
+    mode: activeMode,
+    presetId: activePreset,
+    blendStrength: activeStrength,
     isLoadingModel,
     isActive,
     error,
-    setMode,
-    selectPreset,
-    setBlendStrength,
+    applySettings,
     uploadCustomBackground,
     removeCustomBackground,
     clearBackground,
-    cycleBackground,
     clearError,
   } = virtualBg;
+
+  const hasUnsavedChanges =
+    draftMode !== activeMode ||
+    (draftMode === "preset" && draftPreset !== activePreset) ||
+    draftStrength !== activeStrength;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -96,20 +125,50 @@ export function VirtualBackgroundModal({
     if (!file) return;
     setUploading(true);
     try {
-      await uploadCustomBackground(file);
+      const res = await uploadCustomBackground(file, { activate: false });
+      if (res.ok && res.dataUrl) {
+        setDraftCustomUrl(res.dataUrl);
+        setDraftCustomName(res.name || file.name);
+        setDraftMode("custom");
+      }
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleSaveAndApply = () => {
+    applySettings({
+      mode: draftMode,
+      presetId: draftPreset,
+      blendStrength: draftStrength,
+      customImageUrl: draftCustomUrl,
+      customImageName: draftCustomName,
+    });
+    onClose();
+  };
+
+  const handleRemoveBg = () => {
+    setDraftMode("none");
+    clearBackground();
+    onClose();
   };
 
   const triggerFilePicker = () => {
     fileInputRef.current?.click();
   };
 
-  const activeBadge = (
-    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-emerald-500 text-slate-950 text-[9px] font-black tracking-wide uppercase shadow flex items-center gap-0.5">
+  const renderBadge = (isCurrentActive: boolean) => (
+    <span
+      className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wide uppercase shadow flex items-center gap-0.5 ${
+        isCurrentActive
+          ? "bg-emerald-500 text-slate-950"
+          : "bg-indigo-500 text-white"
+      }`}
+    >
       <Check className="w-2.5 h-2.5 stroke-[3]" />
-      {t("vbg_active_badge", "AKTİF")}
+      {isCurrentActive
+        ? t("vbg_active_badge", "AKTİF")
+        : t("vbg_preview_badge", "SEÇİLİ")}
     </span>
   );
 
@@ -129,7 +188,7 @@ export function VirtualBackgroundModal({
         onClick={(e) => e.stopPropagation()}
         className={
           positionClassName ||
-          "fixed top-16 right-3 sm:right-6 z-50 bg-slate-900/95 border border-slate-700/80 backdrop-blur-md rounded-2xl shadow-2xl w-[392px] max-w-[94vw] text-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          "fixed top-16 right-3 sm:right-6 z-50 bg-slate-900/95 border border-slate-700/80 backdrop-blur-md rounded-2xl shadow-2xl w-[400px] max-w-[94vw] text-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         }
       >
         <input
@@ -238,19 +297,27 @@ export function VirtualBackgroundModal({
           {/* Tab Content */}
           {activeTab === "presets" ? (
             <div className="space-y-2.5">
-              {/* 10'lu Hazır Fon Izgarası (Orijinal + Bulanık + 8 Manzara/Ortam) */}
+              {/* 10'lu Hazır Fon Izgarası (Orijinal + Bulanık + 8 Gerçek HD Fotoğraf) */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[320px] overflow-y-auto pr-1">
                 {VIRTUAL_BG_PRESETS.map((opt) => {
                   const isSelected =
                     opt.kind === "none"
-                      ? mode === "none"
+                      ? draftMode === "none"
                       : opt.kind === "blur"
-                      ? mode === "blur"
-                      : mode === "preset" && presetId === opt.id;
+                      ? draftMode === "blur"
+                      : draftMode === "preset" && draftPreset === opt.id;
+                  const isCurrentActive =
+                    opt.kind === "none"
+                      ? activeMode === "none"
+                      : opt.kind === "blur"
+                      ? activeMode === "blur"
+                      : activeMode === "preset" && activePreset === opt.id;
                   const label = t(opt.labelKey, opt.fallbackLabel);
                   const previewUrl =
                     opt.kind === "preset"
-                      ? presetPreviews[opt.id as VirtualBackgroundPresetId]
+                      ? failedImages[opt.id]
+                        ? fallbackPreviews[opt.id as VirtualBackgroundPresetId]
+                        : opt.imagePath
                       : "";
 
                   return (
@@ -258,21 +325,28 @@ export function VirtualBackgroundModal({
                       key={opt.id}
                       type="button"
                       onClick={() => {
-                        if (opt.kind === "none") setMode("none");
-                        else if (opt.kind === "blur") setMode("blur");
-                        else selectPreset(opt.id as VirtualBackgroundPresetId);
+                        if (opt.kind === "none") {
+                          setDraftMode("none");
+                        } else if (opt.kind === "blur") {
+                          setDraftMode("blur");
+                        } else {
+                          setDraftPreset(opt.id as VirtualBackgroundPresetId);
+                          setDraftMode("preset");
+                        }
                       }}
                       title={label}
                       className={`group relative rounded-xl overflow-hidden border transition-all cursor-pointer text-left flex flex-col ${
                         isSelected
-                          ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
+                          ? isCurrentActive
+                            ? "border-emerald-400 ring-2 ring-emerald-400/35 bg-slate-800"
+                            : "border-indigo-400 ring-2 ring-indigo-400/45 bg-slate-800"
                           : "border-slate-700/80 hover:border-indigo-400/60 bg-slate-950/80"
                       }`}
                     >
                       {opt.kind === "none" ? (
                         <div className="relative h-16 w-full bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 flex items-center justify-center">
                           <Camera className="w-5 h-5 text-slate-300 group-hover:scale-110 transition" />
-                          {isSelected && activeBadge}
+                          {isSelected && renderBadge(isCurrentActive)}
                         </div>
                       ) : opt.kind === "blur" ? (
                         <div className="relative h-16 w-full bg-gradient-to-br from-indigo-500/40 via-sky-500/30 to-violet-600/40 flex items-center justify-center overflow-hidden">
@@ -280,7 +354,7 @@ export function VirtualBackgroundModal({
                           <div className="relative z-10 w-8 h-8 rounded-full bg-white/20 border border-white/30 flex items-center justify-center">
                             <Sparkles className="w-4 h-4 text-white" />
                           </div>
-                          {isSelected && activeBadge}
+                          {isSelected && renderBadge(isCurrentActive)}
                         </div>
                       ) : (
                         <div className="relative h-16 w-full bg-slate-800 overflow-hidden">
@@ -289,10 +363,15 @@ export function VirtualBackgroundModal({
                               src={previewUrl}
                               alt={label}
                               loading="lazy"
-                              className="w-full h-full object-cover group-hover:scale-105 transition"
+                              onError={() => {
+                                if (!failedImages[opt.id]) {
+                                  setFailedImages((prev) => ({ ...prev, [opt.id]: true }));
+                                }
+                              }}
+                              className="w-full h-full object-cover brightness-105 contrast-105 group-hover:scale-105 transition"
                             />
                           )}
-                          {isSelected && activeBadge}
+                          {isSelected && renderBadge(isCurrentActive)}
                         </div>
                       )}
                       <div className="px-1.5 py-1.5 bg-slate-900/95 text-[10px] font-bold text-slate-200 truncate text-center">
@@ -304,51 +383,58 @@ export function VirtualBackgroundModal({
               </div>
 
               {/* Kayıtlı Özel Fon Varsa Hızlı Seçim Şeridi */}
-              {customImageUrl && (
+              {draftCustomUrl && (
                 <div
                   className={`flex items-center justify-between gap-2 p-2 rounded-xl border transition ${
-                    mode === "custom"
-                      ? "border-emerald-400 ring-2 ring-emerald-400/30 bg-emerald-950/30"
+                    draftMode === "custom"
+                      ? activeMode === "custom"
+                        ? "border-emerald-400 ring-2 ring-emerald-400/30 bg-emerald-950/30"
+                        : "border-indigo-400 ring-2 ring-indigo-400/35 bg-indigo-950/30"
                       : "border-slate-700/80 bg-slate-950/80"
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() => setMode("custom")}
+                    onClick={() => setDraftMode("custom")}
                     className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                   >
                     <img
-                      src={customImageUrl}
-                      alt={customImageName || t("vbg_preset_custom_saved", "Kendi Fonum")}
-                      className="w-11 h-7 rounded-lg object-cover border border-slate-700 shrink-0"
+                      src={draftCustomUrl}
+                      alt={draftCustomName || t("vbg_preset_custom_saved", "Kendi Fonum")}
+                      className="w-11 h-7 rounded-lg object-cover brightness-105 border border-slate-700 shrink-0"
                     />
                     <div className="min-w-0">
                       <p className="text-[11px] font-bold text-slate-100 truncate">
                         {t("vbg_preset_custom_saved", "Kendi Fonum")}
                       </p>
                       <p className="text-[9px] text-slate-400 truncate">
-                        {customImageName || "custom-bg.jpg"}
+                        {draftCustomName || "custom-bg.jpg"}
                       </p>
                     </div>
                   </button>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {mode === "custom" ? (
-                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-500 text-slate-950 text-[9px] font-black tracking-wide uppercase flex items-center gap-0.5">
-                        <Check className="w-2.5 h-2.5 stroke-[3]" />
-                        {t("vbg_active_badge", "AKTİF")}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setMode("custom")}
-                        className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer transition"
+                    {draftMode === "custom" && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wide uppercase flex items-center gap-0.5 ${
+                          activeMode === "custom"
+                            ? "bg-emerald-500 text-slate-950"
+                            : "bg-indigo-500 text-white"
+                        }`}
                       >
-                        {t("vbg_apply_btn", "Uygula")}
-                      </button>
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        {activeMode === "custom"
+                          ? t("vbg_active_badge", "AKTİF")
+                          : t("vbg_preview_badge", "SEÇİLİ")}
+                      </span>
                     )}
                     <button
                       type="button"
-                      onClick={() => void removeCustomBackground()}
+                      onClick={() => {
+                        setDraftCustomUrl(null);
+                        setDraftCustomName(null);
+                        if (draftMode === "custom") setDraftMode("none");
+                        void removeCustomBackground();
+                      }}
                       className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 cursor-pointer transition"
                       title={t("vbg_delete_custom", "Özel Fonu Sil")}
                     >
@@ -381,43 +467,41 @@ export function VirtualBackgroundModal({
           ) : (
             /* Custom Background Tab */
             <div className="space-y-2.5">
-              {customImageUrl && (
+              {draftCustomUrl && (
                 <div
-                  className={`relative rounded-xl overflow-hidden border ${
-                    mode === "custom"
-                      ? "border-emerald-400 ring-2 ring-emerald-400/35"
+                  onClick={() => setDraftMode("custom")}
+                  className={`relative rounded-xl overflow-hidden border cursor-pointer ${
+                    draftMode === "custom"
+                      ? activeMode === "custom"
+                        ? "border-emerald-400 ring-2 ring-emerald-400/35"
+                        : "border-indigo-400 ring-2 ring-indigo-400/45"
                       : "border-slate-700"
                   }`}
                 >
                   <img
-                    src={customImageUrl}
-                    alt={customImageName || "Custom Background"}
-                    className="w-full h-32 object-cover"
+                    src={draftCustomUrl}
+                    alt={draftCustomName || "Custom Background"}
+                    className="w-full h-32 object-cover brightness-105 contrast-105"
                   />
-                  {mode === "custom" && activeBadge}
+                  {draftMode === "custom" && renderBadge(activeMode === "custom")}
                   <div className="p-2 bg-slate-950/90 flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-slate-300 truncate">
-                      {customImageName || "custom-bg.jpg"}
+                      {draftCustomName || "custom-bg.jpg"}
                     </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {mode !== "custom" && (
-                        <button
-                          type="button"
-                          onClick={() => setMode("custom")}
-                          className="px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-black cursor-pointer transition"
-                        >
-                          {t("vbg_apply_btn", "Uygula")}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void removeCustomBackground()}
-                        className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 cursor-pointer transition"
-                        title={t("vbg_delete_custom", "Özel Fonu Sil")}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDraftCustomUrl(null);
+                        setDraftCustomName(null);
+                        if (draftMode === "custom") setDraftMode("none");
+                        void removeCustomBackground();
+                      }}
+                      className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 cursor-pointer transition"
+                      title={t("vbg_delete_custom", "Özel Fonu Sil")}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
               )}
@@ -434,7 +518,7 @@ export function VirtualBackgroundModal({
                   <Upload className="w-6 h-6 text-indigo-400" />
                 )}
                 <span className="text-xs font-bold text-white">
-                  {customImageUrl
+                  {draftCustomUrl
                     ? t("vbg_replace_custom_btn", "Farklı Bir Görsel Yükle")
                     : t("vbg_upload_custom_btn", "Kendi Arka Planını Yükle")}
                 </span>
@@ -445,14 +529,14 @@ export function VirtualBackgroundModal({
             </div>
           )}
 
-          {/* Blend Strength / Naturalness Slider */}
+          {/* Blend Strength / Naturalness Slider (Draft) */}
           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-bold text-slate-200">
                 {t("vbg_blend_strength", "Arka Plan Doğallığı / Yoğunluk")}
               </span>
               <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 font-mono font-bold text-[10px]">
-                {blendStrength}%
+                {draftStrength}%
               </span>
             </div>
             <input
@@ -460,8 +544,8 @@ export function VirtualBackgroundModal({
               min={0}
               max={100}
               step={1}
-              value={blendStrength}
-              onChange={(e) => setBlendStrength(Number(e.target.value))}
+              value={draftStrength}
+              onChange={(e) => setDraftStrength(Number(e.target.value))}
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
             />
             <div className="flex items-center justify-between text-[9px] text-slate-400 font-semibold">
@@ -470,31 +554,38 @@ export function VirtualBackgroundModal({
             </div>
           </div>
 
-          {/* Bottom Action Buttons */}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Bottom Action Bar: Kaydet ve Uygula + İptal / Kaldır */}
+          <div className="space-y-2 pt-0.5">
             <button
               type="button"
-              onClick={() => {
-                if (activeTab === "custom" && !customImageUrl) {
-                  triggerFilePicker();
-                } else {
-                  cycleBackground();
-                }
-              }}
-              className="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-md shadow-indigo-600/25 active:scale-95"
+              onClick={handleSaveAndApply}
+              className={`w-full py-2.5 px-3 rounded-xl text-white text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer shadow-lg active:scale-95 ${
+                hasUnsavedChanges
+                  ? "bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30 ring-1 ring-emerald-400/50"
+                  : "bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/25"
+              }`}
             >
-              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-              <span>{t("vbg_switch_btn", "Fon Değiştir")}</span>
+              <Save className="w-3.5 h-3.5 shrink-0" />
+              <span>{t("vbg_save_apply_btn", "Kaydet ve Uygula")}</span>
             </button>
-            <button
-              type="button"
-              onClick={clearBackground}
-              disabled={!isActive}
-              className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-200 border border-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
-            >
-              <X className="w-3.5 h-3.5 shrink-0" />
-              <span>{t("vbg_remove_btn", "Arka Planı Kaldır")}</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer active:scale-95"
+              >
+                <span>{t("cancel", "İptal")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRemoveBg}
+                disabled={!isActive && draftMode === "none"}
+                className="py-1.5 px-3 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 disabled:opacity-45 disabled:cursor-not-allowed text-rose-200 border border-rose-500/40 text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer active:scale-95"
+              >
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("vbg_remove_short_btn", "Kaldır")}</span>
+              </button>
+            </div>
           </div>
         </div>
 

@@ -38,56 +38,56 @@ export const VIRTUAL_BG_PRESETS: VirtualBgPresetOption[] = [
     kind: "preset",
     labelKey: "vbg_preset_mountain_lake",
     fallbackLabel: "Dağ & Göl Manzarası",
-    imagePath: "/backgrounds/mountain-lake.webp",
+    imagePath: "/backgrounds/mountain-lake.jpg",
   },
   {
     id: "pine-forest",
     kind: "preset",
     labelKey: "vbg_preset_pine_forest",
     fallbackLabel: "Çam Ormanı",
-    imagePath: "/backgrounds/pine-forest.webp",
+    imagePath: "/backgrounds/pine-forest.jpg",
   },
   {
     id: "sunset-sea",
     kind: "preset",
     labelKey: "vbg_preset_sunset_sea",
     fallbackLabel: "Deniz & Gün Batımı",
-    imagePath: "/backgrounds/sunset-sea.webp",
+    imagePath: "/backgrounds/sunset-sea.jpg",
   },
   {
     id: "autumn-park",
     kind: "preset",
     labelKey: "vbg_preset_autumn_park",
     fallbackLabel: "Sonbahar Parkı",
-    imagePath: "/backgrounds/autumn-park.webp",
+    imagePath: "/backgrounds/autumn-park.jpg",
   },
   {
     id: "snow-peaks",
     kind: "preset",
     labelKey: "vbg_preset_snow_peaks",
     fallbackLabel: "Karlı Zirveler",
-    imagePath: "/backgrounds/snow-peaks.webp",
+    imagePath: "/backgrounds/snow-peaks.jpg",
   },
   {
     id: "library",
     kind: "preset",
     labelKey: "vbg_preset_library",
     fallbackLabel: "Sade Kütüphane",
-    imagePath: "/backgrounds/library.webp",
+    imagePath: "/backgrounds/library.jpg",
   },
   {
     id: "modern-office",
     kind: "preset",
     labelKey: "vbg_preset_modern_office",
     fallbackLabel: "Modern Ofis",
-    imagePath: "/backgrounds/modern-office.webp",
+    imagePath: "/backgrounds/modern-office.jpg",
   },
   {
     id: "minimal-classroom",
     kind: "preset",
     labelKey: "vbg_preset_minimal_classroom",
     fallbackLabel: "Minimal Sınıf",
-    imagePath: "/backgrounds/minimal-classroom.webp",
+    imagePath: "/backgrounds/minimal-classroom.jpg",
   },
 ];
 
@@ -117,7 +117,17 @@ export interface UseVirtualBackgroundResult {
   setMode: (mode: VirtualBackgroundMode) => void;
   selectPreset: (presetId: VirtualBackgroundPresetId) => void;
   setBlendStrength: (value: number) => void;
-  uploadCustomBackground: (file: File) => Promise<{ ok: boolean; error?: string }>;
+  applySettings: (next: {
+    mode: VirtualBackgroundMode;
+    presetId: VirtualBackgroundPresetId;
+    blendStrength: number;
+    customImageUrl?: string | null;
+    customImageName?: string | null;
+  }) => void;
+  uploadCustomBackground: (
+    file: File,
+    options?: { activate?: boolean }
+  ) => Promise<{ ok: boolean; error?: string; dataUrl?: string; name?: string }>;
   removeCustomBackground: () => Promise<void>;
   clearBackground: () => void;
   cycleBackground: () => void;
@@ -133,7 +143,46 @@ const IDB_NAME = "vocaship_virtual_bg_db";
 const IDB_STORE = "backgrounds";
 const IDB_KEY_CUSTOM = "custom_bg_v1";
 const LS_FALLBACK_CUSTOM_KEY = "vocaship_vbg_custom_v1";
+const LS_SETTINGS_KEY = "vocaship_virtual_bg_settings";
 const MAX_CUSTOM_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+interface StoredVirtualBgSettings {
+  mode: VirtualBackgroundMode;
+  presetId: VirtualBackgroundPresetId;
+  blendStrength: number;
+}
+
+function loadSavedBgSettings(): StoredVirtualBgSettings | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LS_SETTINGS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredVirtualBgSettings>;
+    const validModes: VirtualBackgroundMode[] = ["none", "blur", "preset", "custom"];
+    const mode = validModes.includes(parsed.mode as VirtualBackgroundMode)
+      ? (parsed.mode as VirtualBackgroundMode)
+      : "none";
+    const presetId = VIRTUAL_BACKGROUND_PRESET_IDS.includes(
+      parsed.presetId as VirtualBackgroundPresetId
+    )
+      ? (parsed.presetId as VirtualBackgroundPresetId)
+      : "mountain-lake";
+    const blendStrength =
+      typeof parsed.blendStrength === "number" && Number.isFinite(parsed.blendStrength)
+        ? Math.max(0, Math.min(100, Math.round(parsed.blendStrength)))
+        : 65;
+    return { mode, presetId, blendStrength };
+  } catch {
+    return null;
+  }
+}
+
+function saveBgSettings(settings: StoredVirtualBgSettings): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {}
+}
 
 export const VIRTUAL_BACKGROUND_PRESET_IDS: VirtualBackgroundPresetId[] = [
   "mountain-lake",
@@ -317,42 +366,37 @@ export function getOrLazyLoadPresetImage(
     return cached;
   }
 
-  // 1. Anında 1280x720 yüksek çözünürlüklü yerel Canvas sahnesi üretip Map<string, HTMLImageElement> önbelleğine al
-  if (!cached) {
-    try {
-      const c = document.createElement("canvas");
-      c.width = 1280;
-      c.height = 720;
-      const ctx = c.getContext("2d");
-      if (ctx) {
-        drawPresetBackground(ctx, presetId, 1280, 720);
-        const fallbackImg = new Image();
-        fallbackImg.onload = () => onReady?.();
-        fallbackImg.src = c.toDataURL("image/jpeg", 0.9);
-        presetHtmlImageCache.set(presetId, fallbackImg);
-      }
-    } catch {}
-  }
-
-  // 2. İsteğe bağlı olarak public/backgrounds/{presetId}.webp mevcutsa (yalnızca seçildiğinde lazy-load) üzerine yükselt
+  // 1. Öncelik: public/backgrounds/{presetId}.jpg gerçek 1280×720 fotoğrafını doğrudan yükle
   if (!presetExternalAttempted.has(presetId)) {
     presetExternalAttempted.add(presetId);
     const presetMeta = VIRTUAL_BG_PRESETS.find((p) => p.id === presetId);
     if (presetMeta?.imagePath) {
-      fetch(presetMeta.imagePath, { method: "HEAD" })
-        .then((res) => {
-          if (!res.ok) return;
-          const realImg = new Image();
-          realImg.crossOrigin = "anonymous";
-          realImg.onload = () => {
-            if (realImg.naturalWidth > 0) {
-              presetHtmlImageCache.set(presetId, realImg);
-              onReady?.();
-            }
-          };
-          realImg.src = presetMeta.imagePath!;
-        })
-        .catch(() => {});
+      const realImg = new Image();
+      realImg.crossOrigin = "anonymous";
+      realImg.onload = () => {
+        if (realImg.naturalWidth > 0) {
+          presetHtmlImageCache.set(presetId, realImg);
+          onReady?.();
+        }
+      };
+      realImg.onerror = () => {
+        // Kırık/erişilemeyen görsel olursa yerel Canvas fallback devreye girer
+        try {
+          const c = document.createElement("canvas");
+          c.width = 1280;
+          c.height = 720;
+          const ctx = c.getContext("2d");
+          if (ctx) {
+            drawPresetBackground(ctx, presetId, 1280, 720);
+            const fallbackImg = new Image();
+            fallbackImg.onload = () => onReady?.();
+            fallbackImg.src = c.toDataURL("image/jpeg", 0.9);
+            presetHtmlImageCache.set(presetId, fallbackImg);
+          }
+        } catch {}
+      };
+      realImg.src = presetMeta.imagePath;
+      presetHtmlImageCache.set(presetId, realImg);
     }
   }
 
@@ -1459,10 +1503,27 @@ export function useVirtualBackground({
   useEffect(() => {
     setIsSupported(checkBrowserSupport());
     let active = true;
+    const savedSettings = loadSavedBgSettings();
+    if (savedSettings) {
+      setPresetIdState(savedSettings.presetId);
+      setBlendStrengthState(savedSettings.blendStrength);
+      if (savedSettings.mode === "preset") {
+        getOrLazyLoadPresetImage(savedSettings.presetId);
+        setModeState("preset");
+      } else if (savedSettings.mode === "blur") {
+        setModeState("blur");
+      } else if (savedSettings.mode === "custom") {
+        // Özel görsel IndexedDB'den geldikten sonra aktive et
+      }
+    }
     void loadSavedCustomBg().then((saved) => {
-      if (active && saved?.dataUrl) {
+      if (!active) return;
+      if (saved?.dataUrl) {
         setCustomImageUrl(saved.dataUrl);
         setCustomImageName(saved.name || "custom-background.jpg");
+        if (savedSettings?.mode === "custom") {
+          setModeState("custom");
+        }
       }
     });
     return () => {
@@ -1630,48 +1691,105 @@ export function useVirtualBackground({
     setBlendStrengthState(clamped);
   }, []);
 
-  const uploadCustomBackground = useCallback(async (file: File) => {
-    setError(null);
-    const allowed = ["image/png", "image/jpeg", "image/webp"];
-    if (!allowed.includes(file.type)) {
-      const msg = "Lütfen yalnızca PNG, JPG veya WebP görsel yükleyin.";
-      setError(msg);
-      return { ok: false, error: msg };
-    }
-    if (file.size > MAX_CUSTOM_FILE_BYTES) {
-      const msg = "Görsel boyutu en fazla 5 MB olabilir.";
-      setError(msg);
-      return { ok: false, error: msg };
-    }
-
-    try {
-      const dataUrl = await readFileAsCompressedDataUrl(file);
-      setCustomImageUrl(dataUrl);
-      setCustomImageName(file.name);
-      setModeState("custom");
-      await saveCustomBgToStorage({
-        dataUrl,
-        name: file.name,
-        updatedAt: Date.now(),
+  const applySettings = useCallback(
+    (next: {
+      mode: VirtualBackgroundMode;
+      presetId: VirtualBackgroundPresetId;
+      blendStrength: number;
+      customImageUrl?: string | null;
+      customImageName?: string | null;
+    }) => {
+      setError(null);
+      const clampedBlend = Math.max(0, Math.min(100, Math.round(next.blendStrength)));
+      if (next.mode === "preset") {
+        getOrLazyLoadPresetImage(next.presetId);
+      }
+      if (next.customImageUrl !== undefined) {
+        setCustomImageUrl(next.customImageUrl);
+      }
+      if (next.customImageName !== undefined) {
+        setCustomImageName(next.customImageName);
+      }
+      setPresetIdState(next.presetId);
+      setBlendStrengthState(clampedBlend);
+      setModeState(next.mode);
+      saveBgSettings({
+        mode: next.mode,
+        presetId: next.presetId,
+        blendStrength: clampedBlend,
       });
-      return { ok: true };
-    } catch (err: any) {
-      const msg = err?.message || "Görsel yüklenirken bir sorun oluştu.";
-      setError(msg);
-      return { ok: false, error: msg };
-    }
-  }, []);
+    },
+    []
+  );
+
+  const uploadCustomBackground = useCallback(
+    async (file: File, options?: { activate?: boolean }) => {
+      setError(null);
+      const activate = options?.activate !== false;
+      const allowed = ["image/png", "image/jpeg", "image/webp"];
+      if (!allowed.includes(file.type)) {
+        const msg = "Lütfen yalnızca PNG, JPG veya WebP görsel yükleyin.";
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+      if (file.size > MAX_CUSTOM_FILE_BYTES) {
+        const msg = "Görsel boyutu en fazla 5 MB olabilir.";
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+
+      try {
+        const dataUrl = await readFileAsCompressedDataUrl(file);
+        setCustomImageUrl(dataUrl);
+        setCustomImageName(file.name);
+        if (activate) {
+          setModeState("custom");
+          saveBgSettings({
+            mode: "custom",
+            presetId: configRef.current.presetId,
+            blendStrength: configRef.current.blendStrength,
+          });
+        }
+        await saveCustomBgToStorage({
+          dataUrl,
+          name: file.name,
+          updatedAt: Date.now(),
+        });
+        return { ok: true, dataUrl, name: file.name };
+      } catch (err: any) {
+        const msg = err?.message || "Görsel yüklenirken bir sorun oluştu.";
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    []
+  );
 
   const removeCustomBackground = useCallback(async () => {
     setCustomImageUrl(null);
     setCustomImageName(null);
-    setModeState((prev) => (prev === "custom" ? "none" : prev));
+    setModeState((prev) => {
+      const next = prev === "custom" ? "none" : prev;
+      if (next === "none") {
+        saveBgSettings({
+          mode: "none",
+          presetId: configRef.current.presetId,
+          blendStrength: configRef.current.blendStrength,
+        });
+      }
+      return next;
+    });
     await deleteCustomBgFromStorage();
   }, []);
 
   const clearBackground = useCallback(() => {
     setError(null);
     setModeState("none");
+    saveBgSettings({
+      mode: "none",
+      presetId: configRef.current.presetId,
+      blendStrength: configRef.current.blendStrength,
+    });
   }, []);
 
   const cycleBackground = useCallback(() => {
@@ -1715,6 +1833,7 @@ export function useVirtualBackground({
     setMode,
     selectPreset,
     setBlendStrength,
+    applySettings,
     uploadCustomBackground,
     removeCustomBackground,
     clearBackground,
