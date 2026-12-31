@@ -4817,7 +4817,7 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={toggleFullscreen}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 ${isFullscreen
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${isFullscreen
               ? "bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30 ring-1 ring-amber-500/30"
               : "bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border-slate-700"
               }`}
@@ -4825,18 +4825,60 @@ function SmartBoardConsoleInner({
           >
             {isFullscreen ? (
               <>
-                <Minimize2 className="w-3.5 h-3.5 text-amber-300" />
-                <span className="hidden sm:inline">{t("brd_fs_exit", "🗗 Tam Ekrandan Çık")}</span>
-                <span className="sm:hidden">🗗</span>
+                <Minimize2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span className="hidden xl:inline">{t("brd_fs_exit", "🗗 Tam Ekrandan Çık")}</span>
               </>
             ) : (
               <>
-                <Maximize2 className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="hidden sm:inline">{t("brd_fs_enter", "⛶ Tam Ekran")}</span>
-                <span className="sm:hidden">⛶</span>
+                <Maximize2 className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="hidden xl:inline">{t("brd_fs_enter", "⛶ Tam Ekran")}</span>
               </>
             )}
           </button>
+
+          {/* Eğitmen Ders Eylemleri (Sağ sütundan üst çubuğa taşındı — Timer, Material, End Lesson) */}
+          {isTeacher && (
+            <div className="flex items-center gap-1.5 pl-2 ml-0.5 border-l border-slate-700/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsTimerOpen((prev) => !prev)}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95 ${isTimerOpen
+                  ? "bg-indigo-600/30 border-indigo-400/70 text-indigo-100 ring-1 ring-indigo-400/40"
+                  : "bg-slate-800 hover:bg-slate-750 border-slate-700 text-slate-200 hover:text-white"
+                  }`}
+                title={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
+                aria-label={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
+              >
+                <Timer className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="hidden xl:inline">{t("brd_timer_btn", "⏱️ Süre")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsSendMaterialOpen(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-700 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
+                title={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
+                aria-label={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
+              >
+                <Send className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="hidden xl:inline">{t("brd_mat_btn", "📧 Materyal")}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isEndingLesson}
+                onClick={handleCompleteLesson}
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition cursor-pointer whitespace-nowrap shrink-0 active:scale-95"
+                title={t("brd_end_lesson", "⚡ Dersi Bitir")}
+                aria-label={t("brd_end_lesson", "⚡ Dersi Bitir")}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span className="hidden xl:inline">
+                  {isEndingLesson ? t("brd_ending", "Tamamlanıyor...") : t("brd_end_lesson", "⚡ Dersi Bitir")}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -6202,76 +6244,7 @@ function SmartBoardConsoleInner({
               }`
             }`}
         >
-          {/* 1. LESSON ACTIONS (Yalnızca Eğitmen İçin) */}
-          {isTeacher && (
-            <div
-              className={
-                isVideoDockHorizontal
-                  ? "shrink-0 flex flex-col gap-1.5 w-44"
-                  : "space-y-1.5 shrink-0"
-              }
-            >
-              {!isVideoDockHorizontal && (
-                <div className="flex items-center justify-between pb-1 border-b border-slate-800/80">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                    {t("brd_actions_hdr", "Ders İçi Eylemler")}
-                  </span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                    {t("brd_live_console", "Canlı Konsol")}
-                  </span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-1.5">
-                {/* BUTON 1: SÜRE (TIMER) */}
-                <button
-                  type="button"
-                  onClick={() => setIsTimerOpen(true)}
-                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2 text-xs"
-                    } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
-                  title={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
-                >
-                  <Timer className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform shrink-0" />
-                  <span className="truncate">{t("brd_timer_btn", "⏱️ Süre")}</span>
-                </button>
-
-                {/* BUTON 2: 📧 NOT / MATERYAL GÖNDER */}
-                <button
-                  type="button"
-                  onClick={() => setIsSendMaterialOpen(true)}
-                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2 text-xs"
-                    } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
-                  title={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
-                >
-                  <Send className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform shrink-0" />
-                  <span className="truncate">{t("brd_mat_btn", "📧 Materyal")}</span>
-                </button>
-              </div>
-
-              {/* BUTON 3: ⚡ DERSİ BİTİR (END LESSON) */}
-              <button
-                type="button"
-                disabled={isEndingLesson}
-                onClick={handleCompleteLesson}
-                className={`w-full ${isVideoDockHorizontal ? "py-1.5 px-2.5 text-[11px]" : "py-2 px-3 text-xs"
-                  } rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-black flex items-center justify-between shadow-md shadow-emerald-600/20 transition group active:scale-95 cursor-pointer`}
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300 group-hover:rotate-12 transition-transform shrink-0" />
-                  <span className="truncate">
-                    {isEndingLesson ? t("brd_ending", "Tamamlanıyor...") : t("brd_end_lesson", "⚡ Dersi Bitir")}
-                  </span>
-                </div>
-                {!isVideoDockHorizontal && (
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-700/80 text-emerald-100 shrink-0">
-                    {t("brd_archive_lbl", "Arşivle")}
-                  </span>
-                )}
-              </button>
-            </div>
-          )}
-
-          {/* 2. TEK BİRLEŞİK TEAMS KATILIMCI GALERİSİ (4 YÖNLÜ KONUMLANDIRMA DESTEKLİ) */}
+          {/* TEK BİRLEŞİK TEAMS KATILIMCI GALERİSİ & CANLI SOHBET (Tam Yükseklik — 4 Yönlü Yerleşim) */}
           <TeamsParticipantGallery
             role={isTeacher ? "teacher" : "student"}
             raisedHands={raisedHands}
