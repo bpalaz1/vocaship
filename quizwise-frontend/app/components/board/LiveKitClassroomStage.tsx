@@ -43,6 +43,10 @@ import {
   Image as ImageIcon,
   MessageSquare,
   Send,
+  Square,
+  Columns2,
+  Grid3X3,
+  List,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { getAuthToken } from "../../context/AuthContext";
@@ -588,6 +592,9 @@ export interface TeamsParticipantGalleryProps {
   onToggleCollapsePanel?: () => void;
 }
 
+type ParticipantViewMode = "single" | "grid2" | "grid3" | "compact";
+const PARTICIPANT_VIEW_STORAGE_KEY = "vocaship_participant_view_mode";
+
 interface ClassroomChatMessage {
   id: string;
   senderName: string;
@@ -641,8 +648,27 @@ export function TeamsParticipantGallery({
 }: TeamsParticipantGalleryProps) {
   const { t } = useLanguage();
   const isHorizontal = dockPosition === "top" || dockPosition === "bottom";
-  const [viewMode, setViewMode] = useState<"grid" | "speaker">("grid");
+  const [manualViewMode, setManualViewMode] = useState<ParticipantViewMode | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.localStorage.getItem(PARTICIPANT_VIEW_STORAGE_KEY);
+      if (saved === "single" || saved === "grid2" || saved === "grid3" || saved === "compact") {
+        setManualViewMode(saved);
+      }
+    } catch {}
+  }, []);
+
+  const handleSelectParticipantViewMode = useCallback((nextMode: ParticipantViewMode) => {
+    setManualViewMode(nextMode);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(PARTICIPANT_VIEW_STORAGE_KEY, nextMode);
+      } catch {}
+    }
+  }, []);
   const [pinnedIdentity, setPinnedIdentity] = useState<string | null>(null);
   const [sidebarTab, setSidebarTab] = useState<"participants" | "chat">("participants");
   const [chatMessages, setChatMessages] = useState<ClassroomChatMessage[]>([]);
@@ -825,24 +851,17 @@ export function TeamsParticipantGallery({
   );
 
   const visibleGridTracks = useMemo(() => {
-    const rest = pinnedTrack
+    return pinnedTrack
       ? sortedTracks.filter((tr) => tr.participant.identity !== pinnedTrack.participant.identity)
       : sortedTracks;
-    if (viewMode === "speaker") {
-      // Konuşan görünümü: eğitmen + el kaldıranlar + konuşanlar
-      const prioritized = rest.filter(
-        (tr) =>
-          tr.participant.isSpeaking ||
-          isTeacherIdentity(tr.participant, role) ||
-          Boolean(raisedHands[tr.participant.identity])
-      );
-      return prioritized.length > 0 ? prioritized : rest.slice(0, 2);
-    }
-    return rest;
-  }, [sortedTracks, pinnedTrack, viewMode, role, raisedHands]);
+  }, [sortedTracks, pinnedTrack]);
 
   const totalCount = Math.max(1, participants.length || sortedTracks.length);
-  const useTwoColGrid = visibleGridTracks.length >= 4 && viewMode === "grid";
+  const participantViewMode: ParticipantViewMode =
+    manualViewMode ?? (totalCount >= 3 ? "grid2" : "single");
+  const isGrid2 = !isHorizontal && participantViewMode === "grid2";
+  const isGrid3 = !isHorizontal && participantViewMode === "grid3";
+  const isCompactList = !isHorizontal && participantViewMode === "compact";
 
   const renderTile = (
     trackRef: (typeof cameraTracks)[number],
@@ -861,16 +880,112 @@ export function TeamsParticipantGallery({
       !isTeacher && Boolean(allowAllStudentsDraw || allowedStudentIdentities[p.identity]);
     const hasIndividualDraw = !isTeacher && Boolean(allowedStudentIdentities[p.identity]);
 
+    // Kompakt tek satırlı liste görünümü (her katılımcı h-10)
+    if (isCompactList && !isLarge) {
+      return (
+        <div
+          key={`${p.identity}-${trackRef.source}`}
+          className={`group h-10 px-2 rounded-lg bg-slate-950 border flex items-center justify-between gap-2 transition-all ${
+            isRaised
+              ? "ring-2 ring-amber-400 border-amber-400/80"
+              : isSpeaking
+              ? "ring-2 ring-emerald-400 border-emerald-400/70"
+              : isTeacher
+              ? "border-indigo-500/60"
+              : "border-slate-800"
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="w-7 h-7 rounded-full bg-indigo-600/25 border border-indigo-500/40 flex items-center justify-center text-indigo-200 text-[10px] font-black shrink-0">
+              {displayName.slice(0, 2).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex items-center gap-1 flex-1">
+              <span className="text-[11px] font-semibold text-white truncate">
+                {displayName}
+              </span>
+              {isTeacher && (
+                <span className="px-1 py-0.5 rounded bg-indigo-600/90 text-[7px] font-black text-white leading-none shrink-0">
+                  {t("brd_teacher_badge", "EĞİTMEN")}
+                </span>
+              )}
+              {isRaised && <span className="text-[10px] shrink-0">✋</span>}
+              {hasDrawAccess && <span className="text-[10px] shrink-0">✏️</span>}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {role === "teacher" && !isTeacher && onToggleStudentDraw && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleStudentDraw(p.identity);
+                }}
+                className={`p-1 rounded border transition cursor-pointer ${
+                  hasIndividualDraw
+                    ? "bg-emerald-500 border-emerald-300 text-slate-950"
+                    : "bg-slate-900 border-slate-700 text-slate-300 hover:bg-emerald-600 hover:text-white"
+                }`}
+                title={
+                  hasIndividualDraw
+                    ? t("brd_revoke_student_pen", "Bu öğrencinin kalemini geri al")
+                    : t("brd_grant_student_pen", "Bu öğrenciye özel kalem izni ver")
+                }
+              >
+                {hasIndividualDraw ? <Lock className="w-2.5 h-2.5" /> : <PenTool className="w-2.5 h-2.5" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                setPinnedIdentity((prev) => (prev === p.identity ? null : p.identity))
+              }
+              className={`p-1 rounded border border-slate-700 text-white transition cursor-pointer ${
+                isPinned
+                  ? "bg-indigo-600 opacity-100"
+                  : "bg-slate-900 opacity-60 hover:opacity-100 hover:bg-indigo-600"
+              }`}
+              title={isPinned ? t("brd_unpin", "Sabitlemeyi Kaldır") : t("brd_pin_zoom", "Sabitle / Büyüt")}
+            >
+              {isPinned ? <PinOff className="w-2.5 h-2.5" /> : <Pin className="w-2.5 h-2.5" />}
+            </button>
+            {hasVideo ? (
+              <Video className="w-3 h-3 text-emerald-400 shrink-0" />
+            ) : (
+              <VideoOff className="w-3 h-3 text-slate-500 shrink-0" />
+            )}
+            {isMutedAudio ? (
+              <MicOff className="w-3 h-3 text-rose-400 shrink-0" />
+            ) : (
+              <Mic className={`w-3 h-3 shrink-0 ${isSpeaking ? "text-emerald-400" : "text-slate-300"}`} />
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    const tileAspectClass = isHorizontal
+      ? "h-full aspect-video min-w-[136px] shrink-0"
+      : isLarge
+      ? "aspect-video w-full"
+      : isGrid3
+      ? "aspect-square w-full"
+      : isGrid2
+      ? "aspect-[4/3] w-full"
+      : "aspect-video w-full";
+
+    const avatarSizeClass = isLarge
+      ? "w-12 h-12 text-base"
+      : isGrid3
+      ? "w-7 h-7 text-[10px]"
+      : isGrid2
+      ? "w-8 h-8 text-xs"
+      : "w-10 h-10 text-sm";
+
     return (
       <div
         key={`${p.identity}-${trackRef.source}`}
-        className={`group relative rounded-xl overflow-hidden bg-slate-950 border transition-all ${
-          isHorizontal
-            ? "h-full aspect-video min-w-[136px] shrink-0"
-            : isLarge
-            ? "aspect-video w-full"
-            : "aspect-video w-full"
-        } ${
+        className={`group relative rounded-xl overflow-hidden bg-slate-950 border transition-all ${tileAspectClass} ${
           isRaised
             ? "ring-2 ring-amber-400 border-amber-400/80 shadow-lg shadow-amber-500/20"
             : isSpeaking
@@ -886,37 +1001,39 @@ export function TeamsParticipantGallery({
             className={`w-full h-full object-cover ${p.isLocal ? "scale-x-[-1]" : ""}`}
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-slate-900 to-slate-950 p-2">
+          <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-slate-900 to-slate-950 p-1.5">
             <div
-              className={`${
-                isLarge ? "w-12 h-12 text-base" : useTwoColGrid ? "w-8 h-8 text-xs" : "w-10 h-10 text-sm"
-              } rounded-full bg-indigo-600/25 border border-indigo-500/40 flex items-center justify-center text-indigo-200 font-black`}
+              className={`${avatarSizeClass} rounded-full bg-indigo-600/25 border border-indigo-500/40 flex items-center justify-center text-indigo-200 font-black`}
             >
               {displayName.slice(0, 2).toUpperCase()}
             </div>
             <span className="text-[10px] text-slate-400 flex items-center gap-1">
-              <VideoOff className="w-3 h-3 opacity-60" />
-              {!useTwoColGrid && <span>{t("brd_camera_off", "Kamera Kapalı")}</span>}
+              <VideoOff className={`${isGrid3 ? "w-2.5 h-2.5" : "w-3 h-3"} opacity-60`} />
+              {!isGrid2 && !isGrid3 && <span>{t("brd_camera_off", "Kamera Kapalı")}</span>}
             </span>
           </div>
         )}
 
         {/* Üst Sol: Eğitmen Rozeti, El Kaldırma ve Kalem İzni Rozeti */}
         {isTeacher ? (
-          <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-indigo-600/90 text-[9px] font-black text-white tracking-wide shadow">
-            {t("brd_teacher_badge", "EĞİTMEN")}
+          <div
+            className={`absolute ${
+              isGrid3 ? "top-1 left-1 px-1 py-0.5 text-[7px]" : "top-1.5 left-1.5 px-1.5 py-0.5 text-[9px]"
+            } rounded-md bg-indigo-600/90 font-black text-white tracking-wide shadow leading-none`}
+          >
+            {isGrid3 ? t("brd_teacher_badge", "EĞİTMEN").slice(0, 3) : t("brd_teacher_badge", "EĞİTMEN")}
           </div>
         ) : (
           <div className="absolute top-1.5 left-1.5 flex items-center gap-1 flex-wrap max-w-[70%]">
             {isRaised &&
-              (role === "teacher" ? (
+              (role === "teacher" && !isGrid3 ? (
                 <div className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-black tracking-wide shadow-md flex items-center gap-1">
                   <span>✋</span>
-                  <span>{t("brd_wants_to_speak", "Söz İstiyor")}</span>
+                  {!isGrid2 && <span>{t("brd_wants_to_speak", "Söz İstiyor")}</span>}
                 </div>
               ) : (
                 <div
-                  className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black shadow-md"
+                  className="px-1 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-black shadow-md"
                   title={t("brd_raised_hand", "El Kaldırdı")}
                 >
                   ✋
@@ -924,11 +1041,11 @@ export function TeamsParticipantGallery({
               ))}
             {hasDrawAccess && (
               <div
-                className="px-1.5 py-0.5 rounded-md bg-emerald-500/95 text-slate-950 text-[9px] font-black tracking-wide shadow-md flex items-center gap-0.5"
+                className="px-1 py-0.5 rounded-md bg-emerald-500/95 text-slate-950 text-[8px] font-black tracking-wide shadow-md flex items-center gap-0.5"
                 title={t("brd_draw_access_on", "Tahtada çizme izni açık")}
               >
                 <span>✏️</span>
-                {!useTwoColGrid && <span>{t("brd_pen_short", "Kalem")}</span>}
+                {!isGrid2 && !isGrid3 && <span>{t("brd_pen_short", "Kalem")}</span>}
               </div>
             )}
           </div>
@@ -1006,12 +1123,20 @@ export function TeamsParticipantGallery({
         )}
 
         {/* Alt İsim & Mikrofon Durumu */}
-        <div className="absolute inset-x-0 bottom-0 px-2 py-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex items-center justify-between gap-1 text-[10px] font-semibold text-white">
+        <div
+          className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex items-center justify-between gap-1 font-semibold text-white ${
+            isGrid3 ? "px-1 py-0.5 text-[9px]" : isGrid2 ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 text-[10px]"
+          }`}
+        >
           <span className="truncate">{displayName}</span>
           {isMutedAudio ? (
-            <MicOff className="w-3 h-3 text-rose-400 shrink-0" />
+            <MicOff className={`${isGrid3 ? "w-2.5 h-2.5" : "w-3 h-3"} text-rose-400 shrink-0`} />
           ) : (
-            <Mic className={`w-3 h-3 shrink-0 ${isSpeaking ? "text-emerald-400" : "text-slate-300"}`} />
+            <Mic
+              className={`${isGrid3 ? "w-2.5 h-2.5" : "w-3 h-3"} shrink-0 ${
+                isSpeaking ? "text-emerald-400" : "text-slate-300"
+              }`}
+            />
           )}
         </div>
       </div>
@@ -1096,35 +1221,38 @@ export function TeamsParticipantGallery({
             </div>
 
             {!isHorizontal && (
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("grid")}
-                  className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                    viewMode === "grid"
-                      ? "bg-indigo-600 text-white"
-                      : "text-slate-400 hover:text-white hover:bg-slate-800"
-                  }`}
-                  title={t("stage_grid_view", "Izgara Görünümü")}
-                >
-                  <LayoutGrid className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("speaker")}
-                  className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                    viewMode === "speaker"
-                      ? "bg-indigo-600 text-white"
-                      : "text-slate-400 hover:text-white hover:bg-slate-800"
-                  }`}
-                  title={t("stage_speaker_view", "Konuşan Görünümü")}
-                >
-                  <UserCheck className="w-3 h-3" />
-                </button>
+              <div className="flex items-center gap-0.5 shrink-0">
+                {(
+                  [
+                    { id: "single", icon: Square, label: t("board_participants_view_single", "Tekli / 1 Sütun") },
+                    { id: "grid2", icon: Columns2, label: t("board_participants_view_grid2", "Yan Yana / 2 Sütun") },
+                    { id: "grid3", icon: Grid3X3, label: t("board_participants_view_grid3", "Çoklu / 3 Sütun") },
+                    { id: "compact", icon: List, label: t("board_participants_view_compact", "Kompakt Liste") },
+                  ] as const
+                ).map((opt) => {
+                  const Icon = opt.icon;
+                  const active = participantViewMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSelectParticipantViewMode(opt.id)}
+                      className={`p-1 rounded-md transition cursor-pointer ${
+                        active
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "text-slate-400 hover:text-white hover:bg-slate-800"
+                      }`}
+                      title={opt.label}
+                      aria-label={opt.label}
+                    >
+                      <Icon className="w-3 h-3" />
+                    </button>
+                  );
+                })}
                 <button
                   type="button"
                   onClick={() => setCollapsed((prev) => !prev)}
-                  className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  className="p-1 ml-0.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
                   title={
                     collapsed
                       ? t("stage_expand_gallery", "Galeriyi Aç")
@@ -1241,7 +1369,13 @@ export function TeamsParticipantGallery({
                 className={
                   isHorizontal
                     ? "flex flex-row items-center gap-2 h-full"
-                    : `grid gap-2 ${useTwoColGrid ? "grid-cols-2" : "grid-cols-1"}`
+                    : participantViewMode === "compact"
+                    ? "flex flex-col gap-1"
+                    : participantViewMode === "grid3"
+                    ? "grid grid-cols-3 gap-1.5"
+                    : participantViewMode === "grid2"
+                    ? "grid grid-cols-2 gap-1.5"
+                    : "grid grid-cols-1 gap-2"
                 }
               >
                 {isHorizontal && pinnedTrack && renderTile(pinnedTrack, false)}
