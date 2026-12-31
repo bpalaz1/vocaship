@@ -972,129 +972,85 @@ export default function EventsDiscoverPage() {
 
   return (
     <div
-      className={`min-h-screen transition-colors pt-6 pb-12 px-4 sm:px-6 lg:px-8 selection:bg-indigo-500 selection:text-white ${
+      className={`min-h-screen transition-colors pt-3 pb-10 px-4 sm:px-6 lg:px-8 selection:bg-indigo-500 selection:text-white ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
-      <div className="max-w-[1440px] mx-auto space-y-6">
+      <div className="max-w-[1440px] mx-auto space-y-3">
         {/* =================================================================== */}
-        {/* 1. ÜST BAŞLIK, YEREL SAAT DİLİMİ ROZETİ VE + YENİ KULÜP AÇ          */}
+        {/* SATIR 1: TEK SATIRLIK BAŞLIK + ANA SEKMELER + YENİLE / KULÜP AÇ     */}
         {/* =================================================================== */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-1">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1
-                className={`text-2xl sm:text-3xl font-black tracking-tight flex items-center gap-2.5 ${
-                  isDark ? "text-white" : "text-slate-900"
-                }`}
-              >
-                <span
-                  className={`w-10 h-10 rounded-2xl border flex items-center justify-center text-xl shadow-inner shrink-0 ${
-                    isDark
-                      ? "bg-indigo-600/20 border-indigo-500/35"
-                      : "bg-indigo-100 border-indigo-300"
-                  }`}
-                >
-                  🌍
-                </span>
-                <span>{t("events_page_title", "Küresel Dil Kulüpleri")}</span>
-              </h1>
-
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono font-semibold ${
-                  isDark
-                    ? "bg-slate-900 border-slate-800 text-slate-300"
-                    : "bg-[#f8fafc] border-slate-300 text-slate-700 shadow-xs"
-                }`}
-              >
-                <Clock className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
-                <span>{userTimeZone}</span>
-              </span>
-
-              {user && tier === "free" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (monthlyClubsRemaining <= 0) {
-                      openProUpgradeModal(
-                        t(
-                          "events_monthly_quota_exhausted_msg",
-                          "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
-                        )
-                      );
-                    }
-                  }}
-                  title={t(
-                    "events_monthly_quota_tooltip",
-                    "Ücretsiz planda ayda 1 ücretsiz kulübe katılabilirsiniz. PRO ile sınırsızdır."
-                  )}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${
-                    monthlyClubsRemaining > 0
-                      ? isDark
-                        ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                        : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                      : isDark
-                      ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300 cursor-pointer"
-                      : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900 cursor-pointer"
-                  }`}
-                >
-                  <span>
-                    🎟️ {t("events_monthly_free_club_badge", "Aylık Ücretsiz Kulüp")}:{" "}
-                    {monthlyClubsRemaining} / {monthlyClubsLimit}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <p className={`text-xs sm:text-sm max-w-2xl ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-              {t(
-                "events_page_subtitle",
-                "Dünyanın dört bir yanından PRO üyelerle seviyenize uygun konuşma, okuma ve yazma kulüplerine katılın; tüm saatler yerel saat diliminize göre otomatik gösterilir."
-              )}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5 w-full md:w-auto justify-end shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (activeTab === "calendar") {
-                  setTimelineRefreshKey((k) => k + 1);
-                } else {
-                  void loadClubsData();
-                }
-              }}
-              disabled={loading}
-              title={t("events_refresh_list", "Listeyi Yenile")}
-              className={`p-2.5 rounded-xl border transition cursor-pointer disabled:opacity-50 ${
-                isDark
-                  ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
-                  : "bg-[#f8fafc] hover:bg-white border-slate-300 text-slate-700 hover:text-slate-900 shadow-xs"
+        <div className="flex flex-wrap items-center justify-between gap-2.5 py-1">
+          {/* Sol: İkon + Başlık + Saat Dilimi Rozeti */}
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h1
+              className={`text-lg sm:text-xl font-black tracking-tight flex items-center gap-2 whitespace-nowrap ${
+                isDark ? "text-white" : "text-slate-900"
               }`}
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-indigo-500" : ""}`} />
-            </button>
+              <span
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center text-base shadow-inner shrink-0 ${
+                  isDark
+                    ? "bg-indigo-600/20 border-indigo-500/35"
+                    : "bg-indigo-100 border-indigo-300"
+                }`}
+              >
+                🌍
+              </span>
+              <span>{t("events_page_title", "Küresel Dil Kulüpleri")}</span>
+            </h1>
 
-            <button
-              type="button"
-              onClick={handleOpenCreateClub}
-              className="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer whitespace-nowrap"
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono font-semibold whitespace-nowrap ${
+                isDark
+                  ? "bg-slate-900 border-slate-800 text-slate-300"
+                  : "bg-[#f8fafc] border-slate-300 text-slate-700 shadow-xs"
+              }`}
             >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>{t("events_btn_create", "Yeni Kulüp Aç").replace(/^\+\s*/, "")}</span>
-            </button>
-          </div>
-        </div>
+              <Clock className={`w-3 h-3 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+              <span>{userTimeZone}</span>
+            </span>
 
-        {/* =================================================================== */}
-        {/* 1A. ANA GÖRÜNÜM SEKMELERİ: [ 🌍 Kulüpler | 📅 Takvim & Arşiv ]       */}
-        {/* =================================================================== */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+            {user && tier === "free" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (monthlyClubsRemaining <= 0) {
+                    openProUpgradeModal(
+                      t(
+                        "events_monthly_quota_exhausted_msg",
+                        "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
+                      )
+                    );
+                  }
+                }}
+                title={t(
+                  "events_monthly_quota_tooltip",
+                  "Ücretsiz planda ayda 1 ücretsiz kulübe katılabilirsiniz. PRO ile sınırsızdır."
+                )}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold transition whitespace-nowrap ${
+                  monthlyClubsRemaining > 0
+                    ? isDark
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                    : isDark
+                    ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300 cursor-pointer"
+                    : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900 cursor-pointer"
+                }`}
+              >
+                <span>
+                  🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Orta: [ Kulüpler | Takvim & Arşiv ] Ana Sekme Kapsülü */}
           <div
-            className={`inline-flex items-center p-1 rounded-2xl border text-xs font-bold flex-wrap ${
+            className={`inline-flex items-center p-0.5 rounded-xl border text-xs font-bold shrink-0 ${
               isDark
-                ? "bg-slate-900/90 border-slate-800 shadow-lg"
-                : "bg-[#f8fafc] border-slate-300 shadow-sm"
+                ? "bg-slate-900/90 border-slate-800"
+                : "bg-[#f8fafc] border-slate-300 shadow-xs"
             }`}
           >
             <button
@@ -1103,9 +1059,9 @@ export default function EventsDiscoverPage() {
                 setActiveTab("clubs");
                 void loadClubsData();
               }}
-              className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === "clubs"
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
                   : isDark
                   ? "text-slate-400 hover:text-white"
                   : "text-slate-600 hover:text-slate-950"
@@ -1113,7 +1069,7 @@ export default function EventsDiscoverPage() {
             >
               <span>🌍 {t("nav_clubs", "Kulüpler")}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
                   activeTab === "clubs"
                     ? "bg-white/20 text-white"
                     : isDark
@@ -1131,9 +1087,9 @@ export default function EventsDiscoverPage() {
                 setActiveTab("calendar");
                 setTimelineRefreshKey((k) => k + 1);
               }}
-              className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === "calendar"
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
                   : isDark
                   ? "text-slate-400 hover:text-white"
                   : "text-slate-600 hover:text-slate-950"
@@ -1142,7 +1098,7 @@ export default function EventsDiscoverPage() {
               <span>📅 {t("classroom_tab_calendar", "Takvim & Arşiv")}</span>
               {timelineTotalCount !== null && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
                     activeTab === "calendar"
                       ? "bg-white/20 text-white"
                       : isDark
@@ -1153,6 +1109,38 @@ export default function EventsDiscoverPage() {
                   {timelineTotalCount}
                 </span>
               )}
+            </button>
+          </div>
+
+          {/* Sağ: Yenile + Yeni Kulüp Aç */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (activeTab === "calendar") {
+                  setTimelineRefreshKey((k) => k + 1);
+                } else {
+                  void loadClubsData();
+                }
+              }}
+              disabled={loading}
+              title={t("events_refresh_list", "Listeyi Yenile")}
+              className={`p-2 rounded-xl border transition cursor-pointer disabled:opacity-50 ${
+                isDark
+                  ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
+                  : "bg-[#f8fafc] hover:bg-white border-slate-300 text-slate-700 hover:text-slate-900 shadow-xs"
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-indigo-500" : ""}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenCreateClub}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition active:scale-95 cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>{t("events_btn_create", "Yeni Kulüp Aç").replace(/^\+\s*/, "")}</span>
             </button>
           </div>
         </div>
@@ -1199,11 +1187,11 @@ export default function EventsDiscoverPage() {
         <>
 
         {/* =================================================================== */}
-        {/* 1B. TEK SATIRLIK KOMPAKT KAPSAM SEKMELERİ: Keşfet | Favorilerim | Yönettiğim */}
+        {/* SATIR 2: KAPSAM SEKMELERİ + ARAMA ÇUBUĞU + KART/LİSTE GÖRÜNÜMÜ      */}
         {/* =================================================================== */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
           <div
-            className={`inline-flex items-center gap-1 p-1 rounded-2xl border overflow-x-auto no-scrollbar max-w-full ${
+            className={`inline-flex items-center gap-1 p-0.5 rounded-xl border overflow-x-auto no-scrollbar max-w-full shrink-0 ${
               isDark
                 ? "bg-slate-900/90 border-slate-800"
                 : "bg-[#f8fafc] border-slate-300 shadow-xs"
@@ -1212,7 +1200,7 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => handleSetClubScope("discover")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                 clubScope === "discover"
                   ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
                   : isDark
@@ -1226,7 +1214,7 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => handleSetClubScope("favorites")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                 clubScope === "favorites"
                   ? "bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/30"
                   : isDark
@@ -1242,7 +1230,7 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => handleSetClubScope("managed")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                 clubScope === "managed"
                   ? "bg-violet-600 text-white shadow-sm shadow-violet-600/30"
                   : isDark
@@ -1256,9 +1244,66 @@ export default function EventsDiscoverPage() {
             </button>
           </div>
 
-          {clubScope === "favorites" && favoriteActiveEvents.length > 0 && (
+          {clubScope === "discover" && (
+            <div className="flex items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <Search
+                  className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                    isDark ? "text-slate-400" : "text-slate-500"
+                  }`}
+                />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder={t("events_search_placeholder", "Konu, başlık veya organizatör ara...")}
+                  className={`w-full pl-8 pr-8 py-1.5 rounded-xl border focus:border-indigo-500 text-xs focus:outline-none transition ${
+                    isDark
+                      ? "bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500"
+                      : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                  }`}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput("")}
+                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                      isDark ? "text-slate-500 hover:text-white" : "text-slate-400 hover:text-slate-900"
+                    }`}
+                    aria-label={t("events_clear_search", "Aramayı temizle")}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                aria-expanded={mobileFiltersOpen}
+                className={`md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold shrink-0 transition cursor-pointer ${
+                  mobileFiltersOpen || activePillFilterCount > 0
+                    ? "bg-indigo-600 border-indigo-500 text-white shadow-sm"
+                    : isDark
+                    ? "bg-slate-950 border-slate-800 text-slate-200 hover:bg-slate-900"
+                    : "bg-white border-slate-300 text-slate-800 hover:bg-slate-50"
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("events_filter_toggle", "Filtrele")}</span>
+                {activePillFilterCount > 0 && (
+                  <span className="px-1.5 rounded-full bg-white/20 text-[10px] font-mono font-black">
+                    {activePillFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
+
+          {(clubScope === "discover" ||
+            (clubScope === "favorites" && favoriteActiveEvents.length > 0)) && (
             <div
-              className={`inline-flex items-center rounded-xl border p-0.5 shrink-0 ${
+              className={`inline-flex items-center rounded-xl border p-0.5 shrink-0 self-end lg:self-auto ml-auto lg:ml-0 ${
                 isDark
                   ? "bg-slate-950/80 border-slate-800"
                   : "bg-slate-100 border-slate-300"
@@ -1587,235 +1632,158 @@ export default function EventsDiscoverPage() {
         <>
 
         {/* =================================================================== */}
-        {/* 2. STICKY AKILLI FİLTRE & ARAMA ÇUBUĞU (KULÜP LİSTESİNİN HEMEN ÜSTÜ) */}
+        {/* SATIR 3: TEK SATIRLIK KOMPAKT FİLTRE ŞERİDİ (p-2 rounded-2xl)       */}
         {/* =================================================================== */}
         <div
-          className={`sticky top-16 z-20 border rounded-2xl p-2.5 sm:p-3 mb-4 transition-colors backdrop-blur-md ${
+          className={`${
+            mobileFiltersOpen ? "block" : "hidden md:block"
+          } sticky top-16 z-20 border rounded-2xl p-2 transition-colors backdrop-blur-md ${
             isDark
-              ? "bg-[#0B0F19]/90 border-slate-800/80 text-slate-200 shadow-xl"
-              : "bg-[#f8fafc]/95 border-slate-300 text-slate-800 shadow-sm"
+              ? "bg-[#0B0F19]/90 border-slate-800/80 text-slate-200 shadow-lg"
+              : "bg-[#f8fafc]/95 border-slate-300 text-slate-800 shadow-xs"
           }`}
         >
-          <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2">
-            {/* MOBİL TEK SATIR: ARAMA KUTUSU + KOMPAKT FİLTRELE AÇ/KAPA BUTONU (< md) */}
-            <div className="flex items-center gap-2 w-full md:flex-1 md:min-w-[200px] md:order-last">
-              <div className="relative flex-1 min-w-0">
-                <Search
-                  className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-                    isDark ? "text-slate-400" : "text-slate-500"
-                  }`}
-                />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder={t("events_search_placeholder", "Konu, başlık veya organizatör ara...")}
-                  className={`w-full pl-8 pr-8 py-2 rounded-xl border focus:border-indigo-500 text-xs focus:outline-none transition ${
-                    isDark
-                      ? "bg-slate-950 border-slate-800 text-slate-100 placeholder-slate-500"
-                      : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
-                  }`}
-                />
-                {searchInput && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchInput("")}
-                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
-                      isDark ? "text-slate-500 hover:text-white" : "text-slate-400 hover:text-slate-900"
-                    }`}
-                    aria-label={t("events_clear_search", "Aramayı temizle")}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setMobileFiltersOpen((prev) => !prev)}
-                aria-expanded={mobileFiltersOpen}
-                className={`md:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold shrink-0 transition cursor-pointer ${
-                  mobileFiltersOpen || activePillFilterCount > 0
-                    ? "bg-indigo-600 border-indigo-500 text-white shadow-sm"
-                    : isDark
-                    ? "bg-slate-950 border-slate-800 text-slate-200 hover:bg-slate-900"
-                    : "bg-white border-slate-300 text-slate-800 hover:bg-slate-50"
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                <span>{t("events_filter_toggle", "Filtrele")}</span>
-                {activePillFilterCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono font-black">
-                    {activePillFilterCount}
-                  </span>
-                )}
-                {mobileFiltersOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                )}
-              </button>
-            </div>
-
-            {/* KATEGORİ, DİL, SEVİYE & ZAMAN FİLTRE HAPLARI (Mobilde açılır/kapanır, md+ her zaman görünür) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Kulüp Türü Hapları */}
             <div
-              className={`${
-                mobileFiltersOpen
-                  ? "flex pt-2 border-t border-slate-800/40 md:pt-0 md:border-t-0 animate-in fade-in slide-in-from-top-1 duration-150"
-                  : "hidden md:flex"
-              } flex-wrap items-center gap-2`}
+              className={`flex items-center gap-0.5 p-0.5 rounded-xl border overflow-x-auto max-w-full ${
+                isDark
+                  ? "bg-slate-950/90 border-slate-800"
+                  : "bg-slate-200/70 border-slate-300"
+              }`}
             >
-              {/* Kulüp Türü Hapları */}
-              <div
-                className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
-                  isDark
-                    ? "bg-slate-950/90 border-slate-800"
-                    : "bg-slate-200/70 border-slate-300"
-                }`}
-              >
-                {clubTypeOptions.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setClubType(opt.value)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                      clubType === opt.value
-                        ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                        : isDark
-                        ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                        : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Hedef Dil, CEFR, Yaş Grubu & Konu/Hobi Seçicileri */}
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label={t("events_club_lang_label", "Kulüp Dili")}
-                  value={targetLang}
-                  onChange={(e) => setTargetLang(e.target.value)}
-                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
-                    targetLang !== "ALL"
-                      ? isDark
-                        ? "bg-indigo-950/70 border-indigo-500/60 text-indigo-200"
-                        : "bg-indigo-50 border-indigo-400 text-indigo-950"
+              {clubTypeOptions.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setClubType(opt.value)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
+                    clubType === opt.value
+                      ? "bg-indigo-600 text-white shadow-xs"
                       : isDark
-                      ? "bg-slate-950 border-slate-800 text-slate-200"
-                      : "bg-white border-slate-300 text-slate-900"
+                      ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                      : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
                   }`}
                 >
-                  {targetLangOptions.map((lang) => (
-                    <option key={lang.value} value={lang.value}>
-                      {lang.label}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label={t("events_cefr_label", "CEFR Seviyesi")}
-                  value={cefrLevel}
-                  onChange={(e) => setCefrLevel(e.target.value as CefrBand)}
-                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
-                    isDark
-                      ? "bg-slate-950 border-slate-800 text-slate-200"
-                      : "bg-white border-slate-300 text-slate-900"
-                  }`}
-                >
-                  {cefrOptions.map((lvl) => (
-                    <option key={lvl.value} value={lvl.value}>
-                      {lvl.label}
-                    </option>
-                  ))}
-                </select>
-
-                {/* Yaş Grubu Açılır Kutusu */}
-                <select
-                  aria-label={t("age_group_label", "Yaş Grubu")}
-                  value={ageGroupFilter}
-                  onChange={(e) => setAgeGroupFilter(e.target.value as EventAgeGroup)}
-                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
-                    ageGroupFilter !== "all"
-                      ? isDark
-                        ? "bg-indigo-950/70 border-indigo-500/60 text-indigo-200"
-                        : "bg-indigo-50 border-indigo-400 text-indigo-950"
-                      : isDark
-                      ? "bg-slate-950 border-slate-800 text-slate-200"
-                      : "bg-white border-slate-300 text-slate-900"
-                  }`}
-                >
-                  {EVENT_AGE_GROUPS.map((ag) => (
-                    <option key={ag.value} value={ag.value}>
-                      {ag.value === "all"
-                        ? t(ag.labelKey, ag.fallback)
-                        : `${ag.emoji} ${t(ag.labelKey, ag.fallback)}`}
-                    </option>
-                  ))}
-                </select>
-
-                {/* Konu / Hobi Açılır Kutusu */}
-                <select
-                  aria-label={t("topic_tag_label", "Konu / Hobi")}
-                  value={topicTagFilter}
-                  onChange={(e) => setTopicTagFilter(e.target.value as EventTopicTag)}
-                  className={`px-2.5 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[180px] ${
-                    topicTagFilter !== "general"
-                      ? isDark
-                        ? "bg-violet-950/70 border-violet-500/60 text-violet-200"
-                        : "bg-violet-50 border-violet-400 text-violet-950"
-                      : isDark
-                      ? "bg-slate-950 border-slate-800 text-slate-200"
-                      : "bg-white border-slate-300 text-slate-900"
-                  }`}
-                >
-                  {EVENT_TOPIC_TAGS.map((tag) => (
-                    <option key={tag.value} value={tag.value}>
-                      {tag.value === "general"
-                        ? t(tag.labelKey, tag.fallback)
-                        : `${tag.emoji} ${t(tag.labelKey, tag.fallback)}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Zaman Filtre Hapları */}
-              <div
-                className={`flex items-center gap-1 p-1 rounded-xl border overflow-x-auto max-w-full ${
-                  isDark
-                    ? "bg-slate-950/90 border-slate-800"
-                    : "bg-slate-200/70 border-slate-300"
-                }`}
-              >
-                {timeFilterOptions.map((tf) => (
-                  <button
-                    key={tf.value}
-                    type="button"
-                    onClick={() => setTimeFilter(tf.value)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                      timeFilter === tf.value
-                        ? tf.value === "live"
-                          ? "bg-rose-600 text-white shadow-sm"
-                          : "bg-indigo-600 text-white shadow-sm"
-                        : isDark
-                        ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                        : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
-                    }`}
-                  >
-                    {tf.label}
-                  </button>
-                ))}
-              </div>
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          </div>
 
-          {/* İNCE HIZLI KARAR FİLTRE ŞERİDİ (Ücretsiz • Yeri Olanlar • 20–30 dk) */}
-          <div
-            className={`mt-2 pt-2 border-t flex flex-wrap items-center gap-1.5 ${
-              isDark ? "border-slate-800/75" : "border-slate-200"
-            }`}
-          >
+            {/* Hedef Dil, CEFR, Yaş Grubu & Konu Seçicileri */}
+            <select
+              aria-label={t("events_club_lang_label", "Kulüp Dili")}
+              value={targetLang}
+              onChange={(e) => setTargetLang(e.target.value)}
+              className={`px-2 py-1 rounded-lg border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                targetLang !== "ALL"
+                  ? isDark
+                    ? "bg-indigo-950/70 border-indigo-500/60 text-indigo-200"
+                    : "bg-indigo-50 border-indigo-400 text-indigo-950"
+                  : isDark
+                  ? "bg-slate-950 border-slate-800 text-slate-200"
+                  : "bg-white border-slate-300 text-slate-900"
+              }`}
+            >
+              {targetLangOptions.map((lang) => (
+                <option key={lang.value} value={lang.value}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label={t("events_cefr_label", "CEFR Seviyesi")}
+              value={cefrLevel}
+              onChange={(e) => setCefrLevel(e.target.value as CefrBand)}
+              className={`px-2 py-1 rounded-lg border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                isDark
+                  ? "bg-slate-950 border-slate-800 text-slate-200"
+                  : "bg-white border-slate-300 text-slate-900"
+              }`}
+            >
+              {cefrOptions.map((lvl) => (
+                <option key={lvl.value} value={lvl.value}>
+                  {lvl.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label={t("age_group_label", "Yaş Grubu")}
+              value={ageGroupFilter}
+              onChange={(e) => setAgeGroupFilter(e.target.value as EventAgeGroup)}
+              className={`px-2 py-1 rounded-lg border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer ${
+                ageGroupFilter !== "all"
+                  ? isDark
+                    ? "bg-indigo-950/70 border-indigo-500/60 text-indigo-200"
+                    : "bg-indigo-50 border-indigo-400 text-indigo-950"
+                  : isDark
+                  ? "bg-slate-950 border-slate-800 text-slate-200"
+                  : "bg-white border-slate-300 text-slate-900"
+              }`}
+            >
+              {EVENT_AGE_GROUPS.map((ag) => (
+                <option key={ag.value} value={ag.value}>
+                  {ag.value === "all"
+                    ? t(ag.labelKey, ag.fallback)
+                    : `${ag.emoji} ${t(ag.labelKey, ag.fallback)}`}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label={t("topic_tag_label", "Konu / Hobi")}
+              value={topicTagFilter}
+              onChange={(e) => setTopicTagFilter(e.target.value as EventTopicTag)}
+              className={`px-2 py-1 rounded-lg border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[155px] ${
+                topicTagFilter !== "general"
+                  ? isDark
+                    ? "bg-violet-950/70 border-violet-500/60 text-violet-200"
+                    : "bg-violet-50 border-violet-400 text-violet-950"
+                  : isDark
+                  ? "bg-slate-950 border-slate-800 text-slate-200"
+                  : "bg-white border-slate-300 text-slate-900"
+              }`}
+            >
+              {EVENT_TOPIC_TAGS.map((tag) => (
+                <option key={tag.value} value={tag.value}>
+                  {tag.value === "general"
+                    ? t(tag.labelKey, tag.fallback)
+                    : `${tag.emoji} ${t(tag.labelKey, tag.fallback)}`}
+                </option>
+              ))}
+            </select>
+
+            {/* Zaman Filtre Hapları */}
+            <div
+              className={`flex items-center gap-0.5 p-0.5 rounded-xl border overflow-x-auto max-w-full ${
+                isDark
+                  ? "bg-slate-950/90 border-slate-800"
+                  : "bg-slate-200/70 border-slate-300"
+              }`}
+            >
+              {timeFilterOptions.map((tf) => (
+                <button
+                  key={tf.value}
+                  type="button"
+                  onClick={() => setTimeFilter(tf.value)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
+                    timeFilter === tf.value
+                      ? tf.value === "live"
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "bg-indigo-600 text-white shadow-xs"
+                      : isDark
+                      ? "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                      : "text-slate-700 hover:text-slate-950 hover:bg-white/80"
+                  }`}
+                >
+                  {tf.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Hızlı Karar Çipleri */}
             <button
               type="button"
               onClick={() => {
@@ -1825,7 +1793,7 @@ export default function EventsDiscoverPage() {
                   return next;
                 });
               }}
-              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-full border text-xs font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 onlyFree
                   ? "bg-emerald-600 border-emerald-400 text-white shadow-xs"
                   : isDark
@@ -1847,7 +1815,7 @@ export default function EventsDiscoverPage() {
                     return next;
                   });
                 }}
-                className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-full border text-xs font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                   onlyPaid
                     ? "bg-amber-500 border-amber-400 text-slate-950 shadow-xs"
                     : isDark
@@ -1863,7 +1831,7 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => setHasSpots((prev) => !prev)}
-              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-full border text-xs font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 hasSpots
                   ? "bg-indigo-600 border-indigo-400 text-white shadow-xs"
                   : isDark
@@ -1878,7 +1846,7 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => setMaxDuration((prev) => (prev === 30 ? null : 30))}
-              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-full border text-xs font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                 maxDuration === 30
                   ? "bg-amber-500 border-amber-400 text-slate-950 shadow-xs"
                   : isDark
@@ -1890,66 +1858,20 @@ export default function EventsDiscoverPage() {
               <span>{t("quick_filter_short", "20–30 dk")}</span>
             </button>
 
-            <div className="ml-auto flex items-center gap-2 shrink-0">
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
-                    isDark
-                      ? "bg-slate-900 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500"
-                      : "bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-950 hover:border-slate-400"
-                  }`}
-                >
-                  <X className="w-3 h-3" />
-                  <span>{t("events_btn_clear_filters", "Temizle")}</span>
-                </button>
-              )}
-
-              {/* Kartlar / Liste Görünüm Geçişi */}
-              <div
-                className={`inline-flex items-center rounded-xl border p-0.5 ${
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className={`ml-auto px-2.5 py-1 rounded-full border text-xs font-bold transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                   isDark
-                    ? "bg-slate-950/80 border-slate-800"
-                    : "bg-slate-100 border-slate-300"
+                    ? "bg-slate-900 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500"
+                    : "bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-950 hover:border-slate-400"
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => handleSetViewMode("grid")}
-                  aria-pressed={viewMode === "grid"}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
-                    viewMode === "grid"
-                      ? isDark
-                        ? "bg-indigo-600 text-white shadow-xs"
-                        : "bg-white text-indigo-700 shadow-xs"
-                      : isDark
-                      ? "text-slate-400 hover:text-slate-200"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>{t("events_view_grid", "Kartlar")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetViewMode("list")}
-                  aria-pressed={viewMode === "list"}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
-                    viewMode === "list"
-                      ? isDark
-                        ? "bg-indigo-600 text-white shadow-xs"
-                        : "bg-white text-indigo-700 shadow-xs"
-                      : isDark
-                      ? "text-slate-400 hover:text-slate-200"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <List className="w-3.5 h-3.5" />
-                  <span>{t("events_view_list", "Liste")}</span>
-                </button>
-              </div>
-            </div>
+                <X className="w-3 h-3" />
+                <span>{t("events_btn_clear_filters", "Temizle")}</span>
+              </button>
+            )}
           </div>
         </div>
 
