@@ -674,6 +674,7 @@ function SmartBoardConsoleInner({
 
   // 5a-2. Ortak Çalışma Modu (Eğitmen Kontrollü Öğrenci Kalem İzni — Varsayılan: false / salt-okunur)
   const [allowStudentDraw, setAllowStudentDraw] = useState<boolean>(false);
+  const [allowStudentSnapshot, setAllowStudentSnapshot] = useState<boolean>(true);
   const [allowedStudentIdentities, setAllowedStudentIdentities] = useState<Record<string, boolean>>({});
   const [roomAllowAllDraw, setRoomAllowAllDraw] = useState<boolean>(false);
   const [studentDrawNotice, setStudentDrawNotice] = useState<boolean>(false);
@@ -681,6 +682,8 @@ function SmartBoardConsoleInner({
 
   const allowStudentDrawRef = useRef<boolean>(false);
   allowStudentDrawRef.current = allowStudentDraw;
+  const allowStudentSnapshotRef = useRef<boolean>(true);
+  allowStudentSnapshotRef.current = allowStudentSnapshot;
   const allowedStudentIdentitiesRef = useRef<Record<string, boolean>>({});
   allowedStudentIdentitiesRef.current = allowedStudentIdentities;
   const roomAllowAllDrawRef = useRef<boolean>(false);
@@ -2741,6 +2744,14 @@ function SmartBoardConsoleInner({
     }
   }, [isTeacher, pdfUrl, isScreenSharing, handleSelectBackground, teacherPublish]);
 
+  const handleToggleStudentSnapshot = useCallback(() => {
+    if (!isTeacher) return;
+    const next = !allowStudentSnapshotRef.current;
+    allowStudentSnapshotRef.current = next;
+    setAllowStudentSnapshot(next);
+    teacherPublish({ type: "STUDENT_SNAPSHOT_PERMISSION", allowed: next }, { reliable: true });
+  }, [isTeacher, teacherPublish]);
+
   // Eğitmen: Katılımcı listesinden tek bir öğrenciye özel kalem yetkisi ver / geri al
   const handleToggleSingleStudentDraw = useCallback(
     (targetIdentity: string) => {
@@ -3237,6 +3248,7 @@ function SmartBoardConsoleInner({
           sessionId: liveSessionId || sessionId || undefined,
           strokesByPage: strokesByPageRef.current,
           allowAllStudentsDraw: allowStudentDrawRef.current,
+          allowStudentSnapshot: allowStudentSnapshotRef.current,
           allowedStudentIdentities: allowedStudentIdentitiesRef.current,
         },
         { reliable: true }
@@ -3510,6 +3522,7 @@ function SmartBoardConsoleInner({
               background: boardBackgroundRef.current,
               template: boardTemplateRef.current,
               allowAllStudentsDraw: allowStudentDrawRef.current,
+              allowStudentSnapshot: allowStudentSnapshotRef.current,
               allowedStudentIdentities: allowedStudentIdentitiesRef.current,
             },
             { reliable: true }
@@ -3519,6 +3532,13 @@ function SmartBoardConsoleInner({
       }
 
       // 2. ÖĞRENCİ: Eğitmenden gelen tüm canlı komutları uygula
+      if (msg.type === "STUDENT_SNAPSHOT_PERMISSION" && msg.authorRole !== "student") {
+        const allowed = Boolean(msg.allowed);
+        allowStudentSnapshotRef.current = allowed;
+        setAllowStudentSnapshot(allowed);
+        return;
+      }
+
       if (msg.type === "STUDENT_DRAW_PERMISSION" && msg.authorRole !== "student") {
         const allowed = Boolean(msg.allowed);
         const target = msg.targetIdentity ? String(msg.targetIdentity) : "ALL";
@@ -3549,6 +3569,10 @@ function SmartBoardConsoleInner({
 
       if (msg.type === "INSTRUCTOR_HEARTBEAT") {
         setIsInstructorPresent(true);
+        if (typeof msg.allowStudentSnapshot === "boolean") {
+          allowStudentSnapshotRef.current = msg.allowStudentSnapshot;
+          setAllowStudentSnapshot(msg.allowStudentSnapshot);
+        }
         if (typeof msg.allowAllStudentsDraw === "boolean") {
           const nextAll = msg.allowAllStudentsDraw;
           const nextIds: Record<string, boolean> =
@@ -3611,6 +3635,10 @@ function SmartBoardConsoleInner({
           msg.template === "timeline"
         ) {
           setBoardTemplate(msg.template);
+        }
+        if (typeof msg.allowStudentSnapshot === "boolean") {
+          allowStudentSnapshotRef.current = msg.allowStudentSnapshot;
+          setAllowStudentSnapshot(msg.allowStudentSnapshot);
         }
         if (typeof msg.allowAllStudentsDraw === "boolean") {
           const nextAll = msg.allowAllStudentsDraw;
@@ -3904,16 +3932,124 @@ function SmartBoardConsoleInner({
   };
 
   const handleSnapshot = () => {
+    if (!isTeacher && !allowStudentSnapshotRef.current) return;
+
     const drawingCanvas = canvasRef.current;
-    const w = drawingCanvas?.width || 1280;
-    const h = drawingCanvas?.height || 720;
 
     try {
       const compositeCanvas = document.createElement("canvas");
-      compositeCanvas.width = w;
-      compositeCanvas.height = h;
       const ctx = compositeCanvas.getContext("2d");
       if (!ctx) return;
+
+      // 🎓 ÖĞRENCİ: Yalnızca ekranda o an görünen (viewport) alanı + çizimleri kırp
+      if (!isTeacher) {
+        const viewportEl = scrollContainerRef.current || workspaceRef.current;
+        const viewW = Math.max(1, Math.round(viewportEl?.clientWidth || drawingCanvas?.clientWidth || 1280));
+        const viewH = Math.max(1, Math.round(viewportEl?.clientHeight || drawingCanvas?.clientHeight || 720));
+        const dpr = Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
+
+        compositeCanvas.width = Math.round(viewW * dpr);
+        compositeCanvas.height = Math.round(viewH * dpr);
+        ctx.scale(dpr, dpr);
+
+        // 1. Katman (Görünür pencere zemini)
+        ctx.fillStyle = pdfUrl
+          ? "#ffffff"
+          : boardBackground === "blank_dark"
+          ? "#0f172a"
+          : "#ffffff";
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const vpRect = viewportEl?.getBoundingClientRect();
+        const stageContainer = stageRef.current || pdfWrapperRef.current;
+        const stageRect = stageContainer?.getBoundingClientRect();
+
+        // 2. Katman (Arka plan içeriğinin yalnızca görünür bölümü)
+        if (isScreenSharing && screenVideoRef.current && screenVideoRef.current.readyState >= 2 && vpRect) {
+          const vRect = screenVideoRef.current.getBoundingClientRect();
+          if (vRect.width > 0 && vRect.height > 0) {
+            ctx.drawImage(
+              screenVideoRef.current,
+              vRect.left - vpRect.left,
+              vRect.top - vpRect.top,
+              vRect.width,
+              vRect.height
+            );
+          }
+        } else if (pdfUrl && stageContainer && vpRect && stageRect && stageRect.width > 0 && stageRect.height > 0) {
+          if (activeFileType === "word" || activeFileType === "excel" || activeFileType === "ppt") {
+            ctx.save();
+            ctx.translate(stageRect.left - vpRect.left, stageRect.top - vpRect.top);
+            drawDocumentDomFallbackToCanvas(
+              ctx,
+              stageContainer,
+              stageRect.width,
+              stageRect.height,
+              activeFileType,
+              pdfFileName || "Ders Dosyası"
+            );
+            ctx.restore();
+          } else {
+            const mediaNodes = stageContainer.querySelectorAll("img, canvas");
+            mediaNodes.forEach((node) => {
+              const el = node as HTMLImageElement | HTMLCanvasElement;
+              if (el === drawingCanvas) return;
+              const r = el.getBoundingClientRect();
+              if (r.width > 0 && r.height > 0) {
+                try {
+                  ctx.drawImage(
+                    el,
+                    r.left - vpRect.left,
+                    r.top - vpRect.top,
+                    r.width,
+                    r.height
+                  );
+                } catch {}
+              }
+            });
+          }
+        }
+
+        // 3. Katman (Çizim tuvalinin yalnızca scrollLeft/scrollTop + clientWidth/clientHeight ile kesişen kısmı)
+        if (drawingCanvas && vpRect && stageRect && stageRect.width > 0 && stageRect.height > 0) {
+          const sx = Math.max(0, ((vpRect.left - stageRect.left) / stageRect.width) * drawingCanvas.width);
+          const sy = Math.max(0, ((vpRect.top - stageRect.top) / stageRect.height) * drawingCanvas.height);
+          const sxEnd = Math.min(
+            drawingCanvas.width,
+            ((vpRect.right - stageRect.left) / stageRect.width) * drawingCanvas.width
+          );
+          const syEnd = Math.min(
+            drawingCanvas.height,
+            ((vpRect.bottom - stageRect.top) / stageRect.height) * drawingCanvas.height
+          );
+          const sw = Math.max(0, sxEnd - sx);
+          const sh = Math.max(0, syEnd - sy);
+          if (sw > 0 && sh > 0) {
+            const dx = Math.max(0, stageRect.left - vpRect.left);
+            const dy = Math.max(0, stageRect.top - vpRect.top);
+            const dw = (sw / drawingCanvas.width) * stageRect.width;
+            const dh = (sh / drawingCanvas.height) * stageRect.height;
+            ctx.drawImage(drawingCanvas, sx, sy, sw, sh, dx, dy, dw, dh);
+          }
+        }
+
+        const dataUrl = compositeCanvas.toDataURL("image/png");
+        try {
+          sessionStorage.setItem("vocaship_last_board_snapshot", dataUrl);
+        } catch {}
+
+        const link = document.createElement("a");
+        link.download = "vocaship-board-viewport-snapshot.png";
+        link.href = dataUrl;
+        link.click();
+        return;
+      }
+
+      // 👨‍🏫 EĞİTMEN: Mevcut tam sayfa / tam sahne snapshot davranışı korunur
+      const w = drawingCanvas?.width || 1280;
+      const h = drawingCanvas?.height || 720;
+      compositeCanvas.width = w;
+      compositeCanvas.height = h;
 
       // 1. Katman (Zemin)
       ctx.fillStyle = pdfUrl ? "#ffffff" : "#0f172a";
@@ -4505,6 +4641,30 @@ function SmartBoardConsoleInner({
                     <span className="sm:hidden">✏️</span>
                   </>
                 )}
+              </button>
+
+              {/* İsteğe Bağlı Öğretmen İzni: Öğrenci Snapshot Aç/Kapat */}
+              <button
+                type="button"
+                onClick={handleToggleStudentSnapshot}
+                aria-pressed={allowStudentSnapshot}
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${
+                  allowStudentSnapshot
+                    ? "bg-slate-800 hover:bg-rose-600/20 text-emerald-300 hover:text-rose-200 border-emerald-500/40 hover:border-rose-400/60"
+                    : "bg-rose-950/60 hover:bg-emerald-600/20 text-rose-300 hover:text-emerald-200 border-rose-500/50 hover:border-emerald-400/60"
+                }`}
+                title={
+                  allowStudentSnapshot
+                    ? t("brd_student_snapshot_on_tip", "Öğrenci Snapshot izni açık (kapatmak için tıklayın)")
+                    : t("brd_student_snapshot_off_tip", "Öğrenci Snapshot izni kapalı (açmak için tıklayın)")
+                }
+              >
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden 2xl:inline">
+                  {allowStudentSnapshot
+                    ? t("brd_student_snapshot_on", "Snapshot Açık")
+                    : t("brd_student_snapshot_off", "Snapshot Kapalı")}
+                </span>
               </button>
 
               {/* Ekran Paylaşımı VEYA PDF Materyal Durumu */}
@@ -6300,16 +6460,22 @@ function SmartBoardConsoleInner({
 
         {isTeacher && <div className="w-px h-4 bg-slate-300 dark:bg-slate-700/80" />}
 
-        {/* 📸 Snapshot (Eğitmen & Öğrenci) */}
-        <button
-          type="button"
-          onClick={handleSnapshot}
-          className="px-2.5 py-1 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800 pointer-events-auto touch-manipulation transition cursor-pointer flex items-center gap-1.5 text-[11px]"
-          title={t("brd_snapshot_tip", "📸 Tahta Görüntüsünü PNG Olarak İndir")}
-        >
-          <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-          <span>Snapshot</span>
-        </button>
+        {/* 📸 Snapshot (Eğitmen tam sahne / Öğrenci yalnızca görünür viewport & izin açıkken) */}
+        {(isTeacher || allowStudentSnapshot) && (
+          <button
+            type="button"
+            onClick={handleSnapshot}
+            className="px-2.5 py-1 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800 pointer-events-auto touch-manipulation transition cursor-pointer flex items-center gap-1.5 text-[11px]"
+            title={
+              isTeacher
+                ? t("brd_snapshot_tip", "📸 Tahta Görüntüsünü PNG Olarak İndir")
+                : t("brd_student_snapshot_viewport_tip", "📸 Ekranda Görünen Alanı PNG Olarak İndir")
+            }
+          >
+            <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+            <span>Snapshot</span>
+          </button>
+        )}
       </div>
 
       {/* ========================================================================= */}
