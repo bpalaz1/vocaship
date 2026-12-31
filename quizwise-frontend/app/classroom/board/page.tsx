@@ -6198,7 +6198,7 @@ function SmartBoardConsoleInner({
             } shrink-0 bg-slate-900 border-slate-800 overflow-hidden select-none z-20 ${isVideoDockHorizontal
               ? `w-full flex-row items-center gap-2.5 px-3 py-1.5 ${videoDockPosition === "top" ? "border-b" : "border-t"
               }`
-              : `flex-col gap-3 p-3 h-full ${videoDockPosition === "left" ? "border-r" : "border-l"
+              : `flex-col gap-2 p-2.5 h-full min-h-0 ${videoDockPosition === "left" ? "border-r" : "border-l"
               }`
             }`}
         >
@@ -6208,11 +6208,11 @@ function SmartBoardConsoleInner({
               className={
                 isVideoDockHorizontal
                   ? "shrink-0 flex flex-col gap-1.5 w-44"
-                  : "space-y-2 shrink-0"
+                  : "space-y-1.5 shrink-0"
               }
             >
               {!isVideoDockHorizontal && (
-                <div className="flex items-center justify-between pb-1.5 border-b border-slate-800/80">
+                <div className="flex items-center justify-between pb-1 border-b border-slate-800/80">
                   <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
                     {t("brd_actions_hdr", "Ders İçi Eylemler")}
                   </span>
@@ -6227,7 +6227,7 @@ function SmartBoardConsoleInner({
                 <button
                   type="button"
                   onClick={() => setIsTimerOpen(true)}
-                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
+                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2 text-xs"
                     } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
                   title={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
                 >
@@ -6239,7 +6239,7 @@ function SmartBoardConsoleInner({
                 <button
                   type="button"
                   onClick={() => setIsSendMaterialOpen(true)}
-                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
+                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2 text-xs"
                     } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
                   title={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
                 >
@@ -6253,7 +6253,7 @@ function SmartBoardConsoleInner({
                 type="button"
                 disabled={isEndingLesson}
                 onClick={handleCompleteLesson}
-                className={`w-full ${isVideoDockHorizontal ? "py-1.5 px-2.5 text-[11px]" : "py-2.5 px-3 text-xs"
+                className={`w-full ${isVideoDockHorizontal ? "py-1.5 px-2.5 text-[11px]" : "py-2 px-3 text-xs"
                   } rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-black flex items-center justify-between shadow-md shadow-emerald-600/20 transition group active:scale-95 cursor-pointer`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -6289,7 +6289,7 @@ function SmartBoardConsoleInner({
 
           {/* 3. ALT DURUM BİLGİSİ (Yalnızca Dikey Modda) */}
           {!isVideoDockHorizontal && (
-            <div className="shrink-0 p-2 rounded-xl bg-slate-100 border border-slate-300 text-[10px] text-slate-600 dark:bg-slate-950/80 dark:border-slate-800/80 dark:text-slate-400 flex items-center gap-2">
+            <div className="shrink-0 px-2 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-[10px] text-slate-600 dark:bg-slate-950/80 dark:border-slate-800/80 dark:text-slate-400 flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse shrink-0" />
               <span>{t("brd_zero_audio_badge", "🔒 Sıfır Ses Kaydı • LiveKit SFU Aktif")}</span>
             </div>

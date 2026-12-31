@@ -1071,75 +1071,79 @@ export function TeamsParticipantGallery({
           </p>
         </div>
       )}
-      {/* Başlık Barı + 4 Yönlü Yerleşim Seçici */}
+      {/* Başlık Barı + 4 Yönlü Yerleşim Seçici (Sohbet sekmesinde üst kontroller gizlenerek mesaj alanı maksimize edilir) */}
       <div
-        className={`shrink-0 bg-slate-900/90 flex flex-col justify-center gap-1.5 ${
+        className={`shrink-0 bg-slate-900/90 flex flex-col justify-center ${
           isHorizontal
-            ? "px-2.5 py-1.5 border-r border-slate-800/80 w-44 sm:w-48"
-            : "px-3 py-2 border-b border-slate-800/80"
+            ? "px-2.5 py-1.5 gap-1.5 border-r border-slate-800/80 w-44 sm:w-48"
+            : sidebarTab === "chat"
+            ? "px-2 py-1.5 gap-1 border-b border-slate-800/80"
+            : "px-2.5 py-2 gap-1.5 border-b border-slate-800/80"
         }`}
       >
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Users className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            <span className="text-[11px] font-bold text-slate-100 truncate">
-              {t("brd_participants", "Katılımcılar")} ({totalCount})
-            </span>
-            {raisedCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-[10px] font-black shrink-0">
-                ✋ {raisedCount}
+        {(isHorizontal || sidebarTab === "participants") && (
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Users className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-100 truncate">
+                {t("brd_participants", "Katılımcılar")} ({totalCount})
               </span>
+              {raisedCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-[10px] font-black shrink-0">
+                  ✋ {raisedCount}
+                </span>
+              )}
+            </div>
+
+            {!isHorizontal && (
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                    viewMode === "grid"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-400 hover:text-white hover:bg-slate-800"
+                  }`}
+                  title={t("stage_grid_view", "Izgara Görünümü")}
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("speaker")}
+                  className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                    viewMode === "speaker"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-400 hover:text-white hover:bg-slate-800"
+                  }`}
+                  title={t("stage_speaker_view", "Konuşan Görünümü")}
+                >
+                  <UserCheck className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCollapsed((prev) => !prev)}
+                  className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  title={
+                    collapsed
+                      ? t("stage_expand_gallery", "Galeriyi Aç")
+                      : t("stage_collapse_gallery", "Galeriyi Daralt")
+                  }
+                >
+                  {collapsed ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
             )}
           </div>
+        )}
 
-          {!isHorizontal && (
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode("grid")}
-                className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                  viewMode === "grid"
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800"
-                }`}
-                title={t("stage_grid_view", "Izgara Görünümü")}
-              >
-                <LayoutGrid className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("speaker")}
-                className={`px-1.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
-                  viewMode === "speaker"
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800"
-                }`}
-                title={t("stage_speaker_view", "Konuşan Görünümü")}
-              >
-                <UserCheck className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setCollapsed((prev) => !prev)}
-                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                title={
-                  collapsed
-                    ? t("stage_expand_gallery", "Galeriyi Aç")
-                    : t("stage_collapse_gallery", "Galeriyi Daralt")
-                }
-              >
-                {collapsed ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* 4 Yönlü Kamera Paneli Konum Seçicisi (Sol / Sağ / Üst / Alt) */}
-        {onChangeDockPosition && (
+        {/* 4 Yönlü Kamera Paneli Konum Seçicisi (Yalnızca Katılımcılar sekmesinde veya yatay modda) */}
+        {onChangeDockPosition && (isHorizontal || sidebarTab === "participants") && (
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-[10px] font-semibold text-slate-400 truncate">
               {t("dock_pos_group", "Kamera Konumu")}
@@ -1175,7 +1179,7 @@ export function TeamsParticipantGallery({
             <button
               type="button"
               onClick={() => setSidebarTab("participants")}
-              className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
+              className={`py-1 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 sidebarTab === "participants"
                   ? "bg-indigo-600 text-white shadow-sm"
                   : "text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/70"
@@ -1189,7 +1193,7 @@ export function TeamsParticipantGallery({
             <button
               type="button"
               onClick={handleSelectChatTab}
-              className={`relative py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
+              className={`relative py-1 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 sidebarTab === "chat"
                   ? "bg-indigo-600 text-white shadow-sm"
                   : "text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/70"
@@ -1246,9 +1250,9 @@ export function TeamsParticipantGallery({
             )}
           </div>
         ) : (
-          <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-950/50">
-            {/* Mesaj Listesi */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 scrollbar-thin">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-slate-950/50">
+            {/* Mesaj Listesi (Tüm kalan dikey alanı doldurur) */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 scrollbar-thin">
               {chatMessages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-600 dark:text-slate-400 gap-2">
                   <MessageSquare className="w-6 h-6 text-slate-400 dark:text-slate-600" />
@@ -1302,7 +1306,7 @@ export function TeamsParticipantGallery({
             </div>
 
             {/* Mesaj Yazma Kutusu (Enter gönder, Shift+Enter yeni satır) */}
-            <div className="shrink-0 p-2 border-t border-slate-300 bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/90 flex items-end gap-1.5">
+            <div className="shrink-0 p-1.5 border-t border-slate-300 bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/90 flex items-end gap-1.5">
               <textarea
                 rows={1}
                 value={chatInput}
@@ -1335,13 +1339,13 @@ export function TeamsParticipantGallery({
         className={`shrink-0 flex items-center justify-center gap-1.5 bg-slate-50 dark:bg-slate-900/95 ${
           isHorizontal
             ? "flex-wrap px-2 py-1.5 border-l border-slate-300 dark:border-slate-800/80 max-w-[200px]"
-            : "p-2.5 border-t border-slate-300 dark:border-slate-800/80"
+            : "p-2 border-t border-slate-300 dark:border-slate-800/80"
         }`}
       >
         <button
           type="button"
           onClick={toggleMicrophone}
-          className={`flex-1 py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
+          className={`flex-1 py-1.5 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
             isMicEnabled
               ? "bg-emerald-600 text-white border border-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/50 dark:ring-1 dark:ring-emerald-400/40"
               : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
@@ -1359,7 +1363,7 @@ export function TeamsParticipantGallery({
         <button
           type="button"
           onClick={toggleCamera}
-          className={`flex-1 py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
+          className={`flex-1 py-1.5 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap ${
             isCameraEnabled
               ? "bg-emerald-600 text-white border border-emerald-700 shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/50 dark:ring-1 dark:ring-emerald-400/40"
               : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
@@ -1377,7 +1381,7 @@ export function TeamsParticipantGallery({
         <button
           type="button"
           onClick={() => setIsVirtualBgOpen((prev) => !prev)}
-          className={`relative py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
+          className={`relative py-1.5 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
             virtualBg.isActive || isVirtualBgOpen
               ? "bg-indigo-600 text-white border border-indigo-700 shadow-sm dark:bg-indigo-600/25 dark:text-indigo-200 dark:border-indigo-400/60 dark:ring-1 dark:ring-indigo-400/40"
               : "bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-100"
