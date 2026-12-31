@@ -5363,6 +5363,53 @@ function SmartBoardConsoleInner({
                 >
                   <Send className="w-4 h-4" />
                 </button>
+
+                {/* Grup 6: Yakınlaştırma & Anlık Görüntü (Snapshot) */}
+                <div
+                  className={`flex items-center gap-1 shrink-0 ${toolbarDock === "bottom"
+                    ? "flex-row border-l border-slate-700/80 pl-1.5 ml-1"
+                    : "flex-col border-t border-slate-700/80 pt-1.5 mt-1"
+                    }`}
+                >
+                  <button
+                    type="button"
+                    onClick={handleZoomIn}
+                    disabled={scale >= 2.5}
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
+                    title={t("board_zoom_in", "Yakınlaştır (+)")}
+                    aria-label={t("board_zoom_in", "Yakınlaştır (+)")}
+                  >
+                    <ZoomIn className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetZoom}
+                    className={`${toolbarDock === "bottom" ? "px-1.5 h-8" : "w-9 h-6"} rounded-lg flex items-center justify-center text-[10px] font-bold tabular-nums text-indigo-300 bg-slate-800/80 hover:bg-slate-700/80 hover:text-white transition cursor-pointer shrink-0`}
+                    title={t("board_zoom_reset", "Yakınlaştırmayı Sıfırla (%100)")}
+                    aria-label={t("board_zoom_reset", "Yakınlaştırmayı Sıfırla (%100)")}
+                  >
+                    %{Math.round(scale * 100)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleZoomOut}
+                    disabled={scale <= 0.8}
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
+                    title={t("board_zoom_out", "Uzaklaştır (−)")}
+                    aria-label={t("board_zoom_out", "Uzaklaştır (−)")}
+                  >
+                    <ZoomOut className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSnapshot}
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
+                    title={t("board_snapshot_btn", "Tahta Görüntüsünü PNG İndir")}
+                    aria-label={t("board_snapshot_btn", "Tahta Görüntüsünü PNG İndir")}
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -6636,11 +6683,21 @@ function SmartBoardConsoleInner({
       )}
 
       {/* ========================================================================= */}
-      {/* 4. C) ALT MİNİ DOKÜMAN KONTROL HAPI (bottom-3 — PDF'İ KAPATMAZ)           */}
+      {/* 4. C) ALT MİNİ KONTROL HAPI (Yalnızca mobil medya / çok sayfa / öğrenci snapshot) */}
       {/* ========================================================================= */}
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700/80 shadow-xl rounded-full backdrop-blur-md pointer-events-auto max-w-[96vw]">
+      <div
+        className={`fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700/80 shadow-xl rounded-full backdrop-blur-md pointer-events-auto max-w-[96vw] ${(isTeacher && (activeFileType === "ppt" ? pptSlides.length > 1 : pdfPageImages.length > 1)) || (!isTeacher && allowStudentSnapshot)
+          ? ""
+          : "lg:hidden"
+          }`}
+      >
         {/* Mobil ekranlarda (< lg) sağ sütun gizliyken öğrenci/eğitmen ses & kamera erişimi */}
-        <div className="flex lg:hidden items-center gap-1 pr-1.5 border-r border-slate-300 dark:border-slate-700/70 pointer-events-auto">
+        <div
+          className={`flex lg:hidden items-center gap-1 pointer-events-auto ${(isTeacher && (activeFileType === "ppt" ? pptSlides.length > 1 : pdfPageImages.length > 1)) || (!isTeacher && allowStudentSnapshot)
+            ? "pr-1.5 border-r border-slate-300 dark:border-slate-700/70"
+            : ""
+            }`}
+        >
           <button
             type="button"
             onClick={toggleMicrophone}
@@ -6733,51 +6790,13 @@ function SmartBoardConsoleInner({
           </div>
         )}
 
-        {/* Zoom Kontrolleri (Yalnızca Eğitmen) */}
-        {isTeacher && (
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              disabled={scale <= 0.8}
-              className="p-1.5 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200 dark:hover:bg-slate-800 disabled:text-slate-400 transition cursor-pointer"
-              title={t("brd_zoom_out", "Uzaklaş")}
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleResetZoom}
-              className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800/90 text-indigo-700 dark:text-indigo-300 font-mono font-bold text-[11px] transition cursor-pointer"
-              title={t("brd_zoom_reset", "Ölçeği Sıfırla (%100)")}
-            >
-              %{Math.round(scale * 100)}
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              disabled={scale >= 2.5}
-              className="p-1.5 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200 dark:hover:bg-slate-800 disabled:text-slate-400 transition cursor-pointer"
-              title={t("brd_zoom_in", "Yakınlaş")}
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        {isTeacher && <div className="w-px h-4 bg-slate-300 dark:bg-slate-700/80" />}
-
-        {/* 📸 Snapshot (Eğitmen tam sahne / Öğrenci yalnızca görünür viewport & izin açıkken) */}
-        {(isTeacher || allowStudentSnapshot) && (
+        {/* 📸 Öğrenci Snapshot (Yalnızca görünür viewport & izin açıkken — eğitmenin butonu araç çubuğunda) */}
+        {!isTeacher && allowStudentSnapshot && (
           <button
             type="button"
             onClick={handleSnapshot}
             className="px-2.5 py-1 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800 pointer-events-auto touch-manipulation transition cursor-pointer flex items-center gap-1.5 text-[11px]"
-            title={
-              isTeacher
-                ? t("brd_snapshot_tip", "📸 Tahta Görüntüsünü PNG Olarak İndir")
-                : t("brd_student_snapshot_viewport_tip", "📸 Ekranda Görünen Alanı PNG Olarak İndir")
-            }
+            title={t("brd_student_snapshot_viewport_tip", "📸 Ekranda Görünen Alanı PNG Olarak İndir")}
           >
             <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
             <span>Snapshot</span>
