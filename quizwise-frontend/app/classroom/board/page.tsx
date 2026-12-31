@@ -591,10 +591,9 @@ function SmartBoardConsoleInner({
   const [isInstructorPresent, setIsInstructorPresent] = useState(false);
   const instructorLive = isTeacher || isInstructorPresent || hasRemoteTeacher;
 
-  const roomSuffix = (liveKitRoomName || `vocaship-room-${classId.toLowerCase()}`).slice(-6);
-
   const [liveSessionId, setLiveSessionId] = useState<string>(sessionId);
   const [liveJoinCode, setLiveJoinCode] = useState<string | null>(null);
+  const [isCodeCopied, setIsCodeCopied] = useState(false);
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
   const [currentPdfPage, setCurrentPdfPage] = useState<number>(1);
   const pdfPageRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -1189,8 +1188,9 @@ function SmartBoardConsoleInner({
               setLiveSessionId(data.session_id);
               syncLocalActiveClass(data.session_id);
             }
-            if (data.invite_slug || data.join_code) {
-              setLiveJoinCode(data.invite_slug || data.join_code);
+            const resolvedCode = data.invite_slug || data.pin || data.join_code;
+            if (resolvedCode) {
+              setLiveJoinCode(String(resolvedCode));
             }
             return;
           }
@@ -3956,8 +3956,8 @@ function SmartBoardConsoleInner({
         ctx.fillStyle = pdfUrl
           ? "#ffffff"
           : boardBackground === "blank_dark"
-          ? "#0f172a"
-          : "#ffffff";
+            ? "#0f172a"
+            : "#ffffff";
         ctx.fillRect(0, 0, viewW, viewH);
 
         const vpRect = viewportEl?.getBoundingClientRect();
@@ -4004,7 +4004,7 @@ function SmartBoardConsoleInner({
                     r.width,
                     r.height
                   );
-                } catch {}
+                } catch { }
               }
             });
           }
@@ -4036,7 +4036,7 @@ function SmartBoardConsoleInner({
         const dataUrl = compositeCanvas.toDataURL("image/png");
         try {
           sessionStorage.setItem("vocaship_last_board_snapshot", dataUrl);
-        } catch {}
+        } catch { }
 
         const link = document.createElement("a");
         link.download = "vocaship-board-viewport-snapshot.png";
@@ -4584,19 +4584,48 @@ function SmartBoardConsoleInner({
           )}
 
           <div
-            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-2xl bg-slate-800/90 border border-slate-700/80 text-slate-200 text-[11px] sm:text-xs font-bold shrink-0"
+            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-2xl bg-slate-800/90 border border-slate-700/80 text-slate-200 text-[11px] sm:text-xs font-bold shrink-0 whitespace-nowrap"
             title={`${liveKitRoomName || `vocaship-room-${classId.toLowerCase()}`}`}
           >
             <span className="sm:hidden font-mono">
-              👥 {liveParticipantsCount} • #{classId.trim().slice(-6)}
+              👥 {liveParticipantsCount}
             </span>
             <span className="hidden sm:inline">
-              {t("brd_people_in_room", "👥 {count} Kişi Odada • #{room}", {
+              {t("brd_people_in_room", "👥 {count} Kişi Odada", {
                 count: liveParticipantsCount,
-                room: roomSuffix,
               })}
             </span>
           </div>
+
+          {isTeacher && liveJoinCode && (
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  void navigator.clipboard?.writeText(liveJoinCode);
+                } catch {}
+                setIsCodeCopied(true);
+                setTimeout(() => setIsCodeCopied(false), 1800);
+              }}
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-2xl border text-[11px] sm:text-xs font-mono font-bold transition cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
+                isCodeCopied
+                  ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                  : "bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-400/40 text-indigo-200"
+              }`}
+              title={t("brd_copy_class_code_tip", "Katılım kodunu kopyalamak için tıklayın")}
+            >
+              {isCodeCopied ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-300 shrink-0" />
+                  <span>{t("settings_email_copied", "Kopyalandı")}</span>
+                </>
+              ) : (
+                <span>
+                  {t("brd_class_code_label", "Kod")}: {liveJoinCode}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Sağ: Ortak Çalışma İzni, Ders PDF Durumu & Tam Ekran */}
@@ -4645,11 +4674,10 @@ function SmartBoardConsoleInner({
                 type="button"
                 onClick={handleToggleStudentSnapshot}
                 aria-pressed={allowStudentSnapshot}
-                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${
-                  allowStudentSnapshot
-                    ? "bg-slate-800 hover:bg-rose-600/20 text-emerald-300 hover:text-rose-200 border-emerald-500/40 hover:border-rose-400/60"
-                    : "bg-rose-950/60 hover:bg-emerald-600/20 text-rose-300 hover:text-emerald-200 border-rose-500/50 hover:border-emerald-400/60"
-                }`}
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${allowStudentSnapshot
+                  ? "bg-slate-800 hover:bg-rose-600/20 text-emerald-300 hover:text-rose-200 border-emerald-500/40 hover:border-rose-400/60"
+                  : "bg-rose-950/60 hover:bg-emerald-600/20 text-rose-300 hover:text-emerald-200 border-rose-500/50 hover:border-emerald-400/60"
+                  }`}
                 title={
                   allowStudentSnapshot
                     ? t("brd_student_snapshot_on_tip", "Öğrenci Snapshot izni açık (kapatmak için tıklayın)")
