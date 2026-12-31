@@ -4603,15 +4603,14 @@ function SmartBoardConsoleInner({
               onClick={() => {
                 try {
                   void navigator.clipboard?.writeText(liveJoinCode);
-                } catch {}
+                } catch { }
                 setIsCodeCopied(true);
                 setTimeout(() => setIsCodeCopied(false), 1800);
               }}
-              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-2xl border text-[11px] sm:text-xs font-mono font-bold transition cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                isCodeCopied
-                  ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
-                  : "bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-400/40 text-indigo-200"
-              }`}
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-2xl border text-[11px] sm:text-xs font-mono font-bold transition cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${isCodeCopied
+                ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                : "bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-400/40 text-indigo-200"
+                }`}
               title={t("brd_copy_class_code_tip", "Katılım kodunu kopyalamak için tıklayın")}
             >
               {isCodeCopied ? (
@@ -6347,14 +6346,15 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={() => setIsVirtualBgOpen((prev) => !prev)}
-            className={`relative p-1.5 rounded-full transition cursor-pointer pointer-events-auto touch-manipulation active:scale-95 ${virtualBg.isActive || isVirtualBgOpen
+            className={`relative px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap pointer-events-auto touch-manipulation active:scale-95 ${virtualBg.isActive || isVirtualBgOpen
               ? "bg-indigo-600 text-white font-bold ring-1 ring-indigo-400/60"
               : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
               }`}
             title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
             aria-label={t("vbg_btn_label", "Arka Plan")}
           >
-            <ImageIcon className="w-3.5 h-3.5" />
+            <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">{t("vbg_btn_label", "Arka Plan")}</span>
             {virtualBg.isActive && (
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-0.5 right-0.5" />
             )}

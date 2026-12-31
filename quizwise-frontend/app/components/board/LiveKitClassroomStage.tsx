@@ -1038,7 +1038,7 @@ export function TeamsParticipantGallery({
         <button
           type="button"
           onClick={() => setIsVirtualBgOpen((prev) => !prev)}
-          className={`relative py-2 px-2.5 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
+          className={`relative py-2 px-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
             virtualBg.isActive || isVirtualBgOpen
               ? "bg-indigo-600/25 text-indigo-200 border border-indigo-400/60 shadow-sm ring-1 ring-indigo-400/40"
               : "bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700/80"
@@ -1047,6 +1047,7 @@ export function TeamsParticipantGallery({
           aria-label={t("vbg_btn_label", "Arka Plan")}
         >
           <ImageIcon className="w-3.5 h-3.5 shrink-0 text-indigo-300" />
+          <span className="hidden xl:inline">{t("vbg_btn_label", "Arka Plan")}</span>
           {virtualBg.isActive && (
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-1 right-1" />
           )}
