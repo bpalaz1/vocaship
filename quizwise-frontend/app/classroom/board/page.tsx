@@ -478,9 +478,9 @@ function SmartBoardConsoleContent() {
                     <span>
                       {netPrice > 0
                         ? t("brd_pay_and_enter_price", "Ödemeyi Tamamla ({price} {currency}) & Derse Gir", {
-                            price: netPrice,
-                            currency: payCurrency,
-                          })
+                          price: netPrice,
+                          currency: payCurrency,
+                        })
                         : t("brd_pay_and_enter", "Ödemeyi Tamamla & Derse Gir")}
                     </span>
                   </button>
@@ -639,7 +639,7 @@ function SmartBoardConsoleInner({
   activeExcelSheetRef.current = activeExcelSheet;
   const pdfWrapperRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const redrawAllStrokesRef = useRef<() => void>(() => {});
+  const redrawAllStrokesRef = useRef<() => void>(() => { });
   const [localMediaError, setLocalMediaError] = useState<string | null>(null);
   const mediaError = lkMediaError || localMediaError;
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -785,9 +785,9 @@ function SmartBoardConsoleInner({
       osc.start();
       osc.stop(ctx.currentTime + 0.26);
       osc.onended = () => {
-        ctx.close().catch(() => {});
+        ctx.close().catch(() => { });
       };
-    } catch {}
+    } catch { }
   }, []);
 
   const showTeacherRaiseHandToast = useCallback(
@@ -920,7 +920,7 @@ function SmartBoardConsoleInner({
       a.download = `${slug}.txt`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {}
+    } catch { }
   }, []);
 
   // Gerçekçi Lazer İşaretçi (15 noktalı kuyruk izi + 500ms tıklama ping halkaları)
@@ -1232,7 +1232,7 @@ function SmartBoardConsoleInner({
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch {}
+        } catch { }
       }
 
       // 2. Yerel/oturum depolamasını anında temizle
@@ -1267,7 +1267,7 @@ function SmartBoardConsoleInner({
           }
           keysToClear.forEach((k) => localStorage.removeItem(k));
           window.dispatchEvent(new Event("vocaship_active_class_change"));
-        } catch {}
+        } catch { }
       }
 
       const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
@@ -1282,11 +1282,11 @@ function SmartBoardConsoleInner({
           { type: "SESSION_ENDED", classId: roomKey, sessionId: effectiveSessionId },
           { reliable: true }
         );
-      } catch {}
+      } catch { }
 
       try {
         await disconnectRoom();
-      } catch {}
+      } catch { }
 
       // 4. Backend'e sınıf bazlı kesin oturum kapatma isteğini await ile tamamla
       if (roomKey) {
@@ -1306,7 +1306,7 @@ function SmartBoardConsoleInner({
           localStorage.removeItem("vocaship_active_class");
           sessionStorage.removeItem("vocaship_active_class");
           window.dispatchEvent(new Event("vocaship_active_class_change"));
-        } catch {}
+        } catch { }
       }
 
       // 5. İstek bittikten sonra /classroom sayfasına kesin yönlendir
@@ -1332,7 +1332,7 @@ function SmartBoardConsoleInner({
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
-        } catch {}
+        } catch { }
       }
     };
   }, []);
@@ -1452,7 +1452,7 @@ function SmartBoardConsoleInner({
           if (isMounted && recognitionRef.current && isMicActive) {
             try {
               rec.start();
-            } catch {}
+            } catch { }
           }
         };
 
@@ -1467,7 +1467,7 @@ function SmartBoardConsoleInner({
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
-        } catch {}
+        } catch { }
       }
       // DİKKAT: Burada KESİNLİKLE cameraStreamRef veya screenStreamRef stop() çağrılmaz!
     };
@@ -1498,10 +1498,10 @@ function SmartBoardConsoleInner({
   const toggleFullscreen = () => {
     if (typeof document === "undefined") return;
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+      document.documentElement.requestFullscreen().catch(() => { });
       setIsFullscreen(true);
     } else {
-      document.exitFullscreen().catch(() => {});
+      document.exitFullscreen().catch(() => { });
       setIsFullscreen(false);
     }
   };
@@ -1685,12 +1685,12 @@ function SmartBoardConsoleInner({
   const latestPageRef = useRef<number>(1);
   const broadcastViewportRef = useRef<
     | ((payload: {
-        pageNum: number;
-        zoom: number;
-        scrollRatioX: number;
-        scrollRatioY: number;
-        pdfFileName?: string | null;
-      }) => void)
+      pageNum: number;
+      zoom: number;
+      scrollRatioX: number;
+      scrollRatioY: number;
+      pdfFileName?: string | null;
+    }) => void)
     | null
   >(null);
   latestScaleRef.current = scale;
@@ -1974,7 +1974,7 @@ function SmartBoardConsoleInner({
             if (pageStr) {
               collectedText += `\n[Sayfa ${i}]: ` + pageStr;
             }
-          } catch {}
+          } catch { }
 
           const viewport = page.getViewport({ scale: renderScale });
           const tempCanvas = document.createElement("canvas");
@@ -2341,7 +2341,7 @@ function SmartBoardConsoleInner({
             incomingSheet
           );
         }
-      } catch {}
+      } catch { }
     };
 
     syncBoardStateViaHttp();
@@ -2488,7 +2488,7 @@ function SmartBoardConsoleInner({
       {
         method: "DELETE",
       }
-    ).catch(() => {});
+    ).catch(() => { });
     teacherPublish({ type: "PDF_CLEARED" }, { reliable: true });
   };
 
@@ -2514,7 +2514,7 @@ function SmartBoardConsoleInner({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ page_num: clamped }),
       }
-    ).catch(() => {});
+    ).catch(() => { });
     teacherPublish({ type: "PDF_PAGE", pageNum: clamped });
     emitViewportThrottled({ pageNum: clamped });
     if (serverPdfMetaRef.current) {
@@ -2543,7 +2543,7 @@ function SmartBoardConsoleInner({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ active_sheet: sheetName }),
         }
-      ).catch(() => {});
+      ).catch(() => { });
       teacherPublish({ type: "FILE_SHEET", activeSheet: sheetName }, { reliable: true });
     },
     [isTeacher, classId, syncCanvasSize, teacherPublish]
@@ -3189,7 +3189,7 @@ function SmartBoardConsoleInner({
         ctx?.clearRect(0, 0, canvas.width, canvas.height);
       }
     },
-    onRemoteScreenStream: () => {},
+    onRemoteScreenStream: () => { },
     getSyncState: () => {
       const el = scrollContainerRef.current;
       const maxY = el ? Math.max(1, el.scrollHeight - el.clientHeight) : 1;
@@ -3361,7 +3361,7 @@ function SmartBoardConsoleInner({
           sessionStorage.removeItem("vocaship_active_class");
           localStorage.removeItem("vocaship_live_session");
           window.dispatchEvent(new Event("vocaship_active_class_change"));
-        } catch {}
+        } catch { }
         void disconnectRoom();
         router.replace("/classroom");
         return;
@@ -4083,7 +4083,7 @@ function SmartBoardConsoleInner({
               const dh = (r.height / wrapperRect.height) * h;
               try {
                 ctx.drawImage(el, dx, dy, dw, dh);
-              } catch {}
+              } catch { }
             }
           });
         }
@@ -4097,7 +4097,7 @@ function SmartBoardConsoleInner({
       const dataUrl = compositeCanvas.toDataURL("image/png");
       try {
         sessionStorage.setItem("vocaship_last_board_snapshot", dataUrl);
-      } catch {}
+      } catch { }
 
       const link = document.createElement("a");
       link.download = "vocaship-board-snapshot.png";
@@ -4211,14 +4211,14 @@ function SmartBoardConsoleInner({
         activeTool === "highlighter"
           ? "#facc15"
           : activeTool === "pen_blue"
-          ? "#3b82f6"
-          : penColor || "#ef4444";
+            ? "#3b82f6"
+            : penColor || "#ef4444";
       const baseWidth =
         activeTool === "highlighter"
           ? 22
           : activeTool === "eraser"
-          ? 32
-          : 4;
+            ? 32
+            : 4;
       const lineWidthRatio = baseWidth / 896;
       const normPt = { x: coords.x / w, y: coords.y / h };
       const authorRole: "teacher" | "student" = isTeacher ? "teacher" : "student";
@@ -4519,15 +4519,14 @@ function SmartBoardConsoleInner({
       }}
       onTouchEnd={canDrawNow ? stopDrawing : undefined}
       onTouchCancel={canDrawNow ? stopDrawing : undefined}
-      className={`absolute inset-0 w-full h-full z-10 mix-blend-normal ${
-        !isCanvasInteractive
-          ? "pointer-events-none"
-          : activeTool === "text"
+      className={`absolute inset-0 w-full h-full z-10 mix-blend-normal ${!isCanvasInteractive
+        ? "pointer-events-none"
+        : activeTool === "text"
           ? "pointer-events-auto touch-none cursor-text"
           : activeTool === "laser"
-          ? "pointer-events-auto touch-none cursor-none"
-          : "pointer-events-auto touch-none cursor-crosshair"
-      }`}
+            ? "pointer-events-auto touch-none cursor-none"
+            : "pointer-events-auto touch-none cursor-crosshair"
+        }`}
     />
   );
 
@@ -4570,11 +4569,10 @@ function SmartBoardConsoleInner({
 
           {!isTeacher && (
             <div
-              className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-black tracking-wide shrink-0 ${
-                allowStudentDraw
-                  ? "bg-emerald-500/25 border border-emerald-400/70 text-emerald-200 ring-1 ring-emerald-400/30"
-                  : "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
-              }`}
+              className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-black tracking-wide shrink-0 ${allowStudentDraw
+                ? "bg-emerald-500/25 border border-emerald-400/70 text-emerald-200 ring-1 ring-emerald-400/30"
+                : "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
+                }`}
             >
               <span>
                 {allowStudentDraw
@@ -4609,11 +4607,10 @@ function SmartBoardConsoleInner({
               <button
                 type="button"
                 onClick={handleToggleAllStudentDraw}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${
-                  hasAnyStudentDrawAccess
-                    ? "bg-emerald-500/20 hover:bg-rose-600/25 text-emerald-200 hover:text-rose-200 border-emerald-400/70 hover:border-rose-400/70 ring-1 ring-emerald-400/40"
-                    : "bg-slate-800 hover:bg-indigo-600/25 text-slate-200 hover:text-white border-slate-700 hover:border-indigo-400/60"
-                }`}
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 whitespace-nowrap ${hasAnyStudentDrawAccess
+                  ? "bg-emerald-500/20 hover:bg-rose-600/25 text-emerald-200 hover:text-rose-200 border-emerald-400/70 hover:border-rose-400/70 ring-1 ring-emerald-400/40"
+                  : "bg-slate-800 hover:bg-indigo-600/25 text-slate-200 hover:text-white border-slate-700 hover:border-indigo-400/60"
+                  }`}
                 title={
                   hasAnyStudentDrawAccess
                     ? "Tüm öğrencilerin tahtada yazma/çizme iznini anında kapat"
@@ -4718,11 +4715,10 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={() => setIsVirtualBgOpen((prev) => !prev)}
-            className={`relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 ${
-              virtualBg.isActive || isVirtualBgOpen
-                ? "bg-indigo-600/25 text-indigo-200 border-indigo-400/60 hover:bg-indigo-600/35 ring-1 ring-indigo-400/40"
-                : "bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border-slate-700"
-            }`}
+            className={`relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0 ${virtualBg.isActive || isVirtualBgOpen
+              ? "bg-indigo-600/25 text-indigo-200 border-indigo-400/60 hover:bg-indigo-600/35 ring-1 ring-indigo-400/40"
+              : "bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border-slate-700"
+              }`}
             title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
           >
             <ImageIcon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
@@ -4736,11 +4732,10 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={toggleFullscreen}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 ${
-              isFullscreen
-                ? "bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30 ring-1 ring-amber-500/30"
-                : "bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border-slate-700"
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 ${isFullscreen
+              ? "bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30 ring-1 ring-amber-500/30"
+              : "bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white border-slate-700"
+              }`}
             title={isFullscreen ? t("brd_fs_exit_tip", "Tam Ekrandan Çık") : t("brd_fs_enter_tip", "Gerçek Tarayıcı Tam Ekran Moduna Geç")}
           >
             {isFullscreen ? (
@@ -4799,11 +4794,10 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                    (activeTool === "pan" || activeTool === "none") && !isMagnifierActive
-                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                      : "text-slate-400 hover:text-white hover:bg-slate-800"
-                  }`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${(activeTool === "pan" || activeTool === "none") && !isMagnifierActive
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                    }`}
                   title={t("brd_tool_pan", "🖐️ Gezinme & Pan Modu")}
                 >
                   <Hand className="w-4 h-4" />
@@ -4818,11 +4812,10 @@ function SmartBoardConsoleInner({
                       setIsMagnifierActive(false);
                       setIsLaserPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
-                      activeTool === "laser"
-                        ? "bg-slate-800 text-white border border-rose-400/60 shadow-md"
-                        : "text-slate-400 hover:text-rose-400 hover:bg-slate-800"
-                    }`}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "laser"
+                      ? "bg-slate-800 text-white border border-rose-400/60 shadow-md"
+                      : "text-slate-400 hover:text-rose-400 hover:bg-slate-800"
+                      }`}
                     title={t("brd_tool_laser", "🔴 Lazer İşaretçi (Renk Seç)")}
                   >
                     <Crosshair className="w-4 h-4" />
@@ -4849,11 +4842,10 @@ function SmartBoardConsoleInner({
                             setIsLaserPopoverOpen(false);
                           }}
                           style={{ backgroundColor: c.color }}
-                          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
-                            laserColor === c.color
-                              ? "border-white scale-115 shadow"
-                              : "border-slate-500 hover:scale-110"
-                          }`}
+                          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${laserColor === c.color
+                            ? "border-white scale-115 shadow"
+                            : "border-slate-500 hover:scale-110"
+                            }`}
                           title={c.label}
                           aria-label={c.label}
                         />
@@ -4875,13 +4867,12 @@ function SmartBoardConsoleInner({
                       closeAllToolPopovers();
                       setIsFocusPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
-                      isMagnifierActive
-                        ? "bg-indigo-600 text-white border border-indigo-400 shadow-md shadow-indigo-600/35"
-                        : spotlight.active || isFocusPopoverOpen
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${isMagnifierActive
+                      ? "bg-indigo-600 text-white border border-indigo-400 shadow-md shadow-indigo-600/35"
+                      : spotlight.active || isFocusPopoverOpen
                         ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
                         : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
-                    }`}
+                      }`}
                     title={
                       isMagnifierActive
                         ? "🔍 Büyüteç Aktif (Kapatmak için tıkla veya Esc)"
@@ -4894,9 +4885,8 @@ function SmartBoardConsoleInner({
                       <Flashlight className="w-4 h-4" />
                     )}
                     <span
-                      className={`w-1.5 h-1.5 rounded-full absolute bottom-1 right-1 ${
-                        isMagnifierActive ? "bg-emerald-300 animate-pulse" : "bg-amber-400/80"
-                      }`}
+                      className={`w-1.5 h-1.5 rounded-full absolute bottom-1 right-1 ${isMagnifierActive ? "bg-emerald-300 animate-pulse" : "bg-amber-400/80"
+                        }`}
                     />
                   </button>
 
@@ -4911,11 +4901,10 @@ function SmartBoardConsoleInner({
                           handleSpotlightChange({ ...spotlight, active: !spotlight.active }, true);
                           setIsFocusPopoverOpen(false);
                         }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                          spotlight.active
-                            ? "bg-amber-400 text-slate-950"
-                            : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
-                        }`}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${spotlight.active
+                          ? "bg-amber-400 text-slate-950"
+                          : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
+                          }`}
                       >
                         <span className="flex items-center gap-2">
                           <Flashlight className="w-3.5 h-3.5" />
@@ -4930,11 +4919,10 @@ function SmartBoardConsoleInner({
                           ensureInteractiveStage();
                           setIsFocusPopoverOpen(false);
                         }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                          isMagnifierActive
-                            ? "bg-indigo-600 text-white"
-                            : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
-                        }`}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isMagnifierActive
+                          ? "bg-indigo-600 text-white"
+                          : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
+                          }`}
                       >
                         <span className="flex items-center gap-2">
                           <Search className="w-3.5 h-3.5" />
@@ -4956,11 +4944,10 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                    activeTool === "highlighter"
-                      ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
-                      : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
-                  }`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "highlighter"
+                    ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
+                    : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
+                    }`}
                   title={t("brd_tool_highlight", "🟡 Fosforlu Kalem")}
                 >
                   <Highlighter className="w-4 h-4" />
@@ -4976,11 +4963,10 @@ function SmartBoardConsoleInner({
                       setActiveTool("pen_red");
                       setIsPenPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
-                      activeTool === "pen_red" || activeTool === "pen_blue"
-                        ? "bg-slate-800 text-white border border-indigo-400/60 shadow-md"
-                        : "text-slate-400 hover:text-white hover:bg-slate-800"
-                    }`}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "pen_red" || activeTool === "pen_blue"
+                      ? "bg-slate-800 text-white border border-indigo-400/60 shadow-md"
+                      : "text-slate-400 hover:text-white hover:bg-slate-800"
+                      }`}
                     title={t("brd_tool_pen", "✏️ Kalem (Renk Seç)")}
                   >
                     <PenTool className="w-4 h-4" />
@@ -5007,11 +4993,10 @@ function SmartBoardConsoleInner({
                             setIsPenPopoverOpen(false);
                           }}
                           style={{ backgroundColor: c.color }}
-                          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
-                            penColor === c.color
-                              ? "border-white scale-115 shadow"
-                              : "border-slate-500 hover:scale-110"
-                          }`}
+                          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${penColor === c.color
+                            ? "border-white scale-115 shadow"
+                            : "border-slate-500 hover:scale-110"
+                            }`}
                           title={c.label}
                         />
                       ))}
@@ -5026,11 +5011,10 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                    activeTool === "text"
-                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                      : "text-slate-400 hover:text-white hover:bg-slate-800"
-                  }`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "text"
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                    }`}
                   title={t("brd_tool_text", "🔤 Metin Kutusu (T)")}
                 >
                   <Type className="w-4 h-4" />
@@ -5045,11 +5029,10 @@ function SmartBoardConsoleInner({
                       closeAllToolPopovers();
                       setIsToolsPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
-                      activeTool === "cloze" || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
-                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-md"
-                        : "text-slate-400 hover:text-emerald-300 hover:bg-slate-800"
-                    }`}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "cloze" || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-md"
+                      : "text-slate-400 hover:text-emerald-300 hover:bg-slate-800"
+                      }`}
                     title="🧰 Araçlar: Kelime Gizle, Yapışkan Not, Cetvel"
                   >
                     <StickyNote className="w-4 h-4" />
@@ -5071,11 +5054,10 @@ function SmartBoardConsoleInner({
                           ensureInteractiveStage();
                           setIsToolsPopoverOpen(false);
                         }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                          activeTool === "cloze"
-                            ? "bg-indigo-600 text-white shadow"
-                            : "bg-slate-800/85 hover:bg-slate-800 text-slate-100"
-                        }`}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${activeTool === "cloze"
+                          ? "bg-indigo-600 text-white shadow"
+                          : "bg-slate-800/85 hover:bg-slate-800 text-slate-100"
+                          }`}
                       >
                         <span className="flex items-center gap-1.5">
                           <Eye className="w-3.5 h-3.5 text-indigo-300" />
@@ -5120,11 +5102,10 @@ function SmartBoardConsoleInner({
                             setIsRulerOpen((prev) => !prev);
                             setIsToolsPopoverOpen(false);
                           }}
-                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                            isRulerOpen
-                              ? "bg-amber-500 text-slate-950"
-                              : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
-                          }`}
+                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isRulerOpen
+                            ? "bg-amber-500 text-slate-950"
+                            : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
+                            }`}
                         >
                           <span className="flex items-center gap-1.5">
                             <Ruler className="w-3.5 h-3.5" />
@@ -5141,11 +5122,10 @@ function SmartBoardConsoleInner({
                           setIsTermCatcherOpen((prev) => !prev);
                           setIsToolsPopoverOpen(false);
                         }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                          isTermCatcherOpen
-                            ? "bg-indigo-600 text-white"
-                            : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"
-                        }`}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isTermCatcherOpen
+                          ? "bg-indigo-600 text-white"
+                          : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"
+                          }`}
                       >
                         <span className="flex items-center gap-1.5">
                           <Bookmark className="w-3.5 h-3.5" />
@@ -5172,14 +5152,13 @@ function SmartBoardConsoleInner({
                       setActiveTool(lastShapeTool);
                       setIsShapePopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                      activeTool === "line" ||
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "line" ||
                       activeTool === "circle" ||
                       activeTool === "rect" ||
                       activeTool === "arrow"
-                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                        : "text-slate-400 hover:text-white hover:bg-slate-800"
-                    }`}
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                      : "text-slate-400 hover:text-white hover:bg-slate-800"
+                      }`}
                     title={t("brd_tool_shapes", "⬜ Şekiller (Çizgi, Daire, Kare, Ok)")}
                   >
                     {lastShapeTool === "line" && <Ruler className="w-4 h-4" />}
@@ -5207,11 +5186,10 @@ function SmartBoardConsoleInner({
                                 setActiveTool(sh.id);
                                 setIsShapePopoverOpen(false);
                               }}
-                              className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
-                                activeTool === sh.id
-                                  ? "bg-indigo-600 text-white"
-                                  : "text-slate-300 hover:bg-slate-800"
-                              }`}
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${activeTool === sh.id
+                                ? "bg-indigo-600 text-white"
+                                : "text-slate-300 hover:bg-slate-800"
+                                }`}
                               title={sh.label}
                             >
                               <Icon className="w-4 h-4" />
@@ -5226,9 +5204,8 @@ function SmartBoardConsoleInner({
                             type="button"
                             onClick={() => setShapeColor(col)}
                             style={{ backgroundColor: col }}
-                            className={`w-4 h-4 rounded-full border transition cursor-pointer ${
-                              shapeColor === col ? "border-white scale-120" : "border-slate-600 opacity-75"
-                            }`}
+                            className={`w-4 h-4 rounded-full border transition cursor-pointer ${shapeColor === col ? "border-white scale-120" : "border-slate-600 opacity-75"
+                              }`}
                           />
                         ))}
                       </div>
@@ -5245,11 +5222,10 @@ function SmartBoardConsoleInner({
                       closeAllToolPopovers();
                       setIsTemplatePopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${
-                      boardBackground !== "none" || boardTemplate !== "none" || isTemplatePopoverOpen
-                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                        : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
-                    }`}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${boardBackground !== "none" || boardTemplate !== "none" || isTemplatePopoverOpen
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                      : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
+                      }`}
                     title="📐 Zeminler & Diyagram Şablonları"
                   >
                     <LayoutGrid className="w-4 h-4" />
@@ -5281,11 +5257,10 @@ function SmartBoardConsoleInner({
                               key={bg.id}
                               type="button"
                               onClick={() => handleSelectBackground(bg.id)}
-                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                                boardBackground === bg.id
-                                  ? "bg-indigo-600 border-indigo-400 text-white"
-                                  : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
-                              }`}
+                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${boardBackground === bg.id
+                                ? "bg-indigo-600 border-indigo-400 text-white"
+                                : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
+                                }`}
                             >
                               {bg.label}
                             </button>
@@ -5309,11 +5284,10 @@ function SmartBoardConsoleInner({
                               key={tpl.id}
                               type="button"
                               onClick={() => handleSelectTemplate(tpl.id)}
-                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition cursor-pointer truncate ${
-                                boardTemplate === tpl.id
-                                  ? "bg-emerald-600 border-emerald-400 text-white"
-                                  : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
-                              }`}
+                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition cursor-pointer truncate ${boardTemplate === tpl.id
+                                ? "bg-emerald-600 border-emerald-400 text-white"
+                                : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
+                                }`}
                             >
                               {tpl.label}
                             </button>
@@ -5334,11 +5308,10 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                    activeTool === "eraser"
-                      ? "bg-slate-700 text-white border border-slate-500 shadow-md"
-                      : "text-slate-400 hover:text-white hover:bg-slate-800"
-                  }`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "eraser"
+                    ? "bg-slate-700 text-white border border-slate-500 shadow-md"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                    }`}
                   title={t("brd_tool_eraser", "🧹 Silgi")}
                 >
                   <Eraser className="w-4 h-4" />
@@ -5491,9 +5464,8 @@ function SmartBoardConsoleInner({
             {/* Öğrenci Canlı Kelime Destesi Bildirim Kartı (DECK_SHARED) */}
             {!isTeacher && incomingDeck && (
               <div
-                className={`fixed ${
-                  incomingMaterial ? "top-64" : "top-20"
-                } right-4 sm:right-6 md:right-[340px] z-50 w-80 max-w-[92vw] rounded-2xl bg-slate-900/95 border border-emerald-500/50 shadow-2xl backdrop-blur-md p-4 space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-200`}
+                className={`fixed ${incomingMaterial ? "top-64" : "top-20"
+                  } right-4 sm:right-6 md:right-[340px] z-50 w-80 max-w-[92vw] rounded-2xl bg-slate-900/95 border border-emerald-500/50 shadow-2xl backdrop-blur-md p-4 space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-200`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 text-emerald-300 font-bold text-xs">
@@ -5618,483 +5590,472 @@ function SmartBoardConsoleInner({
               </div>
             )}
 
-          {isScreenSharing ? (
-            <div
-              ref={scrollContainerRef}
-              onScroll={() => {
-                if (isTeacher) emitViewportThrottled();
-              }}
-              onMouseDown={handlePanMouseDown}
-              onMouseMove={handlePanMouseMove}
-              onMouseUp={handlePanMouseUp}
-              onMouseLeave={handlePanMouseUp}
-              onTouchStart={handlePanTouchStart}
-              onTouchMove={handlePanTouchMove}
-              onTouchEnd={handlePanTouchEnd}
-              className={`w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-indigo-500/40 shadow-2xl bg-black select-none ${
-                activeTool === "pan"
+            {isScreenSharing ? (
+              <div
+                ref={scrollContainerRef}
+                onScroll={() => {
+                  if (isTeacher) emitViewportThrottled();
+                }}
+                onMouseDown={handlePanMouseDown}
+                onMouseMove={handlePanMouseMove}
+                onMouseUp={handlePanMouseUp}
+                onMouseLeave={handlePanMouseUp}
+                onTouchStart={handlePanTouchStart}
+                onTouchMove={handlePanTouchMove}
+                onTouchEnd={handlePanTouchEnd}
+                className={`w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-indigo-500/40 shadow-2xl bg-black select-none ${activeTool === "pan"
                   ? isPanning
                     ? "cursor-grabbing"
                     : "cursor-grab"
                   : ""
-              }`}
-            >
-              <div
-                className={`relative min-h-full flex p-1 sm:p-3 ${
-                  isTeacher && scale > 1
+                  }`}
+              >
+                <div
+                  className={`relative min-h-full flex p-1 sm:p-3 ${isTeacher && scale > 1
                     ? "min-w-fit items-start justify-start"
                     : "w-full items-center justify-center"
-                }`}
-              >
-                {/* DocumentStageWrapper: Ekran paylaşımı video sınırlarına kilitli sahne (gerçek zoom boyutlu) */}
-                <div
-                  ref={stageRef}
-                  data-document-stage="true"
-                  style={
-                    isTeacher
-                      ? {
+                    }`}
+                >
+                  {/* DocumentStageWrapper: Ekran paylaşımı video sınırlarına kilitli sahne (gerçek zoom boyutlu) */}
+                  <div
+                    ref={stageRef}
+                    data-document-stage="true"
+                    style={
+                      isTeacher
+                        ? {
                           width: `${Math.round(
                             Math.max(320, Math.min(1024, (stageViewportSize.width || 1040) - 24)) *
-                              scale
+                            scale
                           )}px`,
                           aspectRatio: "16 / 9",
                           flexShrink: 0,
                         }
-                      : undefined
-                  }
-                  className={`relative shrink-0 aspect-video bg-black overflow-hidden rounded-lg select-none ${
-                    !isTeacher ? "w-full max-w-5xl mx-auto my-auto" : scale <= 1 ? "mx-auto" : ""
+                        : undefined
+                    }
+                    className={`relative shrink-0 aspect-video bg-black overflow-hidden rounded-lg select-none ${!isTeacher ? "w-full max-w-5xl mx-auto my-auto" : scale <= 1 ? "mx-auto" : ""
+                      }`}
+                  >
+                    <video
+                      ref={screenVideoRef}
+                      autoPlay
+                      playsInline
+                      onLoadedMetadata={syncCanvasSize}
+                      className="w-full h-full object-contain block bg-black"
+                    />
+                    {renderDrawingCanvas()}
+                    {renderInteractiveOverlay()}
+                    {renderLaserSvg()}
+                  </div>
+                </div>
+              </div>
+            ) : pdfUrl ? (
+              <div
+                ref={scrollContainerRef}
+                onScroll={() => {
+                  if (isTeacher) emitViewportThrottled();
+                }}
+                onMouseDown={isTeacher ? handlePanMouseDown : undefined}
+                onMouseMove={isTeacher ? handlePanMouseMove : undefined}
+                onMouseUp={isTeacher ? handlePanMouseUp : undefined}
+                onMouseLeave={isTeacher ? handlePanMouseUp : undefined}
+                onTouchStart={isTeacher ? handlePanTouchStart : undefined}
+                onTouchMove={isTeacher ? handlePanTouchMove : undefined}
+                onTouchEnd={isTeacher ? handlePanTouchEnd : undefined}
+                className={`w-full flex-1 min-h-0 relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 select-none ${!isTeacher
+                  ? "overflow-hidden pointer-events-none"
+                  : activeTool === "pan"
+                    ? isPanning
+                      ? "overflow-auto cursor-grabbing"
+                      : "overflow-auto cursor-grab"
+                    : "overflow-auto"
                   }`}
+              >
+                {isPdfLoading &&
+                  !(
+                    activeFileType === "pdf" &&
+                    pdfPageImages.length > 0 &&
+                    pdfUrl &&
+                    pdfUrl === lastProcessedPdfUrlRef.current
+                  ) && (
+                    <div className="absolute inset-0 bg-slate-950/70 z-30 flex flex-col items-center justify-center gap-3 backdrop-blur-sm pointer-events-none">
+                      <div className="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
+                      <span className="text-xs text-indigo-300 font-mono">{t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}</span>
+                    </div>
+                  )}
+                {/* Dış Zoom & Scroll Kapsayıcısı (PPT 960x540 & Word/Excel 800px Sabit Sanal Sahne + Uniform CSS Scale) */}
+                {(() => {
+                  const isFixedPpt = activeFileType === "ppt";
+                  const isFixedDoc = activeFileType === "word" || activeFileType === "excel";
+                  const availW = Math.max(160, stageViewportSize.width - 16);
+                  const availH = Math.max(160, stageViewportSize.height - 16);
+                  const pptFitScale = Math.min(availW / PPT_VIRTUAL_WIDTH, availH / PPT_VIRTUAL_HEIGHT);
+                  const effectivePptScale = Math.max(0.15, pptFitScale * scale);
+                  const docFitScale = Math.min(1, availW / DOC_VIRTUAL_WIDTH);
+                  const effectiveDocScale = Math.max(0.15, docFitScale * scale);
+
+                  if (isFixedPpt) {
+                    return (
+                      <div
+                        ref={pdfWrapperRef}
+                        className={`relative min-h-full flex p-2 ${scale > 1
+                          ? "min-w-fit items-start justify-start"
+                          : "w-full items-center justify-center"
+                          }`}
+                      >
+                        <div
+                          className={scale <= 1 ? "mx-auto" : ""}
+                          style={{
+                            width: Math.round(PPT_VIRTUAL_WIDTH * effectivePptScale),
+                            height: Math.round(PPT_VIRTUAL_HEIGHT * effectivePptScale),
+                            position: "relative",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <div
+                            ref={stageRef}
+                            data-document-stage="true"
+                            style={{
+                              width: PPT_VIRTUAL_WIDTH,
+                              height: PPT_VIRTUAL_HEIGHT,
+                              flexShrink: 0,
+                              position: "absolute",
+                              left: "50%",
+                              top: "50%",
+                              transform: `translate(-50%, -50%) scale(${effectivePptScale})`,
+                              transformOrigin: "center center",
+                              transition: isPanning ? "none" : "transform 0.12s ease-out",
+                            }}
+                            className="bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none"
+                          >
+                            <UniversalFileStageContent
+                              fileType={activeFileType}
+                              fileName={pdfFileName || "Ders Dosyası"}
+                              wordHtml={wordHtml}
+                              excelSheets={excelSheets}
+                              excelSheetsHtml={excelSheetsHtml}
+                              activeExcelSheet={activeExcelSheet}
+                              onSelectExcelSheet={handleSelectExcelSheet}
+                              pptSlides={pptSlides}
+                              currentPage={currentPdfPage}
+                              imageUrl={imageFileUrl}
+                              isTeacher={isTeacher}
+                              onContentLoaded={syncCanvasSize}
+                            />
+                            {renderStageBackgroundAndTemplate(true)}
+                            {renderDrawingCanvas()}
+                            {renderInteractiveOverlay()}
+                            {renderLaserSvg()}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isFixedDoc) {
+                    return (
+                      <div
+                        ref={pdfWrapperRef}
+                        className={`relative flex flex-col py-3 px-2 ${scale > 1
+                          ? "min-w-fit items-start justify-start"
+                          : "w-full items-center"
+                          }`}
+                      >
+                        <div
+                          className={scale <= 1 ? "mx-auto" : ""}
+                          style={{
+                            width: Math.round(DOC_VIRTUAL_WIDTH * effectiveDocScale),
+                            height: Math.round(docVirtualHeight * effectiveDocScale),
+                            position: "relative",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <div
+                            ref={stageRef}
+                            data-document-stage="true"
+                            style={{
+                              width: DOC_VIRTUAL_WIDTH,
+                              minHeight: DOC_VIRTUAL_MIN_HEIGHT,
+                              flexShrink: 0,
+                              position: "absolute",
+                              top: 0,
+                              left: 0,
+                              transform: `scale(${effectiveDocScale})`,
+                              transformOrigin: "top left",
+                              transition: isPanning ? "none" : "transform 0.12s ease-out",
+                            }}
+                            className="bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none"
+                          >
+                            <UniversalFileStageContent
+                              fileType={activeFileType}
+                              fileName={pdfFileName || "Ders Dosyası"}
+                              wordHtml={wordHtml}
+                              excelSheets={excelSheets}
+                              excelSheetsHtml={excelSheetsHtml}
+                              activeExcelSheet={activeExcelSheet}
+                              onSelectExcelSheet={handleSelectExcelSheet}
+                              pptSlides={pptSlides}
+                              currentPage={currentPdfPage}
+                              imageUrl={imageFileUrl}
+                              isTeacher={isTeacher}
+                              onContentLoaded={syncCanvasSize}
+                            />
+                            {renderStageBackgroundAndTemplate(true)}
+                            {renderDrawingCanvas()}
+                            {renderInteractiveOverlay()}
+                            {renderLaserSvg()}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const basePdfW = Math.max(
+                    320,
+                    Math.min(896, (stageViewportSize.width || 920) - 32)
+                  );
+                  const scaledPdfW = Math.round(basePdfW * scale);
+
+                  return (
+                    <div
+                      ref={pdfWrapperRef}
+                      className={`relative flex flex-col ${scale > 1
+                        ? "min-w-fit items-start justify-start"
+                        : "w-full items-center"
+                        } ${isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"}`}
+                    >
+                      {/* DocumentStageWrapper: Gerçek zoom boyutlu PDF + şeffaf çizim & lazer katmanı */}
+                      <div
+                        ref={stageRef}
+                        data-document-stage="true"
+                        style={{
+                          width: `${scaledPdfW}px`,
+                          flexShrink: 0,
+                        }}
+                        className={`relative shrink-0 bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none ${scale <= 1 ? "mx-auto" : ""
+                          }`}
+                      >
+                        {activeFileType !== "pdf" ? (
+                          <UniversalFileStageContent
+                            fileType={activeFileType}
+                            fileName={pdfFileName || "Ders Dosyası"}
+                            wordHtml={wordHtml}
+                            excelSheets={excelSheets}
+                            excelSheetsHtml={excelSheetsHtml}
+                            activeExcelSheet={activeExcelSheet}
+                            onSelectExcelSheet={handleSelectExcelSheet}
+                            pptSlides={pptSlides}
+                            currentPage={currentPdfPage}
+                            imageUrl={imageFileUrl}
+                            isTeacher={isTeacher}
+                            onContentLoaded={syncCanvasSize}
+                          />
+                        ) : pdfPageImages.length > 0 ? (
+                          <div key={pdfUrl || "pdf-viewer"} className="flex flex-col w-full opacity-100">
+                            {pdfPageImages.map((pageSrc, idx) => (
+                              <div
+                                key={`${pdfUrl || "pdf"}-p-${idx + 1}`}
+                                ref={(el) => {
+                                  pdfPageRefs.current[idx] = el;
+                                }}
+                                className="relative w-full bg-white opacity-100 border-b border-slate-200/70 last:border-b-0 select-none"
+                              >
+                                <img
+                                  src={pageSrc}
+                                  alt={`Ders Sayfası ${idx + 1}`}
+                                  className="w-full h-auto block opacity-100 select-none pointer-events-none"
+                                  onLoad={syncCanvasSize}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="w-full min-h-[420px] bg-white flex flex-col items-center justify-center gap-3 p-8 text-slate-600 select-none">
+                            <div className="w-8 h-8 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                            <span className="text-xs font-semibold">
+                              {t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}
+                            </span>
+                          </div>
+                        )}
+
+                        {renderStageBackgroundAndTemplate(true)}
+                        {renderDrawingCanvas()}
+                        {renderInteractiveOverlay()}
+                        {renderLaserSvg()}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : !isTeacher && instructorLive ? (
+              /* Eğitmen bağlı ancak henüz PDF açılmadıysa öğrenciye ortak boş beyaz tahta sahnesini aç */
+              <div className="w-full flex-1 min-h-0 overflow-hidden pointer-events-none relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center p-2 sm:p-4 select-none">
+                <div
+                  ref={stageRef}
+                  data-document-stage="true"
+                  className={`relative inline-block mx-auto my-auto w-full max-w-4xl aspect-video rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"
+                    }`}
                 >
-                  <video
-                    ref={screenVideoRef}
-                    autoPlay
-                    playsInline
-                    onLoadedMetadata={syncCanvasSize}
-                    className="w-full h-full object-contain block bg-black"
-                  />
+                  <div className="absolute top-3 left-3 z-25 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold shadow pointer-events-none">
+                    🟢 {t("brd_live_board_ready", "Eğitmen Tahtası Açık")}
+                  </div>
+                  {renderStageBackgroundAndTemplate(false)}
                   {renderDrawingCanvas()}
                   {renderInteractiveOverlay()}
                   {renderLaserSvg()}
                 </div>
               </div>
-            </div>
-          ) : pdfUrl ? (
-            <div
-              ref={scrollContainerRef}
-              onScroll={() => {
-                if (isTeacher) emitViewportThrottled();
-              }}
-              onMouseDown={isTeacher ? handlePanMouseDown : undefined}
-              onMouseMove={isTeacher ? handlePanMouseMove : undefined}
-              onMouseUp={isTeacher ? handlePanMouseUp : undefined}
-              onMouseLeave={isTeacher ? handlePanMouseUp : undefined}
-              onTouchStart={isTeacher ? handlePanTouchStart : undefined}
-              onTouchMove={isTeacher ? handlePanTouchMove : undefined}
-              onTouchEnd={isTeacher ? handlePanTouchEnd : undefined}
-              className={`w-full flex-1 min-h-0 relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 select-none ${
-                !isTeacher
-                  ? "overflow-hidden pointer-events-none"
-                  : activeTool === "pan"
-                  ? isPanning
-                    ? "overflow-auto cursor-grabbing"
-                    : "overflow-auto cursor-grab"
-                  : "overflow-auto"
-              }`}
-            >
-              {isPdfLoading &&
-                !(
-                  activeFileType === "pdf" &&
-                  pdfPageImages.length > 0 &&
-                  pdfUrl &&
-                  pdfUrl === lastProcessedPdfUrlRef.current
-                ) && (
-                <div className="absolute inset-0 bg-slate-950/70 z-30 flex flex-col items-center justify-center gap-3 backdrop-blur-sm pointer-events-none">
-                  <div className="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
-                  <span className="text-xs text-indigo-300 font-mono">{t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}</span>
-                </div>
-              )}
-              {/* Dış Zoom & Scroll Kapsayıcısı (PPT 960x540 & Word/Excel 800px Sabit Sanal Sahne + Uniform CSS Scale) */}
-              {(() => {
-                const isFixedPpt = activeFileType === "ppt";
-                const isFixedDoc = activeFileType === "word" || activeFileType === "excel";
-                const availW = Math.max(160, stageViewportSize.width - 16);
-                const availH = Math.max(160, stageViewportSize.height - 16);
-                const pptFitScale = Math.min(availW / PPT_VIRTUAL_WIDTH, availH / PPT_VIRTUAL_HEIGHT);
-                const effectivePptScale = Math.max(0.15, pptFitScale * scale);
-                const docFitScale = Math.min(1, availW / DOC_VIRTUAL_WIDTH);
-                const effectiveDocScale = Math.max(0.15, docFitScale * scale);
-
-                if (isFixedPpt) {
-                  return (
-                    <div
-                      ref={pdfWrapperRef}
-                      className={`relative min-h-full flex p-2 ${
-                        scale > 1
-                          ? "min-w-fit items-start justify-start"
-                          : "w-full items-center justify-center"
-                      }`}
-                    >
-                      <div
-                        className={scale <= 1 ? "mx-auto" : ""}
-                        style={{
-                          width: Math.round(PPT_VIRTUAL_WIDTH * effectivePptScale),
-                          height: Math.round(PPT_VIRTUAL_HEIGHT * effectivePptScale),
-                          position: "relative",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <div
-                          ref={stageRef}
-                          data-document-stage="true"
-                          style={{
-                            width: PPT_VIRTUAL_WIDTH,
-                            height: PPT_VIRTUAL_HEIGHT,
-                            flexShrink: 0,
-                            position: "absolute",
-                            left: "50%",
-                            top: "50%",
-                            transform: `translate(-50%, -50%) scale(${effectivePptScale})`,
-                            transformOrigin: "center center",
-                            transition: isPanning ? "none" : "transform 0.12s ease-out",
-                          }}
-                          className="bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none"
-                        >
-                          <UniversalFileStageContent
-                            fileType={activeFileType}
-                            fileName={pdfFileName || "Ders Dosyası"}
-                            wordHtml={wordHtml}
-                            excelSheets={excelSheets}
-                            excelSheetsHtml={excelSheetsHtml}
-                            activeExcelSheet={activeExcelSheet}
-                            onSelectExcelSheet={handleSelectExcelSheet}
-                            pptSlides={pptSlides}
-                            currentPage={currentPdfPage}
-                            imageUrl={imageFileUrl}
-                            isTeacher={isTeacher}
-                            onContentLoaded={syncCanvasSize}
-                          />
-                          {renderStageBackgroundAndTemplate(true)}
-                          {renderDrawingCanvas()}
-                          {renderInteractiveOverlay()}
-                          {renderLaserSvg()}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-
-                if (isFixedDoc) {
-                  return (
-                    <div
-                      ref={pdfWrapperRef}
-                      className={`relative flex flex-col py-3 px-2 ${
-                        scale > 1
-                          ? "min-w-fit items-start justify-start"
-                          : "w-full items-center"
-                      }`}
-                    >
-                      <div
-                        className={scale <= 1 ? "mx-auto" : ""}
-                        style={{
-                          width: Math.round(DOC_VIRTUAL_WIDTH * effectiveDocScale),
-                          height: Math.round(docVirtualHeight * effectiveDocScale),
-                          position: "relative",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <div
-                          ref={stageRef}
-                          data-document-stage="true"
-                          style={{
-                            width: DOC_VIRTUAL_WIDTH,
-                            minHeight: DOC_VIRTUAL_MIN_HEIGHT,
-                            flexShrink: 0,
-                            position: "absolute",
-                            top: 0,
-                            left: 0,
-                            transform: `scale(${effectiveDocScale})`,
-                            transformOrigin: "top left",
-                            transition: isPanning ? "none" : "transform 0.12s ease-out",
-                          }}
-                          className="bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none"
-                        >
-                          <UniversalFileStageContent
-                            fileType={activeFileType}
-                            fileName={pdfFileName || "Ders Dosyası"}
-                            wordHtml={wordHtml}
-                            excelSheets={excelSheets}
-                            excelSheetsHtml={excelSheetsHtml}
-                            activeExcelSheet={activeExcelSheet}
-                            onSelectExcelSheet={handleSelectExcelSheet}
-                            pptSlides={pptSlides}
-                            currentPage={currentPdfPage}
-                            imageUrl={imageFileUrl}
-                            isTeacher={isTeacher}
-                            onContentLoaded={syncCanvasSize}
-                          />
-                          {renderStageBackgroundAndTemplate(true)}
-                          {renderDrawingCanvas()}
-                          {renderInteractiveOverlay()}
-                          {renderLaserSvg()}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-
-                const basePdfW = Math.max(
-                  320,
-                  Math.min(896, (stageViewportSize.width || 920) - 32)
-                );
-                const scaledPdfW = Math.round(basePdfW * scale);
-
-                return (
-                  <div
-                    ref={pdfWrapperRef}
-                    className={`relative flex flex-col ${
-                      scale > 1
-                        ? "min-w-fit items-start justify-start"
-                        : "w-full items-center"
-                    } ${isTeacher ? "py-4 px-2 sm:px-4" : "py-2 px-1 sm:px-3"}`}
-                  >
-                    {/* DocumentStageWrapper: Gerçek zoom boyutlu PDF + şeffaf çizim & lazer katmanı */}
-                    <div
-                      ref={stageRef}
-                      data-document-stage="true"
-                      style={{
-                        width: `${scaledPdfW}px`,
-                        flexShrink: 0,
-                      }}
-                      className={`relative shrink-0 bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none ${
-                        scale <= 1 ? "mx-auto" : ""
-                      }`}
-                    >
-                      {activeFileType !== "pdf" ? (
-                        <UniversalFileStageContent
-                          fileType={activeFileType}
-                          fileName={pdfFileName || "Ders Dosyası"}
-                          wordHtml={wordHtml}
-                          excelSheets={excelSheets}
-                          excelSheetsHtml={excelSheetsHtml}
-                          activeExcelSheet={activeExcelSheet}
-                          onSelectExcelSheet={handleSelectExcelSheet}
-                          pptSlides={pptSlides}
-                          currentPage={currentPdfPage}
-                          imageUrl={imageFileUrl}
-                          isTeacher={isTeacher}
-                          onContentLoaded={syncCanvasSize}
-                        />
-                      ) : pdfPageImages.length > 0 ? (
-                        <div key={pdfUrl || "pdf-viewer"} className="flex flex-col w-full opacity-100">
-                          {pdfPageImages.map((pageSrc, idx) => (
-                            <div
-                              key={`${pdfUrl || "pdf"}-p-${idx + 1}`}
-                              ref={(el) => {
-                                pdfPageRefs.current[idx] = el;
-                              }}
-                              className="relative w-full bg-white opacity-100 border-b border-slate-200/70 last:border-b-0 select-none"
-                            >
-                              <img
-                                src={pageSrc}
-                                alt={`Ders Sayfası ${idx + 1}`}
-                                className="w-full h-auto block opacity-100 select-none pointer-events-none"
-                                onLoad={syncCanvasSize}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="w-full min-h-[420px] bg-white flex flex-col items-center justify-center gap-3 p-8 text-slate-600 select-none">
-                          <div className="w-8 h-8 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-                          <span className="text-xs font-semibold">
-                            {t("brd_processing_pages", "Ders sayfaları işleniyor ve hizalanıyor...")}
-                          </span>
-                        </div>
-                      )}
-
-                      {renderStageBackgroundAndTemplate(true)}
-                      {renderDrawingCanvas()}
-                      {renderInteractiveOverlay()}
-                      {renderLaserSvg()}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          ) : !isTeacher && instructorLive ? (
-            /* Eğitmen bağlı ancak henüz PDF açılmadıysa öğrenciye ortak boş beyaz tahta sahnesini aç */
-            <div className="w-full flex-1 min-h-0 overflow-hidden pointer-events-none relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex items-center justify-center p-2 sm:p-4 select-none">
+            ) : isTeacher && hasActiveTemplateStage ? (
+              /* Eğitmen boş tahta / şablon / defter zemini sahnesi (gerçek zoom boyutlu, kaydırılabilir) */
               <div
-                ref={stageRef}
-                data-document-stage="true"
-                className={`relative inline-block mx-auto my-auto w-full max-w-4xl aspect-video rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${
-                  isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"
-                }`}
-              >
-                <div className="absolute top-3 left-3 z-25 px-2.5 py-1 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold shadow pointer-events-none">
-                  🟢 {t("brd_live_board_ready", "Eğitmen Tahtası Açık")}
-                </div>
-                {renderStageBackgroundAndTemplate(false)}
-                {renderDrawingCanvas()}
-                {renderInteractiveOverlay()}
-                {renderLaserSvg()}
-              </div>
-            </div>
-          ) : isTeacher && hasActiveTemplateStage ? (
-            /* Eğitmen boş tahta / şablon / defter zemini sahnesi (gerçek zoom boyutlu, kaydırılabilir) */
-            <div
-              ref={scrollContainerRef}
-              onScroll={() => {
-                if (isTeacher) emitViewportThrottled();
-              }}
-              onMouseDown={handlePanMouseDown}
-              onMouseMove={handlePanMouseMove}
-              onMouseUp={handlePanMouseUp}
-              onMouseLeave={handlePanMouseUp}
-              className={`w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex p-2 sm:p-4 select-none ${
-                scale > 1 ? "items-start justify-start" : "items-center justify-center"
-              }`}
-            >
-              <div
-                ref={stageRef}
-                data-document-stage="true"
-                style={{
-                  width: `${Math.round(
-                    Math.max(320, Math.min(1024, (stageViewportSize.width || 1040) - 32)) *
-                      scale
-                  )}px`,
-                  aspectRatio: "16 / 9",
-                  flexShrink: 0,
+                ref={scrollContainerRef}
+                onScroll={() => {
+                  if (isTeacher) emitViewportThrottled();
                 }}
-                className={`relative shrink-0 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${
-                  scale <= 1 ? "mx-auto my-auto" : ""
-                } ${isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"}`}
+                onMouseDown={handlePanMouseDown}
+                onMouseMove={handlePanMouseMove}
+                onMouseUp={handlePanMouseUp}
+                onMouseLeave={handlePanMouseUp}
+                className={`w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex p-2 sm:p-4 select-none ${scale > 1 ? "items-start justify-start" : "items-center justify-center"
+                  }`}
               >
-                {renderStageBackgroundAndTemplate(false)}
-                {renderDrawingCanvas()}
-                {renderInteractiveOverlay()}
-                {renderLaserSvg()}
+                <div
+                  ref={stageRef}
+                  data-document-stage="true"
+                  style={{
+                    width: `${Math.round(
+                      Math.max(320, Math.min(1024, (stageViewportSize.width || 1040) - 32)) *
+                      scale
+                    )}px`,
+                    aspectRatio: "16 / 9",
+                    flexShrink: 0,
+                  }}
+                  className={`relative shrink-0 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-2xl overflow-hidden select-none ${scale <= 1 ? "mx-auto my-auto" : ""
+                    } ${isDarkStageSurface ? "bg-[#0f172a]" : "bg-white"}`}
+                >
+                  {renderStageBackgroundAndTemplate(false)}
+                  {renderDrawingCanvas()}
+                  {renderInteractiveOverlay()}
+                  {renderLaserSvg()}
+                </div>
               </div>
-            </div>
-          ) : (
-            /* Boş Çalışma Alanı / PDF veya Pencere Yansıtma Çağrısı */
-            <div className="w-full h-full rounded-3xl border-2 border-dashed border-slate-800 bg-slate-900/30 flex flex-col items-center justify-center p-8 text-center">
-              <div className="w-20 h-20 rounded-3xl bg-indigo-600/10 text-indigo-400 border border-indigo-500/30 flex items-center justify-center mb-4 shadow-inner">
-                <FileText className="w-10 h-10" />
+            ) : (
+              /* Boş Çalışma Alanı / PDF veya Pencere Yansıtma Çağrısı */
+              <div className="w-full h-full rounded-3xl border-2 border-dashed border-slate-800 bg-slate-900/30 flex flex-col items-center justify-center p-8 text-center">
+                <div className="w-20 h-20 rounded-3xl bg-indigo-600/10 text-indigo-400 border border-indigo-500/30 flex items-center justify-center mb-4 shadow-inner">
+                  <FileText className="w-10 h-10" />
+                </div>
+
+                <h2 className="text-xl sm:text-2xl font-black text-white">
+                  {isTeacher
+                    ? t("brd_empty_title", "Dosya (File) Aç veya Pencere Yansıt")
+                    : t("brd_wait_teacher_title", "Eğitmen Tahta Paylaşımı Bekleniyor")}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-400 max-w-md mt-2">
+                  {isTeacher
+                    ? t("brd_empty_desc", "PDF, PowerPoint, Word veya Excel dosyanızı doğrudan açın ya da canlı pencere yansıtıp üzerine çizim yapın.")
+                    : t("brd_wait_teacher_desc", "Eğitmeniniz bir dosya yüklediğinde, çizim yaptığında veya ekranını yansıttığında bu alanda canlı olarak görünecektir.")}
+                </p>
+
+                {isTeacher && (
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                      <span>📂 Dosya (File)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleScreenShare}
+                      className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <MonitorUp className="w-4 h-4 text-emerald-400" />
+                      <span>{t("brd_share_screen", "Ekranı Paylaş")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsWhiteboardOpen(true);
+                        if (boardBackground === "none") handleSelectBackground("blank_light");
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                      <span>📐 Boş Tahta / Şablon</span>
+                    </button>
+                  </div>
+                )}
               </div>
+            )}
 
-              <h2 className="text-xl sm:text-2xl font-black text-white">
-                {isTeacher
-                  ? t("brd_empty_title", "Dosya (File) Aç veya Pencere Yansıt")
-                  : t("brd_wait_teacher_title", "Eğitmen Tahta Paylaşımı Bekleniyor")}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-400 max-w-md mt-2">
-                {isTeacher
-                  ? t("brd_empty_desc", "PDF, PowerPoint, Word veya Excel dosyanızı doğrudan açın ya da canlı pencere yansıtıp üzerine çizim yapın.")
-                  : t("brd_wait_teacher_desc", "Eğitmeniniz bir dosya yüklediğinde, çizim yaptığında veya ekranını yansıttığında bu alanda canlı olarak görünecektir.")}
-              </p>
+            {/* Lazy-Loaded Yüzen Araçlar (yalnızca açıldığında DOM'a girer — sıfır boşta yük) */}
+            {isTeacher && isRulerOpen && (
+              <FloatingRuler onClose={() => setIsRulerOpen(false)} />
+            )}
+            {isTeacher && isTermCatcherOpen && (
+              <LiveTermCatcherPanel
+                terms={capturedTerms}
+                currentPage={currentPdfPage}
+                classNameTitle={activeClassName}
+                onAddTerm={handleAddCapturedTerm}
+                onRemoveTerm={handleRemoveCapturedTerm}
+                onShareTerms={handleShareCapturedTerms}
+                onClose={() => setIsTermCatcherOpen(false)}
+              />
+            )}
 
-              {isTeacher && (
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {/* Öğrenci: Eğitmenin paylaştığı Canlı Terim Özeti Kartı */}
+            {!isTeacher && incomingSharedTerms && incomingSharedTerms.length > 0 && (
+              <div className="fixed bottom-16 right-4 z-50 w-72 max-w-[90vw] rounded-2xl bg-slate-900/95 border border-emerald-500/50 shadow-2xl backdrop-blur-md p-3.5 space-y-2 text-white">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-emerald-300">
+                    🔖 Ders Terimleri ({incomingSharedTerms.length})
+                  </span>
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition flex items-center gap-2 cursor-pointer active:scale-95"
+                    onClick={() => setIncomingSharedTerms(null)}
+                    className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
                   >
-                    <FolderOpen className="w-4 h-4" />
-                    <span>📂 Dosya (File)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={toggleScreenShare}
-                    className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95"
-                  >
-                    <MonitorUp className="w-4 h-4 text-emerald-400" />
-                    <span>{t("brd_share_screen", "Ekranı Paylaş")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsWhiteboardOpen(true);
-                      if (boardBackground === "none") handleSelectBackground("blank_light");
-                    }}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95"
-                  >
-                    <LayoutGrid className="w-4 h-4" />
-                    <span>📐 Boş Tahta / Şablon</span>
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* Lazy-Loaded Yüzen Araçlar (yalnızca açıldığında DOM'a girer — sıfır boşta yük) */}
-          {isTeacher && isRulerOpen && (
-            <FloatingRuler onClose={() => setIsRulerOpen(false)} />
-          )}
-          {isTeacher && isTermCatcherOpen && (
-            <LiveTermCatcherPanel
-              terms={capturedTerms}
-              currentPage={currentPdfPage}
-              classNameTitle={activeClassName}
-              onAddTerm={handleAddCapturedTerm}
-              onRemoveTerm={handleRemoveCapturedTerm}
-              onShareTerms={handleShareCapturedTerms}
-              onClose={() => setIsTermCatcherOpen(false)}
-            />
-          )}
-
-          {/* Öğrenci: Eğitmenin paylaştığı Canlı Terim Özeti Kartı */}
-          {!isTeacher && incomingSharedTerms && incomingSharedTerms.length > 0 && (
-            <div className="fixed bottom-16 right-4 z-50 w-72 max-w-[90vw] rounded-2xl bg-slate-900/95 border border-emerald-500/50 shadow-2xl backdrop-blur-md p-3.5 space-y-2 text-white">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-emerald-300">
-                  🔖 Ders Terimleri ({incomingSharedTerms.length})
-                </span>
+                <div className="max-h-36 overflow-y-auto space-y-1 text-[11px]">
+                  {incomingSharedTerms.map((trm) => (
+                    <div key={trm.id} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800">
+                      <b className="text-indigo-200">{trm.word}</b>
+                      {trm.note && <span className="text-slate-400"> — {trm.note}</span>}
+                    </div>
+                  ))}
+                </div>
                 <button
                   type="button"
-                  onClick={() => setIncomingSharedTerms(null)}
-                  className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer"
+                  onClick={() => {
+                    try {
+                      const prev = JSON.parse(localStorage.getItem("vocaship_student_sm2_queue") || "[]");
+                      const list = Array.isArray(prev) ? prev : [];
+                      incomingSharedTerms.forEach((trm) => {
+                        if (!list.some((x: any) => String(x?.word || "").toLowerCase() === trm.word.toLowerCase())) {
+                          list.push({
+                            id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                            word: trm.word,
+                            meaning: trm.note || activeClassName,
+                            source: activeClassName,
+                            createdAt: new Date().toISOString(),
+                          });
+                        }
+                      });
+                      localStorage.setItem("vocaship_student_sm2_queue", JSON.stringify(list));
+                    } catch { }
+                    setIncomingSharedTerms(null);
+                  }}
+                  className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  + Kelime Kartlarıma Kaydet
                 </button>
               </div>
-              <div className="max-h-36 overflow-y-auto space-y-1 text-[11px]">
-                {incomingSharedTerms.map((trm) => (
-                  <div key={trm.id} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800">
-                    <b className="text-indigo-200">{trm.word}</b>
-                    {trm.note && <span className="text-slate-400"> — {trm.note}</span>}
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    const prev = JSON.parse(localStorage.getItem("vocaship_student_sm2_queue") || "[]");
-                    const list = Array.isArray(prev) ? prev : [];
-                    incomingSharedTerms.forEach((trm) => {
-                      if (!list.some((x: any) => String(x?.word || "").toLowerCase() === trm.word.toLowerCase())) {
-                        list.push({
-                          id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                          word: trm.word,
-                          meaning: trm.note || activeClassName,
-                          source: activeClassName,
-                          createdAt: new Date().toISOString(),
-                        });
-                      }
-                    });
-                    localStorage.setItem("vocaship_student_sm2_queue", JSON.stringify(list));
-                  } catch {}
-                  setIncomingSharedTerms(null);
-                }}
-                className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer"
-              >
-                + Kelime Kartlarıma Kaydet
-              </button>
-            </div>
-          )}
+            )}
           </div>
         </section>
 
@@ -6117,20 +6078,16 @@ function SmartBoardConsoleInner({
             isVideoPanelCollapsed
               ? undefined
               : isVideoDockHorizontal
-              ? { height: `${videoPanelHeight}px` }
-              : { width: `${videoPanelWidth}px` }
+                ? { height: `${videoPanelHeight}px` }
+                : { width: `${videoPanelWidth}px` }
           }
-          className={`${
-            isVideoPanelCollapsed ? "hidden" : "hidden lg:flex"
-          } shrink-0 bg-slate-900 border-slate-800 overflow-hidden select-none z-20 ${
-            isVideoDockHorizontal
-              ? `w-full flex-row items-center gap-2.5 px-3 py-1.5 ${
-                  videoDockPosition === "top" ? "border-b" : "border-t"
-                }`
-              : `flex-col gap-3 p-3 h-full ${
-                  videoDockPosition === "left" ? "border-r" : "border-l"
-                }`
-          }`}
+          className={`${isVideoPanelCollapsed ? "hidden" : "hidden lg:flex"
+            } shrink-0 bg-slate-900 border-slate-800 overflow-hidden select-none z-20 ${isVideoDockHorizontal
+              ? `w-full flex-row items-center gap-2.5 px-3 py-1.5 ${videoDockPosition === "top" ? "border-b" : "border-t"
+              }`
+              : `flex-col gap-3 p-3 h-full ${videoDockPosition === "left" ? "border-r" : "border-l"
+              }`
+            }`}
         >
           {/* 1. LESSON ACTIONS (Yalnızca Eğitmen İçin) */}
           {isTeacher && (
@@ -6157,9 +6114,8 @@ function SmartBoardConsoleInner({
                 <button
                   type="button"
                   onClick={() => setIsTimerOpen(true)}
-                  className={`${
-                    isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
-                  } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
+                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
+                    } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
                   title={t("brd_timer_tip", "⏱️ Süre / Sayaç Aç")}
                 >
                   <Timer className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform shrink-0" />
@@ -6170,9 +6126,8 @@ function SmartBoardConsoleInner({
                 <button
                   type="button"
                   onClick={() => setIsSendMaterialOpen(true)}
-                  className={`${
-                    isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
-                  } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
+                  className={`${isVideoDockHorizontal ? "p-1.5 text-[11px]" : "p-2.5 text-xs"
+                    } rounded-xl bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-indigo-500/50 text-white font-bold flex items-center justify-center gap-1 transition group shadow-sm active:scale-95 cursor-pointer`}
                   title={t("brd_send_mat_tip", "Öğrencilere Not ve Materyal Gönder")}
                 >
                   <Send className="w-3.5 h-3.5 text-indigo-400 group-hover:scale-110 transition-transform shrink-0" />
@@ -6185,9 +6140,8 @@ function SmartBoardConsoleInner({
                 type="button"
                 disabled={isEndingLesson}
                 onClick={handleCompleteLesson}
-                className={`w-full ${
-                  isVideoDockHorizontal ? "py-1.5 px-2.5 text-[11px]" : "py-2.5 px-3 text-xs"
-                } rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-black flex items-center justify-between shadow-md shadow-emerald-600/20 transition group active:scale-95 cursor-pointer`}
+                className={`w-full ${isVideoDockHorizontal ? "py-1.5 px-2.5 text-[11px]" : "py-2.5 px-3 text-xs"
+                  } rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-black flex items-center justify-between shadow-md shadow-emerald-600/20 transition group active:scale-95 cursor-pointer`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Sparkles className="w-3.5 h-3.5 text-amber-300 group-hover:rotate-12 transition-transform shrink-0" />
@@ -6241,11 +6195,10 @@ function SmartBoardConsoleInner({
             {/* Kalem + 3 Renk (Kırmızı / Mavi / Yeşil) */}
             <div className="flex items-center gap-1 pr-1.5 border-r border-slate-700/80 shrink-0">
               <PenTool
-                className={`w-3.5 h-3.5 mr-0.5 ${
-                  activeTool === "pen_red" || activeTool === "pen_blue"
-                    ? "text-emerald-300"
-                    : "text-slate-400"
-                }`}
+                className={`w-3.5 h-3.5 mr-0.5 ${activeTool === "pen_red" || activeTool === "pen_blue"
+                  ? "text-emerald-300"
+                  : "text-slate-400"
+                  }`}
               />
               {(
                 [
@@ -6265,11 +6218,10 @@ function SmartBoardConsoleInner({
                       setActiveTool("pen_red");
                     }}
                     style={{ backgroundColor: c.color }}
-                    className={`w-5 h-5 rounded-full border-2 transition cursor-pointer touch-manipulation active:scale-90 ${
-                      isSelected
-                        ? "border-white scale-115 ring-2 ring-white/50 shadow"
-                        : "border-slate-600 opacity-85 hover:opacity-100"
-                    }`}
+                    className={`w-5 h-5 rounded-full border-2 transition cursor-pointer touch-manipulation active:scale-90 ${isSelected
+                      ? "border-white scale-115 ring-2 ring-white/50 shadow"
+                      : "border-slate-600 opacity-85 hover:opacity-100"
+                      }`}
                     title={c.label}
                     aria-label={c.label}
                   />
@@ -6281,11 +6233,10 @@ function SmartBoardConsoleInner({
             <button
               type="button"
               onClick={() => setActiveTool("highlighter")}
-              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
-                activeTool === "highlighter"
-                  ? "bg-amber-400 text-slate-950 shadow"
-                  : "text-slate-200 hover:bg-slate-800"
-              }`}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "highlighter"
+                ? "bg-amber-400 text-slate-950 shadow"
+                : "text-slate-200 hover:bg-slate-800"
+                }`}
               title="🟡 Fosforlu Kalem"
             >
               <Highlighter className="w-3.5 h-3.5" />
@@ -6296,11 +6247,10 @@ function SmartBoardConsoleInner({
             <button
               type="button"
               onClick={() => setActiveTool("text")}
-              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
-                activeTool === "text"
-                  ? "bg-indigo-500 text-white shadow"
-                  : "text-slate-200 hover:bg-slate-800"
-              }`}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "text"
+                ? "bg-indigo-500 text-white shadow"
+                : "text-slate-200 hover:bg-slate-800"
+                }`}
               title="🔤 Metin Ekle"
             >
               <Type className="w-3.5 h-3.5" />
@@ -6311,11 +6261,10 @@ function SmartBoardConsoleInner({
             <button
               type="button"
               onClick={() => setActiveTool("eraser")}
-              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${
-                activeTool === "eraser"
-                  ? "bg-slate-200 text-slate-950 shadow"
-                  : "text-slate-200 hover:bg-slate-800"
-              }`}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "eraser"
+                ? "bg-slate-200 text-slate-950 shadow"
+                : "text-slate-200 hover:bg-slate-800"
+                }`}
               title="🧹 Silgi"
             >
               <Eraser className="w-3.5 h-3.5" />
@@ -6334,17 +6283,16 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={toggleMicrophone}
-            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap pointer-events-auto touch-manipulation active:scale-95 ${
-              isMicActive
-                ? "bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
-                : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
-            }`}
+            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap pointer-events-auto touch-manipulation active:scale-95 ${isMicActive
+              ? "bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
+              : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
+              }`}
             title={
               !isLiveKitConnected
                 ? "Odaya bağlanılıyor..."
                 : isMicActive
-                ? t("brd_mic_off", "Mikrofonu Kapat")
-                : t("brd_mic_on", "Mikrofonu Aç")
+                  ? t("brd_mic_off", "Mikrofonu Kapat")
+                  : t("brd_mic_on", "Mikrofonu Aç")
             }
           >
             {isMicActive ? <Mic className="w-3.5 h-3.5 shrink-0" /> : <MicOff className="w-3.5 h-3.5 shrink-0" />}
@@ -6353,17 +6301,16 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={toggleCamera}
-            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap pointer-events-auto touch-manipulation active:scale-95 ${
-              isCameraActive
-                ? "bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
-                : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
-            }`}
+            className={`px-2.5 py-1.5 rounded-full transition cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap pointer-events-auto touch-manipulation active:scale-95 ${isCameraActive
+              ? "bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/50"
+              : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
+              }`}
             title={
               !isLiveKitConnected
                 ? "Odaya bağlanılıyor..."
                 : isCameraActive
-                ? t("brd_cam_off", "Kamerayı Kapat")
-                : t("brd_cam_on", "Kamerayı Aç")
+                  ? t("brd_cam_off", "Kamerayı Kapat")
+                  : t("brd_cam_on", "Kamerayı Aç")
             }
           >
             {isCameraActive ? <Video className="w-3.5 h-3.5 shrink-0" /> : <VideoOff className="w-3.5 h-3.5 shrink-0" />}
@@ -6372,11 +6319,10 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={() => setIsVirtualBgOpen((prev) => !prev)}
-            className={`relative p-1.5 rounded-full transition cursor-pointer pointer-events-auto touch-manipulation active:scale-95 ${
-              virtualBg.isActive || isVirtualBgOpen
-                ? "bg-indigo-600 text-white font-bold ring-1 ring-indigo-400/60"
-                : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
-            }`}
+            className={`relative p-1.5 rounded-full transition cursor-pointer pointer-events-auto touch-manipulation active:scale-95 ${virtualBg.isActive || isVirtualBgOpen
+              ? "bg-indigo-600 text-white font-bold ring-1 ring-indigo-400/60"
+              : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
+              }`}
             title={t("vbg_btn_title", "Sanal Arka Plan (Tarayıcı Tabanlı AI)")}
             aria-label={t("vbg_btn_label", "Arka Plan")}
           >
@@ -6389,11 +6335,10 @@ function SmartBoardConsoleInner({
             <button
               type="button"
               onClick={handleToggleRaiseHand}
-              className={`p-1.5 rounded-full transition cursor-pointer pointer-events-auto touch-manipulation active:scale-95 ${
-                isHandRaised
-                  ? "bg-amber-500 text-slate-950 font-bold ring-1 ring-amber-400/60"
-                  : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
-              }`}
+              className={`p-1.5 rounded-full transition cursor-pointer pointer-events-auto touch-manipulation active:scale-95 ${isHandRaised
+                ? "bg-amber-500 text-slate-950 font-bold ring-1 ring-amber-400/60"
+                : "text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800"
+                }`}
               title={isHandRaised ? t("brd_hand_lower", "Eli İndir") : t("brd_hand_raise", "El Kaldır")}
             >
               <Hand className="w-3.5 h-3.5" />
