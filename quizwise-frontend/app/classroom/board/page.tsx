@@ -4652,17 +4652,17 @@ function SmartBoardConsoleInner({
     shapeSnapshotRef.current = null;
   };
 
-  // 🔴 Gerçekçi 3 Katmanlı Parlayan Lazer İşaretçi + 350ms Kuyruk İzi + 500ms Tıklama Halkası
+  // 🔴 Ufak keskin lazer dairesi + 320ms yumuşakça sönümlenen şeffaf ışın izi
   const renderLaserSvg = () => {
     if (laserTrail.length === 0 && laserPings.length === 0) return null;
     return (
       <LaserPointerOverlay
         trail={laserTrail}
         pings={laserPings}
-        trailDurationMs={280}
+        trailDurationMs={320}
         headFadeMs={1200}
         pingDurationMs={500}
-        defaultColor="#ff1744"
+        defaultColor="#EF4444"
       />
     );
   };
@@ -4741,7 +4741,41 @@ function SmartBoardConsoleInner({
         }
       }}
       onMouseUp={canDrawNow ? stopDrawing : undefined}
-      onMouseLeave={canDrawNow ? stopDrawing : undefined}
+      onMouseLeave={() => {
+        if (!canDrawNow) return;
+        if (activeTool === "laser") {
+          isLaserDownRef.current = false;
+          setLaserTrail([]);
+          const activePageNum = latestPageRef.current || currentPdfPage || 1;
+          if (isTeacher) {
+            broadcastLaser(0, 0, laserColor || "#EF4444", false, activePageNum, false, localIdentity || undefined);
+            teacherPublish(
+              {
+                type: "LASER_MOVE",
+                senderId: localIdentity || undefined,
+                active: false,
+                visible: false,
+                pageNum: activePageNum,
+              },
+              { reliable: false }
+            );
+          } else if (allowStudentDrawRef.current) {
+            boardDrawPublish(
+              {
+                type: "LASER_MOVE",
+                senderId: localIdentity || undefined,
+                active: false,
+                visible: false,
+                pageNum: activePageNum,
+                authorRole: "student",
+              },
+              { reliable: false }
+            );
+          }
+          return;
+        }
+        stopDrawing();
+      }}
       onTouchStart={(e) => {
         if (isCanvasInteractive && e.touches.length === 1) {
           e.preventDefault();

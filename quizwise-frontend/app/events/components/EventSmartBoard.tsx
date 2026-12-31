@@ -1670,14 +1670,14 @@ export default function EventSmartBoard({
               </div>
             )}
 
-            {/* Gerçekçi 3 Katmanlı Parlayan Lazer Noktası + Kuyruk İzi + Ping Halkası */}
+            {/* Şeffaf Ufak Lazer Dairesi + 320ms Yumuşak Işın İzi */}
             <LaserPointerOverlay
               trail={laserTrail}
               pings={laserPings}
-              trailDurationMs={280}
+              trailDurationMs={320}
               headFadeMs={1200}
               pingDurationMs={500}
-              defaultColor="#ff1744"
+              defaultColor="#EF4444"
             />
 
             {/* 2x Akıllı Büyüteç Merceği (pointer-events-none) */}
