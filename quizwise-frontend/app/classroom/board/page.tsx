@@ -1735,7 +1735,7 @@ function SmartBoardConsoleInner({
       if (action.kind === "freehand" && action.points && action.points.length > 0) {
         if (action.tool === "highlighter") {
           ctx.globalCompositeOperation = "multiply";
-          ctx.globalAlpha = 0.25;
+          ctx.globalAlpha = 0.36;
           ctx.strokeStyle = action.color || "#facc15";
         } else if (action.tool === "eraser") {
           ctx.globalCompositeOperation = "destination-out";
@@ -1921,6 +1921,12 @@ function SmartBoardConsoleInner({
 
       setPdfFileName(fileName);
       setPdfUrl(canonicalKey || "remote-synced");
+      if (
+        boardBackgroundRef.current === "blank_light" ||
+        boardBackgroundRef.current === "blank_dark"
+      ) {
+        setBoardBackground("none");
+      }
       setScale(1.0);
       setPan({ x: 0, y: 0 });
       setIsPdfLoading(true);
@@ -1931,6 +1937,8 @@ function SmartBoardConsoleInner({
         const pdfDoc = await loadingTask.promise;
         const pages: string[] = [];
         let collectedText = "";
+        const dpr = Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
+        const renderScale = Math.min(3, Math.max(2.0, 1.5 * dpr));
 
         for (let i = 1; i <= pdfDoc.numPages; i++) {
           const page = await pdfDoc.getPage(i);
@@ -1946,14 +1954,16 @@ function SmartBoardConsoleInner({
             }
           } catch {}
 
-          const viewport = page.getViewport({ scale: 1.5 });
+          const viewport = page.getViewport({ scale: renderScale });
           const tempCanvas = document.createElement("canvas");
-          tempCanvas.width = viewport.width;
-          tempCanvas.height = viewport.height;
-          const tempCtx = tempCanvas.getContext("2d");
+          tempCanvas.width = Math.ceil(viewport.width);
+          tempCanvas.height = Math.ceil(viewport.height);
+          const tempCtx = tempCanvas.getContext("2d", { alpha: false });
           if (tempCtx) {
+            tempCtx.fillStyle = "#ffffff";
+            tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
             await page.render({ canvasContext: tempCtx, viewport }).promise;
-            pages.push(tempCanvas.toDataURL("image/jpeg", 0.78));
+            pages.push(tempCanvas.toDataURL("image/jpeg", 0.94));
           }
         }
 
@@ -2901,7 +2911,7 @@ function SmartBoardConsoleInner({
     const cw = canvasRef.current?.width || 896;
     if (tool === "highlighter") {
       ctx.globalCompositeOperation = "multiply";
-      ctx.globalAlpha = 0.25;
+      ctx.globalAlpha = 0.36;
       ctx.lineWidth = Math.max(10, (22 / 896) * cw);
       ctx.strokeStyle = "#facc15";
       ctx.lineCap = "round";
@@ -5538,7 +5548,7 @@ function SmartBoardConsoleInner({
                             transformOrigin: "center center",
                             transition: isPanning ? "none" : "transform 0.12s ease-out",
                           }}
-                          className="bg-white shadow-2xl rounded-xl overflow-hidden select-none"
+                          className="bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none"
                         >
                           <UniversalFileStageContent
                             fileType={activeFileType}
@@ -5597,7 +5607,7 @@ function SmartBoardConsoleInner({
                             transformOrigin: "top left",
                             transition: isPanning ? "none" : "transform 0.12s ease-out",
                           }}
-                          className="bg-white shadow-2xl rounded-xl overflow-hidden select-none"
+                          className="bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none"
                         >
                           <UniversalFileStageContent
                             fileType={activeFileType}
@@ -5650,7 +5660,7 @@ function SmartBoardConsoleInner({
                             }
                           : undefined
                       }
-                      className={`relative shrink-0 bg-white shadow-2xl rounded-xl overflow-hidden select-none ${
+                      className={`relative shrink-0 bg-white opacity-100 shadow-2xl rounded-xl overflow-hidden select-none ${
                         !isTeacher
                           ? "w-full max-w-4xl mx-auto my-auto"
                           : scale <= 1
@@ -5674,19 +5684,19 @@ function SmartBoardConsoleInner({
                           onContentLoaded={syncCanvasSize}
                         />
                       ) : pdfPageImages.length > 0 ? (
-                        <div key={pdfUrl || "pdf-viewer"} className="flex flex-col w-full">
+                        <div key={pdfUrl || "pdf-viewer"} className="flex flex-col w-full opacity-100">
                           {pdfPageImages.map((pageSrc, idx) => (
                             <div
                               key={`${pdfUrl || "pdf"}-p-${idx + 1}`}
                               ref={(el) => {
                                 pdfPageRefs.current[idx] = el;
                               }}
-                              className="relative w-full bg-white border-b border-slate-200/70 last:border-b-0 select-none"
+                              className="relative w-full bg-white opacity-100 border-b border-slate-200/70 last:border-b-0 select-none"
                             >
                               <img
                                 src={pageSrc}
                                 alt={`Ders Sayfası ${idx + 1}`}
-                                className="w-full h-auto block select-none pointer-events-none"
+                                className="w-full h-auto block opacity-100 select-none pointer-events-none"
                                 onLoad={syncCanvasSize}
                               />
                             </div>

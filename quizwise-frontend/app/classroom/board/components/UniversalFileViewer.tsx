@@ -360,7 +360,7 @@ export function UniversalFileStageContent({
           src={imageUrl}
           alt={fileName || "Tahta Görseli"}
           onLoad={onContentLoaded}
-          className="w-full h-auto max-h-[82vh] object-contain block select-none pointer-events-none"
+          className="w-full h-auto max-h-[82vh] object-contain block opacity-100 select-none pointer-events-none"
         />
       </div>
     );
@@ -370,7 +370,7 @@ export function UniversalFileStageContent({
     return (
       <div
         style={{ width: DOC_VIRTUAL_WIDTH, minHeight: DOC_VIRTUAL_MIN_HEIGHT }}
-        className="bg-white text-slate-900 p-[40px] box-border shrink-0 select-none overflow-hidden"
+        className="bg-white opacity-100 text-slate-900 p-[40px] box-border shrink-0 select-none overflow-hidden"
       >
         <div className="flex items-center gap-2 pb-3 mb-5 border-b border-slate-200 text-[12px] font-bold text-indigo-700">
           <FileText className="w-4 h-4 shrink-0" />
@@ -397,7 +397,7 @@ export function UniversalFileStageContent({
     return (
       <div
         style={{ width: DOC_VIRTUAL_WIDTH, minHeight: DOC_VIRTUAL_MIN_HEIGHT }}
-        className="bg-white text-slate-900 flex flex-col box-border shrink-0 select-none overflow-hidden"
+        className="bg-white opacity-100 text-slate-900 flex flex-col box-border shrink-0 select-none overflow-hidden"
       >
         <div className="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 text-[12px] font-extrabold text-emerald-800 mr-2">
@@ -446,7 +446,7 @@ export function UniversalFileStageContent({
     return (
       <div
         style={{ width: PPT_VIRTUAL_WIDTH, height: PPT_VIRTUAL_HEIGHT }}
-        className="bg-gradient-to-br from-slate-50 via-white to-indigo-50/70 text-slate-900 p-[44px] box-border shrink-0 overflow-hidden flex flex-col justify-between relative select-none"
+        className="bg-gradient-to-br from-slate-50 via-white to-indigo-50/70 opacity-100 text-slate-900 p-[44px] box-border shrink-0 overflow-hidden flex flex-col justify-between relative select-none"
       >
         <div className="flex items-center justify-between border-b border-indigo-200/70 pb-[12px] shrink-0">
           <div className="flex items-center gap-2 text-[13px] font-bold text-indigo-700 min-w-0">

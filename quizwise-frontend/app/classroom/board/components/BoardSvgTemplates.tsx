@@ -18,22 +18,22 @@ export function BoardBackgroundLayer({
 }) {
   if (background === "none") return null;
 
+  // Açılan PDF / Word / Excel / PPT dokümanlarının üzerine yarı saydam sis katmanı bindirme
+  if (hasPdf && (background === "blank_light" || background === "blank_dark")) {
+    return null;
+  }
+
   if (background === "blank_light") {
     return (
-      <div
-        className={`absolute inset-0 pointer-events-none z-[1] ${
-          hasPdf ? "bg-white/65" : "bg-white"
-        }`}
-      />
+      <div className="absolute inset-0 pointer-events-none z-[1] bg-white opacity-100" />
     );
   }
 
   if (background === "blank_dark") {
     return (
       <div
-        className={`absolute inset-0 pointer-events-none z-[1] ${
-          hasPdf ? "bg-slate-900/75" : "bg-[#0f172a]"
-        }`}
+        data-dark-surface="true"
+        className="absolute inset-0 pointer-events-none z-[1] bg-[#0f172a] opacity-100"
       />
     );
   }

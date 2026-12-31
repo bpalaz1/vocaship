@@ -432,19 +432,24 @@ export default function EventSmartBoard({
       const maxPages = Math.min(pdfDoc.numPages || 0, 40);
       let firstRatio: number | null = null;
 
+      const dpr = Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
+      const renderScale = Math.min(3, Math.max(2.2, 1.5 * dpr));
+
       for (let p = 1; p <= maxPages; p++) {
         const page = await pdfDoc.getPage(p);
-        const viewport = page.getViewport({ scale: 2.2 });
+        const viewport = page.getViewport({ scale: renderScale });
         if (firstRatio === null && viewport.width > 0 && viewport.height > 0) {
           firstRatio = viewport.width / viewport.height;
         }
         const offCanvas = document.createElement("canvas");
-        offCanvas.width = viewport.width;
-        offCanvas.height = viewport.height;
-        const ctx = offCanvas.getContext("2d");
+        offCanvas.width = Math.ceil(viewport.width);
+        offCanvas.height = Math.ceil(viewport.height);
+        const ctx = offCanvas.getContext("2d", { alpha: false });
         if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
           await page.render({ canvasContext: ctx, viewport }).promise;
-          rendered.push(offCanvas.toDataURL("image/jpeg", 0.9));
+          rendered.push(offCanvas.toDataURL("image/jpeg", 0.94));
         }
       }
       setActiveFileType("pdf");
@@ -1505,7 +1510,8 @@ export default function EventSmartBoard({
             return (
               <div
                 ref={stageRef}
-                className={`relative shrink-0 rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 bg-white select-none ${
+                data-document-stage="true"
+                className={`relative shrink-0 rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 bg-white opacity-100 select-none ${
                   zoom <= 100 ? "mx-auto" : ""
                 }`}
                 style={{
@@ -1577,7 +1583,7 @@ export default function EventSmartBoard({
                     src={pdfPages[currentPage - 1]}
                     alt={`${t("ev_board_pdf_page", "PDF Sayfa")} ${currentPage}`}
                     draggable={false}
-                    className="w-full h-full block bg-white pointer-events-none select-none"
+                    className="w-full h-full block bg-white opacity-100 pointer-events-none select-none"
                   />
                 ) : (
               <div className="w-full h-full bg-white flex flex-col items-center justify-center text-slate-400 gap-2 pointer-events-none">

@@ -78,6 +78,24 @@ html[data-theme="dark"] [data-reader-theme="light"],
   color: #0f172a !important;
 }
 
+/* Akıllı Tahta Doküman/PDF Sahnesi Tema İzolasyonu (Light/Dark) */
+html[data-theme="light"] [data-document-stage="true"]:not(.bg-black):not([class*="bg-[#0f172a]"]),
+html[data-theme="dark"] [data-document-stage="true"]:not(.bg-black):not([class*="bg-[#0f172a]"]),
+[data-document-stage="true"]:not(.bg-black):not([class*="bg-[#0f172a]"]) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+[data-document-stage="true"] > img,
+[data-document-stage="true"] img,
+[data-document-stage="true"] canvas,
+[data-document-stage="true"] iframe {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
 /* Açık Mod: Parlama yapmayan soft taş grisi zemin (5 ana sayfa dahil) */
 html[data-theme="light"] body,
 html[data-theme="light"] main:not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *),
