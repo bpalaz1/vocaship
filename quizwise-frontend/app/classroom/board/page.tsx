@@ -57,6 +57,8 @@ import {
   Undo2,
   FolderOpen,
   CreditCard,
+  GripHorizontal,
+  GripVertical,
   Image as ImageIcon,
 } from "lucide-react";
 import BoardTimer from "./components/BoardTimer";
@@ -659,6 +661,7 @@ function SmartBoardConsoleInner({
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState(false);
   const [isTemplatePopoverOpen, setIsTemplatePopoverOpen] = useState(false);
   const templatePopoverRef = useRef<HTMLDivElement | null>(null);
+  const templatePopoverContentRef = useRef<HTMLDivElement | null>(null);
   const [lastShapeTool, setLastShapeTool] = useState<"line" | "circle" | "rect" | "arrow">("rect");
 
   // 5a. Hafif Akıllı Tahta Araçları & Sayfa Bazlı Katman Haritası
@@ -707,6 +710,64 @@ function SmartBoardConsoleInner({
   const boardTemplateRef = useRef<BoardTemplateType>("none");
   boardTemplateRef.current = boardTemplate;
 
+  const [toolbarDock, setToolbarDock] = useState<"left" | "bottom">("left");
+  const [isDraggingToolbar, setIsDraggingToolbar] = useState<boolean>(false);
+  const [dragPreviewDock, setDragPreviewDock] = useState<"left" | "bottom" | null>(null);
+  const [toolbarDragPos, setToolbarDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [popoverAnchor, setPopoverAnchor] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("vocaship_board_toolbar_dock");
+      if (saved === "left" || saved === "bottom") {
+        setToolbarDock(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const capturePopoverAnchor = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setPopoverAnchor({ top: r.top, left: r.left, width: r.width, height: r.height });
+  }, []);
+
+  const getToolbarPopoverStyle = useCallback(
+    (estimatedWidth: number, estimatedHeight: number): React.CSSProperties | undefined => {
+      if (!popoverAnchor || typeof window === "undefined") return undefined;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (toolbarDock === "bottom") {
+        const centerX = popoverAnchor.left + popoverAnchor.width / 2;
+        const clampedLeft = Math.max(
+          12 + estimatedWidth / 2,
+          Math.min(vw - 12 - estimatedWidth / 2, centerX)
+        );
+        return {
+          position: "fixed",
+          left: `${clampedLeft}px`,
+          bottom: `${Math.max(76, vh - popoverAnchor.top + 10)}px`,
+          transform: "translateX(-50%)",
+          zIndex: 60,
+        };
+      }
+      const centerY = popoverAnchor.top + popoverAnchor.height / 2;
+      const clampedTop = Math.max(
+        72 + estimatedHeight / 2,
+        Math.min(vh - 16 - estimatedHeight / 2, centerY)
+      );
+      return {
+        position: "fixed",
+        left: `${popoverAnchor.left + popoverAnchor.width + 10}px`,
+        top: `${clampedTop}px`,
+        transform: "translateY(-50%)",
+        zIndex: 60,
+      };
+    },
+    [popoverAnchor, toolbarDock]
+  );
+
   const closeAllToolPopovers = useCallback(() => {
     setIsPenPopoverOpen(false);
     setIsLaserPopoverOpen(false);
@@ -716,13 +777,66 @@ function SmartBoardConsoleInner({
     setIsTemplatePopoverOpen(false);
   }, []);
 
+  const handleToolbarGripPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeAllToolPopovers();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsDraggingToolbar(true);
+      setDragPreviewDock(toolbarDock);
+      setToolbarDragPos({ x: e.clientX, y: e.clientY });
+
+      const computeDock = (clientX: number, clientY: number): "left" | "bottom" => {
+        const vh = window.innerHeight;
+        const vw = window.innerWidth;
+        if (clientY >= vh * 0.8) return "bottom";
+        if (clientX <= vw * 0.35) return "left";
+        return toolbarDock;
+      };
+
+      const handleMove = (ev: PointerEvent) => {
+        setToolbarDragPos({ x: ev.clientX, y: ev.clientY });
+        setDragPreviewDock(computeDock(ev.clientX, ev.clientY));
+      };
+
+      const finish = (ev: PointerEvent) => {
+        const nextDock = computeDock(ev.clientX, ev.clientY);
+        setToolbarDock(nextDock);
+        try {
+          localStorage.setItem("vocaship_board_toolbar_dock", nextDock);
+        } catch {
+          // ignore storage errors
+        }
+        setIsDraggingToolbar(false);
+        setDragPreviewDock(null);
+        setToolbarDragPos(null);
+        window.removeEventListener("pointermove", handleMove);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+      };
+
+      window.addEventListener("pointermove", handleMove);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", finish);
+    },
+    [closeAllToolPopovers, toolbarDock]
+  );
+
+  const toolbarDividerClass =
+    toolbarDock === "bottom"
+      ? "w-px h-6 border-l border-slate-700/80 mx-0.5 shrink-0"
+      : "h-px w-6 border-t border-slate-700/80 my-0.5 shrink-0";
+
   // Dışarı tıklandığında Zemin / Şablon popover'ını otomatik kapat
   useEffect(() => {
     if (!isTemplatePopoverOpen) return;
     const handleOutsideClick = (e: PointerEvent) => {
+      const target = e.target as Node;
       if (
         templatePopoverRef.current &&
-        !templatePopoverRef.current.contains(e.target as Node)
+        !templatePopoverRef.current.contains(target) &&
+        !(templatePopoverContentRef.current && templatePopoverContentRef.current.contains(target))
       ) {
         setIsTemplatePopoverOpen(false);
       }
@@ -4822,9 +4936,59 @@ function SmartBoardConsoleInner({
             />
           )}
           <div className="w-full h-full flex flex-col relative min-w-0">
-            {/* A) SOL DİKEY PEDAGOJİK ÇİZİM ÇUBUĞU (Yalnızca Eğitmen) */}
+            {/* A) DOCKABLE PEDAGOJİK ÇİZİM ÇUBUĞU (Sol Dikey / Alt Yatay — Yalnızca Eğitmen) */}
+            {isTeacher && isDraggingToolbar && (
+              <>
+                <div
+                  className={`fixed left-3 top-1/2 -translate-y-1/2 w-12 h-64 rounded-2xl border-2 border-dashed pointer-events-none z-40 transition ${dragPreviewDock === "left"
+                    ? "border-indigo-400 bg-indigo-500/20 shadow-lg shadow-indigo-500/20"
+                    : "border-slate-600/60 bg-slate-900/25"
+                    }`}
+                />
+                <div
+                  className={`fixed bottom-[64px] left-1/2 -translate-x-1/2 ${isVideoPanelCollapsed ? "" : "lg:left-[calc(50%-160px)]"} w-80 max-w-[80vw] h-12 rounded-2xl border-2 border-dashed pointer-events-none z-40 transition ${dragPreviewDock === "bottom"
+                    ? "border-indigo-400 bg-indigo-500/20 shadow-lg shadow-indigo-500/20"
+                    : "border-slate-600/60 bg-slate-900/25"
+                    }`}
+                />
+                {toolbarDragPos && (
+                  <div
+                    className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 p-2 rounded-xl bg-indigo-600/90 text-white shadow-2xl border border-indigo-300/60 flex items-center justify-center"
+                    style={{ left: `${toolbarDragPos.x}px`, top: `${toolbarDragPos.y}px` }}
+                  >
+                    {dragPreviewDock === "bottom" ? (
+                      <GripVertical className="w-4 h-4" />
+                    ) : (
+                      <GripHorizontal className="w-4 h-4" />
+                    )}
+                  </div>
+                )}
+              </>
+            )}
             {isTeacher && (
-              <div className="absolute left-3 top-1/2 -translate-y-1/2 z-30 w-13 rounded-2xl bg-slate-900/90 border border-slate-700/70 backdrop-blur-md shadow-xl p-1.5 flex flex-col items-center gap-1.5">
+              <div
+                onScroll={closeAllToolPopovers}
+                className={
+                  toolbarDock === "bottom"
+                    ? `fixed bottom-[64px] left-1/2 -translate-x-1/2 ${isVideoPanelCollapsed ? "" : "lg:left-[calc(50%-160px)]"} z-30 max-w-[95vw] overflow-x-auto no-scrollbar rounded-2xl bg-slate-900/92 border border-slate-700/75 backdrop-blur-md shadow-xl p-1.5 flex flex-row items-center gap-1`
+                    : "absolute left-3 top-1/2 -translate-y-1/2 z-30 max-h-[calc(100vh-88px)] overflow-y-auto no-scrollbar rounded-2xl bg-slate-900/92 border border-slate-700/75 backdrop-blur-md shadow-xl p-1.5 flex flex-col items-center gap-1"
+                }
+              >
+                {/* Sürükle-Taşı Tutamacı */}
+                <button
+                  type="button"
+                  onPointerDown={handleToolbarGripPointerDown}
+                  className={`${toolbarDock === "bottom" ? "w-6 h-9" : "w-9 h-6"} rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition cursor-grab active:cursor-grabbing touch-none shrink-0`}
+                  title={t("board_toolbar_drag_tip", "Araç çubuğunu taşı (Sol veya alt kenara bırak)")}
+                  aria-label={t("board_toolbar_drag_tip", "Araç çubuğunu taşı (Sol veya alt kenara bırak)")}
+                >
+                  {toolbarDock === "bottom" ? (
+                    <GripVertical className="w-3.5 h-3.5" />
+                  ) : (
+                    <GripHorizontal className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
                 {/* Grup 1: Gezinme & Odak (Pan + Lazer + Odak Perdesi & Büyüteç Çekmecesi) */}
                 <button
                   type="button"
@@ -4833,7 +4997,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${(activeTool === "pan" || activeTool === "none") && !isMagnifierActive
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${(activeTool === "pan" || activeTool === "none") && !isMagnifierActive
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
@@ -4841,17 +5005,18 @@ function SmartBoardConsoleInner({
                 >
                   <Hand className="w-4 h-4" />
                 </button>
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      capturePopoverAnchor(e.currentTarget);
                       const next = activeTool === "laser" ? !isLaserPopoverOpen : true;
                       closeAllToolPopovers();
                       setActiveTool("laser");
                       setIsMagnifierActive(false);
                       setIsLaserPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "laser"
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "laser"
                       ? "bg-slate-800 text-white border border-rose-400/60 shadow-md"
                       : "text-slate-400 hover:text-rose-400 hover:bg-slate-800"
                       }`}
@@ -4860,44 +5025,17 @@ function SmartBoardConsoleInner({
                     <Crosshair className="w-4 h-4" />
                     <span
                       style={{ backgroundColor: laserColor }}
-                      className="w-2.5 h-2.5 rounded-full border border-white/80 absolute bottom-1.5 right-1.5 shadow-sm"
+                      className="w-2.5 h-2.5 rounded-full border border-white/80 absolute bottom-1 right-1 shadow-sm"
                     />
                   </button>
-
-                  {isLaserPopoverOpen && (
-                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
-                      {[
-                        { color: "#ff1744", label: t("brd_laser_red", "Kırmızı Lazer") },
-                        { color: "#10B981", label: t("brd_laser_green", "Yeşil Lazer") },
-                        { color: "#3B82F6", label: t("brd_laser_blue", "Mavi Lazer") },
-                        { color: "#F59E0B", label: t("brd_laser_yellow", "Sarı Lazer") },
-                      ].map((c) => (
-                        <button
-                          key={c.color}
-                          type="button"
-                          onClick={() => {
-                            setLaserColor(c.color);
-                            setActiveTool("laser");
-                            setIsLaserPopoverOpen(false);
-                          }}
-                          style={{ backgroundColor: c.color }}
-                          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${laserColor === c.color
-                            ? "border-white scale-115 shadow"
-                            : "border-slate-500 hover:scale-110"
-                            }`}
-                          title={c.label}
-                          aria-label={c.label}
-                        />
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 {/* Grup 1 Akıllı Çekmece: Odak Perdesi & Akıllı Büyüteç */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      capturePopoverAnchor(e.currentTarget);
                       if (isMagnifierActive && !isFocusPopoverOpen) {
                         setIsMagnifierActive(false);
                         return;
@@ -4906,7 +5044,7 @@ function SmartBoardConsoleInner({
                       closeAllToolPopovers();
                       setIsFocusPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${isMagnifierActive
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${isMagnifierActive
                       ? "bg-indigo-600 text-white border border-indigo-400 shadow-md shadow-indigo-600/35"
                       : spotlight.active || isFocusPopoverOpen
                         ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
@@ -4928,56 +5066,9 @@ function SmartBoardConsoleInner({
                         }`}
                     />
                   </button>
-
-                  {isFocusPopoverOpen && (
-                    <div className="absolute left-13 top-0 z-50 w-56 p-2.5 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-1.5 text-left">
-                      <div className="px-1.5 pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                        {t("brd_focus_drawer_header", "Gezinme & Odak")}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSpotlightChange({ ...spotlight, active: !spotlight.active }, true);
-                          setIsFocusPopoverOpen(false);
-                        }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${spotlight.active
-                          ? "bg-amber-400 text-slate-950"
-                          : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
-                          }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <Flashlight className="w-3.5 h-3.5" />
-                          {t("brd_focus_spotlight_label", "🔦 Odak Perdesi")}
-                        </span>
-                        <span className="text-[10px] font-mono">
-                          {spotlight.active ? t("brd_state_on", "AÇIK") : t("brd_state_off", "KAPALI")}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMagnifierActive((prev) => !prev);
-                          ensureInteractiveStage();
-                          setIsFocusPopoverOpen(false);
-                        }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isMagnifierActive
-                          ? "bg-indigo-600 text-white"
-                          : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
-                          }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <Search className="w-3.5 h-3.5" />
-                          {t("brd_focus_magnifier_label", "🔍 Büyüteç (2x)")}
-                        </span>
-                        <span className="text-[10px] font-mono">
-                          {isMagnifierActive ? t("brd_state_on", "AÇIK") : t("brd_state_off", "KAPALI")}
-                        </span>
-                      </button>
-                    </div>
-                  )}
                 </div>
 
-                <div className="h-px w-7 bg-slate-700/80" />
+                <div className={toolbarDividerClass} />
 
                 {/* Grup 2: Yazma & Araçlar (Fosforlu + Kalem + Metin + Cloze/Cetvel/Notlar) */}
                 <button
@@ -4987,7 +5078,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "highlighter"
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "highlighter"
                     ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 shadow-md"
                     : "text-slate-400 hover:text-amber-300 hover:bg-slate-800"
                     }`}
@@ -4996,17 +5087,18 @@ function SmartBoardConsoleInner({
                   <Highlighter className="w-4 h-4" />
                 </button>
 
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      capturePopoverAnchor(e.currentTarget);
                       const next = !isPenPopoverOpen;
                       closeAllToolPopovers();
                       setIsMagnifierActive(false);
                       setActiveTool("pen_red");
                       setIsPenPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "pen_red" || activeTool === "pen_blue"
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "pen_red" || activeTool === "pen_blue"
                       ? "bg-slate-800 text-white border border-indigo-400/60 shadow-md"
                       : "text-slate-400 hover:text-white hover:bg-slate-800"
                       }`}
@@ -5015,36 +5107,9 @@ function SmartBoardConsoleInner({
                     <PenTool className="w-4 h-4" />
                     <span
                       style={{ backgroundColor: penColor }}
-                      className="w-2.5 h-2.5 rounded-full border border-white/80 absolute bottom-1.5 right-1.5"
+                      className="w-2.5 h-2.5 rounded-full border border-white/80 absolute bottom-1 right-1"
                     />
                   </button>
-
-                  {isPenPopoverOpen && (
-                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
-                      {[
-                        { color: "#ef4444", label: t("brd_color_red", "Kırmızı") },
-                        { color: "#3b82f6", label: t("brd_color_blue", "Mavi") },
-                        { color: "#0f172a", label: t("brd_color_black", "Siyah") },
-                        { color: "#10b981", label: t("brd_color_green", "Yeşil") },
-                      ].map((c) => (
-                        <button
-                          key={c.color}
-                          type="button"
-                          onClick={() => {
-                            setPenColor(c.color);
-                            setActiveTool("pen_red");
-                            setIsPenPopoverOpen(false);
-                          }}
-                          style={{ backgroundColor: c.color }}
-                          className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${penColor === c.color
-                            ? "border-white scale-115 shadow"
-                            : "border-slate-500 hover:scale-110"
-                            }`}
-                          title={c.label}
-                        />
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 <button
@@ -5054,7 +5119,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "text"
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "text"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
@@ -5064,15 +5129,16 @@ function SmartBoardConsoleInner({
                 </button>
 
                 {/* Grup 2 Akıllı Çekmece: Yapışkan Notlar, Cloze Maske, Cetvel */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      capturePopoverAnchor(e.currentTarget);
                       const next = !isToolsPopoverOpen;
                       closeAllToolPopovers();
                       setIsToolsPopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "cloze" || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${activeTool === "cloze" || isRulerOpen || isTermCatcherOpen || isToolsPopoverOpen
                       ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-md"
                       : "text-slate-400 hover:text-emerald-300 hover:bg-slate-800"
                       }`}
@@ -5082,127 +5148,23 @@ function SmartBoardConsoleInner({
                     <StickyNote className="w-4 h-4" />
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/80 absolute bottom-1 right-1" />
                   </button>
-
-                  {isToolsPopoverOpen && (
-                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 w-60 p-3 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-2.5 text-left">
-                      <div className="pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                        {t("brd_tools_drawer_header", "Yazma & Akıllı Araçlar")}
-                      </div>
-
-                      {/* Tek tıkla Kelime Gizle / Boşluk Doldurma Maskesi (Cloze) */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMagnifierActive(false);
-                          setActiveTool(activeTool === "cloze" ? "pan" : "cloze");
-                          ensureInteractiveStage();
-                          setIsToolsPopoverOpen(false);
-                        }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${activeTool === "cloze"
-                          ? "bg-indigo-600 text-white shadow"
-                          : "bg-slate-800/85 hover:bg-slate-800 text-slate-100"
-                          }`}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Eye className="w-3.5 h-3.5 text-indigo-300" />
-                          {t("brd_tool_cloze_label", "👁️ Kelime Gizle (Cloze)")}
-                        </span>
-                        <span className="text-[9px] font-mono">
-                          {activeTool === "cloze" ? t("brd_state_draw", "ÇİZ") : t("brd_state_select", "SEÇ")}
-                        </span>
-                      </button>
-
-                      {/* Renkli Yapışkan Notlar */}
-                      <div className="space-y-1">
-                        <div className="text-[10px] font-bold text-slate-300">
-                          {t("brd_sticky_add_header", "🟨 Yapışkan Not Ekle")}
-                        </div>
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {(
-                            [
-                              { id: "yellow", label: t("brd_sticky_color_yellow", "Sarı"), cls: "bg-amber-300 hover:bg-amber-200 text-amber-950" },
-                              { id: "pink", label: t("brd_sticky_color_pink", "Pembe"), cls: "bg-pink-300 hover:bg-pink-200 text-pink-950" },
-                              { id: "blue", label: t("brd_sticky_color_blue", "Mavi"), cls: "bg-sky-300 hover:bg-sky-200 text-sky-950" },
-                              { id: "green", label: t("brd_sticky_color_green", "Yeşil"), cls: "bg-emerald-300 hover:bg-emerald-200 text-emerald-950" },
-                            ] as Array<{ id: StickyNoteColor; label: string; cls: string }>
-                          ).map((nc) => (
-                            <button
-                              key={nc.id}
-                              type="button"
-                              onClick={() => {
-                                handleAddStickyNote(nc.id);
-                                setIsToolsPopoverOpen(false);
-                              }}
-                              className={`py-1.5 rounded-lg text-[10px] font-black transition active:scale-95 cursor-pointer shadow ${nc.cls}`}
-                              title={t("brd_sticky_add_tip", "{color} yapışkan not ekle", { color: nc.label })}
-                            >
-                              +
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Sanal Cetvel */}
-                      <div className="pt-1 border-t border-slate-800">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsRulerOpen((prev) => !prev);
-                            setIsToolsPopoverOpen(false);
-                          }}
-                          className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isRulerOpen
-                            ? "bg-amber-500 text-slate-950"
-                            : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
-                            }`}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <Ruler className="w-3.5 h-3.5" />
-                            <span>{t("brd_tool_ruler_label", "📏 Sanal Cetvel")}</span>
-                          </span>
-                          <span className="text-[9px] font-mono">
-                            {isRulerOpen ? t("brd_state_on", "AÇIK") : t("brd_state_open", "AÇ")}
-                          </span>
-                        </button>
-                      </div>
-
-                      {/* Hızlı Araç: Canlı Terim Yakalayıcı */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsTermCatcherOpen((prev) => !prev);
-                          setIsToolsPopoverOpen(false);
-                        }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isTermCatcherOpen
-                          ? "bg-indigo-600 text-white"
-                          : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"
-                          }`}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Bookmark className="w-3.5 h-3.5" />
-                          {t("brd_tool_term_catcher_label", "🔖 Terim Yakalayıcı")}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 text-[10px] font-mono">
-                          {capturedTerms.length}
-                        </span>
-                      </button>
-                    </div>
-                  )}
                 </div>
 
-                <div className="h-px w-7 bg-slate-700/80" />
+                <div className={toolbarDividerClass} />
 
                 {/* Grup 3: Şekiller & Sahne Şablonları */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      capturePopoverAnchor(e.currentTarget);
                       const next = !isShapePopoverOpen;
                       closeAllToolPopovers();
                       setIsMagnifierActive(false);
                       setActiveTool(lastShapeTool);
                       setIsShapePopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "line" ||
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "line" ||
                       activeTool === "circle" ||
                       activeTool === "rect" ||
                       activeTool === "arrow"
@@ -5216,63 +5178,19 @@ function SmartBoardConsoleInner({
                     {lastShapeTool === "rect" && <Square className="w-4 h-4" />}
                     {lastShapeTool === "arrow" && <ArrowUpRight className="w-4 h-4" />}
                   </button>
-
-                  {isShapePopoverOpen && (
-                    <div className="absolute left-13 top-1/2 -translate-y-1/2 z-50 flex flex-col gap-2 p-2.5 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md">
-                      <div className="flex items-center gap-1">
-                        {[
-                          { id: "line" as const, icon: Ruler, label: t("brd_shape_line", "Çizgi") },
-                          { id: "circle" as const, icon: Circle, label: t("brd_shape_circle", "Daire") },
-                          { id: "rect" as const, icon: Square, label: t("brd_shape_rect", "Kare") },
-                          { id: "arrow" as const, icon: ArrowUpRight, label: t("brd_shape_arrow", "Ok") },
-                        ].map((sh) => {
-                          const Icon = sh.icon;
-                          return (
-                            <button
-                              key={sh.id}
-                              type="button"
-                              onClick={() => {
-                                setLastShapeTool(sh.id);
-                                setActiveTool(sh.id);
-                                setIsShapePopoverOpen(false);
-                              }}
-                              className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${activeTool === sh.id
-                                ? "bg-indigo-600 text-white"
-                                : "text-slate-300 hover:bg-slate-800"
-                                }`}
-                              title={sh.label}
-                            >
-                              <Icon className="w-4 h-4" />
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-slate-800">
-                        {["#ef4444", "#3b82f6", "#10b981", "#facc15"].map((col) => (
-                          <button
-                            key={col}
-                            type="button"
-                            onClick={() => setShapeColor(col)}
-                            style={{ backgroundColor: col }}
-                            className={`w-4 h-4 rounded-full border transition cursor-pointer ${shapeColor === col ? "border-white scale-120" : "border-slate-600 opacity-75"
-                              }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Grup 3 Akıllı Çekmece: Defter Zeminleri & Diyagram Şablonları */}
-                <div ref={templatePopoverRef} className="relative">
+                <div ref={templatePopoverRef} className="relative shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      capturePopoverAnchor(e.currentTarget);
                       const next = !isTemplatePopoverOpen;
                       closeAllToolPopovers();
                       setIsTemplatePopoverOpen(next);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer relative ${boardBackground !== "none" || boardTemplate !== "none" || isTemplatePopoverOpen
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer relative ${boardBackground !== "none" || boardTemplate !== "none" || isTemplatePopoverOpen
                       ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                       : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                       }`}
@@ -5282,84 +5200,9 @@ function SmartBoardConsoleInner({
                     <LayoutGrid className="w-4 h-4" />
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-400/90 absolute bottom-1 right-1" />
                   </button>
-
-                  {isTemplatePopoverOpen && (
-                    <div className="absolute left-13 bottom-0 translate-y-16 z-50 w-72 max-h-[75vh] overflow-y-auto p-3 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md space-y-3 text-left">
-                      <div className="pb-1 border-b border-slate-800">
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
-                          📐 {t("brd_bg_template_title", "Zemin / Şablon")}
-                        </span>
-                      </div>
-
-                      {/* Defter Zeminleri */}
-                      <div className="space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400">
-                          {t("brd_tpl_section_bg", "Defter Zeminleri")}
-                        </div>
-                        <div className="grid grid-cols-3 gap-1">
-                          {(
-                            [
-                              { id: "none", label: t("brd_bg_none", "Yok") },
-                              { id: "blank_light", label: t("brd_bg_light", "Beyaz") },
-                              { id: "blank_dark", label: t("brd_bg_dark", "Koyu") },
-                              { id: "grid", label: t("brd_bg_grid", "Kareli") },
-                              { id: "handwriting", label: t("brd_bg_handwriting", "4 Çizgi") },
-                            ] as Array<{ id: BoardBackgroundType; label: string }>
-                          ).map((bg) => (
-                            <button
-                              key={bg.id}
-                              type="button"
-                              onClick={() => {
-                                handleSelectBackground(bg.id);
-                                setIsTemplatePopoverOpen(false);
-                              }}
-                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${boardBackground === bg.id
-                                ? "bg-indigo-600 border-indigo-400 text-white"
-                                : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
-                                }`}
-                            >
-                              {bg.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Diyagram Şablonları */}
-                      <div className="space-y-1 pt-1 border-t border-slate-800">
-                        <div className="text-[10px] font-bold text-slate-400">
-                          {t("brd_tpl_section_diagram", "Diyagram Şablonları")}
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                          {(
-                            [
-                              { id: "none", label: t("brd_tpl_clear", "Temizle") },
-                              { id: "t_chart", label: t("brd_tpl_tchart", "T-Chart (Pros/Cons)") },
-                              { id: "venn", label: t("brd_tpl_venn", "Venn Şeması") },
-                              { id: "timeline", label: t("brd_tpl_timeline", "Zaman Çizelgesi") },
-                            ] as Array<{ id: BoardTemplateType; label: string }>
-                          ).map((tpl) => (
-                            <button
-                              key={tpl.id}
-                              type="button"
-                              onClick={() => {
-                                handleSelectTemplate(tpl.id);
-                                setIsTemplatePopoverOpen(false);
-                              }}
-                              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition cursor-pointer truncate ${boardTemplate === tpl.id
-                                ? "bg-emerald-600 border-emerald-400 text-white"
-                                : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
-                                }`}
-                            >
-                              {tpl.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
-                <div className="h-px w-7 bg-slate-700/80" />
+                <div className={toolbarDividerClass} />
 
                 {/* Grup 4: Temizlik (Silgi + Geri Al + Sayfayı Temizle) */}
                 <button
@@ -5369,7 +5212,7 @@ function SmartBoardConsoleInner({
                     setIsMagnifierActive(false);
                     closeAllToolPopovers();
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${activeTool === "eraser"
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${activeTool === "eraser"
                     ? "bg-slate-700 text-white border border-slate-500 shadow-md"
                     : "text-slate-400 hover:text-white hover:bg-slate-800"
                     }`}
@@ -5381,7 +5224,7 @@ function SmartBoardConsoleInner({
                   type="button"
                   onClick={handleUndoCanvas}
                   disabled={activePageStrokeCount === 0}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-amber-500/15 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-300 hover:bg-amber-500/15 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer shrink-0"
                   title={t("brd_undo_ctrl_z", "↩️ Geri Al (Ctrl+Z — Öğrenci çizimleri dahil)")}
                 >
                   <Undo2 className="w-4 h-4" />
@@ -5389,14 +5232,14 @@ function SmartBoardConsoleInner({
                 <button
                   type="button"
                   onClick={handleClearCanvas}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
                   title={t("brd_tool_clear", "🗑️ Sayfayı Temizle (Öğrenci çizimleri dahil)")}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
 
                 {/* Grup 5: Ders Yardımcıları (Öğrenci Kalem İzni, Süre / Sayaç ve Materyal Gönder) */}
-                <div className="w-7 border-t border-slate-700/80 my-0.5" />
+                <div className={toolbarDividerClass} />
                 <button
                   type="button"
                   onClick={() => {
@@ -5404,7 +5247,7 @@ function SmartBoardConsoleInner({
                     handleToggleAllStudentDraw();
                   }}
                   aria-pressed={hasAnyStudentDrawAccess}
-                  className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${hasAnyStudentDrawAccess
+                  className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${hasAnyStudentDrawAccess
                     ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
                     : "text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent"
                     }`}
@@ -5420,7 +5263,7 @@ function SmartBoardConsoleInner({
                   }
                 >
                   {hasAnyStudentDrawAccess && (
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   )}
                   <Pencil className="w-4 h-4" />
                 </button>
@@ -5430,7 +5273,7 @@ function SmartBoardConsoleInner({
                     closeAllToolPopovers();
                     setIsTimerOpen((prev) => !prev);
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${isTimerOpen
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${isTimerOpen
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                     }`}
@@ -5445,7 +5288,7 @@ function SmartBoardConsoleInner({
                     closeAllToolPopovers();
                     setIsSendMaterialOpen(true);
                   }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${isSendMaterialOpen
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer shrink-0 ${isSendMaterialOpen
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-indigo-300 hover:bg-slate-800"
                     }`}
@@ -5455,6 +5298,351 @@ function SmartBoardConsoleInner({
                   <Send className="w-4 h-4" />
                 </button>
               </div>
+            )}
+
+            {/* Araç Çubuğu Popover'ları (overflow/backdrop-blur kırpmasından bağımsız) */}
+            {isTeacher && (
+              <>
+                {isLaserPopoverOpen && (
+                  <div
+                    style={getToolbarPopoverStyle(132, 42)}
+                    className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md"
+                  >
+                    {[
+                      { color: "#ff1744", label: t("brd_laser_red", "Kırmızı Lazer") },
+                      { color: "#10B981", label: t("brd_laser_green", "Yeşil Lazer") },
+                      { color: "#3B82F6", label: t("brd_laser_blue", "Mavi Lazer") },
+                      { color: "#F59E0B", label: t("brd_laser_yellow", "Sarı Lazer") },
+                    ].map((c) => (
+                      <button
+                        key={c.color}
+                        type="button"
+                        onClick={() => {
+                          setLaserColor(c.color);
+                          setActiveTool("laser");
+                          setIsLaserPopoverOpen(false);
+                        }}
+                        style={{ backgroundColor: c.color }}
+                        className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${laserColor === c.color
+                          ? "border-white scale-115 shadow"
+                          : "border-slate-500 hover:scale-110"
+                          }`}
+                        title={c.label}
+                        aria-label={c.label}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {isFocusPopoverOpen && (
+                  <div
+                    style={getToolbarPopoverStyle(224, 130)}
+                    className="w-56 p-2.5 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-1.5 text-left"
+                  >
+                    <div className="px-1.5 pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                      {t("brd_focus_drawer_header", "Gezinme & Odak")}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSpotlightChange({ ...spotlight, active: !spotlight.active }, true);
+                        setIsFocusPopoverOpen(false);
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${spotlight.active
+                        ? "bg-amber-400 text-slate-950"
+                        : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
+                        }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Flashlight className="w-3.5 h-3.5" />
+                        {t("brd_focus_spotlight_label", "🔦 Odak Perdesi")}
+                      </span>
+                      <span className="text-[10px] font-mono">
+                        {spotlight.active ? t("brd_state_on", "AÇIK") : t("brd_state_off", "KAPALI")}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMagnifierActive((prev) => !prev);
+                        ensureInteractiveStage();
+                        setIsFocusPopoverOpen(false);
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isMagnifierActive
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-800/80 hover:bg-slate-800 text-slate-100"
+                        }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Search className="w-3.5 h-3.5" />
+                        {t("brd_focus_magnifier_label", "🔍 Büyüteç (2x)")}
+                      </span>
+                      <span className="text-[10px] font-mono">
+                        {isMagnifierActive ? t("brd_state_on", "AÇIK") : t("brd_state_off", "KAPALI")}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {isPenPopoverOpen && (
+                  <div
+                    style={getToolbarPopoverStyle(132, 42)}
+                    className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md"
+                  >
+                    {[
+                      { color: "#ef4444", label: t("brd_color_red", "Kırmızı") },
+                      { color: "#3b82f6", label: t("brd_color_blue", "Mavi") },
+                      { color: "#0f172a", label: t("brd_color_black", "Siyah") },
+                      { color: "#10b981", label: t("brd_color_green", "Yeşil") },
+                    ].map((c) => (
+                      <button
+                        key={c.color}
+                        type="button"
+                        onClick={() => {
+                          setPenColor(c.color);
+                          setActiveTool("pen_red");
+                          setIsPenPopoverOpen(false);
+                        }}
+                        style={{ backgroundColor: c.color }}
+                        className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${penColor === c.color
+                          ? "border-white scale-115 shadow"
+                          : "border-slate-500 hover:scale-110"
+                          }`}
+                        title={c.label}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {isToolsPopoverOpen && (
+                  <div
+                    style={getToolbarPopoverStyle(240, 260)}
+                    className="w-60 p-3 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md space-y-2.5 text-left"
+                  >
+                    <div className="pb-1 border-b border-slate-800 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                      {t("brd_tools_drawer_header", "Yazma & Akıllı Araçlar")}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMagnifierActive(false);
+                        setActiveTool(activeTool === "cloze" ? "pan" : "cloze");
+                        ensureInteractiveStage();
+                        setIsToolsPopoverOpen(false);
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${activeTool === "cloze"
+                        ? "bg-indigo-600 text-white shadow"
+                        : "bg-slate-800/85 hover:bg-slate-800 text-slate-100"
+                        }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Eye className="w-3.5 h-3.5 text-indigo-300" />
+                        {t("brd_tool_cloze_label", "👁️ Kelime Gizle (Cloze)")}
+                      </span>
+                      <span className="text-[9px] font-mono">
+                        {activeTool === "cloze" ? t("brd_state_draw", "ÇİZ") : t("brd_state_select", "SEÇ")}
+                      </span>
+                    </button>
+
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-bold text-slate-300">
+                        {t("brd_sticky_add_header", "🟨 Yapışkan Not Ekle")}
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {(
+                          [
+                            { id: "yellow", label: t("brd_sticky_color_yellow", "Sarı"), cls: "bg-amber-300 hover:bg-amber-200 text-amber-950" },
+                            { id: "pink", label: t("brd_sticky_color_pink", "Pembe"), cls: "bg-pink-300 hover:bg-pink-200 text-pink-950" },
+                            { id: "blue", label: t("brd_sticky_color_blue", "Mavi"), cls: "bg-sky-300 hover:bg-sky-200 text-sky-950" },
+                            { id: "green", label: t("brd_sticky_color_green", "Yeşil"), cls: "bg-emerald-300 hover:bg-emerald-200 text-emerald-950" },
+                          ] as Array<{ id: StickyNoteColor; label: string; cls: string }>
+                        ).map((nc) => (
+                          <button
+                            key={nc.id}
+                            type="button"
+                            onClick={() => {
+                              handleAddStickyNote(nc.id);
+                              setIsToolsPopoverOpen(false);
+                            }}
+                            className={`py-1.5 rounded-lg text-[10px] font-black transition active:scale-95 cursor-pointer shadow ${nc.cls}`}
+                            title={t("brd_sticky_add_tip", "{color} yapışkan not ekle", { color: nc.label })}
+                          >
+                            +
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="pt-1 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsRulerOpen((prev) => !prev);
+                          setIsToolsPopoverOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isRulerOpen
+                          ? "bg-amber-500 text-slate-950"
+                          : "bg-slate-800/85 hover:bg-slate-800 text-slate-200"
+                          }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Ruler className="w-3.5 h-3.5" />
+                          <span>{t("brd_tool_ruler_label", "📏 Sanal Cetvel")}</span>
+                        </span>
+                        <span className="text-[9px] font-mono">
+                          {isRulerOpen ? t("brd_state_on", "AÇIK") : t("brd_state_open", "AÇ")}
+                        </span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTermCatcherOpen((prev) => !prev);
+                        setIsToolsPopoverOpen(false);
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition cursor-pointer ${isTermCatcherOpen
+                        ? "bg-indigo-600 text-white"
+                        : "bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"
+                        }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Bookmark className="w-3.5 h-3.5" />
+                        {t("brd_tool_term_catcher_label", "🔖 Terim Yakalayıcı")}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 text-[10px] font-mono">
+                        {capturedTerms.length}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {isShapePopoverOpen && (
+                  <div
+                    style={getToolbarPopoverStyle(164, 90)}
+                    className="flex flex-col gap-2 p-2.5 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl backdrop-blur-md"
+                  >
+                    <div className="flex items-center gap-1">
+                      {[
+                        { id: "line" as const, icon: Ruler, label: t("brd_shape_line", "Çizgi") },
+                        { id: "circle" as const, icon: Circle, label: t("brd_shape_circle", "Daire") },
+                        { id: "rect" as const, icon: Square, label: t("brd_shape_rect", "Kare") },
+                        { id: "arrow" as const, icon: ArrowUpRight, label: t("brd_shape_arrow", "Ok") },
+                      ].map((sh) => {
+                        const Icon = sh.icon;
+                        return (
+                          <button
+                            key={sh.id}
+                            type="button"
+                            onClick={() => {
+                              setLastShapeTool(sh.id);
+                              setActiveTool(sh.id);
+                              setIsShapePopoverOpen(false);
+                            }}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${activeTool === sh.id
+                              ? "bg-indigo-600 text-white"
+                              : "text-slate-300 hover:bg-slate-800"
+                              }`}
+                            title={sh.label}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center justify-center gap-1.5 pt-1 border-t border-slate-800">
+                      {["#ef4444", "#3b82f6", "#10b981", "#facc15"].map((col) => (
+                        <button
+                          key={col}
+                          type="button"
+                          onClick={() => setShapeColor(col)}
+                          style={{ backgroundColor: col }}
+                          className={`w-4 h-4 rounded-full border transition cursor-pointer ${shapeColor === col ? "border-white scale-120" : "border-slate-600 opacity-75"
+                            }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {isTemplatePopoverOpen && (
+                  <div
+                    ref={templatePopoverContentRef}
+                    style={getToolbarPopoverStyle(288, 250)}
+                    className="w-72 max-h-[75vh] overflow-y-auto p-3 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md space-y-3 text-left"
+                  >
+                    <div className="pb-1 border-b border-slate-800">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300">
+                        📐 {t("brd_bg_template_title", "Zemin / Şablon")}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-bold text-slate-400">
+                        {t("brd_tpl_section_bg", "Defter Zeminleri")}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            { id: "none", label: t("brd_bg_none", "Yok") },
+                            { id: "blank_light", label: t("brd_bg_light", "Beyaz") },
+                            { id: "blank_dark", label: t("brd_bg_dark", "Koyu") },
+                            { id: "grid", label: t("brd_bg_grid", "Kareli") },
+                            { id: "handwriting", label: t("brd_bg_handwriting", "4 Çizgi") },
+                          ] as Array<{ id: BoardBackgroundType; label: string }>
+                        ).map((bg) => (
+                          <button
+                            key={bg.id}
+                            type="button"
+                            onClick={() => {
+                              handleSelectBackground(bg.id);
+                              setIsTemplatePopoverOpen(false);
+                            }}
+                            className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${boardBackground === bg.id
+                              ? "bg-indigo-600 border-indigo-400 text-white"
+                              : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
+                              }`}
+                          >
+                            {bg.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 pt-1 border-t border-slate-800">
+                      <div className="text-[10px] font-bold text-slate-400">
+                        {t("brd_tpl_section_diagram", "Diyagram Şablonları")}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {(
+                          [
+                            { id: "none", label: t("brd_tpl_clear", "Temizle") },
+                            { id: "t_chart", label: t("brd_tpl_tchart", "T-Chart (Pros/Cons)") },
+                            { id: "venn", label: t("brd_tpl_venn", "Venn Şeması") },
+                            { id: "timeline", label: t("brd_tpl_timeline", "Zaman Çizelgesi") },
+                          ] as Array<{ id: BoardTemplateType; label: string }>
+                        ).map((tpl) => (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => {
+                              handleSelectTemplate(tpl.id);
+                              setIsTemplatePopoverOpen(false);
+                            }}
+                            className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border text-left transition cursor-pointer truncate ${boardTemplate === tpl.id
+                              ? "bg-emerald-600 border-emerald-400 text-white"
+                              : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
+                              }`}
+                          >
+                            {tpl.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
 
             {/* Öğrenci Ortak Çalışma İzni Bildirim Rozeti (STUDENT_DRAW_PERMISSION) */}
