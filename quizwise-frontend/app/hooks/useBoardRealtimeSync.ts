@@ -59,7 +59,15 @@ export interface UseBoardRealtimeSyncOptions {
   onRemoteStroke?: (payload: BoardStrokeEvent) => void;
   onRemoteShape?: (payload: BoardShapeEvent) => void;
   onRemoteText?: (payload: BoardTextEvent) => void;
-  onRemoteLaser?: (payload: { nx: number; ny: number; color?: string; ping?: boolean }) => void;
+  onRemoteLaser?: (payload: {
+    nx: number;
+    ny: number;
+    color?: string;
+    ping?: boolean;
+    active?: boolean;
+    senderId?: string;
+    pageNum?: number;
+  }) => void;
   onRemoteClear?: () => void;
   onRemoteCanvasSnapshot?: (dataUrl: string) => void;
   onRemotePdfState?: (payload: BoardPdfStateEvent) => void;
@@ -454,9 +462,25 @@ export function useBoardRealtimeSync({
   );
 
   const broadcastLaser = useCallback(
-    (nx: number, ny: number, color?: string, ping?: boolean) => {
+    (
+      nx: number,
+      ny: number,
+      color?: string,
+      ping?: boolean,
+      pageNum?: number,
+      active = true,
+      senderId?: string
+    ) => {
       if (!isTeacher) return;
-      emitEvent("board-laser", { nx, ny, color, ping: Boolean(ping) });
+      emitEvent("board-laser", {
+        nx,
+        ny,
+        color,
+        ping: Boolean(ping),
+        pageNum,
+        active,
+        senderId,
+      });
     },
     [isTeacher, emitEvent]
   );

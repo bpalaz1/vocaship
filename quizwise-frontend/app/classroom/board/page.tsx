@@ -2841,11 +2841,18 @@ function SmartBoardConsoleInner({
 
   const handleSpotlightChange = useCallback(
     (next: SpotlightState, reliable?: boolean) => {
-      setSpotlight(next);
-      spotlightRef.current = next;
-      if (next.active) ensureInteractiveStage();
+      const normalized: SpotlightState = {
+        ...next,
+        active: next.active === true,
+      };
+      setSpotlight(normalized);
+      spotlightRef.current = normalized;
+      if (normalized.active) ensureInteractiveStage();
       if (isTeacher && reliable !== undefined) {
-        teacherPublish({ type: "SPOTLIGHT_SYNC", spotlight: next }, { reliable });
+        teacherPublish(
+          { type: "SPOTLIGHT_UPDATE", active: normalized.active, spotlight: normalized },
+          { reliable }
+        );
       }
     },
     [ensureInteractiveStage, isTeacher, teacherPublish]
@@ -3209,9 +3216,25 @@ function SmartBoardConsoleInner({
       ctx.fillText(payload.text, payload.x * sx, payload.y * sy);
       ctx.restore();
     },
-    onRemoteLaser: ({ nx, ny, color, ping }) => {
+    onRemoteLaser: ({ nx, ny, color, ping, active, senderId, pageNum }) => {
       // Öğretmen kendi yerel lazerini zaten anlık çiziyor; Realtime yankı (echo) çift noktaya yol açmasın
       if (isTeacher) return;
+      if (localIdentity && senderId && senderId === localIdentity) return;
+      if (active === false) {
+        setLaserTrail([]);
+        return;
+      }
+      if (
+        typeof pageNum === "number" &&
+        Number.isFinite(pageNum) &&
+        pageNum >= 1 &&
+        pageNum !== latestPageRef.current
+      ) {
+        latestPageRef.current = pageNum;
+        setCurrentPdfPage(pageNum);
+        const pageEl = pdfPageRefs.current[Math.max(0, pageNum - 1)];
+        if (pageEl) pageEl.scrollIntoView({ behavior: "auto", block: "start" });
+      }
       if (typeof nx !== "number" || typeof ny !== "number") return;
       const clampedX = Math.max(0, Math.min(1, nx));
       const clampedY = Math.max(0, Math.min(1, ny));
@@ -3500,6 +3523,52 @@ function SmartBoardConsoleInner({
     return subscribeBoardData((msg: any, senderIdentity?: string) => {
       if (!msg || typeof msg !== "object") return;
 
+      // 0a. CANLI LAZER İŞARETÇİ (Spotlight/PDF karartma katmanından tamamen izole — en başta erken dönüş)
+      if (msg.type === "LASER_MOVE") {
+        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
+        if (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity)) {
+          return;
+        }
+        if (msg.authorRole === "student" && !isAuthorizedDrawSender(msg, senderIdentity)) {
+          return;
+        }
+        if (msg.active === false || msg.visible === false) {
+          setLaserTrail([]);
+          return;
+        }
+        if (
+          !isTeacher &&
+          typeof msg.pageNum === "number" &&
+          Number.isFinite(msg.pageNum) &&
+          msg.pageNum >= 1 &&
+          msg.pageNum !== latestPageRef.current
+        ) {
+          latestPageRef.current = msg.pageNum;
+          setCurrentPdfPage(msg.pageNum);
+          const pageEl = pdfPageRefs.current[Math.max(0, msg.pageNum - 1)];
+          if (pageEl) pageEl.scrollIntoView({ behavior: "auto", block: "start" });
+        }
+        if (typeof msg.x === "number" && typeof msg.y === "number") {
+          const clampedX = Math.max(0, Math.min(1, msg.x));
+          const clampedY = Math.max(0, Math.min(1, msg.y));
+          const remoteColor =
+            typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#ff1744";
+          setLaserTrail((prev) => [
+            ...prev.slice(-14),
+            {
+              nx: clampedX,
+              ny: clampedY,
+              ts: Date.now(),
+              color: remoteColor,
+            },
+          ]);
+          if (msg.ping) {
+            triggerLaserPing(clampedX, clampedY, remoteColor);
+          }
+        }
+        return;
+      }
+
       // Eğitmen dersi bitirdiğinde (SESSION_ENDED) öğrenci oturumunu temizleyip sınıfa yönlendir
       if (msg.type === "SESSION_ENDED" && !isTeacher) {
         isEndingLessonRef.current = true;
@@ -3644,40 +3713,6 @@ function SmartBoardConsoleInner({
         return;
       }
 
-      // 0c. ÇİFT YÖNLÜ CANLI LAZER AKIŞI (Eğitmen + yetkili öğrenci — BOARD_VIEWPORT/PDF_UPDATED/CLEAR_PAGE kilitli kalır)
-      if (msg.type === "LASER_MOVE") {
-        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
-        if (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity)) {
-          return;
-        }
-        if (msg.authorRole === "student" && !isAuthorizedDrawSender(msg, senderIdentity)) {
-          return;
-        }
-        if (msg.visible === false) {
-          setLaserTrail([]);
-          return;
-        }
-        if (typeof msg.x === "number" && typeof msg.y === "number") {
-          const clampedX = Math.max(0, Math.min(1, msg.x));
-          const clampedY = Math.max(0, Math.min(1, msg.y));
-          const remoteColor =
-            typeof msg.color === "string" && msg.color.trim() ? msg.color.trim() : "#ff1744";
-          setLaserTrail((prev) => [
-            ...prev.slice(-14),
-            {
-              nx: clampedX,
-              ny: clampedY,
-              ts: Date.now(),
-              color: remoteColor,
-            },
-          ]);
-          if (msg.ping) {
-            triggerLaserPing(clampedX, clampedY, remoteColor);
-          }
-        }
-        return;
-      }
-
       // 1. EĞİTMEN: Geç katılan öğrencinin tam senkronizasyon isteğini yanıtla
       if (isTeacher) {
         if (msg.type === "REQUEST_FULL_SYNC") {
@@ -3804,7 +3839,14 @@ function SmartBoardConsoleInner({
           setPageStateMap(msg.pageStateMap);
         }
         if (msg.spotlight && typeof msg.spotlight === "object") {
-          setSpotlight(msg.spotlight);
+          const sp = msg.spotlight as SpotlightState;
+          setSpotlight({
+            active: sp.active === true,
+            x: typeof sp.x === "number" ? sp.x : DEFAULT_SPOTLIGHT_STATE.x,
+            y: typeof sp.y === "number" ? sp.y : DEFAULT_SPOTLIGHT_STATE.y,
+            w: typeof sp.w === "number" ? sp.w : DEFAULT_SPOTLIGHT_STATE.w,
+            h: typeof sp.h === "number" ? sp.h : DEFAULT_SPOTLIGHT_STATE.h,
+          });
         }
         if (typeof msg.background === "string") {
           setBoardBackground(msg.background as BoardBackgroundType);
@@ -3960,9 +4002,30 @@ function SmartBoardConsoleInner({
         strokesByPageRef.current = {};
         setPageStateMap({});
         redrawAllStrokes();
-      } else if (msg.type === "SPOTLIGHT_SYNC" && msg.spotlight) {
+      } else if (msg.type === "SPOTLIGHT_UPDATE") {
         setIsInstructorPresent(true);
-        setSpotlight(msg.spotlight as SpotlightState);
+        if (msg.active === false) {
+          setSpotlight((prev) => ({ ...prev, active: false }));
+        } else if (msg.active === true && msg.spotlight && typeof msg.spotlight === "object") {
+          const sp = msg.spotlight as SpotlightState;
+          setSpotlight({
+            active: true,
+            x: typeof sp.x === "number" ? sp.x : DEFAULT_SPOTLIGHT_STATE.x,
+            y: typeof sp.y === "number" ? sp.y : DEFAULT_SPOTLIGHT_STATE.y,
+            w: typeof sp.w === "number" ? sp.w : DEFAULT_SPOTLIGHT_STATE.w,
+            h: typeof sp.h === "number" ? sp.h : DEFAULT_SPOTLIGHT_STATE.h,
+          });
+        }
+      } else if (msg.type === "SPOTLIGHT_SYNC" && msg.spotlight && typeof msg.spotlight === "object") {
+        setIsInstructorPresent(true);
+        const sp = msg.spotlight as SpotlightState;
+        setSpotlight({
+          active: sp.active === true,
+          x: typeof sp.x === "number" ? sp.x : DEFAULT_SPOTLIGHT_STATE.x,
+          y: typeof sp.y === "number" ? sp.y : DEFAULT_SPOTLIGHT_STATE.y,
+          w: typeof sp.w === "number" ? sp.w : DEFAULT_SPOTLIGHT_STATE.w,
+          h: typeof sp.h === "number" ? sp.h : DEFAULT_SPOTLIGHT_STATE.h,
+        });
       } else if (msg.type === "BOARD_BG_TEMPLATE") {
         setIsInstructorPresent(true);
         if (typeof msg.background === "string") {
@@ -4282,8 +4345,9 @@ function SmartBoardConsoleInner({
     }
     if (isPing || now - lastLaserNetEmitRef.current >= 28) {
       lastLaserNetEmitRef.current = now;
+      const activePageNum = latestPageRef.current || currentPdfPage || 1;
       if (isTeacher) {
-        broadcastLaser(nx, ny, activeLaserColor, isPing);
+        broadcastLaser(nx, ny, activeLaserColor, isPing, activePageNum, true, localIdentity || undefined);
         teacherPublish(
           {
             type: "LASER_MOVE",
@@ -4292,7 +4356,8 @@ function SmartBoardConsoleInner({
             y: ny,
             color: activeLaserColor,
             ping: isPing,
-            pageNum: currentPdfPage,
+            pageNum: activePageNum,
+            active: true,
             visible: true,
           },
           { reliable: isPing }
@@ -4306,7 +4371,8 @@ function SmartBoardConsoleInner({
             y: ny,
             color: activeLaserColor,
             ping: isPing,
-            pageNum: currentPdfPage,
+            pageNum: activePageNum,
+            active: true,
             visible: true,
             authorRole: "student",
           },
