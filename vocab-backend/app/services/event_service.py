@@ -473,6 +473,16 @@ def _resolve_host_name_and_initials(u: Dict[str, Any]) -> Tuple[str, str]:
     return full_name, initials
 
 
+def compute_host_badge(rating_count: int, bayesian_score: float) -> str:
+    """Oy sayısı ve Bayesyen puana göre host_badge belirler ('new' | 'trusted' | 'super')."""
+    v = max(0, int(rating_count or 0))
+    if v < 5:
+        return "new"
+    if v >= 20 and float(bayesian_score or 0.0) >= 4.7:
+        return "super"
+    return "trusted"
+
+
 ALLOWED_FEEDBACK_TAGS: Tuple[str, ...] = (
     "on_time",
     "welcoming",
@@ -603,6 +613,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
         "username": "",
         "avg_host_rating": 0.0,
         "host_rating_count": 0,
+        "host_badge": "new",
         "host_rating_tags": {},
         "avatar_url": None,
         "completed_events_count": 0,
@@ -615,13 +626,18 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
         if res.data:
             u = res.data[0]
             host_name, host_initials = _resolve_host_name_and_initials(u)
+            avg_val = float(u.get("avg_host_rating") or 0.0)
+            cnt_val = max(0, int(u.get("host_rating_count") or 0))
+            raw_badge = str(u.get("host_badge") or "").strip().lower()
+            badge = raw_badge if raw_badge in ("new", "trusted", "super") else compute_host_badge(cnt_val, avg_val)
             return {
                 "id": clean_hid,
                 "full_name": host_name,
                 "initials": host_initials,
                 "username": str(u.get("username") or ""),
-                "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
-                "host_rating_count": max(0, int(u.get("host_rating_count") or 0)),
+                "avg_host_rating": avg_val,
+                "host_rating_count": cnt_val,
+                "host_badge": badge,
                 "host_rating_tags": _normalize_tag_counts(u.get("host_rating_tags")),
                 "avatar_url": u.get("avatar_url"),
                 "completed_events_count": int(u.get("completed_events_count") or 0),
@@ -734,6 +750,8 @@ def fetch_bulk_host_summaries(
             "username": "",
             "avg_host_rating": 0.0,
             "host_rating_count": 0,
+            "host_badge": "new",
+            "host_rating_tags": {},
             "avatar_url": None,
             "completed_events_count": 0,
         }
@@ -746,7 +764,7 @@ def fetch_bulk_host_summaries(
     try:
         res = (
             db.table("users")
-            .select("id, full_name, username, avg_host_rating, host_rating_count, avatar_url")
+            .select("id, full_name, username, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url")
             .in_("id", clean_ids)
             .execute()
         )
@@ -755,7 +773,7 @@ def fetch_bulk_host_summaries(
         try:
             res = (
                 db.table("users")
-                .select("id, full_name, username, avg_host_rating, avatar_url")
+                .select("id, full_name, username, avg_host_rating, host_rating_count, avatar_url")
                 .in_("id", clean_ids)
                 .execute()
             )
@@ -764,27 +782,42 @@ def fetch_bulk_host_summaries(
             try:
                 res = (
                     db.table("users")
-                    .select("id, full_name, username, avatar_url")
+                    .select("id, full_name, username, avg_host_rating, avatar_url")
                     .in_("id", clean_ids)
                     .execute()
                 )
                 rows = res.data or []
-            except Exception as exc:
-                logger.debug(f"[Events] Bulk host lookup warning: {exc}")
-                return result
+            except Exception:
+                try:
+                    res = (
+                        db.table("users")
+                        .select("id, full_name, username, avatar_url")
+                        .in_("id", clean_ids)
+                        .execute()
+                    )
+                    rows = res.data or []
+                except Exception as exc:
+                    logger.debug(f"[Events] Bulk host lookup warning: {exc}")
+                    return result
 
     for u in rows:
         hid = str(u.get("id") or "").strip()
         if not hid or hid not in result:
             continue
         host_name, host_initials = _resolve_host_name_and_initials(u)
+        avg_val = float(u.get("avg_host_rating") or 0.0)
+        cnt_val = max(0, int(u.get("host_rating_count") or 0))
+        raw_badge = str(u.get("host_badge") or "").strip().lower()
+        badge = raw_badge if raw_badge in ("new", "trusted", "super") else compute_host_badge(cnt_val, avg_val)
         result[hid] = {
             "id": hid,
             "full_name": host_name,
             "initials": host_initials,
             "username": str(u.get("username") or ""),
-            "avg_host_rating": float(u.get("avg_host_rating") or 0.0),
-            "host_rating_count": max(0, int(u.get("host_rating_count") or 0)),
+            "avg_host_rating": avg_val,
+            "host_rating_count": cnt_val,
+            "host_badge": badge,
+            "host_rating_tags": _normalize_tag_counts(u.get("host_rating_tags")),
             "avatar_url": u.get("avatar_url"),
             "completed_events_count": int(u.get("completed_events_count") or 0),
         }
@@ -840,11 +873,15 @@ def enrich_and_rank_events(
 
         avg_rating = float(host_info.get("avg_host_rating") or 0.0)
         rating_count = max(0, int(host_info.get("host_rating_count") or 0))
+        host_badge = str(host_info.get("host_badge") or "").strip().lower()
+        if host_badge not in ("new", "trusted", "super"):
+            host_badge = compute_host_badge(rating_count, avg_rating)
         speaker_count = int(stats["speaker_count"])
         listener_count = int(stats["listener_count"])
         total_attendees = int(stats["total_attendees"])
         max_participants = int(ev.get("max_participants") or 12)
-        quality_score = round((avg_rating if rating_count >= 5 else 4.2) * 2.0 + speaker_count, 3)
+        super_bonus = 0.15 if host_badge == "super" else 0.0
+        quality_score = round((avg_rating if rating_count >= 5 else 4.2) * 2.0 + speaker_count + super_bonus, 3)
 
         sched_dt = parse_iso_utc(ev.get("scheduled_at"))
         sort_ts = sched_dt.timestamp() if sched_dt else far_future_ts
@@ -860,6 +897,7 @@ def enrich_and_rank_events(
             "host_initials": host_info.get("initials", ""),
             "host_rating": avg_rating,
             "host_rating_count": rating_count,
+            "host_badge": host_badge,
             "host": {
                 "id": host_info["id"],
                 "full_name": host_info["full_name"],
@@ -867,6 +905,7 @@ def enrich_and_rank_events(
                 "username": host_info["username"],
                 "avg_host_rating": avg_rating,
                 "host_rating_count": rating_count,
+                "host_badge": host_badge,
                 "avatar_url": host_info.get("avatar_url"),
             },
         }

@@ -49,7 +49,7 @@ export default function EventCompletionModal({
   isHost,
   extraWords = [],
 }: EventCompletionModalProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { isDark } = useAppTheme();
   // 1. 5 Yıldızlı Organizatör Puanlama & Anonim Pozitif Etiketler
   const [selectedRating, setSelectedRating] = useState<number>(5);
@@ -59,6 +59,7 @@ export default function EventCompletionModal({
   const [ratingSubmitted, setRatingSubmitted] = useState<boolean>(false);
   const [updatedHostRating, setUpdatedHostRating] = useState<number | null>(null);
   const [ratingError, setRatingError] = useState<string | null>(null);
+  const [ratingLockedByDuration, setRatingLockedByDuration] = useState<boolean>(false);
 
   const FEEDBACK_TAGS = useMemo(
     () => [
@@ -130,6 +131,7 @@ export default function EventCompletionModal({
     setImportedResult(null);
     setImportError(null);
     setRatingError(null);
+    setRatingLockedByDuration(false);
     setSelectedTags([]);
 
     let active = true;
@@ -173,7 +175,7 @@ export default function EventCompletionModal({
   };
 
   const handleSubmitRating = async () => {
-    if (!userId || ratingSubmitting || ratingSubmitted) return;
+    if (!userId || ratingSubmitting || ratingSubmitted || ratingLockedByDuration) return;
     setRatingSubmitting(true);
     setRatingError(null);
     try {
@@ -191,6 +193,7 @@ export default function EventCompletionModal({
             user_id: userId,
             rating: selectedRating,
             tags: selectedTags,
+            ui_lang: language,
           }),
         }
       );
@@ -200,6 +203,16 @@ export default function EventCompletionModal({
         if (typeof data?.new_host_rating === "number") {
           setUpdatedHostRating(data.new_host_rating);
         }
+      } else if (res.status === 403) {
+        const err = await res.json().catch(() => ({}));
+        setRatingLockedByDuration(true);
+        setRatingError(
+          (typeof err?.detail === "string" && err.detail) ||
+            t(
+              "ev_done_rate_min_5m",
+              "Değerlendirme yapabilmek için oturumda en az 5 dakika bulunmuş olmalısınız."
+            )
+        );
       } else {
         setRatingError(t("ev_done_rate_err", "Puan kaydedilemedi. Lütfen tekrar deneyin."));
       }
@@ -372,9 +385,9 @@ export default function EventCompletionModal({
 
                     <button
                       type="button"
-                      disabled={ratingSubmitting || !userId}
+                      disabled={ratingSubmitting || !userId || ratingLockedByDuration}
                       onClick={() => void handleSubmitRating()}
-                      className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 transition cursor-pointer disabled:opacity-50"
+                      className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {ratingSubmitting ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -419,7 +432,19 @@ export default function EventCompletionModal({
               )}
 
               {ratingError && (
-                <p className="text-[11px] text-rose-500 font-semibold">{ratingError}</p>
+                <div
+                  className={`px-3 py-2 rounded-xl border text-[11px] font-semibold ${
+                    ratingLockedByDuration
+                      ? isDark
+                        ? "bg-amber-500/15 border-amber-400/40 text-amber-200"
+                        : "bg-amber-100 border-amber-400 text-amber-900"
+                      : isDark
+                      ? "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                      : "bg-rose-50 border-rose-300 text-rose-700"
+                  }`}
+                >
+                  {ratingError}
+                </div>
               )}
             </section>
           )}

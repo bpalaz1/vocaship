@@ -157,6 +157,14 @@ export default function EventCard({
   const ratingVal = Number.isFinite(rawRating) && rawRating > 0 ? rawRating : 0;
   const rawCount = Number(event.host_rating_count);
   const ratingCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
+  const hostBadge: "new" | "trusted" | "super" =
+    event.host_badge === "super" || event.host_badge === "trusted" || event.host_badge === "new"
+      ? event.host_badge
+      : ratingCount < 5
+      ? "new"
+      : ratingCount >= 20 && ratingVal >= 4.7
+      ? "super"
+      : "trusted";
   const formattedLocalTime = formatLocalEventDateTime(event.scheduled_at, language, effectiveTimezone);
   const priceLabel = hasActiveTicketOrRegistration
     ? t("event_ticket_active_badge", "✓ Biletin Aktif")
@@ -580,7 +588,18 @@ export default function EventCard({
             </span>
           </div>
 
-          {ratingCount < 5 ? (
+          {hostBadge === "super" ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
+                isDark
+                  ? "bg-amber-500/20 text-amber-200 border-amber-400/40"
+                  : "bg-amber-100 text-amber-900 border-amber-400"
+              }`}
+            >
+              <span>{t("events_super_host_chip", "🏆 Süper")}</span>
+              <span className="font-mono">{ratingVal.toFixed(1)}</span>
+            </span>
+          ) : hostBadge === "new" ? (
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
                 isDark

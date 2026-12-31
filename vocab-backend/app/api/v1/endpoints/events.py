@@ -29,6 +29,7 @@ from app.schemas.events import (
 from app.services.payment_service import calculate_split
 from app.services.quota_service import check_and_consume_monthly_club_quota
 from app.services.event_service import (
+    compute_host_badge,
     enrich_and_rank_events,
     fetch_bulk_event_attendee_stats,
     fetch_bulk_event_rating_stats,
@@ -51,6 +52,73 @@ _EVENTS_CACHE_LOCK = threading.Lock()
 _EVENTS_CACHE_TTL_SEC = 20.0
 _DISCOVER_CACHE: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
 _MY_EVENTS_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+_ATTENDANCE_JOINED_AT: Dict[tuple, str] = {}  # (event_id, user_id_lower) -> ISO UTC fallback
+
+
+def _record_attendee_joined_once(
+    db: Any,
+    event_id: str,
+    user_id: str,
+    existing_att: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Katılımcının odaya ilk giriş zamanını (joined_at) kaydeder; mevcutsa ezmez."""
+    clean_eid = str(event_id or "").strip()
+    clean_uid = str(user_id or "").strip()
+    if not clean_eid or not clean_uid:
+        return datetime.now(timezone.utc).isoformat()
+    key = (clean_eid, clean_uid.lower())
+
+    existing_joined = str((existing_att or {}).get("joined_at") or "").strip()
+    if existing_joined:
+        with _EVENTS_CACHE_LOCK:
+            _ATTENDANCE_JOINED_AT.setdefault(key, existing_joined)
+        return existing_joined
+
+    with _EVENTS_CACHE_LOCK:
+        mem_joined = _ATTENDANCE_JOINED_AT.get(key)
+    if mem_joined:
+        return mem_joined
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with _EVENTS_CACHE_LOCK:
+        _ATTENDANCE_JOINED_AT[key] = now_iso
+
+    att_id = str((existing_att or {}).get("id") or "").strip()
+    if att_id and db is not None:
+        try:
+            db.table("event_attendees").update({"joined_at": now_iso}).eq("id", att_id).execute()
+        except Exception:
+            pass
+    return now_iso
+
+
+def _compute_attendee_minutes(
+    event_id: str,
+    user_id: str,
+    attendee_row: Optional[Dict[str, Any]],
+) -> float:
+    """Katılımcının oturumdaki toplam süresini dakika cinsinden hesaplar."""
+    now_utc = datetime.now(timezone.utc)
+    stored_dur = 0.0
+    if attendee_row:
+        try:
+            stored_dur = float(attendee_row.get("duration_minutes") or 0.0)
+        except (TypeError, ValueError):
+            stored_dur = 0.0
+
+    joined_dt = parse_iso_utc((attendee_row or {}).get("joined_at"))
+    if joined_dt is None:
+        key = (str(event_id or "").strip(), str(user_id or "").strip().lower())
+        with _EVENTS_CACHE_LOCK:
+            mem_joined = _ATTENDANCE_JOINED_AT.get(key)
+        joined_dt = parse_iso_utc(mem_joined)
+
+    elapsed_min = 0.0
+    if joined_dt is not None:
+        left_dt = parse_iso_utc((attendee_row or {}).get("left_at")) or now_utc
+        elapsed_min = max(0.0, (left_dt - joined_dt).total_seconds() / 60.0)
+
+    return max(stored_dur, elapsed_min)
 
 
 def invalidate_events_cache() -> None:
@@ -998,6 +1066,7 @@ def get_my_managed_events(
             "host_username": host_info.get("username"),
             "host_rating": host_info.get("avg_host_rating", 0.0),
             "host_rating_count": int(host_info.get("host_rating_count") or 0),
+            "host_badge": str(host_info.get("host_badge") or "new"),
             "host_rating_tags": host_info.get("host_rating_tags") or {},
             "event_avg_rating": r_stats["event_avg_rating"],
             "event_rating_count": r_stats["event_rating_count"],
@@ -1265,6 +1334,7 @@ def get_event_by_invite_slug(
         "host_username": host_info.get("username"),
         "host_rating": host_info.get("avg_host_rating", 0.0),
         "host_rating_count": int(host_info.get("host_rating_count") or 0),
+        "host_badge": str(host_info.get("host_badge") or "new"),
         "max_listeners": max_listeners,
         "speaker_count": stats["speaker_count"],
         "listener_count": stats["listener_count"],
@@ -1864,6 +1934,7 @@ def create_event_livekit_token(
         if is_real_attendee:
             # Zaten gerçek katılımcı kaydı var (/calendar sahte kayıt oluşturmaz): mevcut rolü ve kotayı koru
             effective_role = str(existing_att.get("role") or "speaker")
+            _record_attendee_joined_once(db, event_id, payload.user_id, existing_att)
             if has_wallet_lock and att_pay_status not in ("paid", "subscription_active") and existing_att.get("id"):
                 try:
                     _safe_update_row(db, "event_attendees", str(existing_att["id"]), {"payment_status": "paid"})
@@ -1888,18 +1959,26 @@ def create_event_livekit_token(
             # Yeni katılımcı için aylık ücretsiz kulüp kotasını doğrula ve tüket (host ve mevcut kayıtlılar muaf)
             check_and_consume_monthly_club_quota(db, payload.user_id, event_id, increment=True)
 
+            now_joined_iso = datetime.now(timezone.utc).isoformat()
             attendee_record = {
                 "id": str(uuid.uuid4()),
                 "event_id": event_id,
                 "user_id": payload.user_id,
                 "role": effective_role,
                 "payment_status": "free" if event_price <= 0.0 else "paid",
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "joined_at": now_joined_iso,
+                "created_at": now_joined_iso,
             }
             try:
                 _safe_insert_row(db, "event_attendees", attendee_record)
-            except Exception as exc:
-                logger.warning(f"[Events LiveKit] Auto-register warning for {event_id}: {exc}")
+            except Exception:
+                minimal_record = {k: v for k, v in attendee_record.items() if k != "joined_at"}
+                try:
+                    _safe_insert_row(db, "event_attendees", minimal_record)
+                except Exception as exc:
+                    logger.warning(f"[Events LiveKit] Auto-register warning for {event_id}: {exc}")
+            with _EVENTS_CACHE_LOCK:
+                _ATTENDANCE_JOINED_AT.setdefault((event_id, payload.user_id.lower()), now_joined_iso)
 
             stats_after = fetch_event_attendee_stats(db, event_id)
             total_attendees = max(stats_after["total_attendees"], stats_before["total_attendees"] + 1)
@@ -2174,6 +2253,29 @@ async def kick_event_participant(
     }
 
 
+@router.post("/{event_id}/attendance/leave", status_code=status.HTTP_200_OK)
+def track_event_attendance_leave(
+    event_id: str,
+    payload: EventActionRequest,
+    db: Any = Depends(get_db),
+):
+    """Katılımcının çıkışında veya periyodik kalp atışında left_at ve duration_minutes günceller."""
+    clean_uid = str(payload.user_id or "").strip()
+    if not clean_uid:
+        return {"ok": False}
+    attendee_row = _get_user_event_attendee(db, event_id, clean_uid)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    elapsed_min = int(_compute_attendee_minutes(event_id, clean_uid, attendee_row))
+    if attendee_row and attendee_row.get("id"):
+        try:
+            db.table("event_attendees").update(
+                {"left_at": now_iso, "duration_minutes": elapsed_min}
+            ).eq("id", str(attendee_row["id"])).execute()
+        except Exception:
+            pass
+    return {"ok": True, "duration_minutes": elapsed_min}
+
+
 # =========================================================================
 # 8. 5 YILDIZLI ORGANİZATÖR PUANLAMA (POST /api/v1/events/{event_id}/rate)
 # =========================================================================
@@ -2211,7 +2313,7 @@ def rate_event_host(
             "host_rating_tags": host_summary.get("host_rating_tags") or {},
         }
 
-    # 1. event_attendees kaydında rating ve feedback_tags sütunlarını güncelle (kayıt yoksa oluştur)
+    # 1. Katılımcı kaydını bul ve 5 dakika katılım kilidini doğrula
     attendee_row: Optional[Dict[str, Any]] = None
     try:
         a_res = (
@@ -2227,18 +2329,40 @@ def rate_event_host(
     except Exception as exc:
         logger.debug(f"[Events Rate] Attendee lookup warning: {exc}")
 
+    attended_minutes = _compute_attendee_minutes(event_id, voter_id, attendee_row)
+    if attended_minutes < 5.0:
+        lang_code = str(getattr(payload, "ui_lang", "tr") or "tr").strip().lower()[:2]
+        gate_msg = (
+            "Değerlendirme yapabilmek için oturumda en az 5 dakika bulunmuş olmalısınız."
+            if lang_code == "tr"
+            else "You must attend at least 5 minutes of the session to leave a rating."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=gate_msg,
+        )
+
     if attendee_row and attendee_row.get("id"):
         att_id = str(attendee_row["id"])
         updated_with_tags = False
         try:
             db.table("event_attendees").update(
-                {"rating": int(payload.rating), "feedback_tags": selected_tags}
+                {
+                    "rating": int(payload.rating),
+                    "feedback_tags": selected_tags,
+                    "duration_minutes": max(5, int(attended_minutes)),
+                }
             ).eq("id", att_id).execute()
             updated_with_tags = True
         except Exception:
             updated_with_tags = False
         if not updated_with_tags:
-            _safe_update_row(db, "event_attendees", att_id, {"rating": int(payload.rating)})
+            try:
+                db.table("event_attendees").update(
+                    {"rating": int(payload.rating), "feedback_tags": selected_tags}
+                ).eq("id", att_id).execute()
+            except Exception:
+                _safe_update_row(db, "event_attendees", att_id, {"rating": int(payload.rating)})
     else:
         inserted_with_tags = False
         row_id = str(uuid.uuid4())
@@ -2252,6 +2376,7 @@ def rate_event_host(
                     "role": "speaker",
                     "rating": int(payload.rating),
                     "feedback_tags": selected_tags,
+                    "duration_minutes": max(5, int(attended_minutes)),
                     "created_at": now_iso,
                 }
             ).execute()
@@ -2272,16 +2397,31 @@ def rate_event_host(
                 },
             )
 
-    # 2. Organizatörün tüm etkinliklerindeki gerçek (ev sahibi olmayan) oylardan Bayesyen ortalama & pozitif etiket toplamı hesapla
+    # 2. Organizatörün tamamlanmış en güncel 20 etkinliğindeki (hareketli ortalama) gerçek oyları & etiketleri çek
     ratings_list: List[float] = []
     agg_tags: Dict[str, int] = {}
     if host_id:
         host_event_ids: List[str] = []
         try:
-            he_res = db.table("events").select("id").eq("host_id", host_id).execute()
+            he_res = (
+                db.table("events")
+                .select("id, visibility_status, ended_at, scheduled_at")
+                .eq("host_id", host_id)
+                .execute()
+            )
+            host_rows = list(he_res.data or [])
+            completed_rows = [
+                r for r in host_rows
+                if str(r.get("visibility_status") or "").strip().lower() == "completed"
+                or str(r.get("id") or "").strip() == event_id
+            ]
+            completed_rows.sort(
+                key=lambda r: str(r.get("ended_at") or r.get("scheduled_at") or ""),
+                reverse=True,
+            )
             host_event_ids = [
                 str(r.get("id") or "").strip()
-                for r in (he_res.data or [])
+                for r in completed_rows[:20]
                 if str(r.get("id") or "").strip()
             ]
         except Exception as exc:
@@ -2289,7 +2429,7 @@ def rate_event_host(
             host_event_ids = [event_id]
 
         if event_id not in host_event_ids:
-            host_event_ids.append(event_id)
+            host_event_ids = ([event_id] + host_event_ids)[:20]
 
         for he_id in host_event_ids:
             rows_for_he: List[Dict[str, Any]] = []
@@ -2326,35 +2466,39 @@ def rate_event_host(
     BAYESIAN_M = 5.0
     BAYESIAN_C = 4.2
     new_avg = round(((v * raw_avg) + (BAYESIAN_M * BAYESIAN_C)) / (v + BAYESIAN_M), 2)
+    new_badge = compute_host_badge(v, new_avg)
 
-    # 3. users tablosunda avg_host_rating, host_rating_count ve host_rating_tags güvenli güncelle
+    # 3. users tablosunda avg_host_rating, host_rating_count, host_badge ve host_rating_tags güvenli güncelle
     if host_id:
-        updated_all = False
-        try:
-            db.table("users").update(
-                {
-                    "avg_host_rating": new_avg,
-                    "host_rating_count": v,
-                    "host_rating_tags": agg_tags,
-                }
-            ).eq("id", host_id).execute()
-            updated_all = True
-        except Exception:
-            updated_all = False
-        if not updated_all:
-            updated_pair = False
+        persisted = False
+        for candidate in (
+            {
+                "avg_host_rating": new_avg,
+                "host_rating_count": v,
+                "host_badge": new_badge,
+                "host_rating_tags": agg_tags,
+            },
+            {
+                "avg_host_rating": new_avg,
+                "host_rating_count": v,
+                "host_badge": new_badge,
+            },
+            {
+                "avg_host_rating": new_avg,
+                "host_rating_count": v,
+            },
+            {
+                "avg_host_rating": new_avg,
+            },
+        ):
             try:
-                db.table("users").update(
-                    {"avg_host_rating": new_avg, "host_rating_count": v}
-                ).eq("id", host_id).execute()
-                updated_pair = True
+                db.table("users").update(candidate).eq("id", host_id).execute()
+                persisted = True
+                break
             except Exception:
-                updated_pair = False
-            if not updated_pair:
-                try:
-                    _safe_update_row(db, "users", host_id, {"avg_host_rating": new_avg})
-                except Exception as exc:
-                    logger.warning(f"[Events Rate] Could not update avg_host_rating for {host_id}: {exc}")
+                continue
+        if not persisted:
+            logger.warning(f"[Events Rate] Could not update host rating fields for {host_id}")
 
     # Önbellekleri temizle ki vitrin & yönettiğim kulüpler yeni puanı hemen göstersin
     try:
@@ -2373,6 +2517,7 @@ def rate_event_host(
         "raw_average": round(raw_avg, 2),
         "new_host_rating": new_avg,
         "host_rating_count": v,
+        "host_badge": new_badge,
         "host_rating_tags": agg_tags,
     }
 

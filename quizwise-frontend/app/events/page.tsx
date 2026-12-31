@@ -1465,6 +1465,13 @@ export default function EventsDiscoverPage() {
                     </p>
                   )}
 
+                  <p className="text-[10px] opacity-70 leading-snug">
+                    {t(
+                      "events_managed_rolling_note",
+                      "Puanınız güncel performansınızı yansıtması için son 20 oturumdaki geçerli katılımcı oyları üzerinden hesaplanır."
+                    )}
+                  </p>
+
                   {/* En Çok Alınan İlk 3 Pozitif Etiket */}
                   {(() => {
                     const tagMap = hostSample?.host_rating_tags || {};

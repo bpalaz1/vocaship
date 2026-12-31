@@ -43,6 +43,7 @@ export interface EventItem {
   host_username?: string;
   host_rating?: number;
   host_rating_count?: number;
+  host_badge?: "new" | "trusted" | "super";
   host_rating_tags?: Record<string, number>;
   event_avg_rating?: number | null;
   event_rating_count?: number;

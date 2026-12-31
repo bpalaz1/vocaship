@@ -233,6 +233,7 @@ class EventRateRequest(BaseModel):
     user_id: str = Field(..., min_length=1, description="Puan veren katılımcının kimliği")
     rating: int = Field(..., ge=1, le=5, description="1 ile 5 arası organizatör yıldız puanı")
     tags: List[str] = Field(default_factory=list, description="Anonim pozitif geri bildirim etiketleri")
+    ui_lang: Optional[str] = Field(default="tr", description="Hata mesajı dili (tr/en vb.)")
 
     @field_validator("user_id")
     @classmethod
