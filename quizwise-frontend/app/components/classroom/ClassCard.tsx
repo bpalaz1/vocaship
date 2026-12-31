@@ -166,22 +166,23 @@ export default function ClassCard({
   const isLiveNow =
     isActiveLesson ||
     String(classroom.next_session_status || "").trim().toLowerCase() === "live";
-  const nextDateObj = classroom.next_session_at
-    ? new Date(classroom.next_session_at)
-    : null;
-  const isPastNextSession = Boolean(
-    nextDateObj &&
-      !isNaN(nextDateObj.getTime()) &&
-      nextDateObj.getTime() + Number(classroom.duration_minutes || 60) * 60 * 1000 < Date.now()
-  );
-  const isOverdueNow = !isLiveNow && Boolean(classroom.is_overdue || isPastNextSession);
 
   const countdown = useSessionCountdown({
-    scheduledAt: isOverdueNow ? null : classroom.next_session_at,
+    scheduledAt: classroom.next_session_at,
     durationMinutes: classroom.duration_minutes || 60,
     isHost: isTeacher,
     isLive: isLiveNow,
+    lockWhenNoSchedule: true,
+    unified15mWindow: true,
   });
+
+  const isOverdueNow =
+    !isLiveNow && Boolean(classroom.is_overdue || countdown.phase === "ended");
+  const isEntryLocked =
+    !isLiveNow && (isOverdueNow || countdown.isLocked);
+  const entryLockLabel = isOverdueNow
+    ? t("session_no_active_lesson", "Aktif ders yok")
+    : countdown.lockLabel.replace(/^🔒\s*/, "");
 
   const handleCopyInviteLink = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -488,8 +489,8 @@ export default function ClassCard({
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="truncate">
                     {localTimeStr
-                      ? `${t("cls_card_overdue", "⚠️ Süresi Geçti")} (${localTimeStr})`
-                      : t("cls_card_overdue", "⚠️ Süresi Geçti")}
+                      ? `${t("cls_card_overdue", "Süresi Geçti")} (${localTimeStr})`
+                      : t("cls_card_overdue", "Süresi Geçti")}
                   </span>
                 </div>
 
@@ -543,34 +544,34 @@ export default function ClassCard({
         })()}
       </div>
 
-      {/* 4. Kartın Ana Butonu: [ Sınıfa Gir ] (15 dk / 60 dk Giriş Kilidi) */}
+      {/* 4. Kartın Ana Butonu: [ Sınıfa Gir ] (Eğitmen & Öğrenci İçin Tek 15 dk Giriş Penceresi) */}
       <div>
         <button
           type="button"
-          disabled={countdown.isLocked}
+          disabled={isEntryLocked}
           onClick={() => {
-            if (!countdown.isLocked) onOpenBoard();
+            if (!isEntryLocked) onOpenBoard();
           }}
           className={`w-full py-2.5 px-4 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition ${
-            countdown.isLocked
+            isEntryLocked
               ? isDark
-                ? "bg-slate-800/80 border border-slate-700/80 text-slate-400 cursor-not-allowed opacity-80"
-                : "bg-slate-200 border border-slate-300 text-slate-500 cursor-not-allowed opacity-85"
-              : isActiveLesson
+                ? "bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed"
+                : "bg-slate-200 border border-slate-300 text-slate-500 cursor-not-allowed"
+              : isLiveNow
               ? "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black shadow-lg shadow-emerald-500/30 ring-2 ring-emerald-400/50 active:scale-95 cursor-pointer"
               : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-lg shadow-indigo-600/25 active:scale-95 cursor-pointer"
           }`}
         >
-          {countdown.isLocked ? (
+          {isEntryLocked ? (
             <>
               <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{countdown.lockLabel}</span>
+              <span className="truncate">{entryLockLabel}</span>
             </>
           ) : (
             <>
               <DoorOpen className="w-4 h-4 shrink-0" />
               <span>
-                {isActiveLesson
+                {isLiveNow
                   ? t("cls_card_enter_live", "Sınıfa Gir (Canlı)")
                   : t("cls_card_enter_class", "Sınıfa Gir")}
               </span>

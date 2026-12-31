@@ -50,6 +50,8 @@ export interface UseSessionCountdownOptions {
   durationMinutes?: number;
   isHost?: boolean;
   isLive?: boolean;
+  lockWhenNoSchedule?: boolean;
+  unified15mWindow?: boolean;
 }
 
 export interface SessionCountdownResult {
@@ -67,6 +69,8 @@ export function useSessionCountdown({
   durationMinutes = 60,
   isHost = false,
   isLive = false,
+  lockWhenNoSchedule = false,
+  unified15mWindow = false,
 }: UseSessionCountdownOptions): SessionCountdownResult {
   const { t } = useLanguage();
 
@@ -96,6 +100,7 @@ export function useSessionCountdown({
     "session_lock_host_60m",
     "Hazırlık girişi 60 dk kala açılır"
   );
+  const noActiveLessonLabel = t("session_no_active_lesson", "Aktif ders yok");
 
   if (!hasValidSchedule) {
     if (isLive) {
@@ -106,6 +111,17 @@ export function useSessionCountdown({
         countdownText: `🟢 ${liveActiveLabel}`,
         isLocked: false,
         lockLabel: "",
+        isHostPrepWindow: false,
+      };
+    }
+    if (lockWhenNoSchedule) {
+      return {
+        hasSchedule: false,
+        phase: "none",
+        diffMs: 0,
+        countdownText: "",
+        isLocked: true,
+        lockLabel: noActiveLessonLabel,
         isHostPrepWindow: false,
       };
     }
@@ -160,9 +176,16 @@ export function useSessionCountdown({
   let lockLabel = "";
 
   if (!isLive) {
-    if (!isHost && diffMs > STUDENT_ENTRY_WINDOW_MS) {
-      isLocked = true;
-      lockLabel = `🔒 ${lock15mLabel}`;
+    if (diffMs < -safeDurationMin * 60 * 1000) {
+      if (lockWhenNoSchedule) {
+        isLocked = true;
+        lockLabel = noActiveLessonLabel;
+      }
+    } else if (unified15mWindow || !isHost) {
+      if (diffMs > STUDENT_ENTRY_WINDOW_MS) {
+        isLocked = true;
+        lockLabel = lock15mLabel;
+      }
     } else if (isHost && diffMs > HOST_PREP_WINDOW_MS) {
       isLocked = true;
       lockLabel = `🔒 ${lockHost60mLabel}`;
@@ -170,7 +193,11 @@ export function useSessionCountdown({
   }
 
   const isHostPrepWindow = Boolean(
-    isHost && !isLive && diffMs > STUDENT_ENTRY_WINDOW_MS && diffMs <= HOST_PREP_WINDOW_MS
+    !unified15mWindow &&
+      isHost &&
+      !isLive &&
+      diffMs > STUDENT_ENTRY_WINDOW_MS &&
+      diffMs <= HOST_PREP_WINDOW_MS
   );
 
   return {
