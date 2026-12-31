@@ -193,6 +193,7 @@ function SmartBoardConsoleContent() {
 
   const [verifiedRole, setVerifiedRole] = useState<"teacher" | "student" | null>(null);
   const [initialAccessResolved, setInitialAccessResolved] = useState<boolean>(false);
+  const [isLessonCompletedOnEntry, setIsLessonCompletedOnEntry] = useState<boolean>(false);
   const [showBoardPaymentModal, setShowBoardPaymentModal] = useState<boolean>(false);
   const [accessWarning, setAccessWarning] = useState<{
     message: string;
@@ -240,6 +241,24 @@ function SmartBoardConsoleContent() {
             if (res.ok) {
               const data = await res.json();
               if (cancelled) return;
+
+              if (
+                !isRoleParamTeacher &&
+                (data?.status === "completed" || data?.session_status === "completed")
+              ) {
+                clearTimeout(badgeTimer);
+                try {
+                  localStorage.removeItem("vocaship_active_class");
+                  sessionStorage.removeItem("vocaship_active_class");
+                  localStorage.removeItem("vocaship_live_session");
+                  window.dispatchEvent(new Event("vocaship_active_class_change"));
+                } catch {}
+                setShowConnectingBadge(false);
+                setAccessWarning(null);
+                setIsLessonCompletedOnEntry(true);
+                setInitialAccessResolved(true);
+                return;
+              }
 
               if (data?.allowed === true) {
                 clearTimeout(badgeTimer);
@@ -412,7 +431,30 @@ function SmartBoardConsoleContent() {
         </div>
       )}
 
-      {!isRoleParamTeacher && !initialAccessResolved ? (
+      {isLessonCompletedOnEntry ? (
+        <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl p-6 sm:p-7 space-y-5 text-center">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400">
+              <CheckCircle2 className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-black text-white">
+                {t("board_lesson_ended_title", "Ders sona erdi")}
+              </h2>
+              <p className="text-sm text-slate-300">
+                {t("board_lesson_ended_desc", "Bu ders eğitmen tarafından sonlandırıldı.")}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.replace("/classroom")}
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition cursor-pointer shadow-lg shadow-indigo-600/25"
+            >
+              {t("board_return_to_classes", "Sınıflara Dön")}
+            </button>
+          </div>
+        </div>
+      ) : !isRoleParamTeacher && !initialAccessResolved ? (
         <div className="min-h-screen w-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
           <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
           <p className="text-xs sm:text-sm text-slate-300 font-semibold">
@@ -593,7 +635,23 @@ function SmartBoardConsoleInner({
   } = useLiveKitBoard();
 
   const [isInstructorPresent, setIsInstructorPresent] = useState(false);
+  const [isLessonEndedByTeacher, setIsLessonEndedByTeacher] = useState(false);
   const instructorLive = isTeacher || isInstructorPresent || hasRemoteTeacher;
+
+  const triggerLessonEndedForStudent = useCallback(() => {
+    if (isEndingLessonRef.current) return;
+    isEndingLessonRef.current = true;
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem("vocaship_active_class");
+        sessionStorage.removeItem("vocaship_active_class");
+        localStorage.removeItem("vocaship_live_session");
+        window.dispatchEvent(new Event("vocaship_active_class_change"));
+      } catch {}
+    }
+    void disconnectRoom();
+    setIsLessonEndedByTeacher(true);
+  }, [disconnectRoom]);
 
   const [liveSessionId, setLiveSessionId] = useState<string>(sessionId);
   const [liveJoinCode, setLiveJoinCode] = useState<string | null>(null);
@@ -1440,14 +1498,25 @@ function SmartBoardConsoleInner({
       const roomKey = String(classId || "").trim();
       const effectiveSessionId = (liveSessionId || sessionId || "").trim() || null;
 
-      // 3. DataChannel üzerinden SESSION_ENDED & PDF_CLEARED sinyali gönder ve LiveKit odasından ayrıl
+      // 3. DataChannel üzerinden LESSON_ENDED (+ geriye dönük SESSION_ENDED) ve PDF_CLEARED sinyali gönder
       try {
         broadcastPdfClear();
         await teacherPublish({ type: "PDF_CLEARED" }, { reliable: true });
         await teacherPublish(
+          {
+            type: "LESSON_ENDED",
+            classId: roomKey,
+            endedBy: localIdentity || undefined,
+            endedAt: Date.now(),
+          },
+          { reliable: true }
+        );
+        await teacherPublish(
           { type: "SESSION_ENDED", classId: roomKey, sessionId: effectiveSessionId },
           { reliable: true }
         );
+        // Paketin tüm istemcilere güvenle ulaşması için kısa bekleme
+        await new Promise((resolve) => setTimeout(resolve, 250));
       } catch { }
 
       try {
@@ -2454,6 +2523,10 @@ function SmartBoardConsoleInner({
         );
         if (!res.ok || !active) return;
         const data = await res.json();
+        if (data?.status === "completed" || data?.session_status === "completed") {
+          triggerLessonEndedForStudent();
+          return;
+        }
         const remoteSid = String(data?.session_id || "").trim();
         const isStaleSession = Boolean(activeSid && remoteSid && remoteSid !== activeSid);
         const remoteUrl = data?.file_url || data?.pdf_url;
@@ -3601,17 +3674,9 @@ function SmartBoardConsoleInner({
         return;
       }
 
-      // Eğitmen dersi bitirdiğinde (SESSION_ENDED) öğrenci oturumunu temizleyip sınıfa yönlendir
-      if (msg.type === "SESSION_ENDED" && !isTeacher) {
-        isEndingLessonRef.current = true;
-        try {
-          localStorage.removeItem("vocaship_active_class");
-          sessionStorage.removeItem("vocaship_active_class");
-          localStorage.removeItem("vocaship_live_session");
-          window.dispatchEvent(new Event("vocaship_active_class_change"));
-        } catch { }
-        void disconnectRoom();
-        router.replace("/classroom");
+      // Eğitmen dersi bitirdiğinde (LESSON_ENDED / SESSION_ENDED) bağlantıyı kapatıp bildirim kartını göster
+      if ((msg.type === "LESSON_ENDED" || msg.type === "SESSION_ENDED") && !isTeacher) {
+        triggerLessonEndedForStudent();
         return;
       }
 
@@ -6909,6 +6974,38 @@ function SmartBoardConsoleInner({
           </button>
         )}
       </div>
+
+      {isLessonEndedByTeacher && (
+        <div className="fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl p-6 sm:p-7 space-y-5 text-center animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400">
+              <CheckCircle2 className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-black text-white">
+                {t("board_lesson_ended_title", "Ders sona erdi")}
+              </h2>
+              <p className="text-sm text-slate-300">
+                {t("board_lesson_ended_desc", "Bu ders eğitmen tarafından sonlandırıldı.")}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  localStorage.removeItem("vocaship_active_class");
+                  sessionStorage.removeItem("vocaship_active_class");
+                  window.dispatchEvent(new Event("vocaship_active_class_change"));
+                } catch {}
+                router.replace("/classroom");
+              }}
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition cursor-pointer shadow-lg shadow-indigo-600/25"
+            >
+              {t("board_return_to_classes", "Sınıflara Dön")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 5. MODALLAR: ESNEK SAYAÇ & ANLIK CANLI MATERYAL PAYLAŞIMI                  */}
