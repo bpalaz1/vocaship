@@ -40,6 +40,7 @@ export interface EventItem {
   host_id: string;
   host_name?: string;
   host_initials?: string;
+  host_avatar_url?: string | null;
   host_username?: string;
   host_rating?: number;
   host_rating_count?: number;
@@ -149,6 +150,7 @@ export function normalizeEventItem(raw: any): EventItem {
       return candidate;
     })(),
     host_initials: String(raw?.host_initials || hostObj?.initials || "").trim(),
+    host_avatar_url: raw?.host_avatar_url || hostObj?.avatar_url || null,
     host_username: raw?.host_username || hostObj?.username || "",
     host_rating: Number(raw?.host_rating ?? hostObj?.avg_host_rating ?? 0),
     host_rating_count: Number(raw?.host_rating_count ?? hostObj?.host_rating_count ?? 0),

@@ -929,6 +929,7 @@ def enrich_and_rank_events(
             "quality_score": quality_score,
             "host_name": host_info["full_name"],
             "host_initials": host_info.get("initials", ""),
+            "host_avatar_url": host_info.get("avatar_url"),
             "host_rating": avg_rating,
             "host_rating_count": rating_count,
             "host_badge": host_badge,

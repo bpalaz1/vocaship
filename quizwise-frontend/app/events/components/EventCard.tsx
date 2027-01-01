@@ -97,6 +97,7 @@ export default function EventCard({
   const [copied, setCopied] = useState(false);
   const [addingCalendar, setAddingCalendar] = useState(false);
   const [showAgenda, setShowAgenda] = useState(false);
+  const [hostAvatarError, setHostAvatarError] = useState(false);
   const [addedToCalendar, setAddedToCalendar] = useState(
     Boolean(event.in_calendar ?? event.is_favorite ?? event.is_registered)
   );
@@ -500,9 +501,9 @@ export default function EventCard({
           </div>
         </div>
 
-        {/* Başlık */}
+        {/* Başlık — Katman 1: Kalın Odak */}
         <h3
-          className={`text-sm font-bold transition line-clamp-2 leading-snug ${
+          className={`text-base font-bold transition line-clamp-2 leading-snug ${
             isDark
               ? "text-white group-hover:text-indigo-200"
               : "text-slate-900 group-hover:text-indigo-700"
@@ -511,37 +512,30 @@ export default function EventCard({
           {event.title}
         </h3>
 
+        {/* Kısa Açıklama — Katman 3: Sade Destek */}
         {event.description && (
           <p
-            className={`text-xs line-clamp-2 leading-relaxed ${
-              isDark ? "text-slate-300" : "text-slate-600"
-            }`}
+            className="text-xs font-normal text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed"
           >
             {event.description}
           </p>
         )}
 
-        {/* Yerel Tarih / Saat, Süre & Doluluk Rozeti */}
+        {/* Yerel Tarih / Saat & Süre */}
         <div
-          className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium ${
-            isDark ? "text-slate-300" : "text-slate-700"
-          }`}
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
         >
           <span
-            className={`inline-flex items-center gap-1.5 ${
-              isDark ? "text-slate-200" : "text-slate-800"
-            }`}
+            className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-white"
           >
             <Calendar
               className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-indigo-400" : "text-indigo-600"}`}
             />
             <span>{formattedLocalTime || t("events_soon", "Yakında")}</span>
           </span>
-          <span className={isDark ? "text-slate-600" : "text-slate-400"}>•</span>
+          <span className="text-slate-400 dark:text-slate-600">•</span>
           <span
-            className={`inline-flex items-center gap-1 ${
-              isDark ? "text-slate-400" : "text-slate-600"
-            }`}
+            className="inline-flex items-center gap-1 font-normal text-slate-600 dark:text-slate-400"
           >
             <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>
@@ -588,55 +582,47 @@ export default function EventCard({
             ? `${hostParts[0][0]}${hostParts[1][0]}`.toUpperCase()
             : resolvedHostName.slice(0, 2).toUpperCase();
 
+          const resolvedAvatarUrl =
+            !hostAvatarError
+              ? event.host_avatar_url || (isEventHost ? userProfile?.avatar_url : null) || null
+              : null;
+
           return (
-            <div className="flex items-start gap-2.5 text-xs">
+            <div className="flex items-center gap-2.5">
               <div
-                className={`w-8 h-8 rounded-xl border flex items-center justify-center text-[11px] font-black shrink-0 uppercase mt-0.5 ${
+                className={`w-8 h-8 rounded-full overflow-hidden shrink-0 border flex items-center justify-center text-[11px] font-semibold uppercase ${
                   isDark
                     ? "bg-slate-800 border-slate-700 text-indigo-300"
                     : "bg-indigo-100 border-indigo-200 text-indigo-700"
                 }`}
               >
-                {resolvedInitials}
+                {resolvedAvatarUrl ? (
+                  <img
+                    src={resolvedAvatarUrl}
+                    alt={resolvedHostName}
+                    className="w-full h-full object-cover"
+                    onError={() => setHostAvatarError(true)}
+                  />
+                ) : (
+                  resolvedInitials
+                )}
               </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div
-                  className={`font-semibold leading-tight line-clamp-1 ${
-                    isDark ? "text-slate-200" : "text-slate-900"
-                  }`}
-                >
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight line-clamp-1">
                   {resolvedHostName}
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                   {hostBadge === "super" ? (
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
-                        isDark
-                          ? "bg-amber-500/20 text-amber-200 border-amber-400/40"
-                          : "bg-amber-100 text-amber-900 border-amber-400"
-                      }`}
-                    >
+                    <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
                       <span>{t("events_super_host_chip", "🏆 Süper")}</span>
                       <span className="font-mono">{ratingVal.toFixed(1)}</span>
                     </span>
                   ) : hostBadge === "new" ? (
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
-                        isDark
-                          ? "bg-indigo-500/15 text-indigo-300 border-indigo-400/25"
-                          : "bg-indigo-50 text-indigo-800 border-indigo-300"
-                      }`}
-                    >
+                    <span className="inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-300">
                       <span>{t("events_new_host_badge", "✨ Yeni Ev Sahibi")}</span>
                     </span>
                   ) : (
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[10px] shrink-0 whitespace-nowrap ${
-                        isDark
-                          ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
-                          : "bg-amber-50 text-amber-800 border-amber-300"
-                      }`}
-                    >
+                    <span className="inline-flex items-center gap-1 font-mono font-medium text-amber-700 dark:text-amber-300">
                       <Star className="w-3 h-3 fill-amber-500 text-amber-500 shrink-0" />
                       <span>
                         {ratingVal.toFixed(1)} ({ratingCount})
@@ -644,11 +630,7 @@ export default function EventCard({
                     </span>
                   )}
                   {Number(event.host_completed_events_count || 0) > 0 && (
-                    <span
-                      className={`text-[10px] font-medium whitespace-nowrap ${
-                        isDark ? "text-slate-400" : "text-slate-600"
-                      }`}
-                    >
+                    <span className="whitespace-nowrap">
                       • {Number(event.host_completed_events_count)}{" "}
                       {t("events_hosted_count", "Oturum Yönetti")}
                     </span>
