@@ -78,6 +78,8 @@ function getAuthUserIdFromStorage(): string | null {
   }
 }
 
+const _SYNCED_LOCAL_AVATARS = new Set<string>();
+
 const DEFAULT_PROFILE: UserProfile = {
   full_name: "",
   username: "",
@@ -386,6 +388,22 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
                 localStorage.setItem(getUserProfileStorageKey(synced.id), JSON.stringify(synced));
               }
             } catch {}
+
+            // Avatar yalnızca localStorage'da varsa ve DB'de boşsa, tek seferlik backend'e senkronize et
+            const syncUid = String(data.id || synced.id || "").trim();
+            const localAv = String(localStored.avatar_url || "").trim();
+            const serverAv = String(data.avatar_url || "").trim();
+            if (syncUid && localAv && !serverAv && !_SYNCED_LOCAL_AVATARS.has(syncUid)) {
+              _SYNCED_LOCAL_AVATARS.add(syncUid);
+              void fetch(`${API_BASE}/api/v1/auth/profile`, {
+                method: "PATCH",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ avatar_url: localAv }),
+              }).catch(() => {});
+            }
             return synced;
           });
         }

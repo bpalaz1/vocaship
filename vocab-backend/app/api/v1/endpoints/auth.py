@@ -1264,15 +1264,31 @@ def update_user_profile(
 
     db = get_db()
     if update_data:
-        # 1. Primary DB (Supabase / Fallback) güncelleme
+        # 1. Primary DB (Supabase / Fallback) güncelleme (eksik avatar_url sütunu varsa diğer alanları koru)
         try:
             db.table("users").update(update_data).eq("id", user_id).execute()
         except Exception as exc:
             logger.warning(f"[Auth] users tablosu profile güncelleme uyarısı: {exc}")
+            if "avatar_url" in update_data and len(update_data) > 1:
+                fallback_data = {k: v for k, v in update_data.items() if k != "avatar_url"}
+                try:
+                    db.table("users").update(fallback_data).eq("id", user_id).execute()
+                except Exception as fb_exc:
+                    logger.warning(f"[Auth] users fallback profile güncelleme uyarısı: {fb_exc}")
 
-        # 2. Yerel SQLite DB güncelleme
+        # 2. Yerel SQLite DB güncelleme (yoksa avatar_url dahil hafif kayıt oluştur)
         try:
-            _local_auth_db.table("users").update(update_data).eq("id", user_id).execute()
+            existing_local = _local_auth_db.table("users").select("id").eq("id", user_id).execute()
+            if getattr(existing_local, "data", None):
+                _local_auth_db.table("users").update(update_data).eq("id", user_id).execute()
+            else:
+                _local_auth_db.table("users").insert({
+                    "id": user_id,
+                    "email": update_data.get("email") or current_user.get("email") or f"{user_id}@vocaship.local",
+                    "username": update_data.get("username") or current_user.get("username") or "",
+                    "full_name": update_data.get("full_name") or current_user.get("full_name") or "",
+                    "avatar_url": update_data.get("avatar_url") or "",
+                }).execute()
         except Exception as exc:
             logger.warning(f"[Auth] Yerel DB profile güncelleme uyarısı: {exc}")
 

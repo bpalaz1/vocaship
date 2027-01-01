@@ -641,6 +641,29 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
                         host_name, host_initials = _resolve_host_name_and_initials(p_res.data[0])
                 except Exception:
                     pass
+            resolved_av = str(u.get("avatar_url") or "").strip() or None
+            if not resolved_av:
+                try:
+                    from app.core.local_db import LocalDBClient
+                    loc_res = LocalDBClient().table("users").select("avatar_url").eq("id", clean_hid).limit(1).execute()
+                    loc_rows = getattr(loc_res, "data", None) or []
+                    if loc_rows and str(loc_rows[0].get("avatar_url") or "").strip():
+                        resolved_av = str(loc_rows[0]["avatar_url"]).strip()
+                except Exception:
+                    pass
+            if not resolved_av:
+                try:
+                    from app.core.database import get_supabase_client
+                    sb = get_supabase_client()
+                    if sb:
+                        auth_res = sb.auth.admin.get_user_by_id(clean_hid)
+                        auth_user = getattr(auth_res, "user", None)
+                        meta = getattr(auth_user, "user_metadata", None) or {}
+                        av = str(meta.get("avatar_url") or "").strip()
+                        if av:
+                            resolved_av = av
+                except Exception:
+                    pass
             avg_val = float(u.get("avg_host_rating") or 0.0)
             cnt_val = max(0, int(u.get("host_rating_count") or 0))
             raw_badge = str(u.get("host_badge") or "").strip().lower()
@@ -654,7 +677,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
                 "host_rating_count": cnt_val,
                 "host_badge": badge,
                 "host_rating_tags": _normalize_tag_counts(u.get("host_rating_tags")),
-                "avatar_url": u.get("avatar_url"),
+                "avatar_url": resolved_av,
                 "completed_events_count": int(u.get("completed_events_count") or 0),
             }
     except Exception as exc:
@@ -855,6 +878,39 @@ def fetch_bulk_host_summaries(
                 break
             except Exception:
                 continue
+
+    missing_av = [hid for hid in clean_ids if not result[hid].get("avatar_url")]
+    if missing_av:
+        try:
+            from app.core.local_db import LocalDBClient
+            local_db = LocalDBClient()
+            loc_res = local_db.table("users").select("id, avatar_url").in_("id", missing_av).execute()
+            loc_lookup = {k.lower(): k for k in missing_av}
+            for lr in (getattr(loc_res, "data", None) or []):
+                lid = loc_lookup.get(str(lr.get("id") or "").strip().lower())
+                av = str(lr.get("avatar_url") or "").strip()
+                if lid and av:
+                    result[lid]["avatar_url"] = av
+        except Exception:
+            pass
+        still_missing = [hid for hid in missing_av if not result[hid].get("avatar_url")]
+        if still_missing and len(still_missing) <= 20:
+            try:
+                from app.core.database import get_supabase_client
+                sb = get_supabase_client()
+                if sb:
+                    for hid in still_missing:
+                        try:
+                            auth_res = sb.auth.admin.get_user_by_id(hid)
+                            auth_user = getattr(auth_res, "user", None)
+                            meta = getattr(auth_user, "user_metadata", None) or {}
+                            av = str(meta.get("avatar_url") or "").strip()
+                            if av:
+                                result[hid]["avatar_url"] = av
+                        except Exception:
+                            break
+            except Exception:
+                pass
     return result
 
 
