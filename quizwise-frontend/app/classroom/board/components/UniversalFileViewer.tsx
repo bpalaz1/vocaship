@@ -589,6 +589,7 @@ export interface UniversalFileStageContentProps {
   onExcelCellChange?: (sheetName: string, row: number, col: number, value: string) => void;
   onWordHtmlChange?: (html: string) => void;
   onPptxTextChange?: (slideIndex: number, textIndex: number, value: string) => void;
+  pptxFallbackNotice?: boolean;
   onContentLoaded?: () => void;
 }
 
@@ -614,6 +615,7 @@ export function UniversalFileStageContent({
   onExcelCellChange,
   onWordHtmlChange,
   onPptxTextChange,
+  pptxFallbackNotice = false,
   onContentLoaded,
 }: UniversalFileStageContentProps) {
   if (fileType === "image" && imageUrl) {
@@ -876,7 +878,12 @@ export function UniversalFileStageContent({
         >
           <div className="flex items-center gap-2 text-[13px] font-bold text-indigo-700 min-w-0">
             <Presentation className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[320px]">{fileName}</span>
+            <span className="truncate max-w-[260px]">{fileName}</span>
+            {pptxFallbackNotice && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-semibold shrink-0">
+                Düzenlenebilir Mod
+              </span>
+            )}
           </div>
           <div className="ml-auto flex items-center gap-1.5 shrink-0">
             {onToggleDocEditMode && canEditDoc && (

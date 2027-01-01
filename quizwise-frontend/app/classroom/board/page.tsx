@@ -698,6 +698,16 @@ function SmartBoardConsoleInner({
   const [isDocEditMode, setIsDocEditMode] = useState<boolean>(false);
   const [isSavingDoc, setIsSavingDoc] = useState<boolean>(false);
   const [docSaveToast, setDocSaveToast] = useState<string | null>(null);
+  const [isPptxFile, setIsPptxFile] = useState<boolean>(false);
+  const [pptxConvertedPdfUrl, setPptxConvertedPdfUrl] = useState<string | null>(null);
+  const [pptxOriginalUrl, setPptxOriginalUrl] = useState<string | null>(null);
+  const [pptxViewMode, setPptxViewMode] = useState<"original" | "editable">("editable");
+  const [pptxFallbackNotice, setPptxFallbackNotice] = useState<boolean>(false);
+  const pptxViewModeRef = useRef<"original" | "editable">("editable");
+  pptxViewModeRef.current = pptxViewMode;
+  const pptxConvertedPdfPagesRef = useRef<string[]>([]);
+  const pptxConvertedPdfUrlRef = useRef<string | null>(null);
+  pptxConvertedPdfUrlRef.current = pptxConvertedPdfUrl;
   const excelSheetsDataRef = useRef<Record<string, ExcelSheetData>>({});
   excelSheetsDataRef.current = excelSheetsData;
   const wordHtmlRef = useRef<string>("");
@@ -2284,6 +2294,12 @@ function SmartBoardConsoleInner({
     pptSlidesRef.current = [];
     lastPptxBufferRef.current = null;
     appliedDocEditsStampRef.current = 0;
+    setIsPptxFile(false);
+    setPptxConvertedPdfUrl(null);
+    setPptxOriginalUrl(null);
+    setPptxViewMode("editable");
+    setPptxFallbackNotice(false);
+    pptxConvertedPdfPagesRef.current = [];
     setImageFileUrl(null);
     setActiveFileType("pdf");
   }, []);
@@ -2345,8 +2361,14 @@ function SmartBoardConsoleInner({
         pptSlidesRef.current = parsed.pptSlides || [];
         if (parsed.fileType === "ppt") {
           lastPptxBufferRef.current = arrayBuffer.slice(0);
+          setIsPptxFile(true);
         } else {
           lastPptxBufferRef.current = null;
+          setIsPptxFile(false);
+          setPptxConvertedPdfUrl(null);
+          setPptxOriginalUrl(null);
+          setPptxFallbackNotice(false);
+          pptxConvertedPdfPagesRef.current = [];
         }
         appliedDocEditsStampRef.current = 0;
         setImageFileUrl(parsed.imageDataUrl || null);
@@ -2543,6 +2565,80 @@ function SmartBoardConsoleInner({
       });
   }, [activeRemoteFileUrl]);
 
+  const applyPptxViewModeLocally = useCallback(
+    async (mode: "original" | "editable", convertedUrlOverride?: string | null) => {
+      const targetConverted =
+        convertedUrlOverride !== undefined ? convertedUrlOverride : pptxConvertedPdfUrlRef.current;
+
+      if (mode === "original" && targetConverted) {
+        setPptxViewMode("original");
+        pptxViewModeRef.current = "original";
+        setIsDocEditMode(false);
+        setActiveFileType("pdf");
+        if (pptxConvertedPdfPagesRef.current.length > 0) {
+          pdfPageImagesCountRef.current = pptxConvertedPdfPagesRef.current.length;
+          setPdfPageImages(pptxConvertedPdfPagesRef.current);
+          setTimeout(() => syncCanvasSize(), 60);
+          return;
+        }
+        try {
+          const absUrl = normalizeBoardFileUrl(targetConverted);
+          const res = await fetch(absUrl, { cache: "no-store" });
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            const rendered = await renderPdfFromArrayBuffer(
+              buf,
+              pdfFileNameRef.current || "presentation.pdf",
+              latestPageRef.current || 1,
+              absUrl
+            );
+            if (rendered.pages.length > 0) {
+              pptxConvertedPdfPagesRef.current = rendered.pages;
+              return;
+            }
+          }
+        } catch (err) {
+          console.warn("PPTX PDF önizleme yükleme hatası:", err);
+        }
+        // Dönüştürülmüş PDF yüklenemezse güvenli biçimde düzenlenebilir moda dön
+        setPptxViewMode("editable");
+        pptxViewModeRef.current = "editable";
+        setPptxFallbackNotice(true);
+        setActiveFileType("ppt");
+        return;
+      }
+
+      setPptxViewMode("editable");
+      pptxViewModeRef.current = "editable";
+      setActiveFileType("ppt");
+      setTimeout(() => syncCanvasSize(), 60);
+    },
+    [normalizeBoardFileUrl, renderPdfFromArrayBuffer, syncCanvasSize]
+  );
+
+  const handleSwitchPptxViewMode = useCallback(
+    (mode: "original" | "editable") => {
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      void applyPptxViewModeLocally(mode);
+      if (isTeacher && classId) {
+        const roomKeyLower = classId.trim().toLowerCase();
+        fetch(
+          `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-state`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pptxViewMode: mode }),
+          }
+        ).catch(() => {});
+        teacherPublish(
+          { type: "PPTX_VIEW_MODE", mode, senderId: localIdentity || undefined },
+          { reliable: true }
+        );
+      }
+    },
+    [applyPptxViewModeLocally, classId, isTeacher, localIdentity, teacherPublish]
+  );
+
   // Öğrenci hem ilk girişte hem de her 3 saniyede bir GET /board-state ile HTTP yedek senkronu yapar:
   // file_url/pdf_url veya has_active_session === true döndüğünde Waiting ekranını kaldırıp tahtayı açar
   useEffect(() => {
@@ -2663,6 +2759,30 @@ function SmartBoardConsoleInner({
           if (data?.savedDocEdits) {
             applySavedDocEditsFromPayload(data.savedDocEdits);
           }
+
+          const incomingConverted = data?.convertedPdfUrl || null;
+          const incomingOriginal = data?.originalUrl || null;
+          const incomingMode: "original" | "editable" =
+            data?.pptxViewMode === "editable" ? "editable" : "original";
+          const isRemotePptx =
+            data?.file_type === "ppt" ||
+            data?.fileExt === "ppt" ||
+            data?.fileExt === "pptx" ||
+            String(incomingName || "").toLowerCase().endsWith(".pptx") ||
+            String(incomingName || "").toLowerCase().endsWith(".ppt");
+          if (isRemotePptx) {
+            setIsPptxFile(true);
+            setPptxOriginalUrl(incomingOriginal || remoteUrl);
+            setPptxConvertedPdfUrl(incomingConverted);
+            if (!incomingConverted) {
+              setPptxFallbackNotice(true);
+              if (pptxViewModeRef.current !== "editable") {
+                void applyPptxViewModeLocally("editable", null);
+              }
+            } else if (incomingMode !== pptxViewModeRef.current) {
+              void applyPptxViewModeLocally(incomingMode, incomingConverted);
+            }
+          }
         }
       } catch { }
     };
@@ -2754,11 +2874,30 @@ function SmartBoardConsoleInner({
           fileExt: servedExt,
           version: ver,
         };
+        if (detectedType === "ppt" || servedType === "ppt") {
+          const convUrl = data.convertedPdfUrl || null;
+          const origUrl = data.originalUrl || servedUrl;
+          setIsPptxFile(true);
+          setPptxOriginalUrl(origUrl);
+          setPptxConvertedPdfUrl(convUrl);
+          pptxConvertedPdfPagesRef.current = [];
+          if (convUrl) {
+            setPptxFallbackNotice(false);
+            void applyPptxViewModeLocally("original", convUrl);
+          } else {
+            setPptxFallbackNotice(true);
+            setPptxViewMode("editable");
+            pptxViewModeRef.current = "editable";
+          }
+        }
         await publishBoardData(
           {
             type: "FILE_UPDATED",
             pdfUrl: servedUrl,
             fileUrl: servedUrl,
+            originalUrl: data.originalUrl || servedUrl,
+            convertedPdfUrl: data.convertedPdfUrl || null,
+            pptxViewMode: data.pptxViewMode || (data.convertedPdfUrl ? "original" : "editable"),
             fileName: data.active_pdf_filename || file.name,
             fileType: servedType,
             fileExt: servedExt,
@@ -3795,6 +3934,17 @@ function SmartBoardConsoleInner({
         }
         wordHtmlRef.current = msg.html;
         setWordHtml(msg.html);
+        return;
+      }
+
+      if (msg.type === "PPTX_VIEW_MODE") {
+        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
+        if (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity)) {
+          return;
+        }
+        const nextMode: "original" | "editable" =
+          msg.mode === "editable" ? "editable" : "original";
+        void applyPptxViewModeLocally(nextMode);
         return;
       }
 
@@ -5440,11 +5590,44 @@ function SmartBoardConsoleInner({
                   </button>
                 </div>
               ) : pdfFileName ? (
-                <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 py-1.5 px-3 rounded-xl text-xs">
+                <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 py-1 px-2.5 rounded-xl text-xs">
                   <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="text-white font-medium truncate max-w-[110px] sm:max-w-[160px]">
+                  <span className="text-white font-medium truncate max-w-[100px] sm:max-w-[140px]">
                     {pdfFileName}
                   </span>
+                  {isPptxFile && canDrawNow && (
+                    <div className="flex items-center gap-0.5 pl-1 ml-0.5 border-l border-slate-700/80 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!pptxConvertedPdfUrl}
+                        onClick={() => handleSwitchPptxViewMode("original")}
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap ${
+                          pptxViewMode === "original" && pptxConvertedPdfUrl
+                            ? "bg-indigo-600 text-white"
+                            : "text-slate-300 hover:bg-slate-800"
+                        }`}
+                        title={
+                          pptxConvertedPdfUrl
+                            ? "Orijinal Görünüm (PDF)"
+                            : "Sunucuda PDF dönüştürücü bulunamadı"
+                        }
+                      >
+                        Orijinal Görünüm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchPptxViewMode("editable")}
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
+                          pptxViewMode === "editable" || !pptxConvertedPdfUrl
+                            ? "bg-emerald-600 text-white"
+                            : "text-slate-300 hover:bg-slate-800"
+                        }`}
+                        title="Metni Düzenle (JSZip)"
+                      >
+                        Metni Düzenle
+                      </button>
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={handleClearPdf}
@@ -6760,6 +6943,7 @@ function SmartBoardConsoleInner({
                               onExcelCellChange={handleExcelCellChange}
                               onWordHtmlChange={handleWordHtmlChange}
                               onPptxTextChange={handlePptxTextChange}
+                              pptxFallbackNotice={pptxFallbackNotice}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -6828,6 +7012,7 @@ function SmartBoardConsoleInner({
                               onExcelCellChange={handleExcelCellChange}
                               onWordHtmlChange={handleWordHtmlChange}
                               onPptxTextChange={handlePptxTextChange}
+                              pptxFallbackNotice={pptxFallbackNotice}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -6888,6 +7073,7 @@ function SmartBoardConsoleInner({
                             onExcelCellChange={handleExcelCellChange}
                             onWordHtmlChange={handleWordHtmlChange}
                             onPptxTextChange={handlePptxTextChange}
+                            pptxFallbackNotice={pptxFallbackNotice}
                             onContentLoaded={syncCanvasSize}
                           />
                         ) : pdfPageImages.length > 0 ? (

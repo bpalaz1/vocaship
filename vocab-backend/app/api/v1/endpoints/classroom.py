@@ -1538,7 +1538,52 @@ def _empty_board_state() -> Dict[str, Any]:
         "strokes": {},
         "session_id": None,
         "savedDocEdits": None,
+        "originalUrl": None,
+        "convertedPdfUrl": None,
+        "pptxViewMode": "original",
     }
+
+
+def _board_converted_pdf_path(class_id: str) -> str:
+    safe_cid = _safe_board_class_id(class_id)
+    return os.path.join(_BOARD_PDF_DIR, f"converted_{safe_cid}.pdf")
+
+
+def _convert_pptx_to_pdf(input_path: str, class_id: str) -> Optional[str]:
+    """LibreOffice (soffice) mevcutsa .ppt/.pptx dosyasını başsız modda PDF'e dönüştürür."""
+    import shutil
+    import subprocess
+
+    soffice_bin = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice_bin or not input_path or not os.path.exists(input_path):
+        return None
+    try:
+        os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
+        subprocess.run(
+            [
+                soffice_bin,
+                "--headless",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                _BOARD_PDF_DIR,
+                input_path,
+            ],
+            check=True,
+            timeout=60,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        stem, _ = os.path.splitext(os.path.basename(input_path))
+        generated_pdf = os.path.join(_BOARD_PDF_DIR, f"{stem}.pdf")
+        target_pdf = _board_converted_pdf_path(class_id)
+        if os.path.exists(generated_pdf) and os.path.getsize(generated_pdf) > 0:
+            if os.path.abspath(generated_pdf) != os.path.abspath(target_pdf):
+                shutil.move(generated_pdf, target_pdf)
+            return target_pdf
+    except Exception:
+        return None
+    return None
 
 
 def _board_doc_edits_path(class_id: str) -> str:
@@ -1583,6 +1628,7 @@ def _remove_board_pdf_files(class_id: str, keep_originals: bool = False) -> None
     ]
     if not keep_originals:
         candidates.append(_board_doc_edits_path(class_id))
+        candidates.append(_board_converted_pdf_path(class_id))
     for ext in _ALLOWED_BOARD_FILE_MIME:
         candidates.append(_board_file_path(class_id, ext))
         if not keep_originals:
@@ -1627,6 +1673,7 @@ class BoardStateUpdatePayload(BaseModel):
     active_sheet: Optional[str] = None
     clear_pdf: Optional[bool] = False
     session_id: Optional[str] = None
+    pptxViewMode: Optional[str] = None
 
 
 class BoardDocSavePayload(BaseModel):
@@ -1719,12 +1766,29 @@ async def upload_board_file(
         _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = resolved_session_id
 
     served_url = f"/api/v1/classroom/classes/{norm_cid}/board-file?v={version}"
+    converted_pdf_url: Optional[str] = None
+    pptx_view_mode = prev_state.get("pptxViewMode") or "original"
+
+    if ext in (".ppt", ".pptx"):
+        converted_path = _convert_pptx_to_pdf(file_path, class_id)
+        if converted_path and os.path.exists(converted_path):
+            converted_pdf_url = f"/api/v1/classroom/classes/{norm_cid}/board-file?converted=1&v={version}"
+            if not is_save_overwrite:
+                pptx_view_mode = "original"
+        else:
+            converted_pdf_url = None
+            pptx_view_mode = "editable"
+    else:
+        pptx_view_mode = "original"
+
     state = {
         "has_pdf": True,
         "has_file": True,
         "active_pdf_filename": raw_name,
+        "filename": raw_name,
         "file_type": file_type,
         "file_ext": ext,
+        "fileExt": ext.lstrip("."),
         "mime_type": mime_type,
         "file_path": file_path,
         "original_backup_path": orig_backup_path if os.path.exists(orig_backup_path) else None,
@@ -1734,6 +1798,10 @@ async def upload_board_file(
         "updatedAt": version,
         "pdf_url": served_url,
         "file_url": served_url,
+        "fileUrl": served_url,
+        "originalUrl": served_url,
+        "convertedPdfUrl": converted_pdf_url,
+        "pptxViewMode": pptx_view_mode,
         "storage_url": storage_url,
         "strokes": prev_state.get("strokes", {}) if is_save_overwrite else {},
         "session_id": resolved_session_id,
@@ -1745,10 +1813,22 @@ async def upload_board_file(
 
 @router.get("/classes/{class_id}/board-file")
 @router.get("/classes/{class_id}/board-pdf")
-async def get_board_file(class_id: str):
+async def get_board_file(class_id: str, converted: Optional[str] = None):
     """Kayıtlı tahta dosyasını doğru Content-Type ve CORS başlıklarıyla öğrencilere sunar."""
     norm_cid = _norm_board_key(class_id)
     state = _BOARD_STATE_STORE.get(norm_cid) or {}
+    if str(converted or "").strip().lower() in ("1", "true", "yes"):
+        converted_path = _board_converted_pdf_path(norm_cid)
+        if os.path.exists(converted_path):
+            return FileResponse(
+                path=converted_path,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": "inline",
+                    "Access-Control-Allow-Origin": "*",
+                    "Cache-Control": "public, max-age=3600",
+                },
+            )
     file_path = _find_existing_board_file(norm_cid)
     if not (state.get("has_file") or state.get("has_pdf")) or not file_path or not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Aktif tahta dosyası bulunamadı.")
@@ -1938,6 +2018,8 @@ async def update_board_state(class_id: str, payload: BoardStateUpdatePayload):
         state["active_sheet"] = payload.active_sheet.strip() or None
     if payload.session_id and payload.session_id.strip():
         state["session_id"] = payload.session_id.strip()
+    if payload.pptxViewMode in ("original", "editable"):
+        state["pptxViewMode"] = payload.pptxViewMode
     _BOARD_STATE_STORE[norm_cid] = state
     return state
 
