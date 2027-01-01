@@ -6708,13 +6708,13 @@ function SmartBoardConsoleInner({
                     return (
                       <div
                         ref={pdfWrapperRef}
-                        className={`relative min-h-full flex p-2 ${scale > 1
+                        className={`relative min-h-full flex flex-col p-3 ${scale > 1
                           ? "min-w-fit items-start justify-start"
-                          : "w-full items-center justify-center"
+                          : "w-full items-center justify-start"
                           }`}
                       >
                         <div
-                          className={scale <= 1 ? "mx-auto" : ""}
+                          className={scale <= 1 ? "mx-auto my-auto" : ""}
                           style={{
                             width: Math.round(PPT_VIRTUAL_WIDTH * effectivePptScale),
                             height: Math.round(PPT_VIRTUAL_HEIGHT * effectivePptScale),
@@ -6776,8 +6776,8 @@ function SmartBoardConsoleInner({
                     return (
                       <div
                         ref={pdfWrapperRef}
-                        className={`relative flex flex-col py-3 px-2 ${scale > 1
-                          ? "min-w-fit items-start justify-start"
+                        className={`relative flex flex-col justify-start py-3 px-2 ${scale > 1
+                          ? "min-w-fit items-start"
                           : "w-full items-center"
                           }`}
                       >
@@ -6956,7 +6956,7 @@ function SmartBoardConsoleInner({
                 onMouseMove={handlePanMouseMove}
                 onMouseUp={handlePanMouseUp}
                 onMouseLeave={handlePanMouseUp}
-                className={`w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex p-2 sm:p-4 select-none ${scale > 1 ? "items-start justify-start" : "items-center justify-center"
+                className={`w-full flex-1 min-h-0 overflow-auto relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 flex flex-col p-3 sm:p-4 select-none ${scale > 1 ? "items-start justify-start" : "items-center justify-start"
                   }`}
               >
                 <div

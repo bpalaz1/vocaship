@@ -1278,8 +1278,8 @@ export default function EventSmartBoard({
     <div
       className={
         isBoardFullscreen
-          ? "fixed inset-0 z-50 bg-slate-950 flex flex-col overflow-hidden"
-          : `rounded-3xl border shadow-2xl overflow-hidden flex flex-col ${
+          ? "fixed inset-0 z-50 bg-slate-950 flex flex-col h-full min-h-0 overflow-hidden"
+          : `rounded-3xl border shadow-2xl overflow-hidden flex flex-col h-full min-h-0 ${
               isDark
                 ? "bg-slate-900/95 border-indigo-500/35"
                 : "bg-white border-indigo-300 shadow-md"
@@ -1288,7 +1288,7 @@ export default function EventSmartBoard({
     >
       {/* TEK SATIRLIK KOMPAKT TAHTA ARAÇ ÇUBUĞU */}
       <div
-        className={`flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 px-2 py-1.5 border-b shrink-0 overflow-x-auto no-scrollbar ${
+        className={`relative z-20 flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 px-2 py-1.5 border-b shrink-0 overflow-x-auto no-scrollbar ${
           isDark || isBoardFullscreen
             ? "bg-slate-950/95 border-slate-800"
             : "bg-slate-100 border-slate-300"
@@ -1643,9 +1643,9 @@ export default function EventSmartBoard({
         onPointerUp={handlePanPointerUp}
         onPointerLeave={handlePanPointerUp}
         onPointerCancel={handlePanPointerUp}
-        className={`relative flex-1 w-full h-full bg-slate-950/90 overflow-auto p-2 flex ${
-          zoom > 100 ? "items-start justify-start" : "items-center justify-center"
-        } ${isBoardFullscreen ? "min-h-0" : "min-h-[460px] max-h-[calc(100vh-11rem)]"} ${
+        className={`relative flex-1 min-h-0 w-full bg-slate-950/90 overflow-auto p-3 sm:p-4 flex flex-col items-start justify-start ${
+          isBoardFullscreen ? "" : "min-h-[460px] max-h-[calc(100vh-11rem)]"
+        } ${
           activeTool === "pan" && !isMagnifierActive
             ? isPanning
               ? "cursor-grabbing select-none"
