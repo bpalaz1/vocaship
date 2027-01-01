@@ -7152,13 +7152,13 @@ function SmartBoardConsoleInner({
       {/* ========================================================================= */}
       {!isTeacher && allowStudentDraw && (
         <div className="fixed bottom-[60px] left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 pointer-events-auto max-w-[96vw]">
-          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900/95 border border-emerald-400/70 ring-2 ring-emerald-500/20 shadow-2xl backdrop-blur-md overflow-x-auto">
+          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-slate-300 shadow-lg text-slate-800 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 overflow-x-auto">
             {/* Kalem + 3 Renk (Kırmızı / Mavi / Yeşil) */}
-            <div className="flex items-center gap-1 pr-1.5 border-r border-slate-700/80 shrink-0">
+            <div className="flex items-center gap-1 pr-1.5 border-r border-slate-300 dark:border-slate-700 shrink-0">
               <PenTool
                 className={`w-3.5 h-3.5 mr-0.5 ${activeTool === "pen_red" || activeTool === "pen_blue"
-                  ? "text-emerald-300"
-                  : "text-slate-400"
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-slate-600 dark:text-slate-300"
                   }`}
               />
               {(
@@ -7180,8 +7180,8 @@ function SmartBoardConsoleInner({
                     }}
                     style={{ backgroundColor: c.color }}
                     className={`w-5 h-5 rounded-full border-2 transition cursor-pointer touch-manipulation active:scale-90 ${isSelected
-                      ? "border-white scale-115 ring-2 ring-white/50 shadow"
-                      : "border-slate-600 opacity-85 hover:opacity-100"
+                      ? "border-slate-900 dark:border-white scale-115 ring-2 ring-emerald-500/40 shadow"
+                      : "border-slate-300 dark:border-slate-600 hover:scale-105"
                       }`}
                     title={c.label}
                     aria-label={c.label}
@@ -7195,13 +7195,13 @@ function SmartBoardConsoleInner({
               type="button"
               onClick={() => setActiveTool("highlighter")}
               className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "highlighter"
-                ? "bg-amber-400 text-slate-950 shadow"
-                : "text-slate-200 hover:bg-slate-800"
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
                 }`}
               title={t("brd_tool_highlight", "🟡 Fosforlu Kalem")}
             >
-              <Highlighter className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t("brd_student_highlighter", "Fosforlu")}</span>
+              <Highlighter className="w-3.5 h-3.5 text-current" />
+              <span className="hidden sm:inline text-current">{t("brd_student_highlighter", "Fosforlu")}</span>
             </button>
 
             {/* Metin */}
@@ -7209,13 +7209,13 @@ function SmartBoardConsoleInner({
               type="button"
               onClick={() => setActiveTool("text")}
               className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "text"
-                ? "bg-indigo-500 text-white shadow"
-                : "text-slate-200 hover:bg-slate-800"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
                 }`}
               title={t("brd_student_text", "Metin")}
             >
-              <Type className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t("brd_student_text", "Metin")}</span>
+              <Type className="w-3.5 h-3.5 text-current" />
+              <span className="hidden sm:inline text-current">{t("brd_student_text", "Metin")}</span>
             </button>
 
             {/* Silgi */}
@@ -7223,28 +7223,28 @@ function SmartBoardConsoleInner({
               type="button"
               onClick={() => setActiveTool("eraser")}
               className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "eraser"
-                ? "bg-slate-200 text-slate-950 shadow"
-                : "text-slate-200 hover:bg-slate-800"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
                 }`}
               title={t("brd_student_eraser", "Silgi")}
             >
-              <Eraser className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t("brd_student_eraser", "Silgi")}</span>
+              <Eraser className="w-3.5 h-3.5 text-current" />
+              <span className="hidden sm:inline text-current">{t("brd_student_eraser", "Silgi")}</span>
             </button>
 
             {/* Lazer İşaretçi + Kompakt Renk Paleti (Yalnızca allowStudentDraw === true iken) */}
-            <div className="flex items-center gap-1 pl-1.5 border-l border-slate-700/80 shrink-0">
+            <div className="flex items-center gap-1 pl-1.5 border-l border-slate-300 dark:border-slate-700 shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTool("laser")}
                 className={`px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 transition cursor-pointer touch-manipulation shrink-0 ${activeTool === "laser"
-                  ? "bg-rose-500 text-white shadow"
-                  : "text-slate-200 hover:bg-slate-800"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
                   }`}
                 title={t("brd_tool_laser", "🔴 Lazer İşaretçi (Renk Seç)")}
               >
-                <Crosshair className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t("brd_tool_laser_short", "Lazer")}</span>
+                <Crosshair className="w-3.5 h-3.5 text-current" />
+                <span className="hidden sm:inline text-current">{t("brd_tool_laser_short", "Lazer")}</span>
               </button>
               {activeTool === "laser" && (
                 <div className="flex items-center gap-1 pr-0.5">
@@ -7269,8 +7269,8 @@ function SmartBoardConsoleInner({
                         }}
                         style={{ backgroundColor: c.color }}
                         className={`w-4.5 h-4.5 rounded-full border-2 transition cursor-pointer touch-manipulation active:scale-90 ${isSelected
-                          ? "border-white scale-115 ring-2 ring-white/50 shadow"
-                          : "border-slate-600 opacity-85 hover:opacity-100"
+                          ? "border-slate-900 dark:border-white scale-115 ring-2 ring-emerald-500/40 shadow"
+                          : "border-slate-300 dark:border-slate-600 hover:scale-105"
                           }`}
                         title={c.label}
                         aria-label={c.label}
@@ -7288,7 +7288,7 @@ function SmartBoardConsoleInner({
       {/* 4. C) ALT MİNİ KONTROL HAPI (Yalnızca mobil medya / çok sayfa / öğrenci snapshot) */}
       {/* ========================================================================= */}
       <div
-        className={`fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700/80 shadow-xl rounded-full backdrop-blur-md pointer-events-auto max-w-[96vw] ${(isTeacher && (activeFileType === "ppt" ? pptSlides.length > 1 : pdfPageImages.length > 1)) || (!isTeacher && allowStudentSnapshot)
+        className={`fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%-160px)] z-40 flex items-center gap-1.5 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-lg rounded-full pointer-events-auto max-w-[96vw] ${(isTeacher && (activeFileType === "ppt" ? pptSlides.length > 1 : pdfPageImages.length > 1)) || (!isTeacher && allowStudentSnapshot)
           ? ""
           : "lg:hidden"
           }`}
@@ -7397,11 +7397,11 @@ function SmartBoardConsoleInner({
           <button
             type="button"
             onClick={handleSnapshot}
-            className="px-2.5 py-1 rounded-full text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-200/80 dark:hover:bg-slate-800 pointer-events-auto touch-manipulation transition cursor-pointer flex items-center gap-1.5 text-[11px]"
+            className="px-2.5 py-1 rounded-full bg-white border border-slate-300 text-slate-900 hover:bg-slate-100 shadow-md dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800 font-semibold pointer-events-auto touch-manipulation transition cursor-pointer flex items-center gap-1.5 text-[11px]"
             title={t("brd_student_snapshot_viewport_tip", "📸 Ekranda Görünen Alanı PNG Olarak İndir")}
           >
             <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-            <span>Snapshot</span>
+            <span className="text-current">Snapshot</span>
           </button>
         )}
       </div>
