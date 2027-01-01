@@ -1205,6 +1205,7 @@ def reset_password(payload: ResetPasswordRequest) -> MessageOkResponse:
 # 3. PROFİL GÜNCELLEME ENDPOINT'İ (PATCH /api/v1/auth/profile)
 # =========================================================================
 @router.patch("/profile", response_model=UserResponse, status_code=status.HTTP_200_OK)
+@router.put("/profile", response_model=UserResponse, status_code=status.HTTP_200_OK, include_in_schema=False)
 def update_user_profile(
     payload: UpdateProfileRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
@@ -1240,7 +1241,12 @@ def update_user_profile(
         meta_data["username"] = clean_un
 
     if payload.avatar_url is not None:
-        clean_avatar = payload.avatar_url.strip()
+        raw_avatar = payload.avatar_url.strip()
+        try:
+            from app.services.event_service import _normalize_avatar_url
+            clean_avatar = _normalize_avatar_url(raw_avatar) or ""
+        except Exception:
+            clean_avatar = raw_avatar
         update_data["avatar_url"] = clean_avatar
         meta_data["avatar_url"] = clean_avatar
 
@@ -1262,7 +1268,8 @@ def update_user_profile(
             detail="Güncellenecek en az bir alan belirtilmelidir.",
         )
 
-    db = get_db()
+    from app.core.database import get_write_db
+    db = get_write_db() or get_db()
     if update_data:
         # 1. Primary DB (Supabase / Fallback) güncelleme (eksik avatar_url sütunu varsa diğer alanları koru)
         try:
@@ -1311,6 +1318,14 @@ def update_user_profile(
             supabase_client.auth.admin.update_user_by_id(user_id, {"user_metadata": meta_data})
         except Exception as exc:
             logger.debug(f"[Auth] Supabase auth metadata güncelleme uyarısı: {exc}")
+
+    # Kulüp kartı önbelleklerini temizle (yeni avatar_url / full_name anında yansısın)
+    if any(k in update_data for k in ("avatar_url", "full_name", "username")):
+        try:
+            from app.api.v1.endpoints.events import invalidate_events_cache
+            invalidate_events_cache()
+        except Exception as cache_exc:
+            logger.debug(f"[Auth] Events cache invalidate warning: {cache_exc}")
 
     # Güncel kullanıcı kaydını getir
     updated_user = evaluate_user_trial_and_plan(_find_user_by_id(user_id) or {})
