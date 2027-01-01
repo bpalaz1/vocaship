@@ -1,7 +1,14 @@
 "use client";
 
-import React from "react";
-import { FileSpreadsheet, FileText, Presentation, Image as ImageIcon } from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import {
+  FileSpreadsheet,
+  FileText,
+  Presentation,
+  Image as ImageIcon,
+  Pencil,
+  Download,
+} from "lucide-react";
 
 export type BoardFileType = "pdf" | "word" | "excel" | "ppt" | "image";
 
@@ -11,11 +18,22 @@ export interface PptSlideItem {
   bullets: string[];
 }
 
+export interface ExcelMergeRange {
+  s: { r: number; c: number };
+  e: { r: number; c: number };
+}
+
+export interface ExcelSheetData {
+  rows: string[][];
+  merges: ExcelMergeRange[];
+}
+
 export interface ParsedUniversalFileData {
   fileType: BoardFileType;
   wordHtml?: string;
   excelSheets?: string[];
   excelSheetsHtml?: Record<string, string>;
+  excelSheetsData?: Record<string, ExcelSheetData>;
   pptSlides?: PptSlideItem[];
   imageDataUrl?: string;
   textContext: string;
@@ -157,6 +175,7 @@ export async function parseNonPdfBoardFile(
     const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: "array" });
     const sheetNames = workbook.SheetNames || [];
     const sheetsHtml: Record<string, string> = {};
+    const sheetsData: Record<string, ExcelSheetData> = {};
     const textParts: string[] = [];
 
     for (const sName of sheetNames) {
@@ -164,6 +183,34 @@ export async function parseNonPdfBoardFile(
       if (!sheet) continue;
       const html = XLSX.utils.sheet_to_html(sheet, { id: "vocaship-excel-grid" });
       sheetsHtml[sName] = html;
+
+      const rawRows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+        header: 1,
+        defval: "",
+      });
+      const maxCols = rawRows.reduce((m, r) => Math.max(m, Array.isArray(r) ? r.length : 0), 0);
+      const colCount = Math.max(maxCols, 4);
+      const normalizedRows: string[][] =
+        rawRows.length > 0
+          ? rawRows.map((r) => {
+              const arr = Array.isArray(r) ? r : [];
+              const padded: string[] = [];
+              for (let c = 0; c < colCount; c++) {
+                padded.push(arr[c] === null || arr[c] === undefined ? "" : String(arr[c]));
+              }
+              return padded;
+            })
+          : Array.from({ length: 12 }, () => Array.from({ length: 6 }, () => ""));
+
+      const merges: ExcelMergeRange[] = Array.isArray(sheet["!merges"])
+        ? sheet["!merges"].map((m) => ({
+            s: { r: m.s.r, c: m.s.c },
+            e: { r: m.e.r, c: m.e.c },
+          }))
+        : [];
+
+      sheetsData[sName] = { rows: normalizedRows, merges };
+
       const csv = XLSX.utils.sheet_to_csv(sheet);
       if (csv.trim()) {
         textParts.push(`[${sName}]\n${csv.slice(0, 3000)}`);
@@ -174,6 +221,7 @@ export async function parseNonPdfBoardFile(
       fileType: "excel",
       excelSheets: sheetNames,
       excelSheetsHtml: sheetsHtml,
+      excelSheetsData: sheetsData,
       textContext: textParts.join("\n\n") || fileName,
     };
   }
@@ -290,7 +338,8 @@ export function drawDocumentDomFallbackToCanvas(
       ctx.strokeStyle = "#cbd5e1";
       ctx.lineWidth = 1;
       ctx.strokeRect(x, y, cw, ch);
-      const txt = (cell.textContent || "").trim();
+      const cellInput = cell.querySelector("input") as HTMLInputElement | null;
+      const txt = (cellInput ? cellInput.value : cell.textContent || "").trim();
       if (txt) {
         ctx.fillStyle = "#0f172a";
         ctx.font = `${isHeader ? "bold " : ""}${Math.max(10, Math.round(12 * sy))}px Inter, sans-serif`;
@@ -324,18 +373,125 @@ export function drawDocumentDomFallbackToCanvas(
   }
 }
 
+export async function exportExcelWorkbookToFile(
+  fileName: string,
+  sheetNames: string[],
+  sheetsData: Record<string, ExcelSheetData>
+) {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.utils.book_new();
+  const names = sheetNames.length > 0 ? sheetNames : Object.keys(sheetsData);
+  if (names.length === 0) return;
+
+  for (const name of names) {
+    const data = sheetsData[name];
+    const ws = XLSX.utils.aoa_to_sheet(data?.rows || [[]]);
+    if (data?.merges && data.merges.length > 0) {
+      ws["!merges"] = data.merges.map((m) => ({
+        s: { r: m.s.r, c: m.s.c },
+        e: { r: m.e.r, c: m.e.c },
+      }));
+    }
+    XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31) || "Sheet1");
+  }
+
+  const base = (fileName || "workbook").replace(/\.(xlsx|xls)$/i, "");
+  XLSX.writeFile(wb, `${base}.xlsx`);
+}
+
+export function exportWordHtmlToFile(fileName: string, html: string) {
+  if (typeof document === "undefined") return;
+  const wrapped = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<title>${(fileName || "document").replace(/</g, "&lt;")}</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #0f172a; background: #ffffff; line-height: 1.5; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border: 1px solid #cbd5e1; padding: 6px; }
+</style>
+</head>
+<body>${html || ""}</body>
+</html>`;
+  const blob = new Blob(["\ufeff", wrapped], {
+    type: "application/msword;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const base = (fileName || "document").replace(/\.(docx|doc|html)$/i, "");
+  link.href = url;
+  link.download = `${base}.doc`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function WordEditableBody({
+  wordHtml,
+  editable,
+  onChange,
+}: {
+  wordHtml: string;
+  editable: boolean;
+  onChange?: (html: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const lastHtmlRef = useRef<string>("");
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const nextHtml = wordHtml || "<p></p>";
+    if (nextHtml !== lastHtmlRef.current) {
+      el.innerHTML = nextHtml;
+      lastHtmlRef.current = nextHtml;
+    }
+  }, [wordHtml]);
+
+  return (
+    <div
+      ref={ref}
+      contentEditable={editable}
+      suppressContentEditableWarning
+      onMouseDown={(e) => {
+        if (editable) e.stopPropagation();
+      }}
+      onTouchStart={(e) => {
+        if (editable) e.stopPropagation();
+      }}
+      onInput={(e) => {
+        const html = e.currentTarget.innerHTML;
+        lastHtmlRef.current = html;
+        onChange?.(html);
+      }}
+      className={`text-[15px] leading-[1.65] text-slate-900 bg-white space-y-3 break-words min-h-[700px] rounded-xl transition ${
+        editable
+          ? "p-3 border border-indigo-300 ring-2 ring-indigo-500/15 outline-none select-text cursor-text"
+          : "select-none"
+      } [&_h1]:text-[24px] [&_h1]:leading-[1.3] [&_h1]:font-black [&_h1]:text-slate-950 [&_h1]:mt-4 [&_h2]:text-[20px] [&_h2]:leading-[1.35] [&_h2]:font-extrabold [&_h2]:text-slate-900 [&_h2]:mt-3 [&_h3]:text-[17px] [&_h3]:font-bold [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-2 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-2 [&_th]:font-bold`}
+    />
+  );
+}
+
 export interface UniversalFileStageContentProps {
   fileType: BoardFileType;
   fileName: string;
   wordHtml: string;
   excelSheets: string[];
   excelSheetsHtml: Record<string, string>;
+  excelSheetsData?: Record<string, ExcelSheetData>;
   activeExcelSheet: string;
   onSelectExcelSheet: (sheetName: string) => void;
   pptSlides: PptSlideItem[];
   currentPage: number;
   imageUrl: string | null;
   isTeacher: boolean;
+  isDocEditMode?: boolean;
+  canEditDoc?: boolean;
+  onToggleDocEditMode?: () => void;
+  onExportDoc?: () => void;
+  onExcelCellChange?: (sheetName: string, row: number, col: number, value: string) => void;
+  onWordHtmlChange?: (html: string) => void;
   onContentLoaded?: () => void;
 }
 
@@ -345,12 +501,19 @@ export function UniversalFileStageContent({
   wordHtml,
   excelSheets,
   excelSheetsHtml,
+  excelSheetsData,
   activeExcelSheet,
   onSelectExcelSheet,
   pptSlides,
   currentPage,
   imageUrl,
   isTeacher,
+  isDocEditMode = false,
+  canEditDoc = false,
+  onToggleDocEditMode,
+  onExportDoc,
+  onExcelCellChange,
+  onWordHtmlChange,
   onContentLoaded,
 }: UniversalFileStageContentProps) {
   if (fileType === "image" && imageUrl) {
@@ -367,21 +530,51 @@ export function UniversalFileStageContent({
   }
 
   if (fileType === "word") {
+    const isEditable = Boolean(isDocEditMode && canEditDoc);
     return (
       <div
         style={{ width: DOC_VIRTUAL_WIDTH, minHeight: DOC_VIRTUAL_MIN_HEIGHT }}
-        className="bg-white opacity-100 text-slate-900 p-[40px] box-border shrink-0 select-none overflow-hidden"
+        className={`bg-white opacity-100 text-slate-900 p-[32px] box-border shrink-0 overflow-hidden ${
+          isEditable ? "select-text" : "select-none"
+        }`}
       >
-        <div className="flex items-center gap-2 pb-3 mb-5 border-b border-slate-200 text-[12px] font-bold text-indigo-700">
-          <FileText className="w-4 h-4 shrink-0" />
-          <span className="truncate">{fileName}</span>
-          <span className="ml-auto px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-mono shrink-0">
-            WORD • 800px
-          </span>
-        </div>
         <div
-          className="text-[15px] leading-[1.65] text-slate-800 space-y-3 break-words [&_h1]:text-[24px] [&_h1]:leading-[1.3] [&_h1]:font-black [&_h1]:text-slate-950 [&_h1]:mt-4 [&_h2]:text-[20px] [&_h2]:leading-[1.35] [&_h2]:font-extrabold [&_h2]:text-slate-900 [&_h2]:mt-3 [&_h3]:text-[17px] [&_h3]:font-bold [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-2 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-2 [&_th]:font-bold"
-          dangerouslySetInnerHTML={{ __html: wordHtml || "<p>Doküman yükleniyor...</p>" }}
+          onMouseDown={(e) => e.stopPropagation()}
+          className="relative z-20 pointer-events-auto flex items-center gap-2 pb-3 mb-4 border-b border-slate-200 text-[12px] font-bold text-indigo-700 flex-wrap"
+        >
+          <FileText className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-[320px]">{fileName}</span>
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            {onToggleDocEditMode && canEditDoc && (
+              <button
+                type="button"
+                onClick={onToggleDocEditMode}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                  isDocEditMode
+                    ? "bg-indigo-600 border-indigo-700 text-white shadow-sm"
+                    : "bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100"
+                }`}
+              >
+                <Pencil className="w-3 h-3" />
+                <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
+              </button>
+            )}
+            {onExportDoc && (
+              <button
+                type="button"
+                onClick={onExportDoc}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>İndir</span>
+              </button>
+            )}
+          </div>
+        </div>
+        <WordEditableBody
+          wordHtml={wordHtml || "<p>Doküman yükleniyor...</p>"}
+          editable={isEditable}
+          onChange={onWordHtmlChange}
         />
       </div>
     );
@@ -389,22 +582,47 @@ export function UniversalFileStageContent({
 
   if (fileType === "excel") {
     const activeName =
-      activeExcelSheet && excelSheetsHtml[activeExcelSheet]
+      activeExcelSheet && (excelSheetsData?.[activeExcelSheet] || excelSheetsHtml[activeExcelSheet])
         ? activeExcelSheet
         : excelSheets[0] || "";
+    const activeData = activeName ? excelSheetsData?.[activeName] : undefined;
     const activeHtml = activeName ? excelSheetsHtml[activeName] || "" : "";
+    const isEditable = Boolean(isDocEditMode && canEditDoc);
+
+    // Birleşik hücre (rowSpan / colSpan) haritalarını hazırla
+    const mergeSpanMap = new Map<string, { rowSpan: number; colSpan: number }>();
+    const coveredCells = new Set<string>();
+    if (activeData?.merges) {
+      for (const m of activeData.merges) {
+        const rs = Math.max(1, m.e.r - m.s.r + 1);
+        const cs = Math.max(1, m.e.c - m.s.c + 1);
+        mergeSpanMap.set(`${m.s.r}:${m.s.c}`, { rowSpan: rs, colSpan: cs });
+        for (let r = m.s.r; r <= m.e.r; r++) {
+          for (let c = m.s.c; c <= m.e.c; c++) {
+            if (r !== m.s.r || c !== m.s.c) {
+              coveredCells.add(`${r}:${c}`);
+            }
+          }
+        }
+      }
+    }
 
     return (
       <div
         style={{ width: DOC_VIRTUAL_WIDTH, minHeight: DOC_VIRTUAL_MIN_HEIGHT }}
-        className="bg-white opacity-100 text-slate-900 flex flex-col box-border shrink-0 select-none overflow-hidden"
+        className={`bg-white opacity-100 text-slate-900 flex flex-col box-border shrink-0 overflow-hidden ${
+          isEditable ? "select-text" : "select-none"
+        }`}
       >
-        <div className="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 text-[12px] font-extrabold text-emerald-800 mr-2">
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          className="relative z-20 pointer-events-auto px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center gap-2 flex-wrap"
+        >
+          <div className="flex items-center gap-1.5 text-[12px] font-extrabold text-emerald-800 mr-1">
             <FileSpreadsheet className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[220px]">{fileName}</span>
+            <span className="truncate max-w-[180px]">{fileName}</span>
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
             {excelSheets.map((sheetName) => {
               const isSel = sheetName === activeName;
               return (
@@ -424,13 +642,92 @@ export function UniversalFileStageContent({
               );
             })}
           </div>
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            {onToggleDocEditMode && canEditDoc && (
+              <button
+                type="button"
+                onClick={onToggleDocEditMode}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                  isDocEditMode
+                    ? "bg-indigo-600 border-indigo-700 text-white shadow-sm"
+                    : "bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                }`}
+              >
+                <Pencil className="w-3 h-3" />
+                <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
+              </button>
+            )}
+            {onExportDoc && (
+              <button
+                type="button"
+                onClick={onExportDoc}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>İndir</span>
+              </button>
+            )}
+          </div>
         </div>
-        <div
-          className="p-4 overflow-hidden text-[12px] leading-[1.4] [&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1.5 [&_td]:text-slate-800 [&_td]:break-words [&_td]:align-top [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_th]:break-words [&_tr:nth-child(even)]:bg-slate-50/60"
-          dangerouslySetInnerHTML={{
-            __html: activeHtml || "<p class='text-slate-500 p-4'>Çalışma sayfası boş.</p>",
-          }}
-        />
+
+        {activeData && activeData.rows.length > 0 ? (
+          <div
+            onMouseDown={(e) => {
+              if (isEditable) e.stopPropagation();
+            }}
+            onTouchStart={(e) => {
+              if (isEditable) e.stopPropagation();
+            }}
+            className="p-4 overflow-x-auto bg-white"
+          >
+            <table className="w-full border-collapse bg-white text-[12px] text-slate-900">
+              <tbody>
+                {activeData.rows.map((row, rIdx) => (
+                  <tr key={rIdx} className={rIdx % 2 === 1 ? "bg-slate-50/70" : "bg-white"}>
+                    {row.map((cellVal, cIdx) => {
+                      const key = `${rIdx}:${cIdx}`;
+                      if (coveredCells.has(key)) return null;
+                      const span = mergeSpanMap.get(key);
+                      const isHeaderRow = rIdx === 0;
+                      return (
+                        <td
+                          key={key}
+                          rowSpan={span?.rowSpan}
+                          colSpan={span?.colSpan}
+                          className={`border border-slate-300 p-0 align-top min-w-[72px] ${
+                            isHeaderRow ? "bg-slate-100 font-semibold text-slate-950" : "text-slate-900"
+                          }`}
+                        >
+                          {isEditable ? (
+                            <input
+                              type="text"
+                              value={cellVal}
+                              onChange={(e) =>
+                                onExcelCellChange?.(activeName, rIdx, cIdx, e.target.value)
+                              }
+                              className="w-full h-full min-h-[28px] px-2 py-1 bg-transparent text-[12px] text-slate-900 outline-none focus:bg-indigo-50/80 focus:ring-2 focus:ring-inset focus:ring-indigo-500"
+                            />
+                          ) : (
+                            <div className="min-h-[26px] px-2 py-1 whitespace-pre-wrap break-words">
+                              {cellVal}
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div
+            className="p-4 overflow-hidden text-[12px] leading-[1.4] [&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1.5 [&_td]:text-slate-800 [&_td]:break-words [&_td]:align-top [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_th]:break-words [&_tr:nth-child(even)]:bg-slate-50/60"
+            dangerouslySetInnerHTML={{
+              __html: activeHtml || "<p class='text-slate-500 p-4'>Çalışma sayfası boş.</p>",
+            }}
+          />
+        )}
       </div>
     );
   }

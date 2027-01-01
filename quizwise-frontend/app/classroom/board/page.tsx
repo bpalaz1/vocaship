@@ -88,8 +88,11 @@ import {
   DOC_VIRTUAL_MIN_HEIGHT,
   type BoardFileType,
   type PptSlideItem,
+  type ExcelSheetData,
   detectBoardFileType,
   parseNonPdfBoardFile,
+  exportExcelWorkbookToFile,
+  exportWordHtmlToFile,
   drawDocumentDomFallbackToCanvas,
   UniversalFileStageContent,
 } from "./components/UniversalFileViewer";
@@ -686,7 +689,14 @@ function SmartBoardConsoleInner({
   const [wordHtml, setWordHtml] = useState<string>("");
   const [excelSheets, setExcelSheets] = useState<string[]>([]);
   const [excelSheetsHtml, setExcelSheetsHtml] = useState<Record<string, string>>({});
+  const [excelSheetsData, setExcelSheetsData] = useState<Record<string, ExcelSheetData>>({});
   const [activeExcelSheet, setActiveExcelSheet] = useState<string>("");
+  const [isDocEditMode, setIsDocEditMode] = useState<boolean>(false);
+  const excelSheetsDataRef = useRef<Record<string, ExcelSheetData>>({});
+  excelSheetsDataRef.current = excelSheetsData;
+  const wordHtmlRef = useRef<string>("");
+  wordHtmlRef.current = wordHtml;
+  const wordSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pptSlides, setPptSlides] = useState<PptSlideItem[]>([]);
   const [imageFileUrl, setImageFileUrl] = useState<string | null>(null);
   const [stageViewportSize, setStageViewportSize] = useState<{ width: number; height: number }>({
@@ -2257,7 +2267,9 @@ function SmartBoardConsoleInner({
     setWordHtml("");
     setExcelSheets([]);
     setExcelSheetsHtml({});
+    setExcelSheetsData({});
     setActiveExcelSheet("");
+    setIsDocEditMode(false);
     setPptSlides([]);
     setImageFileUrl(null);
     setActiveFileType("pdf");
@@ -2308,9 +2320,13 @@ function SmartBoardConsoleInner({
         setWordHtml(parsed.wordHtml || "");
         setExcelSheets(parsed.excelSheets || []);
         setExcelSheetsHtml(parsed.excelSheetsHtml || {});
+        setExcelSheetsData(parsed.excelSheetsData || {});
+        setIsDocEditMode(false);
         const firstSheet = parsed.excelSheets?.[0] || "";
         setActiveExcelSheet(
-          targetSheet && parsed.excelSheetsHtml?.[targetSheet] ? targetSheet : firstSheet
+          targetSheet && (parsed.excelSheetsData?.[targetSheet] || parsed.excelSheetsHtml?.[targetSheet])
+            ? targetSheet
+            : firstSheet
         );
         setPptSlides(parsed.pptSlides || []);
         setImageFileUrl(parsed.imageDataUrl || null);
@@ -3674,6 +3690,49 @@ function SmartBoardConsoleInner({
         return;
       }
 
+      // 0a-2. İnteraktif Excel hücre ve Word metin canlı senkronizasyonu
+      if (msg.type === "SHEET_CELL_UPDATE") {
+        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
+        if (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity)) {
+          return;
+        }
+        const sName = String(msg.sheetName || "");
+        const rIdx = Number(msg.row);
+        const cIdx = Number(msg.col);
+        if (!sName || !Number.isInteger(rIdx) || !Number.isInteger(cIdx) || rIdx < 0 || cIdx < 0) {
+          return;
+        }
+        const val = msg.value === null || msg.value === undefined ? "" : String(msg.value);
+        setExcelSheetsData((prev) => {
+          const currentSheet = prev[sName] || { rows: [], merges: [] };
+          const nextRows = currentSheet.rows.map((r) => [...r]);
+          while (nextRows.length <= rIdx) {
+            nextRows.push([]);
+          }
+          while (nextRows[rIdx].length <= cIdx) {
+            nextRows[rIdx].push("");
+          }
+          nextRows[rIdx][cIdx] = val;
+          const next = {
+            ...prev,
+            [sName]: { ...currentSheet, rows: nextRows },
+          };
+          excelSheetsDataRef.current = next;
+          return next;
+        });
+        return;
+      }
+
+      if (msg.type === "DOC_CONTENT_UPDATE" && typeof msg.html === "string") {
+        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
+        if (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity)) {
+          return;
+        }
+        wordHtmlRef.current = msg.html;
+        setWordHtml(msg.html);
+        return;
+      }
+
       // Eğitmen dersi bitirdiğinde (LESSON_ENDED / SESSION_ENDED) bağlantıyı kapatıp bildirim kartını göster
       if ((msg.type === "LESSON_ENDED" || msg.type === "SESSION_ENDED") && !isTeacher) {
         triggerLessonEndedForStudent();
@@ -4813,8 +4872,90 @@ function SmartBoardConsoleInner({
       />
     ) : null;
 
+  const isEditableDocType = activeFileType === "excel" || activeFileType === "word";
+  const isDocEditingActive = isEditableDocType && isDocEditMode && canDrawNow;
+
+  const handleExcelCellChange = useCallback(
+    (sheetName: string, row: number, col: number, value: string) => {
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      setExcelSheetsData((prev) => {
+        const currentSheet = prev[sheetName] || { rows: [], merges: [] };
+        const nextRows = currentSheet.rows.map((r) => [...r]);
+        while (nextRows.length <= row) {
+          nextRows.push([]);
+        }
+        while (nextRows[row].length <= col) {
+          nextRows[row].push("");
+        }
+        nextRows[row][col] = value;
+        const next = {
+          ...prev,
+          [sheetName]: {
+            ...currentSheet,
+            rows: nextRows,
+          },
+        };
+        excelSheetsDataRef.current = next;
+        return next;
+      });
+      publishBoardData(
+        {
+          type: "SHEET_CELL_UPDATE",
+          sheetName,
+          row,
+          col,
+          value,
+          senderId: localIdentity || undefined,
+        },
+        { reliable: true }
+      );
+    },
+    [isTeacher, localIdentity, publishBoardData]
+  );
+
+  const handleWordHtmlChange = useCallback(
+    (html: string) => {
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      wordHtmlRef.current = html;
+      setWordHtml(html);
+      if (wordSyncTimerRef.current) {
+        clearTimeout(wordSyncTimerRef.current);
+      }
+      wordSyncTimerRef.current = setTimeout(() => {
+        publishBoardData(
+          {
+            type: "DOC_CONTENT_UPDATE",
+            html,
+            senderId: localIdentity || undefined,
+          },
+          { reliable: true }
+        );
+      }, 300);
+    },
+    [isTeacher, localIdentity, publishBoardData]
+  );
+
+  const handleExportDoc = useCallback(() => {
+    if (activeFileType === "excel") {
+      void exportExcelWorkbookToFile(
+        pdfFileName || "workbook.xlsx",
+        excelSheets,
+        excelSheetsDataRef.current
+      );
+    } else if (activeFileType === "word") {
+      exportWordHtmlToFile(pdfFileName || "document.doc", wordHtmlRef.current || wordHtml);
+    }
+  }, [activeFileType, pdfFileName, excelSheets, wordHtml]);
+
+  useEffect(() => {
+    return () => {
+      if (wordSyncTimerRef.current) clearTimeout(wordSyncTimerRef.current);
+    };
+  }, []);
+
   // 🎨 Şeffaf Çizim Tuvali - Yalnızca DocumentStageWrapper (stageRef) içine mutlak bağlı
   const isCanvasInteractive =
+    !isDocEditingActive &&
     canDrawNow &&
     activeTool !== "none" &&
     activeTool !== "pan" &&
@@ -6264,20 +6405,24 @@ function SmartBoardConsoleInner({
                 onScroll={() => {
                   if (isTeacher) emitViewportThrottled();
                 }}
-                onMouseDown={isTeacher ? handlePanMouseDown : undefined}
-                onMouseMove={isTeacher ? handlePanMouseMove : undefined}
-                onMouseUp={isTeacher ? handlePanMouseUp : undefined}
-                onMouseLeave={isTeacher ? handlePanMouseUp : undefined}
-                onTouchStart={isTeacher ? handlePanTouchStart : undefined}
-                onTouchMove={isTeacher ? handlePanTouchMove : undefined}
-                onTouchEnd={isTeacher ? handlePanTouchEnd : undefined}
+                onMouseDown={isTeacher && !isDocEditingActive ? handlePanMouseDown : undefined}
+                onMouseMove={isTeacher && !isDocEditingActive ? handlePanMouseMove : undefined}
+                onMouseUp={isTeacher && !isDocEditingActive ? handlePanMouseUp : undefined}
+                onMouseLeave={isTeacher && !isDocEditingActive ? handlePanMouseUp : undefined}
+                onTouchStart={isTeacher && !isDocEditingActive ? handlePanTouchStart : undefined}
+                onTouchMove={isTeacher && !isDocEditingActive ? handlePanTouchMove : undefined}
+                onTouchEnd={isTeacher && !isDocEditingActive ? handlePanTouchEnd : undefined}
                 className={`w-full flex-1 min-h-0 relative rounded-2xl border border-slate-800 shadow-2xl bg-slate-900 select-none ${!isTeacher
-                  ? "overflow-hidden pointer-events-none"
-                  : activeTool === "pan"
-                    ? isPanning
-                      ? "overflow-auto cursor-grabbing"
-                      : "overflow-auto cursor-grab"
-                    : "overflow-auto"
+                  ? isDocEditingActive
+                    ? "overflow-auto pointer-events-auto"
+                    : "overflow-hidden pointer-events-none"
+                  : isDocEditingActive
+                    ? "overflow-auto"
+                    : activeTool === "pan"
+                      ? isPanning
+                        ? "overflow-auto cursor-grabbing"
+                        : "overflow-auto cursor-grab"
+                      : "overflow-auto"
                   }`}
               >
                 {isPdfLoading &&
@@ -6343,12 +6488,19 @@ function SmartBoardConsoleInner({
                               wordHtml={wordHtml}
                               excelSheets={excelSheets}
                               excelSheetsHtml={excelSheetsHtml}
+                              excelSheetsData={excelSheetsData}
                               activeExcelSheet={activeExcelSheet}
                               onSelectExcelSheet={handleSelectExcelSheet}
                               pptSlides={pptSlides}
                               currentPage={currentPdfPage}
                               imageUrl={imageFileUrl}
                               isTeacher={isTeacher}
+                              isDocEditMode={isDocEditMode}
+                              canEditDoc={canDrawNow}
+                              onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                              onExportDoc={handleExportDoc}
+                              onExcelCellChange={handleExcelCellChange}
+                              onWordHtmlChange={handleWordHtmlChange}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -6401,12 +6553,19 @@ function SmartBoardConsoleInner({
                               wordHtml={wordHtml}
                               excelSheets={excelSheets}
                               excelSheetsHtml={excelSheetsHtml}
+                              excelSheetsData={excelSheetsData}
                               activeExcelSheet={activeExcelSheet}
                               onSelectExcelSheet={handleSelectExcelSheet}
                               pptSlides={pptSlides}
                               currentPage={currentPdfPage}
                               imageUrl={imageFileUrl}
                               isTeacher={isTeacher}
+                              isDocEditMode={isDocEditMode}
+                              canEditDoc={canDrawNow}
+                              onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                              onExportDoc={handleExportDoc}
+                              onExcelCellChange={handleExcelCellChange}
+                              onWordHtmlChange={handleWordHtmlChange}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -6451,12 +6610,19 @@ function SmartBoardConsoleInner({
                             wordHtml={wordHtml}
                             excelSheets={excelSheets}
                             excelSheetsHtml={excelSheetsHtml}
+                            excelSheetsData={excelSheetsData}
                             activeExcelSheet={activeExcelSheet}
                             onSelectExcelSheet={handleSelectExcelSheet}
                             pptSlides={pptSlides}
                             currentPage={currentPdfPage}
                             imageUrl={imageFileUrl}
                             isTeacher={isTeacher}
+                            isDocEditMode={isDocEditMode}
+                            canEditDoc={canDrawNow}
+                            onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                            onExportDoc={handleExportDoc}
+                            onExcelCellChange={handleExcelCellChange}
+                            onWordHtmlChange={handleWordHtmlChange}
                             onContentLoaded={syncCanvasSize}
                           />
                         ) : pdfPageImages.length > 0 ? (
