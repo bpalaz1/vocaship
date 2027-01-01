@@ -24,6 +24,7 @@ import {
   ExternalLink,
   Globe,
   ArrowRight,
+  Info,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { API_BASE } from "../config";
@@ -170,6 +171,7 @@ function ClassroomContent() {
   const [pinModalClass, setPinModalClass] = useState<ClassroomItem | null>(null);
   const [showCreateClassModal, setShowCreateClassModal] = useState(false);
   const [sendMaterialClass, setSendMaterialClass] = useState<ClassroomItem | null>(null);
+  const [showFeaturesModal, setShowFeaturesModal] = useState(false);
 
   // Ödevler Modalı
   const { t } = useLanguage();
@@ -813,6 +815,15 @@ function ClassroomContent() {
               <div>
                 <h1 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2">
                   <span>{t("cls_header_title", "Canlı Sınıflar & Konuşma Odaları")}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowFeaturesModal(true)}
+                    title={t("cls_features_info", "Özellikler")}
+                    aria-label={t("cls_features_info", "Özellikler")}
+                    className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-slate-700/80 bg-slate-800/70 text-slate-400 hover:text-white hover:border-indigo-400/60 hover:bg-indigo-500/20 transition cursor-pointer shrink-0"
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                  </button>
                 </h1>
               </div>
             </div>
@@ -1293,58 +1304,60 @@ function ClassroomContent() {
               </div>
             )}
 
-            {/* 3 KARTLI CANLI STÜDYO & ÜRÜN TANITIM VİTRİNİ */}
-            <section className="mt-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-[#111827]/90 border border-slate-800/80 rounded-2xl p-5 space-y-2 shadow-xl">
-                  <div className="text-xl">🖥️</div>
-                  <h3 className="text-sm font-bold text-white">
-                    {t(
-                      "cls_studio_card1_t",
-                      "İnteraktif Akıllı Tahta & Doküman Stüdyosu"
-                    )}
-                  </h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    {t(
-                      "cls_studio_card1_d",
-                      "PDF, Word, Excel dosyalarınızı veya ekranınızı tahtaya yansıtın; fosforlu kalem, şekil ve lazer işaretçiyle canlı ders anlatın."
-                    )}
-                  </p>
-                </div>
+            {/* 3 KARTLI CANLI STÜDYO & ÜRÜN TANITIM VİTRİNİ (Yalnızca Zero-State'te göster) */}
+            {isLoaded && activeClasses.length === 0 && completedClasses.length === 0 && (
+              <section className="mt-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="bg-[#111827]/90 border border-slate-800/80 rounded-2xl p-5 space-y-2 shadow-xl">
+                    <div className="text-xl">🖥️</div>
+                    <h3 className="text-sm font-bold text-white">
+                      {t(
+                        "cls_studio_card1_t",
+                        "İnteraktif Akıllı Tahta & Doküman Stüdyosu"
+                      )}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t(
+                        "cls_studio_card1_d",
+                        "PDF, Word, Excel dosyalarınızı veya ekranınızı tahtaya yansıtın; fosforlu kalem, şekil ve lazer işaretçiyle canlı ders anlatın."
+                      )}
+                    </p>
+                  </div>
 
-                <div className="bg-[#111827]/90 border border-slate-800/80 rounded-2xl p-5 space-y-2 shadow-xl">
-                  <div className="text-xl">🎟️</div>
-                  <h3 className="text-sm font-bold text-white">
-                    {t(
-                      "cls_studio_card2_t",
-                      "Tek Linkle Özel veya Grup Dersi"
-                    )}
-                  </h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    {t(
-                      "cls_studio_card2_d",
-                      "Kendi ücretinizi belirleyin (ücretsiz veya biletli), size özel davet linkini kendi kitlenizle paylaşın, katılımı tek ekrandan yönetin."
-                    )}
-                  </p>
-                </div>
+                  <div className="bg-[#111827]/90 border border-slate-800/80 rounded-2xl p-5 space-y-2 shadow-xl">
+                    <div className="text-xl">🎟️</div>
+                    <h3 className="text-sm font-bold text-white">
+                      {t(
+                        "cls_studio_card2_t",
+                        "Tek Linkle Özel veya Grup Dersi"
+                      )}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t(
+                        "cls_studio_card2_d",
+                        "Kendi ücretinizi belirleyin (ücretsiz veya biletli), size özel davet linkini kendi kitlenizle paylaşın, katılımı tek ekrandan yönetin."
+                      )}
+                    </p>
+                  </div>
 
-                <div className="bg-[#111827]/90 border border-slate-800/80 rounded-2xl p-5 space-y-2 shadow-xl">
-                  <div className="text-xl">⚡</div>
-                  <h3 className="text-sm font-bold text-white">
-                    {t(
-                      "cls_studio_card3_t",
-                      "Ders Sonu Otomatik Hafıza Döngüsü"
-                    )}
-                  </h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    {t(
-                      "cls_studio_card3_d",
-                      "Derste işlenen kritik kavramlar ve özet notlar oturum bittiği an öğrencilerinizin kişisel çalışma kuyruğuna aktarılır."
-                    )}
-                  </p>
+                  <div className="bg-[#111827]/90 border border-slate-800/80 rounded-2xl p-5 space-y-2 shadow-xl">
+                    <div className="text-xl">⚡</div>
+                    <h3 className="text-sm font-bold text-white">
+                      {t(
+                        "cls_studio_card3_t",
+                        "Ders Sonu Otomatik Hafıza Döngüsü"
+                      )}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {t(
+                        "cls_studio_card3_d",
+                        "Derste işlenen kritik kavramlar ve özet notlar oturum bittiği an öğrencilerinizin kişisel çalışma kuyruğuna aktarılır."
+                      )}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
+            )}
           </>
         )}
 
@@ -1606,6 +1619,96 @@ function ClassroomContent() {
         onStudentPinChange={setStudentPin}
         onSubmitPin={handleStudentJoin}
       />
+
+      {/* F) Özellik Bilgi Modalı */}
+      {showFeaturesModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
+          onClick={() => setShowFeaturesModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl border border-slate-200 bg-white text-slate-900 dark:border-slate-800 dark:bg-[#111827] dark:text-slate-100 shadow-2xl p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25 flex items-center justify-center shrink-0">
+                  <Info className="w-4 h-4" />
+                </div>
+                <h2 className="text-base font-black tracking-tight">
+                  {t("cls_header_title", "Canlı Sınıflar & Konuşma Odaları")}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFeaturesModal(false)}
+                aria-label={t("close", "Kapat")}
+                className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 p-4 space-y-1.5">
+                <div className="text-lg">🖥️</div>
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                  {t(
+                    "cls_studio_card1_t",
+                    "İnteraktif Akıllı Tahta & Doküman Stüdyosu"
+                  )}
+                </h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {t(
+                    "cls_studio_card1_d",
+                    "PDF, Word, Excel dosyalarınızı veya ekranınızı tahtaya yansıtın; fosforlu kalem, şekil ve lazer işaretçiyle canlı ders anlatın."
+                  )}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 p-4 space-y-1.5">
+                <div className="text-lg">🎟️</div>
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                  {t(
+                    "cls_studio_card2_t",
+                    "Tek Linkle Özel veya Grup Dersi"
+                  )}
+                </h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {t(
+                    "cls_studio_card2_d",
+                    "Kendi ücretinizi belirleyin (ücretsiz veya biletli), size özel davet linkini kendi kitlenizle paylaşın, katılımı tek ekrandan yönetin."
+                  )}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 p-4 space-y-1.5">
+                <div className="text-lg">⚡</div>
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                  {t(
+                    "cls_studio_card3_t",
+                    "Ders Sonu Otomatik Hafıza Döngüsü"
+                  )}
+                </h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {t(
+                    "cls_studio_card3_d",
+                    "Derste işlenen kritik kavramlar ve özet notlar oturum bittiği an öğrencilerinizin kişisel çalışma kuyruğuna aktarılır."
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFeaturesModal(false)}
+              className="w-full py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+            >
+              {t("close", "Kapat")}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
