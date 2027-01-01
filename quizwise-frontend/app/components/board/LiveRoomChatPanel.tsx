@@ -66,7 +66,7 @@ export function LiveRoomChatPanel({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-slate-950/50 rounded-2xl border border-slate-200 dark:border-slate-800/80">
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 scrollbar-thin">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2 scrollbar-thin">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-600 dark:text-slate-400 gap-2">
             <MessageSquare className="w-6 h-6 text-slate-400 dark:text-slate-600" />

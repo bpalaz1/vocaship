@@ -921,7 +921,7 @@ function ClubLiveStage({
 
   return (
     <div
-      className={`min-h-screen flex flex-col transition-colors ${
+      className={`h-screen flex flex-col overflow-hidden transition-colors ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
@@ -1218,10 +1218,10 @@ function ClubLiveStage({
       <main
         className={`flex-1 max-w-[1600px] mx-auto w-full px-2.5 sm:px-4 py-2 ${getDockContainerFlexClass(
           videoDockPosition
-        )} gap-2 min-h-0`}
+        )} gap-2 min-h-0 overflow-hidden`}
       >
         {/* MERKEZ SAHNE (AMAÇ & SORULAR / AKILLI TAHTA) */}
-        <section className="relative flex-1 min-w-0 min-h-0 flex flex-col gap-2">
+        <section className="relative flex-1 min-w-0 min-h-0 flex flex-col gap-2 overflow-hidden">
           {/* Kamera Paneli Daraltıldığında Tek Tıkla Geri Açma Kapsülü */}
           {isVideoPanelCollapsed && (
             <CollapsedVideoPanelPill
@@ -1559,10 +1559,8 @@ function ClubLiveStage({
           }
           className={`${
             isVideoPanelCollapsed ? "hidden" : "flex"
-          } shrink-0 flex-col gap-2.5 min-w-0 min-h-0 h-full ${
-            isVideoDockHorizontal
-              ? "w-full overflow-hidden"
-              : "max-h-[calc(100vh-8rem)] overflow-hidden"
+          } shrink-0 flex-col gap-2.5 min-w-0 min-h-0 h-full overflow-hidden ${
+            isVideoDockHorizontal ? "w-full" : ""
           }`}
         >
           <div

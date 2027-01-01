@@ -2778,6 +2778,7 @@ function SmartBoardConsoleInner({
       extractedFullText = await extractTextFromPdf(file);
     }
     setPdfTextContext(extractedFullText);
+    setActiveTool("pan");
   };
 
   const handleClearPdf = () => {
@@ -4171,6 +4172,7 @@ function SmartBoardConsoleInner({
         const updUrl = msg.fileUrl || msg.pdfUrl;
         const updVer = Number(msg.version || 0);
         const updName = msg.fileName || "Ders Dosyası";
+        setActiveTool("pan");
         scheduleRemoteBoardFileLoad(
           updUrl,
           updName,

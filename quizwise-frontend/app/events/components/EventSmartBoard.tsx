@@ -178,7 +178,7 @@ export default function EventSmartBoard({
   }, [isBoardFullscreen]);
 
   // Araç & Yetki Durumları
-  const [activeTool, setActiveTool] = useState<BoardTool>("pen");
+  const [activeTool, setActiveTool] = useState<BoardTool>("pan");
   const [penColor, setPenColor] = useState<string>("#ef4444");
   const [zoom, setZoom] = useState<number>(100);
   const [isMagnifierActive, setIsMagnifierActive] = useState<boolean>(false);
@@ -729,6 +729,7 @@ export default function EventSmartBoard({
           };
           setPdfFilename(incomingName);
           setCurrentPage(incomingPage);
+          setActiveTool("pan");
           strokesByPageRef.current = {};
           setActiveRemotePdfUrl(nextUrl);
           onNotifyRef.current?.(
@@ -885,6 +886,8 @@ export default function EventSmartBoard({
       lastLoadedBoardPdfUrlRef.current = uploadedUrl;
       setPdfFilename(file.name);
       setCurrentPage(1);
+      setActiveTool("pan");
+      setIsMagnifierActive(false);
       strokesByPageRef.current = {};
       textsByPageRef.current = {};
       const resolvedSheet = await renderUniversalFileBuffer(
