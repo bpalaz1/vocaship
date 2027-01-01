@@ -140,7 +140,7 @@ function EventTableRow({
   );
   const ratingVal = Number(event.host_rating || 0);
   const hostDisplayName =
-    event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü");
+    event.host_name || event.host_username || t("events_default_host", "Organizatör");
   const detailHref = `/events/${encodeURIComponent(event.invite_slug || event.id)}`;
 
   const handleToggleCalendar = async (e: React.MouseEvent) => {

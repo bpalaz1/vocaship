@@ -3253,7 +3253,7 @@ export default function EventRoomPage() {
                   <span className={`inline-flex items-center gap-1 font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>
                     <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
                     <span>
-                      {event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü")} • ★{" "}
+                      {event.host_name || event.host_username || t("events_default_host", "Organizatör")} • ★{" "}
                       {Number(event.host_rating || 0).toFixed(1)}
                     </span>
                   </span>

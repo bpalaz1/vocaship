@@ -1070,7 +1070,8 @@ def get_my_managed_events(
         reverse=True,
     )
 
-    host_info = fetch_host_summary(db, clean_uid)
+    read_db = get_write_db() or db
+    host_info = fetch_host_summary(read_db, clean_uid)
     ev_ids = [str(ev.get("id") or "").strip() for ev in active_rows]
     bulk_stats = fetch_bulk_event_attendee_stats(db, ev_ids)
     host_map_for_ratings = {eid: str(ev.get("host_id") or "").strip() for eid, ev in zip(ev_ids, active_rows)}
@@ -1098,8 +1099,9 @@ def get_my_managed_events(
             "topic_tag": topic_v,
             "topic_tags": tags_v,
             "host": host_info,
-            "host_name": host_info.get("full_name") or str(ev.get("host_name") or "").strip(),
-            "host_username": host_info.get("username") or "",
+            "host_name": host_info.get("full_name") or None,
+            "host_avatar_url": host_info.get("avatar_url") or None,
+            "host_username": host_info.get("username") or None,
             "host_rating": host_info.get("avg_host_rating", 0.0),
             "host_rating_count": int(host_info.get("host_rating_count") or 0),
             "host_badge": str(host_info.get("host_badge") or "new"),

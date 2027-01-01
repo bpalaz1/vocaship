@@ -146,7 +146,14 @@ export function normalizeEventItem(raw: any): EventItem {
       const candidate = String(
         raw?.host_name || hostObj?.full_name || hostObj?.username || ""
       ).trim();
-      if (!candidate || candidate === "VocaShip Organizatörü") return "";
+      if (
+        !candidate ||
+        candidate === "VocaShip Organizatörü" ||
+        candidate === "VocaShip Organizer" ||
+        candidate === "VocaShip Host"
+      ) {
+        return "";
+      }
       return candidate;
     })(),
     host_initials: String(raw?.host_initials || hostObj?.initials || "").trim(),

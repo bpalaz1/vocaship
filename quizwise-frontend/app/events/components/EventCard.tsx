@@ -347,8 +347,117 @@ export default function EventCard({
           : "bg-[#f8fafc] border-slate-300 hover:border-indigo-400 text-slate-900 shadow-sm hover:shadow-md"
       }`}
     >
-      {/* Üst Rozetler: Kulüp Türü + CEFR + Hedef Dil + Canlı */}
+      {/* 1. Üst Kurucu Satırı + 2. Rozetler + 3. Başlık & Açıklama + 4. Tarih/Saat */}
       <div className="space-y-2.5">
+        {(() => {
+          const resolvedHostName = (
+            event.host_name ||
+            event.host_username ||
+            (isEventHost
+              ? userProfile?.full_name ||
+                userProfile?.username ||
+                (userProfile?.email ? userProfile.email.split("@")[0] : "")
+              : "") ||
+            t("events_default_host", "Organizatör")
+          ).trim();
+          const hostParts = resolvedHostName.split(/\s+/).filter(Boolean);
+          const resolvedInitials = event.host_initials
+            ? event.host_initials.slice(0, 2).toUpperCase()
+            : hostParts.length >= 2
+            ? `${hostParts[0][0]}${hostParts[1][0]}`.toUpperCase()
+            : resolvedHostName.slice(0, 2).toUpperCase();
+          const resolvedAvatarUrl =
+            !hostAvatarError
+              ? event.host_avatar_url || (isEventHost ? userProfile?.avatar_url : null) || null
+              : null;
+
+          return (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div
+                  className={`w-7 h-7 rounded-full overflow-hidden shrink-0 border flex items-center justify-center text-[10px] font-semibold uppercase ${
+                    isDark
+                      ? "bg-slate-800 border-slate-700 text-indigo-300"
+                      : "bg-indigo-100 border-indigo-200 text-indigo-700"
+                  }`}
+                >
+                  {resolvedAvatarUrl ? (
+                    <img
+                      src={resolvedAvatarUrl}
+                      alt={resolvedHostName}
+                      className="w-full h-full object-cover"
+                      onError={() => setHostAvatarError(true)}
+                    />
+                  ) : (
+                    resolvedInitials
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    {resolvedHostName}
+                  </span>
+                  <span className="text-slate-400 dark:text-slate-600 text-[10px] shrink-0">•</span>
+                  {hostBadge === "super" ? (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300 shrink-0 whitespace-nowrap">
+                      <span>{t("events_super_host_chip", "🏆 Süper")}</span>
+                      <span className="font-mono">{ratingVal.toFixed(1)}</span>
+                    </span>
+                  ) : hostBadge === "new" ? (
+                    <span className="text-[10px] font-medium text-indigo-600 dark:text-indigo-300 shrink-0 whitespace-nowrap">
+                      {t("events_new_host_badge", "✨ Yeni Ev Sahibi")}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-mono font-medium text-amber-700 dark:text-amber-300 shrink-0 whitespace-nowrap">
+                      <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500 shrink-0" />
+                      <span>{ratingVal.toFixed(1)}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* SAĞ ÜST AYRI FAVORİ YILDIZ / TİK BUTONU (Başkalarının aktif kulüpleri için) */}
+              {!isClosed && !isEventHost && (
+                <button
+                  type="button"
+                  disabled={addingCalendar}
+                  onClick={(e) => void handleToggleCalendar(e)}
+                  aria-pressed={addedToCalendar}
+                  aria-label={
+                    addedToCalendar
+                      ? t("event_fav_added", "Favoride • Takvimde")
+                      : t("event_fav_add", "Favoriye & Takvime Ekle")
+                  }
+                  title={
+                    addedToCalendar
+                      ? t("event_fav_added", "Favoride ve Takvimde")
+                      : t("event_fav_add", "Favoriye ve Takvime Ekle")
+                  }
+                  className={`inline-flex items-center justify-center gap-0.5 h-7 px-2 rounded-full border transition-all cursor-pointer active:scale-95 disabled:opacity-60 shrink-0 ${
+                    addedToCalendar
+                      ? isDark
+                        ? "bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
+                        : "bg-amber-100 border-amber-400 text-amber-800 shadow-xs"
+                      : isDark
+                      ? "bg-slate-950/75 hover:bg-amber-500/15 border-slate-700 hover:border-amber-400/60 text-slate-400 hover:text-amber-300"
+                      : "bg-white hover:bg-amber-50 border-slate-300 hover:border-amber-400 text-slate-500 hover:text-amber-700"
+                  }`}
+                >
+                  {addingCalendar ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : addedToCalendar ? (
+                    <>
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </>
+                  ) : (
+                    <Star className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+          );
+        })()}
+
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex flex-wrap items-center gap-1">
             <span
@@ -458,46 +567,6 @@ export default function EventCard({
                 </span>
               </span>
             ) : null}
-
-            {/* SAĞ ÜST AYRI FAVORİ YILDIZ / TİK BUTONU (Başkalarının aktif kulüpleri için) */}
-            {!isClosed && !isEventHost && (
-              <button
-                type="button"
-                disabled={addingCalendar}
-                onClick={(e) => void handleToggleCalendar(e)}
-                aria-pressed={addedToCalendar}
-                aria-label={
-                  addedToCalendar
-                    ? t("event_fav_added", "Favoride • Takvimde")
-                    : t("event_fav_add", "Favoriye & Takvime Ekle")
-                }
-                title={
-                  addedToCalendar
-                    ? t("event_fav_added", "Favoride ve Takvimde")
-                    : t("event_fav_add", "Favoriye ve Takvime Ekle")
-                }
-                className={`inline-flex items-center justify-center gap-0.5 h-7 px-2 rounded-full border transition-all cursor-pointer active:scale-95 disabled:opacity-60 shrink-0 ${
-                  addedToCalendar
-                    ? isDark
-                      ? "bg-amber-500/20 border-amber-400 text-amber-300 shadow-sm shadow-amber-500/20"
-                      : "bg-amber-100 border-amber-400 text-amber-800 shadow-xs"
-                    : isDark
-                    ? "bg-slate-950/75 hover:bg-amber-500/15 border-slate-700 hover:border-amber-400/60 text-slate-400 hover:text-amber-300"
-                    : "bg-white hover:bg-amber-50 border-slate-300 hover:border-amber-400 text-slate-500 hover:text-amber-700"
-                }`}
-              >
-                {addingCalendar ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : addedToCalendar ? (
-                  <>
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    <Check className="w-3 h-3 stroke-[3]" />
-                  </>
-                ) : (
-                  <Star className="w-3.5 h-3.5" />
-                )}
-              </button>
-            )}
           </div>
         </div>
 
@@ -561,86 +630,8 @@ export default function EventCard({
         )}
       </div>
 
-      {/* Orta: Organizatör + Doluluk Çubuğu + Fiyat */}
+      {/* Orta: Doluluk Çubuğu + Fiyat */}
       <div className="space-y-3 pt-1">
-        {/* Organizatör & Puan */}
-        {(() => {
-          const resolvedHostName = (
-            event.host_name ||
-            event.host_username ||
-            (isEventHost
-              ? userProfile?.full_name ||
-                userProfile?.username ||
-                (userProfile?.email ? userProfile.email.split("@")[0] : "")
-              : "") ||
-            t("events_default_host", "Kulüp Sahibi")
-          ).trim();
-          const hostParts = resolvedHostName.split(/\s+/).filter(Boolean);
-          const resolvedInitials = event.host_initials
-            ? event.host_initials.slice(0, 2).toUpperCase()
-            : hostParts.length >= 2
-            ? `${hostParts[0][0]}${hostParts[1][0]}`.toUpperCase()
-            : resolvedHostName.slice(0, 2).toUpperCase();
-
-          const resolvedAvatarUrl =
-            !hostAvatarError
-              ? event.host_avatar_url || (isEventHost ? userProfile?.avatar_url : null) || null
-              : null;
-
-          return (
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`w-8 h-8 rounded-full overflow-hidden shrink-0 border flex items-center justify-center text-[11px] font-semibold uppercase ${
-                  isDark
-                    ? "bg-slate-800 border-slate-700 text-indigo-300"
-                    : "bg-indigo-100 border-indigo-200 text-indigo-700"
-                }`}
-              >
-                {resolvedAvatarUrl ? (
-                  <img
-                    src={resolvedAvatarUrl}
-                    alt={resolvedHostName}
-                    className="w-full h-full object-cover"
-                    onError={() => setHostAvatarError(true)}
-                  />
-                ) : (
-                  resolvedInitials
-                )}
-              </div>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="text-sm font-semibold text-slate-900 dark:text-white leading-tight line-clamp-1">
-                  {resolvedHostName}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  {hostBadge === "super" ? (
-                    <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
-                      <span>{t("events_super_host_chip", "🏆 Süper")}</span>
-                      <span className="font-mono">{ratingVal.toFixed(1)}</span>
-                    </span>
-                  ) : hostBadge === "new" ? (
-                    <span className="inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-300">
-                      <span>{t("events_new_host_badge", "✨ Yeni Ev Sahibi")}</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 font-mono font-medium text-amber-700 dark:text-amber-300">
-                      <Star className="w-3 h-3 fill-amber-500 text-amber-500 shrink-0" />
-                      <span>
-                        {ratingVal.toFixed(1)} ({ratingCount})
-                      </span>
-                    </span>
-                  )}
-                  {Number(event.host_completed_events_count || 0) > 0 && (
-                    <span className="whitespace-nowrap">
-                      • {Number(event.host_completed_events_count)}{" "}
-                      {t("events_hosted_count", "Oturum Yönetti")}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
         {/* Doluluk İlerleme Çubuğu */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-[11px]">

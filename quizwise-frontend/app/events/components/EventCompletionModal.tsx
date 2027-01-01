@@ -334,7 +334,7 @@ export default function EventCompletionModal({
                   <span>{t("ev_done_rate_host", "Organizatörü Değerlendir")}</span>
                 </h3>
                 <span className={`text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                  {event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü")}
+                  {event.host_name || event.host_username || t("events_default_host", "Organizatör")}
                 </span>
               </div>
 
