@@ -590,6 +590,9 @@ export interface UniversalFileStageContentProps {
   onWordHtmlChange?: (html: string) => void;
   onPptxTextChange?: (slideIndex: number, textIndex: number, value: string) => void;
   pptxFallbackNotice?: boolean;
+  hasConvertedPdf?: boolean;
+  pptxViewMode?: "original" | "editable";
+  onSwitchPptxViewMode?: (mode: "original" | "editable") => void;
   onContentLoaded?: () => void;
 }
 
@@ -616,6 +619,9 @@ export function UniversalFileStageContent({
   onWordHtmlChange,
   onPptxTextChange,
   pptxFallbackNotice = false,
+  hasConvertedPdf = false,
+  pptxViewMode = "editable",
+  onSwitchPptxViewMode,
   onContentLoaded,
 }: UniversalFileStageContentProps) {
   if (fileType === "image" && imageUrl) {
@@ -885,7 +891,41 @@ export function UniversalFileStageContent({
               </span>
             )}
           </div>
-          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+          <div className="ml-auto flex items-center gap-1.5 shrink-0 flex-wrap">
+            {fileType === "ppt" && canEditDoc && onSwitchPptxViewMode && (
+              <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 border border-slate-300 shrink-0">
+                <button
+                  type="button"
+                  disabled={!hasConvertedPdf}
+                  onClick={() => onSwitchPptxViewMode("original")}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition whitespace-nowrap ${
+                    hasConvertedPdf && pptxViewMode === "original"
+                      ? "bg-indigo-600 text-white cursor-pointer"
+                      : !hasConvertedPdf
+                      ? "text-slate-400 opacity-60 cursor-not-allowed"
+                      : "text-slate-700 hover:bg-white cursor-pointer"
+                  }`}
+                  title={
+                    hasConvertedPdf
+                      ? "Orijinal Görünüm (PDF)"
+                      : "Sunucu PDF dönüştürücüsü hazır değil, dosyayı PDF olarak yükleyebilirsiniz"
+                  }
+                >
+                  Orijinal Görünüm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchPptxViewMode("editable")}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
+                    pptxViewMode === "editable" || !hasConvertedPdf
+                      ? "bg-emerald-600 text-white"
+                      : "text-slate-700 hover:bg-white"
+                  }`}
+                >
+                  Metni Düzenle
+                </button>
+              </div>
+            )}
             {onToggleDocEditMode && canEditDoc && (
               <button
                 type="button"

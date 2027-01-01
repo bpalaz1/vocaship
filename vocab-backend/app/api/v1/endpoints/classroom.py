@@ -1540,6 +1540,7 @@ def _empty_board_state() -> Dict[str, Any]:
         "savedDocEdits": None,
         "originalUrl": None,
         "convertedPdfUrl": None,
+        "conversionError": None,
         "pptxViewMode": "original",
     }
 
@@ -1549,17 +1550,25 @@ def _board_converted_pdf_path(class_id: str) -> str:
     return os.path.join(_BOARD_PDF_DIR, f"converted_{safe_cid}.pdf")
 
 
-def _convert_pptx_to_pdf(input_path: str, class_id: str) -> Optional[str]:
-    """LibreOffice (soffice) mevcutsa .ppt/.pptx dosyasını başsız modda PDF'e dönüştürür."""
+def _convert_pptx_to_pdf(input_path: str, class_id: str) -> tuple[Optional[str], Optional[str]]:
+    """LibreOffice (soffice) mevcutsa .ppt/.pptx dosyasını PDF'e dönüştürür; (path, error) döner."""
+    import logging
     import shutil
     import subprocess
 
+    logger = logging.getLogger(__name__)
     soffice_bin = shutil.which("soffice") or shutil.which("libreoffice")
-    if not soffice_bin or not input_path or not os.path.exists(input_path):
-        return None
+    if not soffice_bin:
+        err = "LibreOffice (soffice) sunucuda kurulu değil."
+        logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
+        return None, err
+    if not input_path or not os.path.exists(input_path):
+        err = f"Girdi dosyası bulunamadı: {input_path}"
+        logger.warning("[PPTX->PDF] %s", err)
+        return None, err
     try:
         os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
-        subprocess.run(
+        proc = subprocess.run(
             [
                 soffice_bin,
                 "--headless",
@@ -1569,21 +1578,30 @@ def _convert_pptx_to_pdf(input_path: str, class_id: str) -> Optional[str]:
                 _BOARD_PDF_DIR,
                 input_path,
             ],
-            check=True,
+            check=False,
             timeout=60,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
         )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()[:300]
+            err = f"LibreOffice dönüşüm hatası: {detail}"
+            logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
+            return None, err
         stem, _ = os.path.splitext(os.path.basename(input_path))
         generated_pdf = os.path.join(_BOARD_PDF_DIR, f"{stem}.pdf")
         target_pdf = _board_converted_pdf_path(class_id)
         if os.path.exists(generated_pdf) and os.path.getsize(generated_pdf) > 0:
             if os.path.abspath(generated_pdf) != os.path.abspath(target_pdf):
                 shutil.move(generated_pdf, target_pdf)
-            return target_pdf
-    except Exception:
-        return None
-    return None
+            return target_pdf, None
+        err = "LibreOffice çıktısı oluşturulamadı veya boş PDF üretildi."
+        logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
+        return None, err
+    except Exception as exc:
+        err = f"PPTX->PDF dönüşüm istisnası: {exc}"
+        logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
+        return None, err
 
 
 def _board_doc_edits_path(class_id: str) -> str:
@@ -1767,12 +1785,14 @@ async def upload_board_file(
 
     served_url = f"/api/v1/classroom/classes/{norm_cid}/board-file?v={version}"
     converted_pdf_url: Optional[str] = None
+    conversion_error: Optional[str] = None
     pptx_view_mode = prev_state.get("pptxViewMode") or "original"
 
     if ext in (".ppt", ".pptx"):
-        converted_path = _convert_pptx_to_pdf(file_path, class_id)
+        converted_path, conversion_error = _convert_pptx_to_pdf(file_path, class_id)
         if converted_path and os.path.exists(converted_path):
             converted_pdf_url = f"/api/v1/classroom/classes/{norm_cid}/board-file?converted=1&v={version}"
+            conversion_error = None
             if not is_save_overwrite:
                 pptx_view_mode = "original"
         else:
@@ -1801,6 +1821,7 @@ async def upload_board_file(
         "fileUrl": served_url,
         "originalUrl": served_url,
         "convertedPdfUrl": converted_pdf_url,
+        "conversionError": conversion_error,
         "pptxViewMode": pptx_view_mode,
         "storage_url": storage_url,
         "strokes": prev_state.get("strokes", {}) if is_save_overwrite else {},

@@ -5609,7 +5609,7 @@ function SmartBoardConsoleInner({
                         title={
                           pptxConvertedPdfUrl
                             ? "Orijinal Görünüm (PDF)"
-                            : "Sunucuda PDF dönüştürücü bulunamadı"
+                            : "Sunucu PDF dönüştürücüsü hazır değil, dosyayı PDF olarak yükleyebilirsiniz"
                         }
                       >
                         Orijinal Görünüm
@@ -6944,6 +6944,9 @@ function SmartBoardConsoleInner({
                               onWordHtmlChange={handleWordHtmlChange}
                               onPptxTextChange={handlePptxTextChange}
                               pptxFallbackNotice={pptxFallbackNotice}
+                              hasConvertedPdf={Boolean(pptxConvertedPdfUrl)}
+                              pptxViewMode={pptxViewMode}
+                              onSwitchPptxViewMode={handleSwitchPptxViewMode}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -7013,6 +7016,9 @@ function SmartBoardConsoleInner({
                               onWordHtmlChange={handleWordHtmlChange}
                               onPptxTextChange={handlePptxTextChange}
                               pptxFallbackNotice={pptxFallbackNotice}
+                              hasConvertedPdf={Boolean(pptxConvertedPdfUrl)}
+                              pptxViewMode={pptxViewMode}
+                              onSwitchPptxViewMode={handleSwitchPptxViewMode}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -7074,6 +7080,9 @@ function SmartBoardConsoleInner({
                             onWordHtmlChange={handleWordHtmlChange}
                             onPptxTextChange={handlePptxTextChange}
                             pptxFallbackNotice={pptxFallbackNotice}
+                            hasConvertedPdf={Boolean(pptxConvertedPdfUrl)}
+                            pptxViewMode={pptxViewMode}
+                            onSwitchPptxViewMode={handleSwitchPptxViewMode}
                             onContentLoaded={syncCanvasSize}
                           />
                         ) : pdfPageImages.length > 0 ? (
