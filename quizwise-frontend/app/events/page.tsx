@@ -28,7 +28,6 @@ import {
   List,
   ChevronLeft,
   ChevronRight,
-  User,
   Users,
   MessageSquareText,
 } from "lucide-react";
@@ -94,6 +93,7 @@ interface ManagedClubCardProps {
   timeZone: string;
   currentUserId?: string;
   currentUserName?: string;
+  currentUserAvatarUrl?: string | null;
   isCopied: boolean;
   isCancelling: boolean;
   onCopyInvite: (ev: EventItem) => void;
@@ -108,6 +108,7 @@ function ManagedClubCard({
   timeZone,
   currentUserId,
   currentUserName,
+  currentUserAvatarUrl,
   isCopied,
   isCancelling,
   onCopyInvite,
@@ -117,6 +118,7 @@ function ManagedClubCard({
   const isDraft = ev.visibility_status === "draft_invite_only";
   const isLive = isEventTrulyLive(ev);
   const [showAgenda, setShowAgenda] = useState(false);
+  const [hostAvatarError, setHostAvatarError] = useState(false);
   const speakerCount = Number(ev.speaker_count || 0);
   const maxParticipants = Number(ev.max_participants || 12);
   const listenerCount = Number(ev.listener_count || 0);
@@ -364,28 +366,62 @@ function ManagedClubCard({
           )}
         </div>
 
-        <div
-          className={`flex flex-wrap items-center gap-1.5 text-xs font-medium min-w-0 ${
-            isDark ? "text-slate-300" : "text-slate-700"
-          }`}
-        >
-          <User className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
-          <span className="truncate">
-            {t("events_col_host", "Organizatör")}:{" "}
-            {ev.host_name ||
-              ev.host_username ||
-              (currentUserId &&
-              ev.host_id?.toLowerCase() === currentUserId.toLowerCase() &&
-              currentUserName
-                ? currentUserName
-                : t("events_default_host", "Kulüp Sahibi"))}
-          </span>
-          <span className={`text-[10px] whitespace-nowrap ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-            {Number(ev.host_completed_events_count || 0) > 0
-              ? `• ${Number(ev.host_completed_events_count)} ${t("events_hosted_count", "Oturum Yönetti")}`
-              : `• ${t("events_new_host", "Yeni Organizatör")}`}
-          </span>
-        </div>
+        {(() => {
+          const isSelfManaged = Boolean(
+            !currentUserId ||
+              !ev.host_id ||
+              ev.host_id.toLowerCase() === currentUserId.toLowerCase()
+          );
+          const resolvedHostName = (
+            ev.host_name ||
+            ev.host_username ||
+            (isSelfManaged ? currentUserName : "") ||
+            t("events_default_host", "Organizatör")
+          ).trim();
+          const nameParts = resolvedHostName.split(/\s+/).filter(Boolean);
+          const hostInitials = ev.host_initials
+            ? ev.host_initials.slice(0, 2).toUpperCase()
+            : nameParts.length >= 2
+            ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
+            : resolvedHostName.slice(0, 2).toUpperCase();
+          const resolvedAvatarUrl = !hostAvatarError
+            ? ev.host_avatar_url || (isSelfManaged ? currentUserAvatarUrl : null) || null
+            : null;
+          const hostedCount = Number(ev.host_completed_events_count || 0);
+
+          return (
+            <div className="flex items-center gap-2 min-w-0">
+              <div
+                className={`w-7 h-7 rounded-full overflow-hidden shrink-0 border flex items-center justify-center text-[10px] font-semibold uppercase ${
+                  isDark
+                    ? "bg-slate-800 border-slate-700 text-indigo-300"
+                    : "bg-indigo-100 border-indigo-200 text-indigo-700"
+                }`}
+              >
+                {resolvedAvatarUrl ? (
+                  <img
+                    src={resolvedAvatarUrl}
+                    alt={resolvedHostName}
+                    className="w-full h-full object-cover"
+                    onError={() => setHostAvatarError(true)}
+                  />
+                ) : (
+                  hostInitials
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-xs">
+                <span className="font-semibold text-slate-900 dark:text-white truncate">
+                  {resolvedHostName}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {hostedCount > 0
+                    ? `• ${hostedCount} ${t("events_hosted_count", "Oturum Yönetti")}`
+                    : `• ${t("events_new_host_badge", "✨ Yeni Ev Sahibi")}`}
+                </span>
+              </div>
+            </div>
+          );
+        })()}
 
         {Array.isArray(ev.discussion_prompts) && ev.discussion_prompts.length > 0 && (
           <div className="space-y-1.5 pt-0.5">
@@ -1731,6 +1767,7 @@ export default function EventsDiscoverPage() {
                       (userProfile?.email ? userProfile.email.split("@")[0] : "") ||
                       ""
                     }
+                    currentUserAvatarUrl={userProfile?.avatar_url || null}
                     isCopied={copiedManagedId === ev.id}
                     isCancelling={cancellingId === ev.id}
                     onCopyInvite={(item) => void handleCopyManagedInvite(item)}
