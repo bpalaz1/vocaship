@@ -675,6 +675,7 @@ export function UniversalFileStageContent({
   onPptxTextChange,
   onContentLoaded,
 }: UniversalFileStageContentProps) {
+  const { t } = useLanguage();
   if (fileType === "image" && imageUrl) {
     return (
       <div className="w-full bg-slate-950 flex items-center justify-center">
@@ -715,7 +716,11 @@ export function UniversalFileStageContent({
                 }`}
               >
                 <Pencil className="w-3 h-3" />
-                <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
+                <span>
+                  {isDocEditMode
+                    ? t("board_doc_edit_on", "Düzenle (Açık)")
+                    : t("board_doc_edit_draw", "Düzenle / Çiz")}
+                </span>
               </button>
             )}
             {onSaveDoc && canEditDoc && (
@@ -726,7 +731,11 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
               >
                 {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                <span>{isSavingDoc ? "Kaydediliyor..." : "Kaydet"}</span>
+                <span>
+                  {isSavingDoc
+                    ? t("board_doc_saving", "Kaydediliyor...")
+                    : t("board_doc_save", "Kaydet")}
+                </span>
               </button>
             )}
             {onExportDoc && (
@@ -736,13 +745,13 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               >
                 <Download className="w-3 h-3" />
-                <span>İndir</span>
+                <span>{t("board_doc_download", "İndir")}</span>
               </button>
             )}
           </div>
         </div>
         <WordEditableBody
-          wordHtml={wordHtml || "<p>Doküman yükleniyor...</p>"}
+          wordHtml={wordHtml || `<p>${t("board_doc_loading", "Doküman yükleniyor...")}</p>`}
           editable={isEditable}
           onChange={onWordHtmlChange}
         />
@@ -824,7 +833,11 @@ export function UniversalFileStageContent({
                 }`}
               >
                 <Pencil className="w-3 h-3" />
-                <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
+                <span>
+                  {isDocEditMode
+                    ? t("board_doc_edit_on", "Düzenle (Açık)")
+                    : t("board_doc_edit_draw", "Düzenle / Çiz")}
+                </span>
               </button>
             )}
             {onSaveDoc && canEditDoc && (
@@ -835,7 +848,11 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
               >
                 {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                <span>{isSavingDoc ? "Kaydediliyor..." : "Kaydet"}</span>
+                <span>
+                  {isSavingDoc
+                    ? t("board_doc_saving", "Kaydediliyor...")
+                    : t("board_doc_save", "Kaydet")}
+                </span>
               </button>
             )}
             {onExportDoc && (
@@ -845,7 +862,7 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               >
                 <Download className="w-3 h-3" />
-                <span>İndir</span>
+                <span>{t("board_doc_download", "İndir")}</span>
               </button>
             )}
           </div>
@@ -905,7 +922,9 @@ export function UniversalFileStageContent({
           <div
             className="p-4 overflow-hidden text-[12px] leading-[1.4] [&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1.5 [&_td]:text-slate-800 [&_td]:break-words [&_td]:align-top [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_th]:break-words [&_tr:nth-child(even)]:bg-slate-50/60"
             dangerouslySetInnerHTML={{
-              __html: activeHtml || "<p class='text-slate-500 p-4'>Çalışma sayfası boş.</p>",
+              __html:
+                activeHtml ||
+                `<p class='text-slate-500 p-4'>${t("board_doc_sheet_empty", "Çalışma sayfası boş.")}</p>`,
             }}
           />
         )}
@@ -949,7 +968,11 @@ export function UniversalFileStageContent({
                 }`}
               >
                 <Pencil className="w-3 h-3" />
-                <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
+                <span>
+                  {isDocEditMode
+                    ? t("board_doc_edit_on", "Düzenle (Açık)")
+                    : t("board_doc_edit_draw", "Düzenle / Çiz")}
+                </span>
               </button>
             )}
             {onSaveDoc && canEditDoc && (
@@ -960,7 +983,11 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
               >
                 {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                <span>{isSavingDoc ? "Kaydediliyor..." : "Kaydet"}</span>
+                <span>
+                  {isSavingDoc
+                    ? t("board_doc_saving", "Kaydediliyor...")
+                    : t("board_doc_save", "Kaydet")}
+                </span>
               </button>
             )}
             {onExportDoc && (
@@ -970,11 +997,14 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
               >
                 <Download className="w-3 h-3" />
-                <span>İndir</span>
+                <span>{t("board_doc_download", "İndir")}</span>
               </button>
             )}
             <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-mono font-bold shrink-0">
-              Slayt {safeIdx + 1} / {Math.max(1, pptSlides.length)}
+              {t("board_doc_slide_counter", "Slayt {current} / {total}", {
+                current: String(safeIdx + 1),
+                total: String(Math.max(1, pptSlides.length)),
+              })}
             </span>
           </div>
         </div>
@@ -1023,7 +1053,7 @@ export function UniversalFileStageContent({
         </div>
 
         <div className="flex items-center justify-between text-[12px] font-mono text-slate-400 pt-[8px] border-t border-slate-200/70 shrink-0">
-          <span>POWERPOINT SUNUM SAHNESİ • 960×540</span>
+          <span>{t("board_doc_ppt_stage_label", "POWERPOINT SUNUM SAHNESİ • 960×540")}</span>
           <span>{safeIdx + 1}</span>
         </div>
       </div>
@@ -1033,7 +1063,7 @@ export function UniversalFileStageContent({
   return (
     <div className="w-full p-8 text-center text-slate-500 flex items-center justify-center gap-2">
       <ImageIcon className="w-4 h-4" />
-      <span>Dosya hazırlanıyor...</span>
+      <span>{t("board_doc_preparing", "Dosya hazırlanıyor...")}</span>
     </div>
   );
 }

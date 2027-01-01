@@ -5101,12 +5101,12 @@ function SmartBoardConsoleInner({
 
       if (metaRes.ok || fileSaved) {
         appliedDocEditsStampRef.current = updatedAt;
-        showDocSaveToast("Kaydedildi");
+        showDocSaveToast(t("board_doc_saved", "Kaydedildi"));
       } else {
-        showDocSaveToast("Kaydedilemedi");
+        showDocSaveToast(t("board_doc_save_failed", "Kaydedilemedi"));
       }
     } catch {
-      showDocSaveToast("Kaydedilemedi");
+      showDocSaveToast(t("board_doc_save_failed", "Kaydedilemedi"));
     } finally {
       setIsSavingDoc(false);
     }
@@ -5198,7 +5198,7 @@ function SmartBoardConsoleInner({
         pdfFileName || "presentation.pptx",
         lastPptxBufferRef.current,
         pptSlidesRef.current
-      ).catch(() => showDocSaveToast("İndirilemedi"));
+      ).catch(() => showDocSaveToast(t("board_doc_download_failed", "İndirilemedi")));
     }
   }, [activeFileType, pdfFileName, excelSheets, wordHtml, showDocSaveToast]);
 
