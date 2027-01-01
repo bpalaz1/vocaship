@@ -475,15 +475,100 @@ async def extract_from_text(payload: AssignmentExtractRequest, request: Request)
 # 3. ÖDEV BAĞLAMA VE ÖĞRENCİ ERİŞİMİ
 # =========================================================================
 
+def _verify_class_teacher_ownership(class_id_or_code: str, current_user: Dict[str, Any], db: Optional[Client] = None) -> None:
+    """Ödev oluşturma/güncelleme/silme işlemlerini yalnızca sınıfın eğitmenine sınırlar."""
+    clean_ref = str(class_id_or_code or "").strip()
+    user_id = str((current_user or {}).get("id") or "").strip().lower()
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Yalnızca sınıfın eğitmeni ödev oluşturabilir.",
+        )
+
+    teacher_id: Optional[str] = None
+    if db and clean_ref:
+        for col in ("id", "code", "invite_slug"):
+            try:
+                res = db.table("classes").select("id, teacher_id").eq(col, clean_ref).limit(1).execute()
+                rows = getattr(res, "data", None) or []
+                if rows:
+                    teacher_id = str(rows[0].get("teacher_id") or "").strip().lower()
+                    break
+            except Exception:
+                continue
+
+    if teacher_id is None and clean_ref:
+        norm_ref = clean_ref.replace("-", "").upper()
+        match = next(
+            (
+                c
+                for c in classroom_service.IN_MEMORY_CLASSES
+                if str(c.get("id") or "").strip() == clean_ref
+                or str(c.get("code") or "").replace("-", "").upper() == norm_ref
+            ),
+            None,
+        )
+        if match and match.get("teacher_id"):
+            teacher_id = str(match.get("teacher_id") or "").strip().lower()
+
+    if teacher_id is None or teacher_id != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Yalnızca sınıfın eğitmeni ödev oluşturabilir.",
+        )
+
+
+def _get_auth_current_user(request: Request) -> Dict[str, Any]:
+    from app.api.v1.endpoints.auth import get_current_user
+    return get_current_user(request)
+
+
 @router.post("/assignments", response_model=AssignmentResponse, status_code=status.HTTP_201_CREATED)
-def create_assignment(payload: AssignmentCreateRequest, db: Client = Depends(get_db)):
+def create_assignment(
+    payload: AssignmentCreateRequest,
+    current_user: Dict[str, Any] = Depends(_get_auth_current_user),
+    db: Client = Depends(get_db),
+):
     """
-    Sınıfa ödev bağlar.
+    Sınıfa ödev bağlar (yalnızca ilgili sınıfın eğitmeni).
     """
     if not payload.title.strip():
         raise HTTPException(status_code=400, detail="Ödev başlığı zorunludur.")
+    _verify_class_teacher_ownership(payload.classroom_id, current_user, db=db)
     assign = classroom_service.create_assignment(payload.model_dump(), db=db)
     return assign
+
+
+@router.delete("/assignments/{assignment_id}", status_code=status.HTTP_200_OK)
+def delete_assignment(
+    assignment_id: str,
+    current_user: Dict[str, Any] = Depends(_get_auth_current_user),
+    db: Client = Depends(get_db),
+):
+    """Ödevi siler (yalnızca ilgili sınıfın eğitmeni)."""
+    clean_aid = str(assignment_id or "").strip()
+    class_ref: Optional[str] = None
+    if db and clean_aid:
+        for tbl in ("assignments", "class_assignments"):
+            try:
+                res = db.table(tbl).select("id, class_id, classroom_id").eq("id", clean_aid).limit(1).execute()
+                rows = getattr(res, "data", None) or []
+                if rows:
+                    class_ref = str(rows[0].get("class_id") or rows[0].get("classroom_id") or "").strip() or None
+                    if class_ref:
+                        break
+            except Exception:
+                continue
+    if not class_ref:
+        raise HTTPException(status_code=404, detail="Ödev bulunamadı.")
+    _verify_class_teacher_ownership(class_ref, current_user, db=db)
+    if db:
+        for tbl in ("assignments", "class_assignments"):
+            try:
+                db.table(tbl).delete().eq("id", clean_aid).execute()
+            except Exception:
+                pass
+    return {"status": "deleted", "id": clean_aid}
 
 @router.get("/assignments/{code}")
 def get_assignments_by_code(code: str, student_id: Optional[str] = None, db: Client = Depends(get_db)):

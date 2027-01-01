@@ -703,15 +703,30 @@ function ClassroomContent() {
     }
   };
 
-  // 4. Yeni Ödev Ekleme
+  // 4. Yeni Ödev Ekleme (Yalnızca sınıfın eğitmeni)
+  const isAssignmentModalTeacher = Boolean(
+    assignmentModalClass &&
+      (assignmentModalClass.user_role === "teacher" ||
+        (user?.id &&
+          assignmentModalClass.teacher_id &&
+          String(assignmentModalClass.teacher_id).toLowerCase() ===
+            String(user.id).toLowerCase()))
+  );
+
   const handleAddAssignment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAssignmentModalTeacher) return;
     if (!newAssignmentTitle.trim()) return;
     setAssignments((prev) => [
       { id: `as-${Date.now()}`, title: newAssignmentTitle.trim(), dueDate: "Haftaya Pazartesi" },
       ...prev,
     ]);
     setNewAssignmentTitle("");
+  };
+
+  const handleDeleteAssignment = (id: string) => {
+    if (!isAssignmentModalTeacher) return;
+    setAssignments((prev) => prev.filter((a) => a.id !== id));
   };
 
   // Birleşik Zaman Tüneli Seansları (Upcoming vs Completed)
@@ -1349,60 +1364,82 @@ function ClassroomContent() {
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setAssignmentModalClass(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200"
         >
           <div
             onMouseDown={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 p-6 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200"
+            className="w-full max-w-lg rounded-3xl bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-800 p-6 sm:p-7 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center space-x-2">
-                <ClipboardList className="w-5 h-5 text-amber-400" />
+                <ClipboardList className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
                 <div>
-                  <h3 className="text-base font-bold text-white">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
                     {t("cls_assign_hdr", "{name} • Ödevler", { name: assignmentModalClass.name })}
                   </h3>
-                  <span className="text-[11px] text-slate-400">
-                    {t("cls_assign_sub", "Öğrenciler için ödev oluştur ve takip et")}
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                    {isAssignmentModalTeacher
+                      ? t("cls_assign_sub", "Öğrenciler için ödev oluştur ve takip et")
+                      : t("cls_assign_sub_student", "Eğitmen tarafından atanan ödevler")}
                   </span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setAssignmentModalClass(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white transition cursor-pointer"
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition cursor-pointer"
+                aria-label={t("close", "Kapat")}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Yeni Ödev Ekle */}
-            <form onSubmit={handleAddAssignment} className="flex gap-2">
-              <input
-                type="text"
-                value={newAssignmentTitle}
-                onChange={(e) => setNewAssignmentTitle(e.target.value)}
-                placeholder={t("cls_assign_ph", "Yeni ödev başlığı...")}
-                className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-              />
-              <button
-                type="submit"
-                disabled={!newAssignmentTitle.trim()}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold text-xs transition cursor-pointer shrink-0"
-              >
-                {t("cls_assign_btn", "+ Ata")}
-              </button>
-            </form>
+            {/* Yeni Ödev Ekle (Yalnızca eğitmen görebilir) */}
+            {isAssignmentModalTeacher && (
+              <form onSubmit={handleAddAssignment} className="flex gap-2">
+                <input
+                  type="text"
+                  value={newAssignmentTitle}
+                  onChange={(e) => setNewAssignmentTitle(e.target.value)}
+                  placeholder={t("cls_assign_ph", "Yeni ödev başlığı...")}
+                  className="flex-1 bg-white border border-slate-300 text-slate-900 placeholder:text-slate-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-400 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-indigo-500"
+                />
+                <button
+                  type="submit"
+                  disabled={!newAssignmentTitle.trim()}
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold text-xs transition cursor-pointer shrink-0"
+                >
+                  {t("cls_assign_btn", "+ Ata")}
+                </button>
+              </form>
+            )}
 
             {/* Ödev Listesi */}
             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
               {assignments.map((as) => (
                 <div
                   key={as.id}
-                  className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between text-xs"
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-100 flex items-center justify-between gap-2 text-xs"
                 >
-                  <span className="font-semibold text-slate-200">{as.title}</span>
-                  <span className="text-[11px] text-amber-400 font-mono">{as.dueDate}</span>
+                  <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    {as.title}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] text-amber-700 font-semibold dark:text-amber-400 font-mono">
+                      {as.dueDate}
+                    </span>
+                    {isAssignmentModalTeacher && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAssignment(as.id)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-500/15 transition cursor-pointer"
+                        aria-label={t("delete", "Sil")}
+                        title={t("delete", "Sil")}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -1410,7 +1447,7 @@ function ClassroomContent() {
             <button
               type="button"
               onClick={() => setAssignmentModalClass(null)}
-              className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-bold transition cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
             >
               {t("close", "Kapat")}
             </button>
