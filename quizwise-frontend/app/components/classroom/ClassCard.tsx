@@ -48,10 +48,13 @@ export interface ClassroomItem {
   attended_sessions?: number;
   missed_sessions?: number;
   expired_sessions?: number;
+  overdue_sessions?: number;
   active_sessions?: number;
   next_session_at?: string | null;
   next_session_status?: string | null;
   is_overdue?: boolean;
+  is_live?: boolean;
+  is_archived?: boolean;
   is_fully_completed?: boolean;
   archive_status?: "completed" | "expired" | string | null;
   user_role?: "teacher" | "student" | string;

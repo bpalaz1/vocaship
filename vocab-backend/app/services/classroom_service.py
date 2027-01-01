@@ -720,17 +720,43 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
                 elif s_status in ("completed", "expired") or (s_status == "scheduled" and s_is_past):
                     missed_sessions += 1
 
-        active_session_rows = [
-            s for s in sessions_list
-            if str(s.get("status") or "scheduled").lower() in ("scheduled", "live")
-        ]
+        # Gerçek aktif / gecikmiş (overdue) / canlı oturum ayrımı
+        live_session_rows: List[Dict[str, Any]] = []
+        upcoming_scheduled_rows: List[Dict[str, Any]] = []
+        overdue_session_rows: List[Dict[str, Any]] = []
+        for s in sessions_list:
+            s_status = str(s.get("status") or "scheduled").strip().lower()
+            if s_status == "live":
+                live_session_rows.append(s)
+            elif s_status == "scheduled":
+                s_dt = _parse_iso_utc(s.get("scheduled_at") or s.get("session_date_utc"))
+                s_dur = max(1, int(s.get("duration_minutes") or c.get("duration_minutes") or 60))
+                if s_dt and (s_dt + timedelta(minutes=s_dur)) <= now_utc:
+                    overdue_session_rows.append(s)
+                else:
+                    upcoming_scheduled_rows.append(s)
+
+        active_session_rows = live_session_rows + upcoming_scheduled_rows
         active_sessions = len(active_session_rows)
+        overdue_sessions = len(overdue_session_rows)
+        is_live = len(live_session_rows) > 0
+
+        is_archived_class = (
+            c.get("is_archived") is True
+            or str(c.get("status") or "").strip().lower() == "archived"
+        )
+        is_fully_completed = bool(
+            is_archived_class
+            or (total_sessions > 0 and completed_sessions >= total_sessions)
+            or (total_sessions > 0 and attended_sessions >= total_sessions and active_sessions == 0 and not is_live)
+            or (total_sessions > 0 and active_sessions == 0 and overdue_sessions == 0)
+        )
 
         # Yaklaşan en yakın aktif oturum (live öncelikli, ardından tarihsel en yakın)
         next_session_at: Optional[str] = None
         next_session_status: Optional[str] = None
         is_overdue = False
-        if active_session_rows:
+        if not is_fully_completed and active_session_rows:
             active_session_rows.sort(
                 key=lambda s: (
                     0 if str(s.get("status") or "").lower() == "live" else 1,
@@ -740,25 +766,18 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
             nearest_session = active_session_rows[0]
             next_session_at = nearest_session.get("session_date_utc") or nearest_session.get("scheduled_at")
             next_session_status = str(nearest_session.get("status") or "scheduled").lower()
+        elif not is_fully_completed and overdue_session_rows:
+            overdue_session_rows.sort(
+                key=lambda s: str(s.get("session_date_utc") or s.get("scheduled_at") or "9999-12-31T23:59:59Z")
+            )
+            nearest_overdue = overdue_session_rows[0]
+            next_session_at = nearest_overdue.get("session_date_utc") or nearest_overdue.get("scheduled_at")
+            next_session_status = "scheduled"
+            is_overdue = True
 
-            scheduled_rows = [
-                s for s in active_session_rows
-                if str(s.get("status") or "scheduled").lower() == "scheduled"
-            ]
-            if next_session_status == "scheduled" and scheduled_rows:
-                nearest_sched = scheduled_rows[0]
-                sched_dt = _parse_iso_utc(
-                    nearest_sched.get("scheduled_at") or nearest_sched.get("session_date_utc")
-                )
-                sched_dur = max(1, int(nearest_sched.get("duration_minutes") or c.get("duration_minutes") or 60))
-                if sched_dt and (sched_dt + timedelta(minutes=sched_dur)) < now_utc:
-                    is_overdue = True
-
-        is_archived_class = str(c.get("status") or "").strip().lower() == "archived"
-        is_fully_completed = bool(is_archived_class or (total_sessions > 0 and active_sessions == 0))
         archive_status: Optional[str] = None
         if is_fully_completed:
-            archive_status = "completed" if attended_sessions > 0 else "expired"
+            archive_status = "completed" if (attended_sessions > 0 or completed_sessions > 0) else "expired"
         user_role = "teacher" if is_teacher else "student"
 
         pricing = _resolve_class_pricing(c)
@@ -786,10 +805,13 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
             "attended_sessions": attended_sessions,
             "missed_sessions": missed_sessions,
             "expired_sessions": expired_sessions,
+            "overdue_sessions": overdue_sessions,
             "active_sessions": active_sessions,
             "next_session_at": next_session_at,
             "next_session_status": next_session_status,
             "is_overdue": is_overdue,
+            "is_live": is_live,
+            "is_archived": is_archived_class,
             "is_fully_completed": is_fully_completed,
             "archive_status": archive_status,
             "user_role": user_role,

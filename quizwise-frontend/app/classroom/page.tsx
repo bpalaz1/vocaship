@@ -274,13 +274,22 @@ function ClassroomContent() {
           attended_sessions: Number(rc.attended_sessions ?? rc.completed_sessions ?? 0),
           missed_sessions: Number(rc.missed_sessions ?? rc.expired_sessions ?? 0),
           expired_sessions: Number(rc.expired_sessions ?? 0),
+          overdue_sessions: Number(rc.overdue_sessions ?? 0),
           active_sessions: Number(rc.active_sessions ?? 0),
           next_session_at: rc.next_session_at ?? null,
           next_session_status: rc.next_session_status ?? null,
           is_overdue: Boolean(rc.is_overdue),
+          is_live: Boolean(rc.is_live),
+          is_archived: Boolean(rc.is_archived),
           is_fully_completed:
+            Boolean(rc.is_archived) ||
             Boolean(rc.is_fully_completed) ||
-            (Number(rc.total_sessions ?? 0) > 0 && Number(rc.active_sessions ?? 0) === 0),
+            (Number(rc.total_sessions ?? 0) > 0 &&
+              Number(rc.completed_sessions ?? 0) >= Number(rc.total_sessions ?? 0)) ||
+            (Number(rc.total_sessions ?? 0) > 0 &&
+              Number(rc.active_sessions ?? 0) === 0 &&
+              !rc.next_session_at &&
+              !rc.is_live),
           archive_status: rc.archive_status ?? null,
           user_role:
             rc.user_role ||
@@ -746,16 +755,22 @@ function ClassroomContent() {
     );
   });
 
-  const activeClasses = classrooms.filter(
-    (cls) =>
-      !cls.is_fully_completed &&
-      !(Number(cls.total_sessions || 0) > 0 && Number(cls.active_sessions || 0) === 0)
-  );
-  const completedClasses = classrooms.filter(
-    (cls) =>
+  const isClassCompleted = (cls: ClassroomItem) => {
+    const total = Number(cls.total_sessions ?? 0);
+    const completed = Number(cls.completed_sessions ?? 0);
+    const attended = Number(cls.attended_sessions ?? 0);
+    const active = Number(cls.active_sessions ?? 0);
+    return (
+      Boolean(cls.is_archived) ||
       Boolean(cls.is_fully_completed) ||
-      (Number(cls.total_sessions || 0) > 0 && Number(cls.active_sessions || 0) === 0)
-  );
+      (total > 0 && completed >= total) ||
+      (total > 0 && attended >= total && active === 0 && !cls.is_live) ||
+      (total > 0 && active === 0 && !cls.next_session_at && !cls.is_live)
+    );
+  };
+
+  const activeClasses = classrooms.filter((cls) => !isClassCompleted(cls));
+  const completedClasses = classrooms.filter(isClassCompleted);
 
   const upcomingSessions = filteredCombined.filter(
     (s) => s.status !== "completed" && s.status !== "expired"
