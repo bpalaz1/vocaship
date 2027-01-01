@@ -39,6 +39,9 @@ import {
   Check,
   X,
   Camera,
+  GripVertical,
+  Upload,
+  PenTool,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
@@ -204,6 +207,16 @@ export default function EventSmartBoard({
   const [viewportWidth, setViewportWidth] = useState<number>(CANVAS_W);
 
   // Viewport & Stage referansları (gerçek zoom boyutlandırma ve kaydırma için)
+  const boardRootRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(null);
+  const [isToolbarCollapsed, setIsToolbarCollapsed] = useState<boolean>(false);
+  const [isColorPopoverOpen, setIsColorPopoverOpen] = useState<boolean>(false);
+  const toolbarDragRef = useRef<{
+    active: boolean;
+    offsetX: number;
+    offsetY: number;
+  }>({ active: false, offsetX: 0, offsetY: 0 });
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const docScrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -1277,364 +1290,465 @@ export default function EventSmartBoard({
     });
   };
 
+  const handleToolbarDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    const root = boardRootRef.current;
+    const bar = toolbarRef.current;
+    if (!root || !bar) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    const rootRect = root.getBoundingClientRect();
+    const barRect = bar.getBoundingClientRect();
+    toolbarDragRef.current = {
+      active: true,
+      offsetX: e.clientX - barRect.left,
+      offsetY: e.clientY - barRect.top,
+    };
+    if (!toolbarPos) {
+      setToolbarPos({
+        x: Math.max(8, barRect.left - rootRect.left),
+        y: Math.max(8, barRect.top - rootRect.top),
+      });
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handleToolbarDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!toolbarDragRef.current.active) return;
+    const root = boardRootRef.current;
+    const bar = toolbarRef.current;
+    if (!root || !bar) return;
+    const rootRect = root.getBoundingClientRect();
+    const barRect = bar.getBoundingClientRect();
+    const maxX = Math.max(8, rootRect.width - barRect.width - 8);
+    const maxY = Math.max(8, rootRect.height - barRect.height - 8);
+    const nextX = Math.max(8, Math.min(maxX, e.clientX - rootRect.left - toolbarDragRef.current.offsetX));
+    const nextY = Math.max(8, Math.min(maxY, e.clientY - rootRect.top - toolbarDragRef.current.offsetY));
+    setToolbarPos({ x: Math.round(nextX), y: Math.round(nextY) });
+  };
+
+  const handleToolbarDragEnd = () => {
+    toolbarDragRef.current.active = false;
+  };
+
   return (
     <div
+      ref={boardRootRef}
       className={
         isBoardFullscreen
           ? "fixed inset-0 z-50 bg-slate-950 flex flex-col h-full min-h-0 overflow-hidden"
-          : `rounded-3xl border shadow-2xl overflow-hidden flex flex-col h-full min-h-0 ${
+          : `relative rounded-3xl border shadow-2xl overflow-hidden flex flex-col h-full min-h-0 ${
               isDark
                 ? "bg-slate-900/95 border-indigo-500/35"
                 : "bg-white border-indigo-300 shadow-md"
             }`
       }
     >
-      {/* TEK SATIRLIK KOMPAKT TAHTA ARAÇ ÇUBUĞU */}
+      {/* Gizli Evrensel Dosya Input */}
+      {isHost && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={BOARD_FILE_ACCEPT}
+          onChange={(e) => void handleFileUpload(e)}
+          className="hidden"
+        />
+      )}
+
+      {/* SOL DİKEY HAREKETLİ & DARALTILABİLİR YÜZEN ARAÇ ÇUBUĞU */}
       <div
-        className={`relative z-20 flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 px-2 py-1.5 border-b shrink-0 overflow-x-auto no-scrollbar ${
-          isDark || isBoardFullscreen
-            ? "bg-slate-950/95 border-slate-800"
-            : "bg-slate-100 border-slate-300"
-        }`}
+        ref={toolbarRef}
+        style={
+          toolbarPos
+            ? { left: `${toolbarPos.x}px`, top: `${toolbarPos.y}px` }
+            : { left: "12px", top: "16px" }
+        }
+        className="absolute z-30 select-none"
       >
-        <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 shrink-0">
-          {/* Organizatör için Evrensel Dosya (PDF, PPT, Word, Excel) Yükleme */}
-          {isHost && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={BOARD_FILE_ACCEPT}
-                onChange={(e) => void handleFileUpload(e)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={uploadingPdf}
-                onClick={() => fileInputRef.current?.click()}
-                title={t("ev_board_upload_file", "Dosya Yükle")}
-                className="px-2 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
-              >
-                {uploadingPdf ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <FileUp className="w-3.5 h-3.5" />
-                )}
-                <span>{t("ev_board_upload_file", "Dosya Yükle")}</span>
-              </button>
-            </>
-          )}
-
-          {/* Çizim Araçları (Host veya İzinli Katılımcı) */}
-          {canDraw ? (
-            <>
-              <div
-                className={`flex items-center p-0.5 rounded-xl border ${
-                  isDark || isBoardFullscreen
-                    ? "bg-slate-900 border-slate-800"
-                    : "bg-white border-slate-300"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTool("pan");
-                    setIsMagnifierActive(false);
-                  }}
-                  title={t("ev_board_tool_pan", "El Aracı / Dokümanı Kaydır (Pan)")}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
-                    activeTool === "pan"
-                      ? "bg-sky-600 text-white shadow-sm shadow-sky-600/30"
-                      : isDark || isBoardFullscreen
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <Hand className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">{t("ev_board_tool_pan_short", "El")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool("pen")}
-                  title={t("ev_board_tool_pen", "Kalem")}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
-                    activeTool === "pen"
-                      ? "bg-indigo-600 text-white"
-                      : isDark || isBoardFullscreen
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">{t("ev_board_tool_pen", "Kalem")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool("highlighter")}
-                  title={t("ev_board_tool_highlighter", "Fosforlu")}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
-                    activeTool === "highlighter"
-                      ? "bg-amber-500 text-slate-950"
-                      : isDark || isBoardFullscreen
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <Highlighter className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">{t("ev_board_tool_highlighter", "Fosforlu")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool("eraser")}
-                  title={t("ev_board_tool_eraser", "Silgi")}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
-                    activeTool === "eraser"
-                      ? "bg-slate-700 text-white"
-                      : isDark || isBoardFullscreen
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <Eraser className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">{t("ev_board_tool_eraser", "Silgi")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool("text")}
-                  title={t("ev_board_tool_text", "Metin")}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
-                    activeTool === "text"
-                      ? "bg-emerald-600 text-white"
-                      : isDark || isBoardFullscreen
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <Type className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">{t("ev_board_tool_text", "Metin")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTool("laser")}
-                  title={t("ev_board_tool_laser", "Lazer")}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
-                    activeTool === "laser"
-                      ? "bg-rose-600 text-white"
-                      : isDark || isBoardFullscreen
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">{t("ev_board_tool_laser", "Lazer")}</span>
-                </button>
-              </div>
-
-              {/* Renk Paleti */}
-              <div className="flex items-center gap-1 px-1">
-                {PEN_COLORS.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    onClick={() => setPenColor(hex)}
-                    style={{ backgroundColor: hex }}
-                    className={`w-3.5 h-3.5 rounded-full border transition cursor-pointer ${
-                      penColor === hex
-                        ? "border-white scale-125 ring-2 ring-indigo-400/60"
-                        : "border-slate-500 opacity-80 hover:opacity-100"
-                    }`}
-                    aria-label={hex}
-                  />
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleClearCanvas}
-                title={t("ev_board_clear", "Temizle")}
-                className={`p-1.5 rounded-xl border transition cursor-pointer ${
-                  isDark || isBoardFullscreen
-                    ? "bg-slate-900 hover:bg-rose-950/60 border-slate-800 text-slate-400 hover:text-rose-300"
-                    : "bg-white hover:bg-rose-50 border-slate-300 text-slate-600 hover:text-rose-600"
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </>
-          ) : (
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-semibold ${
+        <div
+          className={`flex flex-col items-center gap-1 p-1.5 rounded-2xl border shadow-2xl backdrop-blur-md transition-colors ${
+            isDark || isBoardFullscreen
+              ? "bg-slate-950/90 border-slate-700/80 text-slate-200"
+              : "bg-white/95 border-slate-300 text-slate-800"
+          }`}
+        >
+          {/* Üst Sürükleme Tutamacı + Daralt/Genişlet */}
+          <div
+            onPointerDown={handleToolbarDragStart}
+            onPointerMove={handleToolbarDragMove}
+            onPointerUp={handleToolbarDragEnd}
+            onPointerCancel={handleToolbarDragEnd}
+            className="w-full flex items-center justify-center gap-0.5 cursor-grab active:cursor-grabbing py-0.5"
+            title={t("ev_board_drag_toolbar", "Araç çubuğunu sürükle")}
+          >
+            <GripVertical className="w-3.5 h-3.5 text-slate-400" />
+            <button
+              type="button"
+              onClick={() => {
+                setIsToolbarCollapsed((prev) => !prev);
+                setIsColorPopoverOpen(false);
+              }}
+              title={
+                isToolbarCollapsed
+                  ? t("ev_board_expand_toolbar", "Araç çubuğunu aç")
+                  : t("ev_board_collapse_toolbar", "Araç çubuğunu daralt")
+              }
+              className={`p-0.5 rounded-md transition cursor-pointer ${
                 isDark || isBoardFullscreen
-                  ? "bg-slate-900 border-slate-800 text-slate-400"
-                  : "bg-white border-slate-300 text-slate-600"
+                  ? "text-slate-400 hover:text-white hover:bg-slate-800"
+                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-200"
               }`}
             >
-              <Lock className="w-3 h-3" />
-              <span>{t("ev_board_readonly", "İzleme Modu")}</span>
-            </span>
-          )}
-        </div>
-
-        {/* SAĞ: ZOOM, ORTAK ÇİZİM, EKRAN PAYLAŞIMI & TAM EKRAN */}
-        <div className="flex flex-wrap xl:flex-nowrap items-center gap-1 shrink-0">
-          {/* Zoom Kontrolleri */}
-          <div
-            className={`flex items-center gap-0.5 px-1 py-0.5 rounded-xl border text-[11px] font-mono shrink-0 ${
-              isDark || isBoardFullscreen
-                ? "bg-slate-900 border-slate-800 text-slate-300"
-                : "bg-white border-slate-300 text-slate-700"
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(75, z - 25))}
-              className="p-0.5 hover:text-indigo-500 cursor-pointer"
-              title="-25%"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom(100)}
-              className="px-1 hover:text-indigo-400 cursor-pointer"
-              title="100%"
-            >
-              {zoom}%
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(250, z + 25))}
-              className="p-0.5 hover:text-indigo-500 cursor-pointer"
-              title="+25%"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
+              {isToolbarCollapsed ? (
+                <ChevronRight className="w-3 h-3" />
+              ) : (
+                <ChevronLeft className="w-3 h-3" />
+              )}
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleSnapshot}
-            title="Snapshot (PNG)"
-            className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer shrink-0 ${
-              isDark || isBoardFullscreen
-                ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
-                : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
-            }`}
-          >
-            <Camera className="w-3.5 h-3.5" />
-          </button>
+          {!isToolbarCollapsed && (
+            <div className="flex flex-col items-center gap-1 pt-0.5 border-t border-slate-700/40 w-full">
+              {/* 1. Upload File */}
+              {isHost && (
+                <button
+                  type="button"
+                  disabled={uploadingPdf}
+                  onClick={() => fileInputRef.current?.click()}
+                  title={t("ev_board_upload_file", "Dosya Yükle")}
+                  className="w-8 h-8 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-sm transition cursor-pointer disabled:opacity-60"
+                >
+                  {uploadingPdf ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4" />
+                  )}
+                </button>
+              )}
 
-          {/* 2x Akıllı Büyüteç Anahtarı */}
-          <button
-            type="button"
-            onClick={() => setIsMagnifierActive((prev) => !prev)}
-            title="🔍 2x"
-            className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer shrink-0 ${
-              isMagnifierActive
-                ? "bg-indigo-600 border-indigo-400 text-white shadow-md shadow-indigo-600/30"
-                : isDark || isBoardFullscreen
-                ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
-                : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
-            }`}
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span className="font-mono text-[10px]">2x</span>
-          </button>
+              {canDraw ? (
+                <>
+                  {/* 2. Hand / Pan */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTool("pan");
+                      setIsMagnifierActive(false);
+                      setIsColorPopoverOpen(false);
+                    }}
+                    title={t("ev_board_tool_pan", "El Aracı / Dokümanı Kaydır (Pan)")}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                      activeTool === "pan"
+                        ? "bg-sky-600 text-white shadow-sm shadow-sky-600/30"
+                        : isDark || isBoardFullscreen
+                        ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    <Hand className="w-4 h-4" />
+                  </button>
 
-          {isHost && (
-            <>
-              <button
-                type="button"
-                onClick={handleToggleParticipantDraw}
-                title={
-                  allowParticipantDraw
-                    ? t("ev_board_collab_on", "Ortak Çizim")
-                    : t("ev_board_collab_off", "Çizim İzni")
-                }
-                className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  allowParticipantDraw
-                    ? isDark || isBoardFullscreen
-                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                      : "bg-emerald-100 border-emerald-400 text-emerald-900"
-                    : isDark || isBoardFullscreen
-                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
-                    : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
-                }`}
-              >
-                {allowParticipantDraw ? (
-                  <>
-                    <Unlock className="w-3.5 h-3.5" />
-                    <span className="hidden 2xl:inline">{t("ev_board_collab_on", "Ortak Çizim")}</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5" />
-                    <span className="hidden 2xl:inline">{t("ev_board_collab_off", "Çizim İzni")}</span>
-                  </>
-                )}
-              </button>
+                  {/* 3. Pen */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTool("pen");
+                      setIsColorPopoverOpen(false);
+                    }}
+                    title={t("ev_board_tool_pen", "Kalem")}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                      activeTool === "pen"
+                        ? "bg-indigo-600 text-white shadow-sm"
+                        : isDark || isBoardFullscreen
+                        ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    <PenTool className="w-4 h-4" />
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => void handleToggleScreenShare()}
-                title={
-                  isScreenShareEnabled
-                    ? t("ev_board_screen_stop", "Durdur")
-                    : t("ev_board_screen_share", "Ekran")
-                }
-                className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  isScreenShareEnabled
-                    ? "bg-rose-600 border-rose-500 text-white"
-                    : isDark || isBoardFullscreen
-                    ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200"
-                    : "bg-white hover:bg-slate-100 border-slate-300 text-slate-800"
-                }`}
-              >
-                {isScreenShareEnabled ? (
-                  <>
-                    <MonitorOff className="w-3.5 h-3.5" />
-                    <span className="hidden 2xl:inline">{t("ev_board_screen_stop", "Durdur")}</span>
-                  </>
-                ) : (
-                  <>
-                    <MonitorUp className="w-3.5 h-3.5 text-cyan-500" />
-                    <span className="hidden 2xl:inline">{t("ev_board_screen_share", "Ekran")}</span>
-                  </>
-                )}
-              </button>
-            </>
+                  {/* 4. Highlighter */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTool("highlighter");
+                      setIsColorPopoverOpen(false);
+                    }}
+                    title={t("ev_board_tool_highlighter", "Fosforlu")}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                      activeTool === "highlighter"
+                        ? "bg-amber-500 text-slate-950 shadow-sm"
+                        : isDark || isBoardFullscreen
+                        ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    <Highlighter className="w-4 h-4" />
+                  </button>
+
+                  {/* 5. Eraser */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTool("eraser");
+                      setIsColorPopoverOpen(false);
+                    }}
+                    title={t("ev_board_tool_eraser", "Silgi")}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                      activeTool === "eraser"
+                        ? "bg-slate-700 text-white shadow-sm"
+                        : isDark || isBoardFullscreen
+                        ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    <Eraser className="w-4 h-4" />
+                  </button>
+
+                  {/* 6. Text */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTool("text");
+                      setIsColorPopoverOpen(false);
+                    }}
+                    title={t("ev_board_tool_text", "Metin")}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                      activeTool === "text"
+                        ? "bg-emerald-600 text-white shadow-sm"
+                        : isDark || isBoardFullscreen
+                        ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    <Type className="w-4 h-4" />
+                  </button>
+
+                  {/* 7. Laser */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTool("laser");
+                      setIsColorPopoverOpen(false);
+                    }}
+                    title={t("ev_board_tool_laser", "Lazer")}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                      activeTool === "laser"
+                        ? "bg-rose-600 text-white shadow-sm"
+                        : isDark || isBoardFullscreen
+                        ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                        : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4" />
+                  </button>
+
+                  {/* 8. Renk Paleti (Sağa açılır pop-over) */}
+                  <div className="relative flex items-center justify-center w-8 h-8">
+                    <button
+                      type="button"
+                      onClick={() => setIsColorPopoverOpen((prev) => !prev)}
+                      title={t("ev_board_color_palette", "Renk Seç")}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center border cursor-pointer transition ${
+                        isColorPopoverOpen
+                          ? "border-indigo-400 ring-2 ring-indigo-500/40"
+                          : "border-slate-500/60 hover:border-white"
+                      }`}
+                    >
+                      <span
+                        className="w-4 h-4 rounded-full border border-white/60"
+                        style={{ backgroundColor: penColor }}
+                      />
+                    </button>
+
+                    {isColorPopoverOpen && (
+                      <div
+                        className={`absolute left-10 top-1/2 -translate-y-1/2 z-40 flex items-center gap-1.5 px-2 py-1.5 rounded-xl border shadow-2xl backdrop-blur-md ${
+                          isDark || isBoardFullscreen
+                            ? "bg-slate-950/95 border-slate-700"
+                            : "bg-white/95 border-slate-300"
+                        }`}
+                      >
+                        {PEN_COLORS.map((hex) => (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() => {
+                              setPenColor(hex);
+                              setIsColorPopoverOpen(false);
+                            }}
+                            style={{ backgroundColor: hex }}
+                            className={`w-5 h-5 rounded-full border transition cursor-pointer shrink-0 ${
+                              penColor === hex
+                                ? "border-white scale-110 ring-2 ring-indigo-400/70"
+                                : "border-slate-500 opacity-85 hover:opacity-100"
+                            }`}
+                            aria-label={hex}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 9. Clear */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleClearCanvas();
+                      setIsColorPopoverOpen(false);
+                    }}
+                    title={t("ev_board_clear", "Temizle")}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer ${
+                      isDark || isBoardFullscreen
+                        ? "text-slate-400 hover:bg-rose-950/60 hover:text-rose-300"
+                        : "text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+                    }`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              ) : (
+                <div
+                  title={t("ev_board_readonly", "İzleme Modu")}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                    isDark || isBoardFullscreen ? "text-slate-400" : "text-slate-500"
+                  }`}
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                </div>
+              )}
+            </div>
           )}
+        </div>
+      </div>
 
-          {/* TAM EKRAN / KÜÇÜLT ANAHTARI */}
+      {/* SAĞ ALT KOMPAKT GÖRÜNÜM & PAYLAŞIM KAPSÜLÜ */}
+      <div
+        className={`absolute bottom-3 right-3 z-30 flex items-center gap-1 px-2 py-1 rounded-2xl border shadow-2xl backdrop-blur-md ${
+          isDark || isBoardFullscreen
+            ? "bg-slate-950/85 border-slate-700/80 text-slate-200"
+            : "bg-white/90 border-slate-300 text-slate-800"
+        }`}
+      >
+        {/* Zoom (- 100% +) */}
+        <div className="flex items-center gap-0.5 text-[11px] font-mono shrink-0">
           <button
             type="button"
-            onClick={() => setIsBoardFullscreen((prev) => !prev)}
-            title={
-              isBoardFullscreen
-                ? t("ev_board_exit_fullscreen", "Küçült")
-                : t("ev_board_fullscreen", "Tam Ekran")
-            }
-            className={`px-2 py-1 rounded-xl text-[11px] font-black border flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
-              isBoardFullscreen
-                ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-400 text-white shadow-md"
-                : isDark
-                ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-indigo-300"
-                : "bg-white hover:bg-indigo-50 border-indigo-300 text-indigo-700"
-            }`}
+            onClick={() => setZoom((z) => Math.max(75, z - 25))}
+            className="p-1 rounded-lg hover:bg-slate-800/50 hover:text-indigo-400 cursor-pointer"
+            title="-25%"
           >
-            {isBoardFullscreen ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t("ev_board_exit_fullscreen", "Küçült")}</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t("ev_board_fullscreen", "Tam Ekran")}</span>
-              </>
-            )}
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom(100)}
+            className="px-1 hover:text-indigo-400 cursor-pointer tabular-nums"
+            title="100%"
+          >
+            {zoom}%
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(250, z + 25))}
+            className="p-1 rounded-lg hover:bg-slate-800/50 hover:text-indigo-400 cursor-pointer"
+            title="+25%"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        <div className="w-px h-4 bg-slate-600/50 mx-0.5" />
+
+        <button
+          type="button"
+          onClick={handleSnapshot}
+          title="Snapshot (PNG)"
+          className="p-1.5 rounded-lg hover:bg-slate-800/50 hover:text-indigo-400 transition cursor-pointer shrink-0"
+        >
+          <Camera className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsMagnifierActive((prev) => !prev)}
+          title="🔍 2x"
+          className={`px-1.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-0.5 transition cursor-pointer shrink-0 ${
+            isMagnifierActive
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "hover:bg-slate-800/50 hover:text-indigo-400"
+          }`}
+        >
+          <Search className="w-3.5 h-3.5" />
+          <span className="font-mono">2x</span>
+        </button>
+
+        {isHost && (
+          <>
+            <button
+              type="button"
+              onClick={handleToggleParticipantDraw}
+              title={
+                allowParticipantDraw
+                  ? t("ev_board_collab_on", "Ortak Çizim")
+                  : t("ev_board_collab_off", "Çizim İzni")
+              }
+              className={`p-1.5 rounded-lg transition cursor-pointer shrink-0 ${
+                allowParticipantDraw
+                  ? "bg-emerald-500/25 text-emerald-400 border border-emerald-500/40"
+                  : "hover:bg-slate-800/50 hover:text-indigo-400"
+              }`}
+            >
+              {allowParticipantDraw ? (
+                <Unlock className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleToggleScreenShare()}
+              title={
+                isScreenShareEnabled
+                  ? t("ev_board_screen_stop", "Durdur")
+                  : t("ev_board_screen_share", "Ekran")
+              }
+              className={`p-1.5 rounded-lg transition cursor-pointer shrink-0 ${
+                isScreenShareEnabled
+                  ? "bg-rose-600 text-white"
+                  : "text-cyan-400 hover:bg-slate-800/50"
+              }`}
+            >
+              {isScreenShareEnabled ? (
+                <MonitorOff className="w-3.5 h-3.5" />
+              ) : (
+                <MonitorUp className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setIsBoardFullscreen((prev) => !prev)}
+          title={
+            isBoardFullscreen
+              ? t("ev_board_exit_fullscreen", "Küçült")
+              : t("ev_board_fullscreen", "Tam Ekran")
+          }
+          className={`p-1.5 rounded-lg transition cursor-pointer shrink-0 ${
+            isBoardFullscreen
+              ? "bg-indigo-600 text-white"
+              : "text-indigo-400 hover:bg-slate-800/50"
+          }`}
+        >
+          {isBoardFullscreen ? (
+            <Minimize2 className="w-3.5 h-3.5" />
+          ) : (
+            <Maximize2 className="w-3.5 h-3.5" />
+          )}
+        </button>
       </div>
 
       {/* ANA TAHTA SAHNESİ: EKRAN PAYLAŞIMI VEYA PDF + ŞEFFAF ÇİZİM TUVALİ */}
