@@ -42,6 +42,15 @@ import {
   GripVertical,
   Upload,
   PenTool,
+  Shapes,
+  Minus,
+  Circle,
+  Square,
+  ArrowUpRight,
+  Focus,
+  StickyNote,
+  EyeOff,
+  LayoutGrid,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
@@ -50,7 +59,21 @@ import LaserPointerOverlay, {
   type LaserPingItem,
   type LaserTrailPoint,
 } from "../../components/shared/LaserPointerOverlay";
-import SmartMagnifierLens from "../../components/shared/SmartMagnifierLens";
+import BoardInteractiveStageOverlay from "../../classroom/board/components/BoardInteractiveStageOverlay";
+import {
+  BoardBackgroundLayer,
+  BoardDiagramTemplateLayer,
+} from "../../classroom/board/components/BoardSvgTemplates";
+import {
+  type BoardBackgroundType,
+  type BoardTemplateType,
+  type SpotlightState,
+  type StickyNoteItem,
+  type ClozeMaskItem,
+  type PageStateMap,
+  DEFAULT_SPOTLIGHT_STATE,
+  getPageLayer,
+} from "../../classroom/board/components/boardToolsTypes";
 import {
   BOARD_FILE_ACCEPT,
   PPT_VIRTUAL_WIDTH,
@@ -87,10 +110,12 @@ export interface EventSmartBoardProps {
   onNotify?: (msg: string) => void;
 }
 
-type BoardTool = "pan" | "pen" | "highlighter" | "eraser" | "text" | "laser";
+type ShapeTool = "line" | "circle" | "rect" | "arrow";
+type BoardTool = "pan" | "pen" | "highlighter" | "eraser" | "text" | "laser" | ShapeTool;
+type ToolbarDrawer = "none" | "color" | "shapes" | "helpers" | "templates";
 
 interface BoardStroke {
-  tool: "pen" | "highlighter" | "eraser";
+  tool: "pen" | "highlighter" | "eraser" | ShapeTool;
   color: string;
   width: number;
   points: Array<{ x: number; y: number }>;
@@ -211,7 +236,19 @@ export default function EventSmartBoard({
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(null);
   const [isToolbarCollapsed, setIsToolbarCollapsed] = useState<boolean>(false);
-  const [isColorPopoverOpen, setIsColorPopoverOpen] = useState<boolean>(false);
+  const [openDrawer, setOpenDrawer] = useState<ToolbarDrawer>("none");
+  const isColorPopoverOpen = openDrawer === "color";
+  const setIsColorPopoverOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    setOpenDrawer((prev) => {
+      const target = typeof next === "function" ? next(prev === "color") : next;
+      return target ? "color" : prev === "color" ? "none" : prev;
+    });
+  };
+  const [boardBackground, setBoardBackground] = useState<BoardBackgroundType>("blank_light");
+  const [boardTemplate, setBoardTemplate] = useState<BoardTemplateType>("none");
+  const [spotlight, setSpotlight] = useState<SpotlightState>(DEFAULT_SPOTLIGHT_STATE);
+  const [pageStateMap, setPageStateMap] = useState<PageStateMap>({});
+  const [isClozeDrawMode, setIsClozeDrawMode] = useState<boolean>(false);
   const toolbarDragRef = useRef<{
     active: boolean;
     offsetX: number;
@@ -348,14 +385,44 @@ export default function EventSmartBoard({
       }
       ctx.beginPath();
       const first = s.points[0];
-      ctx.moveTo(first.x * canvas.width, first.y * canvas.height);
-      for (let i = 1; i < s.points.length; i++) {
-        ctx.lineTo(s.points[i].x * canvas.width, s.points[i].y * canvas.height);
+      const last = s.points[s.points.length - 1];
+      const x1 = first.x * canvas.width;
+      const y1 = first.y * canvas.height;
+      const x2 = last.x * canvas.width;
+      const y2 = last.y * canvas.height;
+      if (s.tool === "line") {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      } else if (s.tool === "rect") {
+        ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+      } else if (s.tool === "circle") {
+        const cx = (x1 + x2) / 2;
+        const cy = (y1 + y2) / 2;
+        const rx = Math.max(2, Math.abs(x2 - x1) / 2);
+        const ry = Math.max(2, Math.abs(y2 - y1) / 2);
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (s.tool === "arrow") {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const headLen = Math.max(12, s.width * 4);
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+        ctx.stroke();
+      } else {
+        ctx.moveTo(x1, y1);
+        for (let i = 1; i < s.points.length; i++) {
+          ctx.lineTo(s.points[i].x * canvas.width, s.points[i].y * canvas.height);
+        }
+        if (s.points.length === 1) {
+          ctx.lineTo(x1 + 0.5, y1 + 0.5);
+        }
+        ctx.stroke();
       }
-      if (s.points.length === 1) {
-        ctx.lineTo(first.x * canvas.width + 0.5, first.y * canvas.height + 0.5);
-      }
-      ctx.stroke();
       ctx.restore();
     }
 
@@ -793,9 +860,85 @@ export default function EventSmartBoard({
           const pg = Number(msg.pageNum || currentPageRef.current || 1);
           strokesByPageRef.current[pg] = [];
           textsByPageRef.current[pg] = [];
+          setPageStateMap((prev) => ({
+            ...prev,
+            [pg]: { stickyNotes: [], clozeMasks: [] },
+          }));
           if (pg === currentPageRef.current) {
             redrawCanvas(pg);
           }
+        } else if (msg.type === "EVENT_BOARD_SURFACE") {
+          if (msg.background) setBoardBackground(msg.background as BoardBackgroundType);
+          if (msg.template) setBoardTemplate(msg.template as BoardTemplateType);
+        } else if (msg.type === "EVENT_BOARD_SPOTLIGHT" && msg.spotlight) {
+          setSpotlight(msg.spotlight as SpotlightState);
+        } else if (msg.type === "EVENT_BOARD_STICKY_UPDATE" && msg.note) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const incoming = msg.note as StickyNoteItem;
+          setPageStateMap((prev) => {
+            const layer = getPageLayer(prev, pg);
+            const exists = layer.stickyNotes.some((n) => n.id === incoming.id);
+            const stickyNotes = exists
+              ? layer.stickyNotes.map((n) => (n.id === incoming.id ? incoming : n))
+              : [...layer.stickyNotes, incoming];
+            return { ...prev, [pg]: { ...layer, stickyNotes } };
+          });
+        } else if (msg.type === "EVENT_BOARD_STICKY_DELETE" && msg.id) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const delId = String(msg.id);
+          setPageStateMap((prev) => {
+            const layer = getPageLayer(prev, pg);
+            return {
+              ...prev,
+              [pg]: { ...layer, stickyNotes: layer.stickyNotes.filter((n) => n.id !== delId) },
+            };
+          });
+        } else if (msg.type === "EVENT_BOARD_CLOZE_ADD" && msg.mask) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const incoming = msg.mask as ClozeMaskItem;
+          setPageStateMap((prev) => {
+            const layer = getPageLayer(prev, pg);
+            if (layer.clozeMasks.some((m) => m.id === incoming.id)) return prev;
+            return { ...prev, [pg]: { ...layer, clozeMasks: [...layer.clozeMasks, incoming] } };
+          });
+        } else if (msg.type === "EVENT_BOARD_CLOZE_TOGGLE" && msg.id) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const tid = String(msg.id);
+          setPageStateMap((prev) => {
+            const layer = getPageLayer(prev, pg);
+            return {
+              ...prev,
+              [pg]: {
+                ...layer,
+                clozeMasks: layer.clozeMasks.map((m) =>
+                  m.id === tid ? { ...m, revealed: !m.revealed } : m
+                ),
+              },
+            };
+          });
+        } else if (msg.type === "EVENT_BOARD_CLOZE_MOVE" && msg.mask) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const incoming = msg.mask as ClozeMaskItem;
+          setPageStateMap((prev) => {
+            const layer = getPageLayer(prev, pg);
+            return {
+              ...prev,
+              [pg]: {
+                ...layer,
+                clozeMasks: layer.clozeMasks.map((m) => (m.id === incoming.id ? incoming : m)),
+              },
+            };
+          });
+        } else if (msg.type === "EVENT_BOARD_CLOZE_DELETE" && msg.id) {
+          const pg = Number(msg.pageNum || currentPageRef.current || 1);
+          const delId = String(msg.id);
+          setPageStateMap((prev) => {
+            const layer = getPageLayer(prev, pg);
+            return {
+              ...prev,
+              [pg]: { ...layer, clozeMasks: layer.clozeMasks.filter((m) => m.id !== delId) },
+            };
+          });
         } else if (msg.type === "EVENT_BOARD_TEXT" && msg.item) {
           const pg = Number(msg.pageNum || currentPageRef.current || 1);
           const list = textsByPageRef.current[pg] || [];
@@ -1077,8 +1220,115 @@ export default function EventSmartBoard({
     if (!canDraw) return;
     strokesByPageRef.current[currentPage] = [];
     textsByPageRef.current[currentPage] = [];
+    setPageStateMap((prev) => ({
+      ...prev,
+      [currentPage]: { stickyNotes: [], clozeMasks: [] },
+    }));
     redrawCanvas(currentPage);
     void publishBoardData({ type: "EVENT_BOARD_CLEAR", pageNum: currentPage });
+  };
+
+  const handleSetBoardBackground = (nextBg: BoardBackgroundType) => {
+    setBoardBackground(nextBg);
+    void publishBoardData({ type: "EVENT_BOARD_SURFACE", background: nextBg, template: boardTemplate });
+  };
+
+  const handleSetBoardTemplate = (nextTpl: BoardTemplateType) => {
+    setBoardTemplate(nextTpl);
+    void publishBoardData({ type: "EVENT_BOARD_SURFACE", background: boardBackground, template: nextTpl });
+  };
+
+  const handleSpotlightChange = (next: SpotlightState, reliable = false) => {
+    setSpotlight(next);
+    void publishBoardData({ type: "EVENT_BOARD_SPOTLIGHT", spotlight: next }, reliable);
+  };
+
+  const handleAddStickyNote = (color: StickyNoteItem["color"] = "yellow") => {
+    if (!canDraw) return;
+    const note: StickyNoteItem = {
+      id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      x: 0.14 + Math.random() * 0.25,
+      y: 0.14 + Math.random() * 0.25,
+      text: "",
+      color,
+    };
+    setPageStateMap((prev) => {
+      const layer = getPageLayer(prev, currentPage);
+      return { ...prev, [currentPage]: { ...layer, stickyNotes: [...layer.stickyNotes, note] } };
+    });
+    void publishBoardData({ type: "EVENT_BOARD_STICKY_UPDATE", pageNum: currentPage, note }, true);
+  };
+
+  const handleUpdateStickyNote = (note: StickyNoteItem, reliable = false) => {
+    setPageStateMap((prev) => {
+      const layer = getPageLayer(prev, currentPage);
+      return {
+        ...prev,
+        [currentPage]: {
+          ...layer,
+          stickyNotes: layer.stickyNotes.map((n) => (n.id === note.id ? note : n)),
+        },
+      };
+    });
+    void publishBoardData({ type: "EVENT_BOARD_STICKY_UPDATE", pageNum: currentPage, note }, reliable);
+  };
+
+  const handleDeleteStickyNote = (id: string) => {
+    setPageStateMap((prev) => {
+      const layer = getPageLayer(prev, currentPage);
+      return {
+        ...prev,
+        [currentPage]: { ...layer, stickyNotes: layer.stickyNotes.filter((n) => n.id !== id) },
+      };
+    });
+    void publishBoardData({ type: "EVENT_BOARD_STICKY_DELETE", pageNum: currentPage, id }, true);
+  };
+
+  const handleAddClozeMask = (mask: ClozeMaskItem) => {
+    setPageStateMap((prev) => {
+      const layer = getPageLayer(prev, currentPage);
+      return { ...prev, [currentPage]: { ...layer, clozeMasks: [...layer.clozeMasks, mask] } };
+    });
+    void publishBoardData({ type: "EVENT_BOARD_CLOZE_ADD", pageNum: currentPage, mask }, true);
+  };
+
+  const handleToggleClozeMask = (id: string) => {
+    setPageStateMap((prev) => {
+      const layer = getPageLayer(prev, currentPage);
+      return {
+        ...prev,
+        [currentPage]: {
+          ...layer,
+          clozeMasks: layer.clozeMasks.map((m) => (m.id === id ? { ...m, revealed: !m.revealed } : m)),
+        },
+      };
+    });
+    void publishBoardData({ type: "EVENT_BOARD_CLOZE_TOGGLE", pageNum: currentPage, id }, true);
+  };
+
+  const handleMoveClozeMask = (mask: ClozeMaskItem, reliable = false) => {
+    setPageStateMap((prev) => {
+      const layer = getPageLayer(prev, currentPage);
+      return {
+        ...prev,
+        [currentPage]: {
+          ...layer,
+          clozeMasks: layer.clozeMasks.map((m) => (m.id === mask.id ? mask : m)),
+        },
+      };
+    });
+    void publishBoardData({ type: "EVENT_BOARD_CLOZE_MOVE", pageNum: currentPage, mask }, reliable);
+  };
+
+  const handleDeleteClozeMask = (id: string) => {
+    setPageStateMap((prev) => {
+      const layer = getPageLayer(prev, currentPage);
+      return {
+        ...prev,
+        [currentPage]: { ...layer, clozeMasks: layer.clozeMasks.filter((m) => m.id !== id) },
+      };
+    });
+    void publishBoardData({ type: "EVENT_BOARD_CLOZE_DELETE", pageNum: currentPage, id }, true);
   };
 
   const handleCommitCanvasText = () => {
@@ -1274,7 +1524,12 @@ export default function EventSmartBoard({
     }
 
     if (!isDrawingRef.current || !currentStrokeRef.current) return;
-    currentStrokeRef.current.points.push(pt);
+    const tool = currentStrokeRef.current.tool;
+    if (tool === "line" || tool === "rect" || tool === "circle" || tool === "arrow") {
+      currentStrokeRef.current.points = [currentStrokeRef.current.points[0], pt];
+    } else {
+      currentStrokeRef.current.points.push(pt);
+    }
     redrawCanvas(currentPage);
   };
 
@@ -1590,12 +1845,230 @@ export default function EventSmartBoard({
                     )}
                   </div>
 
-                  {/* 9. Clear */}
+                  {/* 9. Şekiller Çekmecesi (Çizgi, Daire, Kare, Ok) */}
+                  <div className="relative flex items-center justify-center w-8 h-8">
+                    <button
+                      type="button"
+                      onClick={() => setOpenDrawer((p) => (p === "shapes" ? "none" : "shapes"))}
+                      title={t("board_shapes_tool", "Şekiller")}
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer ${
+                        openDrawer === "shapes" ||
+                        activeTool === "line" ||
+                        activeTool === "circle" ||
+                        activeTool === "rect" ||
+                        activeTool === "arrow"
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : isDark || isBoardFullscreen
+                          ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                          : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                      }`}
+                    >
+                      <Shapes className="w-4 h-4" />
+                    </button>
+                    {openDrawer === "shapes" && (
+                      <div
+                        className={`absolute left-10 top-1/2 -translate-y-1/2 z-40 flex items-center gap-1 px-1.5 py-1.5 rounded-xl border shadow-2xl backdrop-blur-md ${
+                          isDark || isBoardFullscreen
+                            ? "bg-slate-950/95 border-slate-700"
+                            : "bg-white/95 border-slate-300"
+                        }`}
+                      >
+                        {([
+                          { tool: "line", icon: Minus, label: "Çizgi" },
+                          { tool: "circle", icon: Circle, label: "Daire" },
+                          { tool: "rect", icon: Square, label: "Kare" },
+                          { tool: "arrow", icon: ArrowUpRight, label: "Ok" },
+                        ] as const).map(({ tool, icon: Icon, label }) => (
+                          <button
+                            key={tool}
+                            type="button"
+                            onClick={() => {
+                              setActiveTool(tool);
+                              setIsClozeDrawMode(false);
+                              setOpenDrawer("none");
+                            }}
+                            title={label}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                              activeTool === tool
+                                ? "bg-indigo-600 text-white"
+                                : isDark || isBoardFullscreen
+                                ? "text-slate-300 hover:bg-slate-800"
+                                : "text-slate-700 hover:bg-slate-200"
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 10. Odak & Yardımcılar Çekmecesi (Spotlight, Yapışkan Not, Cloze Mask) */}
+                  <div className="relative flex items-center justify-center w-8 h-8">
+                    <button
+                      type="button"
+                      onClick={() => setOpenDrawer((p) => (p === "helpers" ? "none" : "helpers"))}
+                      title={t("board_tool_drawer_tooltip", "Araçlar: Odak, Not, Maske")}
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer ${
+                        openDrawer === "helpers" || spotlight.active || isClozeDrawMode
+                          ? "bg-amber-500 text-slate-950 shadow-sm"
+                          : isDark || isBoardFullscreen
+                          ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                          : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                      }`}
+                    >
+                      <Focus className="w-4 h-4" />
+                    </button>
+                    {openDrawer === "helpers" && (
+                      <div
+                        className={`absolute left-10 top-1/2 -translate-y-1/2 z-40 flex items-center gap-1 px-1.5 py-1.5 rounded-xl border shadow-2xl backdrop-blur-md whitespace-nowrap ${
+                          isDark || isBoardFullscreen
+                            ? "bg-slate-950/95 border-slate-700"
+                            : "bg-white/95 border-slate-300"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSpotlightChange({ ...spotlight, active: !spotlight.active }, true);
+                            setOpenDrawer("none");
+                          }}
+                          title="Spotlight"
+                          className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                            spotlight.active
+                              ? "bg-amber-500 text-slate-950"
+                              : isDark || isBoardFullscreen
+                              ? "text-slate-200 hover:bg-slate-800"
+                              : "text-slate-700 hover:bg-slate-200"
+                          }`}
+                        >
+                          <Focus className="w-3.5 h-3.5" />
+                          <span>Spotlight</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAddStickyNote("yellow");
+                            setOpenDrawer("none");
+                          }}
+                          title="Yapışkan Not"
+                          className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                            isDark || isBoardFullscreen
+                              ? "text-slate-200 hover:bg-slate-800"
+                              : "text-slate-700 hover:bg-slate-200"
+                          }`}
+                        >
+                          <StickyNote className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Not</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsClozeDrawMode((prev) => !prev);
+                            setOpenDrawer("none");
+                          }}
+                          title="Kelime Gizle / Göster"
+                          className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                            isClozeDrawMode
+                              ? "bg-indigo-600 text-white"
+                              : isDark || isBoardFullscreen
+                              ? "text-slate-200 hover:bg-slate-800"
+                              : "text-slate-700 hover:bg-slate-200"
+                          }`}
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Maske</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 11. Zemin & Şablonlar Çekmecesi */}
+                  <div className="relative flex items-center justify-center w-8 h-8">
+                    <button
+                      type="button"
+                      onClick={() => setOpenDrawer((p) => (p === "templates" ? "none" : "templates"))}
+                      title="Zemin & Şablonlar"
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer ${
+                        openDrawer === "templates" || boardTemplate !== "none" || boardBackground === "grid" || boardBackground === "handwriting"
+                          ? "bg-emerald-600 text-white shadow-sm"
+                          : isDark || isBoardFullscreen
+                          ? "text-slate-300 hover:bg-slate-800 hover:text-white"
+                          : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                      }`}
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                    </button>
+                    {openDrawer === "templates" && (
+                      <div
+                        className={`absolute left-10 top-1/2 -translate-y-1/2 z-40 p-2 rounded-xl border shadow-2xl backdrop-blur-md space-y-1.5 min-w-[180px] ${
+                          isDark || isBoardFullscreen
+                            ? "bg-slate-950/95 border-slate-700 text-slate-200"
+                            : "bg-white/95 border-slate-300 text-slate-800"
+                        }`}
+                      >
+                        <div className="grid grid-cols-2 gap-1 text-[10px] font-bold">
+                          {([
+                            { id: "blank_light", label: "Beyaz" },
+                            { id: "blank_dark", label: "Koyu" },
+                            { id: "grid", label: "Kareli" },
+                            { id: "handwriting", label: "Çizgili" },
+                          ] as const).map((bg) => (
+                            <button
+                              key={bg.id}
+                              type="button"
+                              onClick={() => {
+                                handleSetBoardBackground(bg.id);
+                                setOpenDrawer("none");
+                              }}
+                              className={`px-2 py-1 rounded-lg border cursor-pointer transition ${
+                                boardBackground === bg.id
+                                  ? "bg-emerald-600 border-emerald-500 text-white"
+                                  : isDark || isBoardFullscreen
+                                  ? "border-slate-700 hover:bg-slate-800"
+                                  : "border-slate-300 hover:bg-slate-100"
+                              }`}
+                            >
+                              {bg.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="border-t border-slate-700/40 pt-1.5 grid grid-cols-2 gap-1 text-[10px] font-bold">
+                          {([
+                            { id: "none", label: "Şablon Yok" },
+                            { id: "t_chart", label: "T-Chart" },
+                            { id: "venn", label: "Venn" },
+                            { id: "timeline", label: "Zaman Çizelgesi" },
+                          ] as const).map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              onClick={() => {
+                                handleSetBoardTemplate(tpl.id);
+                                setOpenDrawer("none");
+                              }}
+                              className={`px-2 py-1 rounded-lg border cursor-pointer transition ${
+                                boardTemplate === tpl.id
+                                  ? "bg-indigo-600 border-indigo-500 text-white"
+                                  : isDark || isBoardFullscreen
+                                  ? "border-slate-700 hover:bg-slate-800"
+                                  : "border-slate-300 hover:bg-slate-100"
+                              }`}
+                            >
+                              {tpl.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 12. Clear */}
                   <button
                     type="button"
                     onClick={() => {
                       handleClearCanvas();
-                      setIsColorPopoverOpen(false);
+                      setOpenDrawer("none");
                     }}
                     title={t("ev_board_clear", "Temizle")}
                     className={`w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer ${
@@ -2012,6 +2485,16 @@ export default function EventSmartBoard({
               </div>
             )}
 
+            {/* Zemin & Diyagram Şablon Katmanları */}
+            <BoardBackgroundLayer
+              background={boardBackground}
+              hasPdf={hasLoadedFileContentRef.current}
+            />
+            <BoardDiagramTemplateLayer
+              template={boardTemplate}
+              isDarkSurface={boardBackground === "blank_dark"}
+            />
+
             {/* Şeffaf Ufak Lazer Dairesi + 320ms Yumuşak Işın İzi */}
             <LaserPointerOverlay
               trail={laserTrail}
@@ -2022,14 +2505,23 @@ export default function EventSmartBoard({
               defaultColor="#EF4444"
             />
 
-            {/* 2x Akıllı Büyüteç Merceği (pointer-events-none) */}
-            <SmartMagnifierLens
-              active={isMagnifierActive}
+            {/* Ortak Etkileşimli Sahne Katmanı (Spotlight, Yapışkan Not, Cloze Mask, 2x Büyüteç) */}
+            <BoardInteractiveStageOverlay
               stageRef={stageRef}
               drawingCanvasRef={canvasRef}
-              onClose={() => setIsMagnifierActive(false)}
-              lensSize={172}
-              zoomFactor={2}
+              isTeacher={canDraw}
+              isClozeDrawMode={isClozeDrawMode}
+              isMagnifierActive={isMagnifierActive}
+              onCloseMagnifier={() => setIsMagnifierActive(false)}
+              spotlight={spotlight}
+              onSpotlightChange={handleSpotlightChange}
+              pageLayer={getPageLayer(pageStateMap, currentPage)}
+              onUpdateStickyNote={handleUpdateStickyNote}
+              onDeleteStickyNote={handleDeleteStickyNote}
+              onAddClozeMask={handleAddClozeMask}
+              onToggleClozeMask={handleToggleClozeMask}
+              onMoveClozeMask={handleMoveClozeMask}
+              onDeleteClozeMask={handleDeleteClozeMask}
             />
           </div>
             );
