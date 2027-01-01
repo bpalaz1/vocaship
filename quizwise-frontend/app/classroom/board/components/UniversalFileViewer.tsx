@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   FileSpreadsheet,
   FileText,
@@ -10,7 +10,10 @@ import {
   Download,
   Save,
   Loader2,
+  Info,
+  X,
 } from "lucide-react";
+import { useLanguage } from "../../../context/LanguageContext";
 
 export type BoardFileType = "pdf" | "word" | "excel" | "ppt" | "image";
 
@@ -520,6 +523,62 @@ export function exportWordHtmlToFile(fileName: string, html: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function PptxEditableInfoBanner() {
+  const { t } = useLanguage();
+  const [hidden, setHidden] = useState(true);
+
+  useEffect(() => {
+    try {
+      setHidden(localStorage.getItem("vocaship_hide_pptx_notice") === "1");
+    } catch {
+      setHidden(false);
+    }
+  }, []);
+
+  if (hidden) return null;
+
+  return (
+    <div
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      className="relative z-20 pointer-events-auto mt-2 shrink-0 bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-1.5 rounded-lg flex items-center justify-between gap-2"
+    >
+      <div className="flex items-center gap-1.5 min-w-0">
+        <Info className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+        <span className="truncate">
+          {t(
+            "board_pptx_notice_text",
+            "PowerPoint dosyaları düzenlenebilir metin görünümünde açılır. Birebir orijinal tasarım için dosyayı PDF olarak yükleyebilirsiniz."
+          )}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              localStorage.setItem("vocaship_hide_pptx_notice", "1");
+            } catch {}
+            setHidden(true);
+          }}
+          className="text-[11px] font-semibold text-amber-800 hover:text-amber-950 underline underline-offset-2 cursor-pointer whitespace-nowrap"
+        >
+          {t("board_pptx_notice_dont_show", "Bir daha gösterme")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setHidden(true)}
+          className="p-0.5 rounded hover:bg-amber-200/70 text-amber-800 hover:text-amber-950 cursor-pointer"
+          aria-label="Close"
+          title="Close"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function WordEditableBody({
   wordHtml,
   editable,
@@ -919,6 +978,8 @@ export function UniversalFileStageContent({
             </span>
           </div>
         </div>
+
+        <PptxEditableInfoBanner />
 
         <div
           onMouseDown={(e) => {
