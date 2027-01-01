@@ -1545,32 +1545,79 @@ def _empty_board_state() -> Dict[str, Any]:
     }
 
 
+import threading as _pptx_threading
+
+
+def _resolve_max_pptx_convert_bytes() -> int:
+    try:
+        mb = float(os.getenv("PPTX_PDF_MAX_MB", "12"))
+        return max(1, int(mb * 1024 * 1024))
+    except Exception:
+        return 12 * 1024 * 1024
+
+
+MAX_PPTX_CONVERT_BYTES = _resolve_max_pptx_convert_bytes()
+PPTX_CONVERT_LOCK_WAIT_SEC = 5
+PPTX_CONVERT_TIMEOUT_SEC = 35
+_PPTX_CONVERT_LOCK = _pptx_threading.Lock()
+
+
 def _board_converted_pdf_path(class_id: str) -> str:
     safe_cid = _safe_board_class_id(class_id)
     return os.path.join(_BOARD_PDF_DIR, f"converted_{safe_cid}.pdf")
 
 
 def _convert_pptx_to_pdf(input_path: str, class_id: str) -> tuple[Optional[str], Optional[str]]:
-    """LibreOffice (soffice) mevcutsa .ppt/.pptx dosyasını PDF'e dönüştürür; (path, error) döner."""
+    """LibreOffice (soffice) ile boyut/kilit/zaman aşımı korumalı .ppt/.pptx -> PDF dönüşümü."""
     import logging
     import shutil
     import subprocess
+    import uuid
 
     logger = logging.getLogger(__name__)
+    if not input_path or not os.path.exists(input_path):
+        err = f"Girdi dosyası bulunamadı: {input_path}"
+        logger.warning("[PPTX->PDF] %s", err)
+        return None, err
+
+    try:
+        file_size = os.path.getsize(input_path)
+    except Exception:
+        file_size = 0
+    if file_size > MAX_PPTX_CONVERT_BYTES:
+        logger.warning(
+            "[PPTX->PDF] FILE_TOO_LARGE_FOR_SERVER_PDF (%d bytes > %d bytes, class_id=%s)",
+            file_size,
+            MAX_PPTX_CONVERT_BYTES,
+            class_id,
+        )
+        return None, "FILE_TOO_LARGE_FOR_SERVER_PDF"
+
     soffice_bin = shutil.which("soffice") or shutil.which("libreoffice")
     if not soffice_bin:
         err = "LibreOffice (soffice) sunucuda kurulu değil."
         logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
         return None, err
-    if not input_path or not os.path.exists(input_path):
-        err = f"Girdi dosyası bulunamadı: {input_path}"
-        logger.warning("[PPTX->PDF] %s", err)
-        return None, err
+
+    acquired = _PPTX_CONVERT_LOCK.acquire(timeout=PPTX_CONVERT_LOCK_WAIT_SEC)
+    if not acquired:
+        logger.warning("[PPTX->PDF] CONVERTER_BUSY (class_id=%s)", class_id)
+        return None, "CONVERTER_BUSY"
+
+    profile_dir = os.path.join(tempfile.gettempdir(), f"lo_profile_{uuid.uuid4().hex}")
+    profile_path_uri = profile_dir.replace(os.sep, "/")
+    if not profile_path_uri.startswith("/"):
+        profile_path_uri = f"/{profile_path_uri}"
+    profile_uri = f"file://{profile_path_uri}"
+    proc: Optional[subprocess.Popen[str]] = None
+
     try:
         os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
-        proc = subprocess.run(
+        os.makedirs(profile_dir, exist_ok=True)
+        proc = subprocess.Popen(
             [
                 soffice_bin,
+                f"-env:UserInstallation={profile_uri}",
                 "--headless",
                 "--convert-to",
                 "pdf",
@@ -1578,16 +1625,28 @@ def _convert_pptx_to_pdf(input_path: str, class_id: str) -> tuple[Optional[str],
                 _BOARD_PDF_DIR,
                 input_path,
             ],
-            check=False,
-            timeout=60,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
         )
+        try:
+            stdout_data, stderr_data = proc.communicate(timeout=PPTX_CONVERT_TIMEOUT_SEC)
+        except subprocess.TimeoutExpired:
+            try:
+                proc.kill()
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+            err = f"LibreOffice dönüşümü {PPTX_CONVERT_TIMEOUT_SEC} sn zaman aşımına uğradı."
+            logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
+            return None, err
+
         if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()[:300]
+            detail = (stderr_data or stdout_data or f"exit code {proc.returncode}").strip()[:300]
             err = f"LibreOffice dönüşüm hatası: {detail}"
             logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
             return None, err
+
         stem, _ = os.path.splitext(os.path.basename(input_path))
         generated_pdf = os.path.join(_BOARD_PDF_DIR, f"{stem}.pdf")
         target_pdf = _board_converted_pdf_path(class_id)
@@ -1595,13 +1654,22 @@ def _convert_pptx_to_pdf(input_path: str, class_id: str) -> tuple[Optional[str],
             if os.path.abspath(generated_pdf) != os.path.abspath(target_pdf):
                 shutil.move(generated_pdf, target_pdf)
             return target_pdf, None
+
         err = "LibreOffice çıktısı oluşturulamadı veya boş PDF üretildi."
         logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
         return None, err
     except Exception as exc:
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
         err = f"PPTX->PDF dönüşüm istisnası: {exc}"
         logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
         return None, err
+    finally:
+        shutil.rmtree(profile_dir, ignore_errors=True)
+        _PPTX_CONVERT_LOCK.release()
 
 
 def _board_doc_edits_path(class_id: str) -> str:

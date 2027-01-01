@@ -590,6 +590,7 @@ export interface UniversalFileStageContentProps {
   onWordHtmlChange?: (html: string) => void;
   onPptxTextChange?: (slideIndex: number, textIndex: number, value: string) => void;
   pptxFallbackNotice?: boolean;
+  pptxConversionError?: string | null;
   hasConvertedPdf?: boolean;
   pptxViewMode?: "original" | "editable";
   onSwitchPptxViewMode?: (mode: "original" | "editable") => void;
@@ -619,6 +620,7 @@ export function UniversalFileStageContent({
   onWordHtmlChange,
   onPptxTextChange,
   pptxFallbackNotice = false,
+  pptxConversionError = null,
   hasConvertedPdf = false,
   pptxViewMode = "editable",
   onSwitchPptxViewMode,
@@ -908,6 +910,10 @@ export function UniversalFileStageContent({
                   title={
                     hasConvertedPdf
                       ? "Orijinal Görünüm (PDF)"
+                      : pptxConversionError === "FILE_TOO_LARGE_FOR_SERVER_PDF"
+                      ? "Dosya sunucu PDF dönüşümü için çok büyük (>12 MB). Düzenlenebilir Mod'da açıldı."
+                      : pptxConversionError === "CONVERTER_BUSY"
+                      ? "PDF dönüştürücü şu an meşgul. Biraz sonra tekrar deneyin veya dosyayı PDF olarak yükleyin."
                       : "Sunucu PDF dönüştürücüsü hazır değil, dosyayı PDF olarak yükleyebilirsiniz"
                   }
                 >

@@ -703,6 +703,7 @@ function SmartBoardConsoleInner({
   const [pptxOriginalUrl, setPptxOriginalUrl] = useState<string | null>(null);
   const [pptxViewMode, setPptxViewMode] = useState<"original" | "editable">("editable");
   const [pptxFallbackNotice, setPptxFallbackNotice] = useState<boolean>(false);
+  const [pptxConversionError, setPptxConversionError] = useState<string | null>(null);
   const pptxViewModeRef = useRef<"original" | "editable">("editable");
   pptxViewModeRef.current = pptxViewMode;
   const pptxConvertedPdfPagesRef = useRef<string[]>([]);
@@ -2299,6 +2300,7 @@ function SmartBoardConsoleInner({
     setPptxOriginalUrl(null);
     setPptxViewMode("editable");
     setPptxFallbackNotice(false);
+    setPptxConversionError(null);
     pptxConvertedPdfPagesRef.current = [];
     setImageFileUrl(null);
     setActiveFileType("pdf");
@@ -2368,6 +2370,7 @@ function SmartBoardConsoleInner({
           setPptxConvertedPdfUrl(null);
           setPptxOriginalUrl(null);
           setPptxFallbackNotice(false);
+    setPptxConversionError(null);
           pptxConvertedPdfPagesRef.current = [];
         }
         appliedDocEditsStampRef.current = 0;
@@ -2774,6 +2777,7 @@ function SmartBoardConsoleInner({
             setIsPptxFile(true);
             setPptxOriginalUrl(incomingOriginal || remoteUrl);
             setPptxConvertedPdfUrl(incomingConverted);
+            setPptxConversionError(data?.conversionError || null);
             if (!incomingConverted) {
               setPptxFallbackNotice(true);
               if (pptxViewModeRef.current !== "editable") {
@@ -2880,9 +2884,11 @@ function SmartBoardConsoleInner({
           setIsPptxFile(true);
           setPptxOriginalUrl(origUrl);
           setPptxConvertedPdfUrl(convUrl);
+          setPptxConversionError(data?.conversionError || null);
           pptxConvertedPdfPagesRef.current = [];
           if (convUrl) {
             setPptxFallbackNotice(false);
+    setPptxConversionError(null);
             void applyPptxViewModeLocally("original", convUrl);
           } else {
             setPptxFallbackNotice(true);
@@ -5609,6 +5615,10 @@ function SmartBoardConsoleInner({
                         title={
                           pptxConvertedPdfUrl
                             ? "Orijinal Görünüm (PDF)"
+                            : pptxConversionError === "FILE_TOO_LARGE_FOR_SERVER_PDF"
+                            ? "Dosya sunucu PDF dönüşümü için çok büyük (>12 MB). Düzenlenebilir Mod'da açıldı."
+                            : pptxConversionError === "CONVERTER_BUSY"
+                            ? "PDF dönüştürücü şu an meşgul. Biraz sonra tekrar deneyin veya dosyayı PDF olarak yükleyin."
                             : "Sunucu PDF dönüştürücüsü hazır değil, dosyayı PDF olarak yükleyebilirsiniz"
                         }
                       >
@@ -6944,6 +6954,7 @@ function SmartBoardConsoleInner({
                               onWordHtmlChange={handleWordHtmlChange}
                               onPptxTextChange={handlePptxTextChange}
                               pptxFallbackNotice={pptxFallbackNotice}
+                              pptxConversionError={pptxConversionError}
                               hasConvertedPdf={Boolean(pptxConvertedPdfUrl)}
                               pptxViewMode={pptxViewMode}
                               onSwitchPptxViewMode={handleSwitchPptxViewMode}
@@ -7016,6 +7027,7 @@ function SmartBoardConsoleInner({
                               onWordHtmlChange={handleWordHtmlChange}
                               onPptxTextChange={handlePptxTextChange}
                               pptxFallbackNotice={pptxFallbackNotice}
+                              pptxConversionError={pptxConversionError}
                               hasConvertedPdf={Boolean(pptxConvertedPdfUrl)}
                               pptxViewMode={pptxViewMode}
                               onSwitchPptxViewMode={handleSwitchPptxViewMode}
@@ -7080,6 +7092,7 @@ function SmartBoardConsoleInner({
                             onWordHtmlChange={handleWordHtmlChange}
                             onPptxTextChange={handlePptxTextChange}
                             pptxFallbackNotice={pptxFallbackNotice}
+                            pptxConversionError={pptxConversionError}
                             hasConvertedPdf={Boolean(pptxConvertedPdfUrl)}
                             pptxViewMode={pptxViewMode}
                             onSwitchPptxViewMode={handleSwitchPptxViewMode}
