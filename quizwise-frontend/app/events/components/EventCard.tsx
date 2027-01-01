@@ -548,25 +548,6 @@ export default function EventCard({
               {event.duration_minutes} {t("events_min_short", "dk")}
             </span>
           </span>
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${
-              speakers >= maxSpeakers
-                ? isDark
-                  ? "bg-rose-500/15 border-rose-500/35 text-rose-300"
-                  : "bg-rose-50 border-rose-300 text-rose-800"
-                : isDark
-                ? "bg-slate-800/80 border-slate-700 text-slate-200"
-                : "bg-slate-100 border-slate-300 text-slate-800"
-            }`}
-          >
-            <Users className="w-3 h-3 shrink-0" />
-            <span>
-              {speakers} / {maxSpeakers}
-              {(speakers >= maxSpeakers || listeners > 0) && listeners > 0
-                ? ` (+${listeners} ${t("events_listeners_short", "dinleyici")})`
-                : ""}
-            </span>
-          </span>
           {event.is_recurring && (
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
@@ -608,72 +589,72 @@ export default function EventCard({
             : resolvedHostName.slice(0, 2).toUpperCase();
 
           return (
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-start gap-2.5 text-xs">
+              <div
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center text-[11px] font-black shrink-0 uppercase mt-0.5 ${
+                  isDark
+                    ? "bg-slate-800 border-slate-700 text-indigo-300"
+                    : "bg-indigo-100 border-indigo-200 text-indigo-700"
+                }`}
+              >
+                {resolvedInitials}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
                 <div
-                  className={`w-7 h-7 rounded-xl border flex items-center justify-center text-[11px] font-black shrink-0 uppercase ${
-                    isDark
-                      ? "bg-slate-800 border-slate-700 text-indigo-300"
-                      : "bg-indigo-100 border-indigo-200 text-indigo-700"
+                  className={`font-semibold leading-tight line-clamp-1 ${
+                    isDark ? "text-slate-200" : "text-slate-900"
                   }`}
                 >
-                  {resolvedInitials}
+                  {resolvedHostName}
                 </div>
-                <div className="min-w-0">
-                  <span
-                    className={`block font-semibold truncate ${
-                      isDark ? "text-slate-300" : "text-slate-800"
-                    }`}
-                  >
-                    {t("events_col_host", "Organizatör")}: {resolvedHostName}
-                  </span>
-                  <span
-                    className={`block text-[10px] font-medium truncate ${
-                      isDark ? "text-slate-400" : "text-slate-600"
-                    }`}
-                  >
-                    {Number(event.host_completed_events_count || 0) > 0
-                      ? `• ${Number(event.host_completed_events_count)} ${t("events_hosted_count", "Oturum Yönetti")}`
-                      : `• ${t("events_new_host", "Yeni Organizatör")}`}
-                  </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {hostBadge === "super" ? (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
+                        isDark
+                          ? "bg-amber-500/20 text-amber-200 border-amber-400/40"
+                          : "bg-amber-100 text-amber-900 border-amber-400"
+                      }`}
+                    >
+                      <span>{t("events_super_host_chip", "🏆 Süper")}</span>
+                      <span className="font-mono">{ratingVal.toFixed(1)}</span>
+                    </span>
+                  ) : hostBadge === "new" ? (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
+                        isDark
+                          ? "bg-indigo-500/15 text-indigo-300 border-indigo-400/25"
+                          : "bg-indigo-50 text-indigo-800 border-indigo-300"
+                      }`}
+                    >
+                      <span>{t("events_new_host_badge", "✨ Yeni Ev Sahibi")}</span>
+                    </span>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[10px] shrink-0 whitespace-nowrap ${
+                        isDark
+                          ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
+                          : "bg-amber-50 text-amber-800 border-amber-300"
+                      }`}
+                    >
+                      <Star className="w-3 h-3 fill-amber-500 text-amber-500 shrink-0" />
+                      <span>
+                        {ratingVal.toFixed(1)} ({ratingCount})
+                      </span>
+                    </span>
+                  )}
+                  {Number(event.host_completed_events_count || 0) > 0 && (
+                    <span
+                      className={`text-[10px] font-medium whitespace-nowrap ${
+                        isDark ? "text-slate-400" : "text-slate-600"
+                      }`}
+                    >
+                      • {Number(event.host_completed_events_count)}{" "}
+                      {t("events_hosted_count", "Oturum Yönetti")}
+                    </span>
+                  )}
                 </div>
               </div>
-
-          {hostBadge === "super" ? (
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
-                isDark
-                  ? "bg-amber-500/20 text-amber-200 border-amber-400/40"
-                  : "bg-amber-100 text-amber-900 border-amber-400"
-              }`}
-            >
-              <span>{t("events_super_host_chip", "🏆 Süper")}</span>
-              <span className="font-mono">{ratingVal.toFixed(1)}</span>
-            </span>
-          ) : hostBadge === "new" ? (
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold text-[10px] shrink-0 whitespace-nowrap ${
-                isDark
-                  ? "bg-indigo-500/15 text-indigo-300 border-indigo-400/25"
-                  : "bg-indigo-50 text-indigo-800 border-indigo-300"
-              }`}
-            >
-              <span>{t("events_new_host_badge", "✨ Yeni Ev Sahibi")}</span>
-            </span>
-          ) : (
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-mono font-bold text-[11px] shrink-0 whitespace-nowrap ${
-                isDark
-                  ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
-                  : "bg-amber-50 text-amber-800 border-amber-300"
-              }`}
-            >
-              <Star className="w-3 h-3 fill-amber-500 text-amber-500 shrink-0" />
-              <span>
-                {ratingVal.toFixed(1)} ({ratingCount})
-              </span>
-            </span>
-          )}
             </div>
           );
         })()}
