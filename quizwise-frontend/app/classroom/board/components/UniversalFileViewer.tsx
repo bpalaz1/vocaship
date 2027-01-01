@@ -876,13 +876,7 @@ export function UniversalFileStageContent({
         >
           <div className="flex items-center gap-2 text-[13px] font-bold text-indigo-700 min-w-0">
             <Presentation className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[260px]">{fileName}</span>
-            <span
-              className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-medium shrink-0 cursor-help"
-              title="Birebir orijinal görünüm için sunumu PDF olarak yükleyebilirsiniz"
-            >
-              PDF ipucu
-            </span>
+            <span className="truncate max-w-[320px]">{fileName}</span>
           </div>
           <div className="ml-auto flex items-center gap-1.5 shrink-0">
             {onToggleDocEditMode && canEditDoc && (
