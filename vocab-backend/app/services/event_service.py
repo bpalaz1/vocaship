@@ -790,14 +790,14 @@ def fetch_bulk_host_summaries(
         return result
 
     rows: List[Dict[str, Any]] = []
+    id_lookup: Dict[str, str] = {hid.lower(): hid for hid in clean_ids}
     for cols in (
+        "*",
         "id, full_name, display_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url, completed_events_count",
-        "id, full_name, display_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
-        "id, full_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
-        "id, full_name, username, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
-        "id, full_name, username, avg_host_rating, host_rating_count, avatar_url",
-        "id, full_name, username, avg_host_rating, avatar_url",
-        "id, full_name, username, avatar_url",
+        "id, full_name, username, email, avg_host_rating, completed_events_count",
+        "id, full_name, username, email, avg_host_rating",
+        "id, full_name, username, email",
+        "id, full_name, username",
     ):
         try:
             res = db.table("users").select(cols).in_("id", clean_ids).execute()
@@ -807,7 +807,8 @@ def fetch_bulk_host_summaries(
             continue
 
     for u in rows:
-        hid = str(u.get("id") or "").strip()
+        raw_hid = str(u.get("id") or "").strip()
+        hid = id_lookup.get(raw_hid.lower()) or raw_hid
         if not hid or hid not in result:
             continue
         host_name, host_initials = _resolve_host_name_and_initials(u)
@@ -824,21 +825,23 @@ def fetch_bulk_host_summaries(
             "host_rating_count": cnt_val,
             "host_badge": badge,
             "host_rating_tags": _normalize_tag_counts(u.get("host_rating_tags")),
-            "avatar_url": u.get("avatar_url"),
+            "avatar_url": u.get("avatar_url") or None,
             "completed_events_count": int(u.get("completed_events_count") or 0),
         }
 
     missing_host_ids = [hid for hid in clean_ids if not result[hid].get("full_name")]
     if missing_host_ids:
         for p_cols in (
+            "*",
             "id, full_name, display_name, username, email, avatar_url",
-            "id, full_name, username, email, avatar_url",
+            "id, full_name, username, email",
             "id, full_name, username",
         ):
             try:
                 p_res = db.table("profiles").select(p_cols).in_("id", missing_host_ids).execute()
                 for p in (p_res.data or []):
-                    pid = str(p.get("id") or "").strip()
+                    raw_pid = str(p.get("id") or "").strip()
+                    pid = id_lookup.get(raw_pid.lower()) or raw_pid
                     if not pid or pid not in result or result[pid].get("full_name"):
                         continue
                     p_name, p_initials = _resolve_host_name_and_initials(p)
@@ -880,6 +883,7 @@ def enrich_and_rank_events(
 
     # 1. Tek toplu sorgu ile tüm organizatörleri ve tüm etkinlik katılımcılarını çek (N+1 eliminasyonu)
     host_cache = fetch_bulk_host_summaries(db, unique_host_ids)
+    host_cache_lower = {k.lower(): v for k, v in host_cache.items()}
     attendee_stats_map = fetch_bulk_event_attendee_stats(db, unique_event_ids)
 
     # 2. Kalite skoru + yaklaşan saat sıralaması
@@ -889,7 +893,7 @@ def enrich_and_rank_events(
     for ev in event_rows:
         ev_id = str(ev.get("id") or "").strip()
         hid = str(ev.get("host_id") or "").strip()
-        host_info = host_cache.get(hid) or {
+        host_info = host_cache.get(hid) or host_cache_lower.get(hid.lower()) or {
             "id": hid,
             "full_name": "",
             "username": "",
