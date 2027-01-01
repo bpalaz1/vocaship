@@ -667,7 +667,7 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
               >
                 {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                <span>Kaydet</span>
+                <span>{isSavingDoc ? "Kaydediliyor..." : "Kaydet"}</span>
               </button>
             )}
             {onExportDoc && (
@@ -776,7 +776,7 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
               >
                 {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                <span>Kaydet</span>
+                <span>{isSavingDoc ? "Kaydediliyor..." : "Kaydet"}</span>
               </button>
             )}
             {onExportDoc && (
@@ -901,7 +901,7 @@ export function UniversalFileStageContent({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
               >
                 {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                <span>Kaydet</span>
+                <span>{isSavingDoc ? "Kaydediliyor..." : "Kaydet"}</span>
               </button>
             )}
             {onExportDoc && (
