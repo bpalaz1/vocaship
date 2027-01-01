@@ -460,8 +460,16 @@ def fetch_event_attendee_stats(db: Any, event_id: str) -> Dict[str, Any]:
 
 def _resolve_host_name_and_initials(u: Dict[str, Any]) -> Tuple[str, str]:
     full_name = str(
-        u.get("full_name") or u.get("name") or u.get("username") or ""
+        u.get("full_name")
+        or u.get("display_name")
+        or u.get("name")
+        or u.get("username")
+        or ""
     ).strip()
+    if not full_name:
+        email = str(u.get("email") or "").strip()
+        if email and "@" in email:
+            full_name = email.split("@", 1)[0].strip()
     if not full_name:
         return "", ""
     parts = [p for p in full_name.split() if p]
@@ -626,6 +634,13 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
         if res.data:
             u = res.data[0]
             host_name, host_initials = _resolve_host_name_and_initials(u)
+            if not host_name:
+                try:
+                    p_res = db.table("profiles").select("*").eq("id", clean_hid).limit(1).execute()
+                    if p_res.data:
+                        host_name, host_initials = _resolve_host_name_and_initials(p_res.data[0])
+                except Exception:
+                    pass
             avg_val = float(u.get("avg_host_rating") or 0.0)
             cnt_val = max(0, int(u.get("host_rating_count") or 0))
             raw_badge = str(u.get("host_badge") or "").strip().lower()
@@ -644,6 +659,20 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
             }
     except Exception as exc:
         logger.debug(f"[Events] Host lookup warning for {clean_hid}: {exc}")
+    try:
+        p_res = db.table("profiles").select("*").eq("id", clean_hid).limit(1).execute()
+        if p_res.data:
+            p = p_res.data[0]
+            host_name, host_initials = _resolve_host_name_and_initials(p)
+            return {
+                **fallback,
+                "full_name": host_name,
+                "initials": host_initials,
+                "username": str(p.get("username") or ""),
+                "avatar_url": p.get("avatar_url"),
+            }
+    except Exception:
+        pass
     return fallback
 
 
@@ -761,44 +790,20 @@ def fetch_bulk_host_summaries(
         return result
 
     rows: List[Dict[str, Any]] = []
-    try:
-        res = (
-            db.table("users")
-            .select("id, full_name, username, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url")
-            .in_("id", clean_ids)
-            .execute()
-        )
-        rows = res.data or []
-    except Exception:
+    for cols in (
+        "id, full_name, display_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
+        "id, full_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
+        "id, full_name, username, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
+        "id, full_name, username, avg_host_rating, host_rating_count, avatar_url",
+        "id, full_name, username, avg_host_rating, avatar_url",
+        "id, full_name, username, avatar_url",
+    ):
         try:
-            res = (
-                db.table("users")
-                .select("id, full_name, username, avg_host_rating, host_rating_count, avatar_url")
-                .in_("id", clean_ids)
-                .execute()
-            )
+            res = db.table("users").select(cols).in_("id", clean_ids).execute()
             rows = res.data or []
+            break
         except Exception:
-            try:
-                res = (
-                    db.table("users")
-                    .select("id, full_name, username, avg_host_rating, avatar_url")
-                    .in_("id", clean_ids)
-                    .execute()
-                )
-                rows = res.data or []
-            except Exception:
-                try:
-                    res = (
-                        db.table("users")
-                        .select("id, full_name, username, avatar_url")
-                        .in_("id", clean_ids)
-                        .execute()
-                    )
-                    rows = res.data or []
-                except Exception as exc:
-                    logger.debug(f"[Events] Bulk host lookup warning: {exc}")
-                    return result
+            continue
 
     for u in rows:
         hid = str(u.get("id") or "").strip()
@@ -821,6 +826,31 @@ def fetch_bulk_host_summaries(
             "avatar_url": u.get("avatar_url"),
             "completed_events_count": int(u.get("completed_events_count") or 0),
         }
+
+    missing_host_ids = [hid for hid in clean_ids if not result[hid].get("full_name")]
+    if missing_host_ids:
+        for p_cols in (
+            "id, full_name, display_name, username, email, avatar_url",
+            "id, full_name, username, email, avatar_url",
+            "id, full_name, username",
+        ):
+            try:
+                p_res = db.table("profiles").select(p_cols).in_("id", missing_host_ids).execute()
+                for p in (p_res.data or []):
+                    pid = str(p.get("id") or "").strip()
+                    if not pid or pid not in result or result[pid].get("full_name"):
+                        continue
+                    p_name, p_initials = _resolve_host_name_and_initials(p)
+                    if p_name:
+                        result[pid]["full_name"] = p_name
+                        result[pid]["initials"] = p_initials
+                        if not result[pid].get("username") and p.get("username"):
+                            result[pid]["username"] = str(p.get("username") or "")
+                        if not result[pid].get("avatar_url") and p.get("avatar_url"):
+                            result[pid]["avatar_url"] = p.get("avatar_url")
+                break
+            except Exception:
+                continue
     return result
 
 

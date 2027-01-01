@@ -556,37 +556,44 @@ export default function EventCard({
       {/* Orta: Organizatör + Doluluk Çubuğu + Fiyat */}
       <div className="space-y-3 pt-1">
         {/* Organizatör & Puan */}
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <div
-              className={`w-7 h-7 rounded-xl border flex items-center justify-center text-[11px] font-black shrink-0 uppercase ${
-                isDark
-                  ? "bg-slate-800 border-slate-700 text-indigo-300"
-                  : "bg-indigo-100 border-indigo-200 text-indigo-700"
-              }`}
-            >
-              {(() => {
-                if (event.host_initials) return event.host_initials.slice(0, 2).toUpperCase();
-                const label = (
-                  event.host_name ||
-                  event.host_username ||
-                  t("events_default_host", "VocaShip Organizatörü") ||
-                  "V"
-                ).trim();
-                const parts = label.split(/\s+/).filter(Boolean);
-                return parts.length >= 2
-                  ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-                  : label.slice(0, 2).toUpperCase();
-              })()}
-            </div>
-            <span
-              className={`font-semibold truncate ${
-                isDark ? "text-slate-200" : "text-slate-900"
-              }`}
-            >
-              {event.host_name || event.host_username || t("events_default_host", "VocaShip Organizatörü")}
-            </span>
-          </div>
+        {(() => {
+          const resolvedHostName = (
+            event.host_name ||
+            event.host_username ||
+            (isEventHost
+              ? userProfile?.full_name ||
+                userProfile?.username ||
+                (userProfile?.email ? userProfile.email.split("@")[0] : "")
+              : "") ||
+            t("events_default_host", "Kulüp Sahibi")
+          ).trim();
+          const hostParts = resolvedHostName.split(/\s+/).filter(Boolean);
+          const resolvedInitials = event.host_initials
+            ? event.host_initials.slice(0, 2).toUpperCase()
+            : hostParts.length >= 2
+            ? `${hostParts[0][0]}${hostParts[1][0]}`.toUpperCase()
+            : resolvedHostName.slice(0, 2).toUpperCase();
+
+          return (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <div
+                  className={`w-7 h-7 rounded-xl border flex items-center justify-center text-[11px] font-black shrink-0 uppercase ${
+                    isDark
+                      ? "bg-slate-800 border-slate-700 text-indigo-300"
+                      : "bg-indigo-100 border-indigo-200 text-indigo-700"
+                  }`}
+                >
+                  {resolvedInitials}
+                </div>
+                <span
+                  className={`font-semibold truncate ${
+                    isDark ? "text-slate-300" : "text-slate-800"
+                  }`}
+                >
+                  {t("events_col_host", "Organizatör")}: {resolvedHostName}
+                </span>
+              </div>
 
           {hostBadge === "super" ? (
             <span
@@ -623,7 +630,9 @@ export default function EventCard({
               </span>
             </span>
           )}
-        </div>
+            </div>
+          );
+        })()}
 
         {/* Doluluk İlerleme Çubuğu */}
         <div className="space-y-1.5">

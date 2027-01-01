@@ -100,7 +100,7 @@ function ClassroomContent() {
         if (res.ok || (res.status >= 400 && res.status < 500)) {
           return res;
         }
-      } catch {}
+      } catch { }
       if (attempt < retries) {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
@@ -209,7 +209,7 @@ function ClassroomContent() {
           localStorage.removeItem("vocaship_active_class");
           sessionStorage.removeItem("vocaship_active_class");
         }
-      } catch {}
+      } catch { }
       setActiveSession(null);
     };
 
@@ -236,7 +236,7 @@ function ClassroomContent() {
         localStorage.removeItem("vocaship_active_class");
         sessionStorage.removeItem("vocaship_active_class");
         window.dispatchEvent(new Event("vocaship_active_class_change"));
-      } catch {}
+      } catch { }
       setActiveSession(null);
     }
   }, [activeSession?.classId, teachingSessions, attendingSessions]);
@@ -244,7 +244,7 @@ function ClassroomContent() {
   // Ön Isıtma (Pre-Warm): Kullanıcı /classroom sayfasına girdiği anda sunucuyu sessizce uyandır
   useEffect(() => {
     const cleanBase = API_BASE.replace(/\/+$/, "");
-    fetch(`${cleanBase}/health`, { method: "GET", cache: "no-store" }).catch(() => {});
+    fetch(`${cleanBase}/health`, { method: "GET", cache: "no-store" }).catch(() => { });
   }, []);
 
   // 1. Stale-While-Revalidate Önbellek + Paralel (Promise.allSettled) Sınıf & Takvim Çekimi
@@ -336,7 +336,7 @@ function ClassroomContent() {
             setAttendingSessions(parsedTl.attending_sessions || []);
           }
         }
-      } catch {}
+      } catch { }
     }
 
     if (!hasCachedClasses) {
@@ -364,9 +364,9 @@ function ClassroomContent() {
           setClassrooms(mapped);
           try {
             localStorage.setItem(classesCacheKey, JSON.stringify(mapped));
-          } catch {}
+          } catch { }
         }
-      } catch {}
+      } catch { }
     }
 
     if (timelineResult.status === "fulfilled" && timelineResult.value && timelineResult.value.ok) {
@@ -381,8 +381,8 @@ function ClassroomContent() {
             timelineCacheKey,
             JSON.stringify({ teaching_sessions: tSessions, attending_sessions: aSessions })
           );
-        } catch {}
-      } catch {}
+        } catch { }
+      } catch { }
     }
 
     setIsLoaded(true);
@@ -395,7 +395,7 @@ function ClassroomContent() {
         localStorage.removeItem("vocaship_classes");
         localStorage.removeItem("quizwise_classes");
         localStorage.removeItem("classroom_mock_data");
-      } catch {}
+      } catch { }
     }
 
     syncAllClassroomData();
@@ -418,7 +418,7 @@ function ClassroomContent() {
     if (forceFresh && typeof window !== "undefined") {
       try {
         localStorage.removeItem(classesCacheKey);
-      } catch {}
+      } catch { }
     }
 
     try {
@@ -435,7 +435,7 @@ function ClassroomContent() {
           setIsLoaded(true);
           try {
             localStorage.setItem(classesCacheKey, JSON.stringify(mapped));
-          } catch {}
+          } catch { }
         }
       }
     } catch (e) {
@@ -465,7 +465,7 @@ function ClassroomContent() {
             `vocaship_cache_${userId}_timeline`,
             JSON.stringify({ teaching_sessions: tSessions, attending_sessions: aSessions })
           );
-        } catch {}
+        } catch { }
       }
     } catch (e) {
       console.warn("Timeline fetch error:", e);
@@ -513,7 +513,7 @@ function ClassroomContent() {
         let errData: any = {};
         try {
           errData = JSON.parse(rawText);
-        } catch {}
+        } catch { }
         const detailStr =
           errData?.detail ||
           errData?.message ||
@@ -540,7 +540,7 @@ function ClassroomContent() {
             }
           }
           keysToRemove.forEach((k) => localStorage.removeItem(k));
-        } catch {}
+        } catch { }
       }
 
       setTimelineRefreshKey((k) => k + 1);
@@ -620,7 +620,7 @@ function ClassroomContent() {
             }
           }
           keysToRemove.forEach((k) => localStorage.removeItem(k));
-        } catch {}
+        } catch { }
       }
 
       await syncAllClassroomData();
@@ -698,14 +698,13 @@ function ClassroomContent() {
             localStorage.removeItem(`vocaship_cache_${currentUserId}_classes`);
             localStorage.removeItem(`vocaship_cache_${currentUserId}_timeline`);
           }
-        } catch {}
+        } catch { }
         window.dispatchEvent(new Event("vocaship-schedule-updated"));
       }
       setShowJoinPinModal(false);
       setStudentPin("");
       router.push(
-        `/classroom/board?classId=${encodeURIComponent(data.class_id)}&live=1&role=${
-          data.role === "teacher" ? "teacher" : "student"
+        `/classroom/board?classId=${encodeURIComponent(data.class_id)}&live=1&role=${data.role === "teacher" ? "teacher" : "student"
         }`
       );
     } catch {
@@ -716,11 +715,11 @@ function ClassroomContent() {
   // 4. Yeni Ödev Ekleme (Yalnızca sınıfın eğitmeni)
   const isAssignmentModalTeacher = Boolean(
     assignmentModalClass &&
-      (assignmentModalClass.user_role === "teacher" ||
-        (user?.id &&
-          assignmentModalClass.teacher_id &&
-          String(assignmentModalClass.teacher_id).toLowerCase() ===
-            String(user.id).toLowerCase()))
+    (assignmentModalClass.user_role === "teacher" ||
+      (user?.id &&
+        assignmentModalClass.teacher_id &&
+        String(assignmentModalClass.teacher_id).toLowerCase() ===
+        String(user.id).toLowerCase()))
   );
 
   const handleAddAssignment = (e: React.FormEvent) => {
@@ -807,11 +806,10 @@ function ClassroomContent() {
                   setActiveTab("classes");
                   void fetchClasses(false);
                 }}
-                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
-                  activeTab === "classes"
+                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTab === "classes"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-white"
-                }`}
+                  }`}
               >
                 <span>{t("cls_tab_rooms", "🏫 Sınıflarım")}</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">
@@ -826,11 +824,10 @@ function ClassroomContent() {
                   fetchTimeline();
                   setTimelineRefreshKey((k) => k + 1);
                 }}
-                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
-                  activeTab === "calendar"
+                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTab === "calendar"
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                     : "text-slate-400 hover:text-white"
-                }`}
+                  }`}
               >
                 <span>📅 {t("cls_tab_cal_archive", "Takvim & Pasif Arşiv")}</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">
@@ -1044,7 +1041,7 @@ function ClassroomContent() {
                                     return;
                                   }
                                 }
-                              } catch {}
+                              } catch { }
                             }
 
                             router.push(
@@ -1063,11 +1060,10 @@ function ClassroomContent() {
                     <button
                       type="button"
                       onClick={handleOpenCreateClass}
-                      className={`p-6 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center gap-2 min-h-[220px] cursor-pointer group shadow-sm ${
-                        isDark
+                      className={`p-6 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center gap-2 min-h-[220px] cursor-pointer group shadow-sm ${isDark
                           ? "border-slate-800 hover:border-indigo-500 bg-slate-900/40 hover:bg-slate-900/80 text-slate-400 hover:text-white"
                           : "border-indigo-300 hover:border-indigo-500 bg-[#f8fafc] hover:bg-white text-indigo-700 hover:text-indigo-900"
-                      }`}
+                        }`}
                     >
                       <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition ${isDark ? "bg-slate-800 group-hover:bg-indigo-600/20 text-slate-400 group-hover:text-indigo-400" : "bg-indigo-50 group-hover:bg-indigo-100 text-indigo-600"}`}>
                         <Plus className="w-5 h-5" />
@@ -1325,7 +1321,7 @@ function ClassroomContent() {
             if (currentUserId && typeof window !== "undefined") {
               try {
                 localStorage.setItem(`vocaship_cache_${currentUserId}_classes`, JSON.stringify(nextList));
-              } catch {}
+              } catch { }
             }
             return nextList;
           });
@@ -1334,7 +1330,7 @@ function ClassroomContent() {
               localStorage.removeItem(`vocaship_cache_${currentUserId}_classes`);
               localStorage.removeItem(`vocaship_cache_${currentUserId}_timeline`);
               window.sessionStorage.removeItem(`vocaship_timeline_cache_v1_${currentUserId}`);
-            } catch {}
+            } catch { }
             window.dispatchEvent(new Event("vocaship-schedule-updated"));
           }
           void fetchClasses(true);

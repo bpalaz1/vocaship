@@ -28,6 +28,7 @@ import {
   List,
   ChevronLeft,
   ChevronRight,
+  User,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
@@ -89,6 +90,8 @@ interface ManagedClubCardProps {
   isDark: boolean;
   language: string;
   timeZone: string;
+  currentUserId?: string;
+  currentUserName?: string;
   isCopied: boolean;
   isCancelling: boolean;
   onCopyInvite: (ev: EventItem) => void;
@@ -101,6 +104,8 @@ function ManagedClubCard({
   isDark,
   language,
   timeZone,
+  currentUserId,
+  currentUserName,
   isCopied,
   isCancelling,
   onCopyInvite,
@@ -322,6 +327,24 @@ function ManagedClubCard({
               🔁 {t("events_badge_weekly", "Haftalık")}
             </span>
           )}
+        </div>
+
+        <div
+          className={`flex items-center gap-1.5 text-xs font-medium min-w-0 ${
+            isDark ? "text-slate-300" : "text-slate-700"
+          }`}
+        >
+          <User className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
+          <span className="truncate">
+            {t("events_col_host", "Organizatör")}:{" "}
+            {ev.host_name ||
+              ev.host_username ||
+              (currentUserId &&
+              ev.host_id?.toLowerCase() === currentUserId.toLowerCase() &&
+              currentUserName
+                ? currentUserName
+                : t("events_default_host", "Kulüp Sahibi"))}
+          </span>
         </div>
 
         {countdown.countdownText && (
@@ -1618,6 +1641,13 @@ export default function EventsDiscoverPage() {
                     isDark={isDark}
                     language={language}
                     timeZone={userTimeZone}
+                    currentUserId={currentUserId}
+                    currentUserName={
+                      userProfile?.full_name ||
+                      userProfile?.username ||
+                      (userProfile?.email ? userProfile.email.split("@")[0] : "") ||
+                      ""
+                    }
                     isCopied={copiedManagedId === ev.id}
                     isCancelling={cancellingId === ev.id}
                     onCopyInvite={(item) => void handleCopyManagedInvite(item)}
