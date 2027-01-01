@@ -198,6 +198,10 @@ _ALLOWED_EVENT_BOARD_FILE_MIME: Dict[str, tuple[str, str]] = {
     ".xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "excel"),
     ".ppt": ("application/vnd.ms-powerpoint", "ppt"),
     ".pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "ppt"),
+    ".png": ("image/png", "image"),
+    ".jpg": ("image/jpeg", "image"),
+    ".jpeg": ("image/jpeg", "image"),
+    ".webp": ("image/webp", "image"),
 }
 _BANNED_EVENT_USERS: Dict[str, set] = {}
 _BANNED_DETAIL_MESSAGE = (
@@ -2801,7 +2805,7 @@ async def upload_event_board_file(
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Desteklenen formatlar: PDF, PPT, PPTX, DOC, DOCX, XLS, XLSX.",
+                detail="Desteklenen formatlar: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, PNG, JPG, JPEG, WEBP.",
             )
 
     mime_type, file_type = _ALLOWED_EVENT_BOARD_FILE_MIME[raw_ext]

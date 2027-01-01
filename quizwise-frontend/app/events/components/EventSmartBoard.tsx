@@ -38,6 +38,7 @@ import {
   FileText,
   Check,
   X,
+  Camera,
 } from "lucide-react";
 import { API_BASE } from "../../config";
 import { useLanguage } from "../../context/LanguageContext";
@@ -55,12 +56,25 @@ import {
   DOC_VIRTUAL_MIN_HEIGHT,
   type BoardFileType,
   type PptSlideItem,
+  type ExcelSheetData,
   detectBoardFileType,
   parseNonPdfBoardFile,
   UniversalFileStageContent,
 } from "../../classroom/board/components/UniversalFileViewer";
 
-const ALLOWED_EVENT_FILE_EXTENSIONS = [".pdf", ".ppt", ".pptx", ".doc", ".docx", ".xls", ".xlsx"];
+const ALLOWED_EVENT_FILE_EXTENSIONS = [
+  ".pdf",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+  ".ppt",
+  ".pptx",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+];
 
 export interface EventSmartBoardProps {
   eventId: string;
@@ -177,7 +191,9 @@ export default function EventSmartBoard({
   const [wordHtml, setWordHtml] = useState<string>("");
   const [excelSheets, setExcelSheets] = useState<string[]>([]);
   const [excelSheetsHtml, setExcelSheetsHtml] = useState<Record<string, string>>({});
+  const [excelSheetsData, setExcelSheetsData] = useState<Record<string, ExcelSheetData>>({});
   const [activeExcelSheet, setActiveExcelSheet] = useState<string>("");
+  const [isDocEditMode, setIsDocEditMode] = useState<boolean>(false);
   const [pptSlides, setPptSlides] = useState<PptSlideItem[]>([]);
   const [imageFileUrl, setImageFileUrl] = useState<string | null>(null);
   const [pdfFilename, setPdfFilename] = useState<string>("");
@@ -407,7 +423,9 @@ export default function EventSmartBoard({
     setWordHtml("");
     setExcelSheets([]);
     setExcelSheetsHtml({});
+    setExcelSheetsData({});
     setActiveExcelSheet("");
+    setIsDocEditMode(false);
     setPptSlides([]);
     setImageFileUrl(null);
     setActiveFileType("pdf");
@@ -481,7 +499,8 @@ export default function EventSmartBoard({
       fileName: string,
       sourceUrl = "",
       explicitType?: BoardFileType,
-      targetSheet?: string
+      targetSheet?: string,
+      mimeType?: string
     ): Promise<string> => {
       if (
         sourceUrl &&
@@ -491,7 +510,7 @@ export default function EventSmartBoard({
         return activeExcelSheetRef.current;
       }
 
-      const resolvedType = explicitType || detectBoardFileType(fileName);
+      const resolvedType = explicitType || detectBoardFileType(fileName, mimeType);
       if (resolvedType === "pdf") {
         await renderPdfBuffer(buffer, sourceUrl);
         return "";
@@ -499,7 +518,7 @@ export default function EventSmartBoard({
 
       setLoadingPdf(true);
       try {
-        const parsed = await parseNonPdfBoardFile(buffer, fileName);
+        const parsed = await parseNonPdfBoardFile(buffer, fileName, mimeType);
         setActiveFileType(parsed.fileType);
         pdfPagesCountRef.current = 0;
         setPdfPages([]);
@@ -507,8 +526,10 @@ export default function EventSmartBoard({
         setWordHtml(parsed.wordHtml || "");
         setExcelSheets(parsed.excelSheets || []);
         setExcelSheetsHtml(parsed.excelSheetsHtml || {});
+        setExcelSheetsData(parsed.excelSheetsData || {});
+        setIsDocEditMode(false);
         const resolvedSheet =
-          targetSheet && parsed.excelSheetsHtml?.[targetSheet]
+          targetSheet && (parsed.excelSheetsHtml?.[targetSheet] || parsed.excelSheetsData?.[targetSheet])
             ? targetSheet
             : parsed.excelSheets?.[0] || "";
         setActiveExcelSheet(resolvedSheet);
@@ -575,7 +596,14 @@ export default function EventSmartBoard({
           if (cleanVersion) {
             lastLoadedBoardPdfVersionRef.current = cleanVersion;
           }
-          await renderUniversalFileBuffer(buf, resolvedName, url, resolvedType, meta?.activeSheet);
+          await renderUniversalFileBuffer(
+            buf,
+            resolvedName,
+            url,
+            resolvedType,
+            meta?.activeSheet,
+            contentType
+          );
         }
       } catch {
       } finally {
@@ -710,6 +738,36 @@ export default function EventSmartBoard({
           setCurrentPage(Math.max(1, msg.pageNum));
         } else if (msg.type === "EVENT_BOARD_SHEET" && typeof msg.activeSheet === "string") {
           setActiveExcelSheet(msg.activeSheet);
+        } else if (msg.type === "EVENT_BOARD_DOC_EDIT") {
+          if (myIdentity && remoteSender && remoteSender === myIdentity) return;
+          if (msg.docKind === "excel" && typeof msg.sheetName === "string") {
+            const r = Number(msg.row);
+            const c = Number(msg.col);
+            const v = String(msg.value ?? "");
+            setExcelSheetsData((prev) => {
+              const sheet = prev[msg.sheetName];
+              if (!sheet || !sheet.rows[r]) return prev;
+              const nextRows = sheet.rows.map((rowArr, ri) =>
+                ri === r ? rowArr.map((cell, ci) => (ci === c ? v : cell)) : rowArr
+              );
+              return { ...prev, [msg.sheetName]: { ...sheet, rows: nextRows } };
+            });
+          } else if (msg.docKind === "word" && typeof msg.html === "string") {
+            setWordHtml(msg.html);
+          } else if (msg.docKind === "ppt" && typeof msg.slideIndex === "number") {
+            const sIdx = Number(msg.slideIndex);
+            const tIdx = Number(msg.textIndex);
+            const val = String(msg.value ?? "");
+            setPptSlides((prev) =>
+              prev.map((slide, si) => {
+                if (si !== sIdx) return slide;
+                if (tIdx === -1) return { ...slide, title: val };
+                const nextBullets = [...slide.bullets];
+                nextBullets[tIdx] = val;
+                return { ...slide, bullets: nextBullets };
+              })
+            );
+          }
         } else if (msg.type === "EVENT_BOARD_STROKE" && msg.stroke) {
           const pg = Number(msg.pageNum || currentPageRef.current || 1);
           const list = strokesByPageRef.current[pg] || [];
@@ -781,7 +839,10 @@ export default function EventSmartBoard({
     const isSupported = ALLOWED_EVENT_FILE_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
     if (!isSupported) {
       onNotify?.(
-        t("ev_board_only_pdf", "Desteklenen dosya türleri: PDF, PPT/PPTX, DOC/DOCX, XLS/XLSX.")
+        t(
+          "ev_board_only_pdf",
+          "Desteklenen dosya türleri: PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, PNG/JPG/WEBP."
+        )
       );
       return;
     }
@@ -830,7 +891,9 @@ export default function EventSmartBoard({
         localBuffer,
         file.name,
         uploadedUrl,
-        resolvedType
+        resolvedType,
+        undefined,
+        file.type
       );
       pendingRemoteFileMetaRef.current = {
         fileName: file.name,
@@ -874,9 +937,124 @@ export default function EventSmartBoard({
   };
 
   const handleSelectExcelSheet = (sheetName: string) => {
-    if (!isHost || !sheetName) return;
+    if (!sheetName) return;
     setActiveExcelSheet(sheetName);
-    void publishBoardData({ type: "EVENT_BOARD_SHEET", activeSheet: sheetName });
+    if (isHost) {
+      void publishBoardData({ type: "EVENT_BOARD_SHEET", activeSheet: sheetName });
+    }
+  };
+
+  const handleExcelCellChange = (sheetName: string, row: number, col: number, value: string) => {
+    setExcelSheetsData((prev) => {
+      const sheet = prev[sheetName];
+      if (!sheet || !sheet.rows[row]) return prev;
+      const nextRows = sheet.rows.map((rArr, ri) =>
+        ri === row ? rArr.map((cell, ci) => (ci === col ? value : cell)) : rArr
+      );
+      return { ...prev, [sheetName]: { ...sheet, rows: nextRows } };
+    });
+    void publishBoardData({
+      type: "EVENT_BOARD_DOC_EDIT",
+      docKind: "excel",
+      senderId: localParticipant?.identity || undefined,
+      sheetName,
+      row,
+      col,
+      value,
+    });
+  };
+
+  const handleWordHtmlChange = (html: string) => {
+    setWordHtml(html);
+    void publishBoardData({
+      type: "EVENT_BOARD_DOC_EDIT",
+      docKind: "word",
+      senderId: localParticipant?.identity || undefined,
+      html,
+    });
+  };
+
+  const handlePptxTextChange = (slideIndex: number, textIndex: number, value: string) => {
+    setPptSlides((prev) =>
+      prev.map((slide, si) => {
+        if (si !== slideIndex) return slide;
+        if (textIndex === -1) return { ...slide, title: value };
+        const nextBullets = [...slide.bullets];
+        nextBullets[textIndex] = value;
+        return { ...slide, bullets: nextBullets };
+      })
+    );
+    void publishBoardData({
+      type: "EVENT_BOARD_DOC_EDIT",
+      docKind: "ppt",
+      senderId: localParticipant?.identity || undefined,
+      slideIndex,
+      textIndex,
+      value,
+    });
+  };
+
+  const handleExportDoc = async () => {
+    try {
+      const baseName = (pdfFilename || "document").replace(/\.[^.]+$/, "");
+      if (activeFileType === "excel" && excelSheets.length > 0) {
+        const XLSX = await import("xlsx");
+        const wb = XLSX.utils.book_new();
+        for (const sName of excelSheets) {
+          const rows = excelSheetsData[sName]?.rows || [];
+          const ws = XLSX.utils.aoa_to_sheet(rows);
+          XLSX.utils.book_append_sheet(wb, ws, sName.slice(0, 31));
+        }
+        XLSX.writeFile(wb, `${baseName}.xlsx`);
+        return;
+      }
+      if (activeFileType === "word" && wordHtml) {
+        const docBlob = new Blob(
+          [`<html><head><meta charset="utf-8" /></head><body>${wordHtml}</body></html>`],
+          { type: "application/msword" }
+        );
+        const url = URL.createObjectURL(docBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${baseName}.doc`;
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+      if (activeRemotePdfUrl) {
+        const a = document.createElement("a");
+        a.href = activeRemotePdfUrl;
+        a.download = pdfFilename || "document";
+        a.click();
+      }
+    } catch {
+      onNotify?.(t("ev_board_pdf_err", "Dosya dışa aktarılamadı."));
+    }
+  };
+
+  const handleSnapshot = () => {
+    try {
+      const drawCanvas = canvasRef.current;
+      if (!drawCanvas) return;
+      const out = document.createElement("canvas");
+      out.width = drawCanvas.width;
+      out.height = drawCanvas.height;
+      const ctx = out.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, out.width, out.height);
+      const stageImg = stageRef.current?.querySelector("img") as HTMLImageElement | null;
+      if (stageImg && stageImg.complete && stageImg.naturalWidth > 0) {
+        ctx.drawImage(stageImg, 0, 0, out.width, out.height);
+      }
+      ctx.drawImage(drawCanvas, 0, 0, out.width, out.height);
+      const link = document.createElement("a");
+      link.download = `club-board-${eventId.slice(0, 8)}-p${currentPage}.png`;
+      link.href = out.toDataURL("image/png");
+      link.click();
+    } catch {
+      onNotify?.(t("ev_board_pdf_err", "Görüntü alınamadı."));
+    }
   };
 
   const handleClearCanvas = () => {
@@ -1330,6 +1508,19 @@ export default function EventSmartBoard({
             </button>
           </div>
 
+          <button
+            type="button"
+            onClick={handleSnapshot}
+            title="Snapshot (PNG)"
+            className={`px-2 py-1 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition cursor-pointer shrink-0 ${
+              isDark || isBoardFullscreen
+                ? "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
+                : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
+            }`}
+          >
+            <Camera className="w-3.5 h-3.5" />
+          </button>
+
           {/* 2x Akıllı Büyüteç Anahtarı */}
           <button
             type="button"
@@ -1490,6 +1681,7 @@ export default function EventSmartBoard({
             const isDocOrSheet =
               (activeFileType === "word" && Boolean(wordHtml)) ||
               (activeFileType === "excel" && excelSheets.length > 0);
+            const isImage = activeFileType === "image" && Boolean(imageFileUrl);
             const baseStageW = isDocOrSheet
               ? Math.max(280, Math.min(DOC_VIRTUAL_WIDTH, viewportWidth - 32))
               : isPpt
@@ -1519,11 +1711,13 @@ export default function EventSmartBoard({
                   height: `${scaledH}px`,
                 }}
               >
-                {/* Zemin: Yüklü PDF, PowerPoint, Word, Excel veya Temiz Beyaz Akıllı Tahta */}
+                {/* Zemin: Yüklü PDF, PowerPoint, Word, Excel, Görsel veya Temiz Beyaz Akıllı Tahta */}
                 {isPpt ? (
                   <div
                     key={activeRemotePdfUrl || pdfFilename || "ev-ppt"}
-                    className="w-full h-full overflow-hidden pointer-events-none select-none"
+                    className={`w-full h-full overflow-hidden select-none ${
+                      isDocEditMode ? "pointer-events-auto" : "pointer-events-none"
+                    }`}
                   >
                     <div
                       style={{
@@ -1545,6 +1739,11 @@ export default function EventSmartBoard({
                         currentPage={currentPage}
                         imageUrl={null}
                         isTeacher={isHost}
+                        canEditDoc={canDraw}
+                        isDocEditMode={isDocEditMode}
+                        onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                        onExportDoc={() => void handleExportDoc()}
+                        onPptxTextChange={handlePptxTextChange}
                       />
                     </div>
                   </div>
@@ -1568,14 +1767,40 @@ export default function EventSmartBoard({
                         wordHtml={wordHtml}
                         excelSheets={excelSheets}
                         excelSheetsHtml={excelSheetsHtml}
+                        excelSheetsData={excelSheetsData}
                         activeExcelSheet={activeExcelSheet}
                         onSelectExcelSheet={handleSelectExcelSheet}
                         pptSlides={[]}
                         currentPage={currentPage}
                         imageUrl={imageFileUrl}
                         isTeacher={isHost}
+                        canEditDoc={canDraw}
+                        isDocEditMode={isDocEditMode}
+                        onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                        onExportDoc={() => void handleExportDoc()}
+                        onExcelCellChange={handleExcelCellChange}
+                        onWordHtmlChange={handleWordHtmlChange}
                       />
                     </div>
+                  </div>
+                ) : isImage ? (
+                  <div
+                    key={activeRemotePdfUrl || pdfFilename || "ev-img"}
+                    className="w-full h-full bg-slate-950 flex items-center justify-center overflow-hidden pointer-events-none select-none"
+                  >
+                    <UniversalFileStageContent
+                      fileType="image"
+                      fileName={pdfFilename || "Görsel"}
+                      wordHtml=""
+                      excelSheets={[]}
+                      excelSheetsHtml={{}}
+                      activeExcelSheet=""
+                      onSelectExcelSheet={handleSelectExcelSheet}
+                      pptSlides={[]}
+                      currentPage={1}
+                      imageUrl={imageFileUrl}
+                      isTeacher={isHost}
+                    />
                   </div>
                 ) : pdfPages.length > 0 && pdfPages[currentPage - 1] ? (
                   <img
@@ -1614,7 +1839,7 @@ export default function EventSmartBoard({
               className={`absolute inset-0 w-full h-full touch-none ${
                 isMagnifierActive
                   ? "cursor-zoom-in"
-                  : !canDraw || activeTool === "pan"
+                  : !canDraw || activeTool === "pan" || (isDocEditMode && (isDocOrSheet || isPpt))
                   ? "pointer-events-none"
                   : activeTool === "text"
                   ? "cursor-text"

@@ -51,7 +51,7 @@ export const DOC_VIRTUAL_WIDTH = 800;
 export const DOC_VIRTUAL_MIN_HEIGHT = 960;
 
 export const BOARD_FILE_ACCEPT =
-  ".pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx";
+  ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp";
 
 export function detectBoardFileType(fileName?: string | null, mimeType?: string | null): BoardFileType {
   const lower = String(fileName || "").toLowerCase().trim();
