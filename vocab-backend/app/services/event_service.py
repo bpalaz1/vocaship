@@ -791,6 +791,7 @@ def fetch_bulk_host_summaries(
 
     rows: List[Dict[str, Any]] = []
     for cols in (
+        "id, full_name, display_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url, completed_events_count",
         "id, full_name, display_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
         "id, full_name, username, email, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
         "id, full_name, username, avg_host_rating, host_rating_count, host_badge, host_rating_tags, avatar_url",
@@ -918,6 +919,9 @@ def enrich_and_rank_events(
 
         item = {
             **ev,
+            "description": str(ev.get("description") or "").strip(),
+            "discussion_prompts": ev.get("discussion_prompts") if isinstance(ev.get("discussion_prompts"), list) else [],
+            "max_listeners": int(ev.get("max_listeners") or 30),
             "speaker_count": speaker_count,
             "listener_count": listener_count,
             "total_attendees": total_attendees,
@@ -928,6 +932,7 @@ def enrich_and_rank_events(
             "host_rating": avg_rating,
             "host_rating_count": rating_count,
             "host_badge": host_badge,
+            "host_completed_events_count": int(host_info.get("completed_events_count") or 0),
             "host": {
                 "id": host_info["id"],
                 "full_name": host_info["full_name"],
@@ -937,6 +942,7 @@ def enrich_and_rank_events(
                 "host_rating_count": rating_count,
                 "host_badge": host_badge,
                 "avatar_url": host_info.get("avatar_url"),
+                "completed_events_count": int(host_info.get("completed_events_count") or 0),
             },
         }
         # Kalite skoru yüksek olanlar önce, eşitlikte yaklaşan saat önce

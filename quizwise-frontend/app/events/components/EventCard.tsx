@@ -14,6 +14,9 @@ import {
   CalendarPlus,
   Loader2,
   Lock,
+  ChevronDown,
+  ChevronUp,
+  MessageSquareText,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../../context/AuthContext";
 import { useProfile } from "../../context/ProfileContext";
@@ -93,6 +96,7 @@ export default function EventCard({
 
   const [copied, setCopied] = useState(false);
   const [addingCalendar, setAddingCalendar] = useState(false);
+  const [showAgenda, setShowAgenda] = useState(false);
   const [addedToCalendar, setAddedToCalendar] = useState(
     Boolean(event.in_calendar ?? event.is_favorite ?? event.is_registered)
   );
@@ -507,7 +511,17 @@ export default function EventCard({
           {event.title}
         </h3>
 
-        {/* Yerel Tarih / Saat & Süre */}
+        {event.description && (
+          <p
+            className={`text-xs line-clamp-2 leading-relaxed ${
+              isDark ? "text-slate-300" : "text-slate-600"
+            }`}
+          >
+            {event.description}
+          </p>
+        )}
+
+        {/* Yerel Tarih / Saat, Süre & Doluluk Rozeti */}
         <div
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium ${
             isDark ? "text-slate-300" : "text-slate-700"
@@ -532,6 +546,25 @@ export default function EventCard({
             <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>
               {event.duration_minutes} {t("events_min_short", "dk")}
+            </span>
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${
+              speakers >= maxSpeakers
+                ? isDark
+                  ? "bg-rose-500/15 border-rose-500/35 text-rose-300"
+                  : "bg-rose-50 border-rose-300 text-rose-800"
+                : isDark
+                ? "bg-slate-800/80 border-slate-700 text-slate-200"
+                : "bg-slate-100 border-slate-300 text-slate-800"
+            }`}
+          >
+            <Users className="w-3 h-3 shrink-0" />
+            <span>
+              {speakers} / {maxSpeakers}
+              {(speakers >= maxSpeakers || listeners > 0) && listeners > 0
+                ? ` (+${listeners} ${t("events_listeners_short", "dinleyici")})`
+                : ""}
             </span>
           </span>
           {event.is_recurring && (
@@ -586,13 +619,24 @@ export default function EventCard({
                 >
                   {resolvedInitials}
                 </div>
-                <span
-                  className={`font-semibold truncate ${
-                    isDark ? "text-slate-300" : "text-slate-800"
-                  }`}
-                >
-                  {t("events_col_host", "Organizatör")}: {resolvedHostName}
-                </span>
+                <div className="min-w-0">
+                  <span
+                    className={`block font-semibold truncate ${
+                      isDark ? "text-slate-300" : "text-slate-800"
+                    }`}
+                  >
+                    {t("events_col_host", "Organizatör")}: {resolvedHostName}
+                  </span>
+                  <span
+                    className={`block text-[10px] font-medium truncate ${
+                      isDark ? "text-slate-400" : "text-slate-600"
+                    }`}
+                  >
+                    {Number(event.host_completed_events_count || 0) > 0
+                      ? `• ${Number(event.host_completed_events_count)} ${t("events_hosted_count", "Oturum Yönetti")}`
+                      : `• ${t("events_new_host", "Yeni Organizatör")}`}
+                  </span>
+                </div>
               </div>
 
           {hostBadge === "super" ? (
@@ -692,6 +736,49 @@ export default function EventCard({
           isDark ? "border-slate-800/80" : "border-slate-200"
         }`}
       >
+        {Array.isArray(event.discussion_prompts) && event.discussion_prompts.length > 0 && (
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setShowAgenda((prev) => !prev)}
+              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                isDark
+                  ? "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-indigo-500/40 hover:text-white"
+                  : "bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-slate-900"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <MessageSquareText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="truncate">
+                  {showAgenda
+                    ? t("events_agenda_hide", "Gündemi Gizle")
+                    : t("events_agenda_toggle", "Konuşma Gündemini Gör")}
+                </span>
+              </span>
+              {showAgenda ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+            {showAgenda && (
+              <ol
+                className={`space-y-1 px-3 py-2 rounded-xl border text-[11px] list-decimal list-inside ${
+                  isDark
+                    ? "bg-slate-950/80 border-slate-800 text-slate-300"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }`}
+              >
+                {event.discussion_prompts.slice(0, 3).map((prompt, idx) => (
+                  <li key={`${event.id}-p-${idx}`} className="leading-snug">
+                    {prompt}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           {!isClosed && !isEventHost && !hasActiveTicketOrRegistration && isRoomFull ? (
             <button

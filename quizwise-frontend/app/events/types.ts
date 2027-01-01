@@ -44,6 +44,7 @@ export interface EventItem {
   host_rating?: number;
   host_rating_count?: number;
   host_badge?: "new" | "trusted" | "super";
+  host_completed_events_count?: number;
   host_rating_tags?: Record<string, number>;
   event_avg_rating?: number | null;
   event_rating_count?: number;
@@ -150,6 +151,14 @@ export function normalizeEventItem(raw: any): EventItem {
     host_initials: String(raw?.host_initials || hostObj?.initials || "").trim(),
     host_username: raw?.host_username || hostObj?.username || "",
     host_rating: Number(raw?.host_rating ?? hostObj?.avg_host_rating ?? 0),
+    host_rating_count: Number(raw?.host_rating_count ?? hostObj?.host_rating_count ?? 0),
+    host_badge:
+      raw?.host_badge === "super" || raw?.host_badge === "trusted" || raw?.host_badge === "new"
+        ? raw.host_badge
+        : undefined,
+    host_completed_events_count: Number(
+      raw?.host_completed_events_count ?? hostObj?.completed_events_count ?? 0
+    ),
     title: String(raw?.title || "Dil Kulübü"),
     description: raw?.description ?? null,
     topic: raw?.topic ?? null,

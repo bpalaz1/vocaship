@@ -29,6 +29,8 @@ import {
   ChevronLeft,
   ChevronRight,
   User,
+  Users,
+  MessageSquareText,
 } from "lucide-react";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
@@ -114,6 +116,10 @@ function ManagedClubCard({
 }: ManagedClubCardProps) {
   const isDraft = ev.visibility_status === "draft_invite_only";
   const isLive = isEventTrulyLive(ev);
+  const [showAgenda, setShowAgenda] = useState(false);
+  const speakerCount = Number(ev.speaker_count || 0);
+  const maxParticipants = Number(ev.max_participants || 12);
+  const listenerCount = Number(ev.listener_count || 0);
   const localClock = formatLocalEventClock(ev.scheduled_at, language, timeZone);
   const totalReg = Number(
     ev.total_attendees ??
@@ -301,6 +307,16 @@ function ManagedClubCard({
           {ev.title}
         </h3>
 
+        {ev.description && (
+          <p
+            className={`text-xs line-clamp-2 leading-relaxed ${
+              isDark ? "text-slate-300" : "text-slate-600"
+            }`}
+          >
+            {ev.description}
+          </p>
+        )}
+
         <div
           className={`flex flex-wrap items-center gap-2 text-[11px] ${
             isDark ? "text-slate-400" : "text-slate-600"
@@ -316,6 +332,25 @@ function ManagedClubCard({
           <span>
             {ev.duration_minutes} {t("events_min_short", "dk")}
           </span>
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${
+              speakerCount >= maxParticipants
+                ? isDark
+                  ? "bg-rose-500/15 border-rose-500/35 text-rose-300"
+                  : "bg-rose-50 border-rose-300 text-rose-800"
+                : isDark
+                ? "bg-slate-800/80 border-slate-700 text-slate-200"
+                : "bg-slate-100 border-slate-300 text-slate-800"
+            }`}
+          >
+            <Users className="w-3 h-3 shrink-0" />
+            <span>
+              {speakerCount} / {maxParticipants}
+              {(speakerCount >= maxParticipants || listenerCount > 0) && listenerCount > 0
+                ? ` (+${listenerCount} ${t("events_listeners_short", "dinleyici")})`
+                : ""}
+            </span>
+          </span>
           {ev.is_recurring && (
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
@@ -330,7 +365,7 @@ function ManagedClubCard({
         </div>
 
         <div
-          className={`flex items-center gap-1.5 text-xs font-medium min-w-0 ${
+          className={`flex flex-wrap items-center gap-1.5 text-xs font-medium min-w-0 ${
             isDark ? "text-slate-300" : "text-slate-700"
           }`}
         >
@@ -345,7 +380,55 @@ function ManagedClubCard({
                 ? currentUserName
                 : t("events_default_host", "Kulüp Sahibi"))}
           </span>
+          <span className={`text-[10px] whitespace-nowrap ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+            {Number(ev.host_completed_events_count || 0) > 0
+              ? `• ${Number(ev.host_completed_events_count)} ${t("events_hosted_count", "Oturum Yönetti")}`
+              : `• ${t("events_new_host", "Yeni Organizatör")}`}
+          </span>
         </div>
+
+        {Array.isArray(ev.discussion_prompts) && ev.discussion_prompts.length > 0 && (
+          <div className="space-y-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={() => setShowAgenda((prev) => !prev)}
+              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                isDark
+                  ? "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-indigo-500/40 hover:text-white"
+                  : "bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-slate-900"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <MessageSquareText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="truncate">
+                  {showAgenda
+                    ? t("events_agenda_hide", "Gündemi Gizle")
+                    : t("events_agenda_toggle", "Konuşma Gündemini Gör")}
+                </span>
+              </span>
+              {showAgenda ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+            {showAgenda && (
+              <ol
+                className={`space-y-1 px-3 py-2 rounded-xl border text-[11px] list-decimal list-inside ${
+                  isDark
+                    ? "bg-slate-950/80 border-slate-800 text-slate-300"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }`}
+              >
+                {ev.discussion_prompts.slice(0, 3).map((prompt, idx) => (
+                  <li key={`${ev.id}-mp-${idx}`} className="leading-snug">
+                    {prompt}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
 
         {countdown.countdownText && (
           <SessionCountdownBadge countdown={countdown} compact />

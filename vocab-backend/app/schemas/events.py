@@ -36,7 +36,13 @@ def canonicalize_topic_tag(value: Any) -> str:
 
 class EventCreateRequest(BaseModel):
     host_id: str = Field(..., min_length=1, description="Etkinliği oluşturan PRO kullanıcının kimliği")
-    title: str = Field(..., min_length=5, max_length=120, description="Kulüp / etkinlik başlığı (5-120 karakter)")
+    title: str = Field(..., min_length=10, max_length=120, description="Kulüp / etkinlik başlığı (10-120 karakter)")
+    description: str = Field(
+        ...,
+        min_length=30,
+        max_length=600,
+        description="Kısa kulüp açıklaması / amacı (30-600 karakter)",
+    )
     club_type: Literal["speaking", "reading", "writing"] = Field(
         ..., description="Kulüp türü: speaking, reading veya writing"
     )
@@ -114,8 +120,16 @@ class EventCreateRequest(BaseModel):
     @classmethod
     def validate_title(cls, value: str) -> str:
         clean = value.strip()
-        if len(clean) < 5 or len(clean) > 120:
-            raise ValueError("Etkinlik başlığı 5 ile 120 karakter arasında olmalıdır.")
+        if len(clean) < 10 or len(clean) > 120:
+            raise ValueError("Etkinlik başlığı 10 ile 120 karakter arasında olmalıdır.")
+        return clean
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str) -> str:
+        clean = value.strip()
+        if len(clean) < 30 or len(clean) > 600:
+            raise ValueError("Kulüp açıklaması en az 30, en fazla 600 karakter olmalıdır.")
         return clean
 
     @field_validator("currency", mode="before")
@@ -180,6 +194,11 @@ class EventCreateRequest(BaseModel):
         cleaned = [str(p).strip() for p in (prompts or []) if str(p or "").strip()]
         if len(cleaned) < 3:
             raise ValueError("En az 3 geçerli tartışma sorusu (discussion_prompts) girilmelidir.")
+        too_short = [idx + 1 for idx, p in enumerate(cleaned) if len(p) < 10]
+        if too_short:
+            raise ValueError(
+                f"Her konuşma sorusu en az 10 karakter olmalıdır (kısa maddeler: {', '.join(map(str, too_short))})."
+            )
         return cleaned
 
 

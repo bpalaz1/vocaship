@@ -147,6 +147,8 @@ export default function CreateEventModal({
 
   // Adım 1 — Format, Seviye & Zaman
   const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [confirmedSummary, setConfirmedSummary] = useState(false);
   const [clubType, setClubType] = useState<ClubType>("speaking");
   const [targetLang, setTargetLang] = useState("EN");
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("B1-B2");
@@ -253,6 +255,8 @@ export default function CreateEventModal({
     if (!isOpen) return;
     setStep(1);
     setTitle("");
+    setDescription("");
+    setConfirmedSummary(false);
     setClubType("speaking");
     setTargetLang("EN");
     const profileLevel =
@@ -366,13 +370,14 @@ export default function CreateEventModal({
 
   // Adım doğrulamaları
   const isStep1Valid = (() => {
-    if (title.trim().length < 5 || title.trim().length > 120) return false;
+    if (title.trim().length < 10 || title.trim().length > 120) return false;
+    if (description.trim().length < 30 || description.trim().length > 600) return false;
     if (!localDate || !localTime) return false;
     const dt = new Date(`${localDate}T${localTime}:00`);
     return !isNaN(dt.getTime());
   })();
 
-  const filledPrompts = prompts.map((p) => p.trim()).filter(Boolean);
+  const filledPrompts = prompts.map((p) => p.trim()).filter((p) => p.length >= 10);
   const isReadingTextRequired = clubType === "reading" || clubType === "writing";
   const isStep2Valid =
     filledPrompts.length >= 3 &&
@@ -497,6 +502,7 @@ export default function CreateEventModal({
         body: JSON.stringify({
           host_id: hostId,
           title: title.trim(),
+          description: description.trim(),
           club_type: clubType,
           target_lang: targetLang,
           cefr_level: cefrLevel,
@@ -547,9 +553,15 @@ export default function CreateEventModal({
       }
 
       const errBody = await res.json().catch(() => ({}));
+      const detailObj =
+        errBody?.detail && typeof errBody.detail === "object" && !Array.isArray(errBody.detail)
+          ? errBody.detail
+          : null;
       const rawDetail =
         typeof errBody?.detail === "string"
           ? errBody.detail
+          : detailObj?.code
+          ? String(detailObj.code)
           : Array.isArray(errBody?.detail)
           ? String(errBody.detail[0]?.msg || "")
           : "";
@@ -562,11 +574,17 @@ export default function CreateEventModal({
           )
         );
       } else if (res.status === 403 && rawDetail === "HOST_COOLDOWN_ACTIVE") {
+        const remHours = Number(detailObj?.remaining_hours || 0);
         setErrorMsg(
-          t(
-            "ev_create_err_cooldown",
-            "Başlatılmadan süresi dolan bir etkinlik nedeniyle 7 günlük organizatör bekleme süreniz aktif."
-          )
+          remHours > 0
+            ? `${t(
+                "events_cancel_cooldown_warn",
+                "Kısa sürede art arda iptal nedeniyle geçici bekleme süreniz aktif."
+              )} (${remHours}h)`
+            : t(
+                "events_cancel_cooldown_warn",
+                "Kısa sürede art arda iptal nedeniyle geçici bekleme süreniz aktif."
+              )
         );
       } else if (res.status === 403 && rawDetail === "PRO_REQUIRED") {
         setErrorMsg(t("ev_create_err_pro", "Yeni bir dil kulübü açabilmek için PRO üyelik gereklidir."));
@@ -740,8 +758,14 @@ export default function CreateEventModal({
                   <label className={`text-xs font-bold ${labelCls}`}>
                     {t("ev_create_club_title_label", "Kulüp Başlığı")} <span className="text-rose-500">*</span>
                   </label>
-                  <span className="text-[10px] font-mono text-slate-500">
-                    {title.trim().length}/120
+                  <span
+                    className={`text-[10px] font-mono ${
+                      title.trim().length >= 10
+                        ? "text-emerald-400"
+                        : "text-amber-400"
+                    }`}
+                  >
+                    {title.trim().length}/120 (min 10)
                   </span>
                 </div>
                 <input
@@ -752,9 +776,43 @@ export default function CreateEventModal({
                   placeholder={t("ev_create_club_title_placeholder", "Örn: AI & Future of Work — B2 Konuşma Kulübü")}
                   className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none transition ${inputCls}`}
                 />
-                {title.trim().length > 0 && title.trim().length < 5 && (
+                {title.trim().length > 0 && title.trim().length < 10 && (
                   <p className="text-[11px] text-amber-500">
-                    {t("ev_create_club_title_min_err", "Başlık en az 5 karakter olmalıdır.")}
+                    {t("ev_create_club_title_min_10_err", "Başlık en az 10 karakter olmalıdır.")}
+                  </p>
+                )}
+              </div>
+
+              {/* Kısa Açıklama / Amaç */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className={`text-xs font-bold ${labelCls}`}>
+                    {t("ev_create_desc_label", "Kısa Açıklama / Amaç")} <span className="text-rose-500">*</span>
+                  </label>
+                  <span
+                    className={`text-[10px] font-mono ${
+                      description.trim().length >= 30
+                        ? "text-emerald-400"
+                        : "text-amber-400"
+                    }`}
+                  >
+                    {description.trim().length}/600 (min 30)
+                  </span>
+                </div>
+                <textarea
+                  rows={2}
+                  maxLength={600}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder={t(
+                    "ev_create_desc_placeholder",
+                    "Bu oturumda neler konuşulacak, katılımcılar ne kazanacak? (En az 30 karakter)"
+                  )}
+                  className={`w-full px-3.5 py-2 rounded-xl border text-xs leading-relaxed focus:outline-none transition resize-none ${inputCls}`}
+                />
+                {description.trim().length > 0 && description.trim().length < 30 && (
+                  <p className="text-[11px] text-amber-500">
+                    {t("ev_create_desc_min_err", "Açıklama en az 30 karakter olmalıdır.")}
                   </p>
                 )}
               </div>
@@ -1115,36 +1173,50 @@ export default function CreateEventModal({
 
                 <div className="space-y-2">
                   {prompts.map((val, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <span className="w-6 text-center text-xs font-mono font-bold text-slate-500 shrink-0">
-                        {idx + 1}.
-                      </span>
-                      <input
-                        type="text"
-                        value={val}
-                        onChange={(e) => handlePromptChange(idx, e.target.value)}
-                        placeholder={
-                          idx === 0
-                            ? "What daily habit helped you improve your language skills most?"
-                            : idx === 1
-                            ? "Do you prefer learning through stories or live discussions?"
-                            : "Which real-life scenario feels most challenging in this language?"
-                        }
-                        className={`flex-1 px-3.5 py-2 rounded-xl border text-xs focus:outline-none transition ${inputCls}`}
-                      />
-                      {prompts.length > 3 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemovePromptField(idx)}
-                          className={`p-2 rounded-xl transition cursor-pointer shrink-0 ${
-                            isDark
-                              ? "bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300"
-                              : "bg-slate-200 hover:bg-rose-100 text-slate-600 hover:text-rose-700"
+                    <div key={idx} className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 text-center text-xs font-mono font-bold text-slate-500 shrink-0">
+                          {idx + 1}.
+                        </span>
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => handlePromptChange(idx, e.target.value)}
+                          placeholder={
+                            idx === 0
+                              ? "What daily habit helped you improve your language skills most?"
+                              : idx === 1
+                              ? "Do you prefer learning through stories or live discussions?"
+                              : "Which real-life scenario feels most challenging in this language?"
+                          }
+                          className={`flex-1 px-3.5 py-2 rounded-xl border text-xs focus:outline-none transition ${inputCls}`}
+                        />
+                        <span
+                          className={`w-10 text-right text-[10px] font-mono shrink-0 ${
+                            val.trim().length >= 10 ? "text-emerald-400" : "text-amber-400"
                           }`}
-                          aria-label={t("ev_create_remove_prompt", "Soruyu sil")}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                          {val.trim().length}/10+
+                        </span>
+                        {prompts.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePromptField(idx)}
+                            className={`p-2 rounded-xl transition cursor-pointer shrink-0 ${
+                              isDark
+                                ? "bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300"
+                                : "bg-slate-200 hover:bg-rose-100 text-slate-600 hover:text-rose-700"
+                            }`}
+                            aria-label={t("ev_create_remove_prompt", "Soruyu sil")}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      {val.trim().length > 0 && val.trim().length < 10 && (
+                        <p className="pl-8 text-[10px] text-amber-500">
+                          {t("ev_create_prompt_min_err", "Her soru en az 10 karakter olmalıdır.")}
+                        </p>
                       )}
                     </div>
                   ))}
@@ -1499,9 +1571,22 @@ export default function CreateEventModal({
                 )}
               </div>
 
-              {/* Kısa Özet Kutusu */}
-              <div className={`p-2.5 rounded-2xl border text-xs space-y-1 ${subBoxCls}`}>
-                <div className={`font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>{title.trim()}</div>
+              {/* Yayın Öncesi Özet Onay Kartı */}
+              <div className={`p-3.5 rounded-2xl border text-xs space-y-2.5 ${subBoxCls}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-indigo-400">
+                    {t("events_confirm_summary", "Yayın Öncesi Özet Onayı")}
+                  </span>
+                  <span className={`text-[10px] font-mono ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                    {localDate} • {localTime}
+                  </span>
+                </div>
+                <div className={`font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{title.trim()}</div>
+                {description.trim() && (
+                  <p className={`text-[11px] line-clamp-2 ${isDark ? "text-slate-300" : "text-slate-600"}`}>
+                    {description.trim()}
+                  </p>
+                )}
                 <div className={`flex flex-wrap items-center gap-2 text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {(() => {
                     const card = CLUB_CARDS_META.find((c) => c.type === clubType);
@@ -1522,6 +1607,32 @@ export default function CreateEventModal({
                   <span>•</span>
                   <span>{filledPrompts.length} {t("ev_create_questions_unit", "Soru")}</span>
                 </div>
+                <div
+                  className={`p-2 rounded-xl border text-[11px] leading-snug ${
+                    isDark
+                      ? "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                      : "bg-amber-50 border-amber-300 text-amber-900"
+                  }`}
+                >
+                  {t(
+                    "events_rule_notice",
+                    "İptal & No-Show Kuralı: Son 30 günde 2 veya daha fazla iptal 24 saat bekleme süresi uygular."
+                  )}
+                </div>
+                <label className="flex items-start gap-2 cursor-pointer select-none pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={confirmedSummary}
+                    onChange={(e) => setConfirmedSummary(e.target.checked)}
+                    className="mt-0.5 accent-indigo-600 cursor-pointer"
+                  />
+                  <span className={`text-[11px] font-semibold ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+                    {t(
+                      "ev_create_confirm_checkbox",
+                      "Bilgileri ve iptal / no-show kuralını okudum, onaylıyorum."
+                    )}
+                  </span>
+                </label>
               </div>
             </div>
           )}
@@ -1731,7 +1842,7 @@ export default function CreateEventModal({
             {step === 3 && (
               <button
                 type="button"
-                disabled={isSubmitting || Boolean(amlPriceError)}
+                disabled={isSubmitting || Boolean(amlPriceError) || !confirmedSummary}
                 onClick={() => void handleCreateEvent()}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-black flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >

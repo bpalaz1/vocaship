@@ -317,10 +317,17 @@ def _safe_update_row(db: Any, table_name: str, row_id: str, updates: Dict[str, A
 
 
 _EVENT_LIST_SELECT_COLS = (
-    "id, host_id, title, club_type, target_lang, cefr_level, age_group, topic_tag, topic_tags, scheduled_at, "
-    "duration_minutes, is_recurring, max_participants, invite_slug, price, currency, "
+    "id, host_id, title, description, club_type, target_lang, cefr_level, age_group, topic_tag, topic_tags, scheduled_at, "
+    "duration_minutes, is_recurring, max_participants, max_listeners, invite_slug, price, currency, "
     "visibility_status, linked_class_id, discussion_prompts, created_at"
 )
+
+_EVENT_DESCRIPTION_FALLBACK: Dict[str, str] = {}
+_HOST_COOLDOWN_FALLBACK: Dict[str, datetime] = {}
+_HOST_CANCEL_HISTORY: Dict[str, List[datetime]] = {}
+_COOLDOWN_CANCEL_THRESHOLD = 2
+_COOLDOWN_WINDOW_DAYS = 30
+_COOLDOWN_DURATION_HOURS = 24
 
 
 def _normalize_event_age_and_tags(ev: Dict[str, Any]) -> tuple[str, str, List[str]]:
@@ -504,6 +511,25 @@ async def create_event(
     now_utc = datetime.now(timezone.utc)
     run_stale_events_cleanup(db)
 
+    # İptal / No-Show bekleme süresi (event_cooldown_until) kontrolü
+    raw_cooldown = host_row.get("event_cooldown_until")
+    cooldown_dt = parse_iso_utc(raw_cooldown) if raw_cooldown else None
+    mem_cooldown = _HOST_COOLDOWN_FALLBACK.get(payload.host_id.lower())
+    if mem_cooldown and (cooldown_dt is None or mem_cooldown > cooldown_dt):
+        cooldown_dt = mem_cooldown
+    if cooldown_dt and cooldown_dt > now_utc:
+        remaining_seconds = max(1, int((cooldown_dt - now_utc).total_seconds()))
+        remaining_hours = max(1, (remaining_seconds + 3599) // 3600)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "HOST_COOLDOWN_ACTIVE",
+                "cooldown_until": cooldown_dt.isoformat(),
+                "remaining_hours": remaining_hours,
+                "remaining_seconds": remaining_seconds,
+            },
+        )
+
     if payload.duration_minutes > 60:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -574,6 +600,7 @@ async def create_event(
         "id": event_id,
         "host_id": payload.host_id,
         "title": payload.title,
+        "description": payload.description,
         "club_type": payload.club_type,
         "target_lang": payload.target_lang,
         "cefr_level": payload.cefr_level,
@@ -611,7 +638,9 @@ async def create_event(
         "topic_tag": resolved_topic_tag,
         "topic_tags": list(resolved_topic_tags),
     }
+    _EVENT_DESCRIPTION_FALLBACK[str(created.get("id") or event_id)] = payload.description
 
+    created.setdefault("description", payload.description)
     created.setdefault("invite_slug", invite_slug)
     created.setdefault("visibility_status", "public_listed")
     created.setdefault("is_recurring", bool(payload.is_recurring))
@@ -621,10 +650,12 @@ async def create_event(
     created.setdefault("speaker_count", 0)
     created.setdefault("listener_count", 0)
     created.setdefault("total_attendees", 0)
+    created.setdefault("max_listeners", _DEFAULT_MAX_LISTENERS)
     created_host = fetch_host_summary(write_db, payload.host_id)
     created["host"] = created_host
     created["host_name"] = created_host.get("full_name", "")
     created["host_initials"] = created_host.get("initials", "")
+    created["host_completed_events_count"] = int(created_host.get("completed_events_count") or 0)
     invalidate_events_cache()
     return created
 
@@ -863,6 +894,9 @@ def discover_events(
         item["age_group"] = age_v
         item["topic_tag"] = topic_v
         item["topic_tags"] = tags_v
+        eid_desc = str(item.get("id") or "").strip()
+        if not str(item.get("description") or "").strip() and eid_desc in _EVENT_DESCRIPTION_FALLBACK:
+            item["description"] = _EVENT_DESCRIPTION_FALLBACK[eid_desc]
     enriched_by_id = {str(item.get("id") or "").strip(): item for item in all_enriched}
 
     if clean_uid_for_discover and all_enriched:
@@ -1058,6 +1092,8 @@ def get_my_managed_events(
         age_v, topic_v, tags_v = _normalize_event_age_and_tags(ev)
         enriched.append({
             **ev,
+            "description": str(ev.get("description") or "").strip() or _EVENT_DESCRIPTION_FALLBACK.get(ev_id, ""),
+            "discussion_prompts": ev.get("discussion_prompts") if isinstance(ev.get("discussion_prompts"), list) else [],
             "age_group": age_v,
             "topic_tag": topic_v,
             "topic_tags": tags_v,
@@ -1067,12 +1103,14 @@ def get_my_managed_events(
             "host_rating": host_info.get("avg_host_rating", 0.0),
             "host_rating_count": int(host_info.get("host_rating_count") or 0),
             "host_badge": str(host_info.get("host_badge") or "new"),
+            "host_completed_events_count": int(host_info.get("completed_events_count") or 0),
             "host_rating_tags": host_info.get("host_rating_tags") or {},
             "event_avg_rating": r_stats["event_avg_rating"],
             "event_rating_count": r_stats["event_rating_count"],
             "top_tags": r_stats["top_tags"],
             "speaker_count": stats["speaker_count"],
             "listener_count": stats["listener_count"],
+            "max_listeners": int(ev.get("max_listeners") or _DEFAULT_MAX_LISTENERS),
             "total_attendees": stats["total_attendees"],
             "spots_remaining": max(0, max_participants - stats["speaker_count"]),
             "in_calendar": True,
@@ -2905,12 +2943,17 @@ def _cancel_host_event_impl(
             detail="ONLY_HOST_CAN_CANCEL",
         )
 
+    now_utc = datetime.now(timezone.utc)
     try:
         _safe_update_row(
             db,
             "events",
             event_id,
-            {"visibility_status": "expired", "is_recurring": False},
+            {
+                "visibility_status": "cancelled",
+                "is_recurring": False,
+                "cancelled_at": now_utc.isoformat(),
+            },
         )
     except Exception as exc:
         logger.error(f"[Events Cancel] Update failed for {event_id}: {exc}")
@@ -2918,6 +2961,61 @@ def _cancel_host_event_impl(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Etkinlik iptal edilemedi: {exc}",
         )
+
+    # Son 30 günde 2+ iptal yapan organizatöre 24 saat bekleme süresi (event_cooldown_until) uygula
+    cooldown_triggered = False
+    cooldown_until_iso: Optional[str] = None
+    if event_host_id:
+        window_start = now_utc - timedelta(days=_COOLDOWN_WINDOW_DAYS)
+        host_key = event_host_id.lower()
+        mem_list = [ts for ts in _HOST_CANCEL_HISTORY.get(host_key, []) if ts >= window_start]
+        mem_list.append(now_utc)
+        _HOST_CANCEL_HISTORY[host_key] = mem_list
+
+        db_recent_cancels = 0
+        try:
+            c_res = (
+                db.table("events")
+                .select("id, visibility_status, cancelled_at, created_at")
+                .eq("host_id", event_host_id)
+                .eq("visibility_status", "cancelled")
+                .execute()
+            )
+            for row in (c_res.data or []):
+                ts = parse_iso_utc(row.get("cancelled_at") or row.get("created_at"))
+                if ts and ts >= window_start:
+                    db_recent_cancels += 1
+        except Exception:
+            try:
+                c_res = (
+                    db.table("events")
+                    .select("id, visibility_status, created_at")
+                    .eq("host_id", event_host_id)
+                    .eq("visibility_status", "cancelled")
+                    .execute()
+                )
+                for row in (c_res.data or []):
+                    ts = parse_iso_utc(row.get("created_at"))
+                    if ts and ts >= window_start:
+                        db_recent_cancels += 1
+            except Exception as c_err:
+                logger.debug(f"[Events Cancel] Recent cancel count warning: {c_err}")
+
+        if max(db_recent_cancels, len(mem_list)) >= _COOLDOWN_CANCEL_THRESHOLD:
+            cooldown_dt = now_utc + timedelta(hours=_COOLDOWN_DURATION_HOURS)
+            cooldown_until_iso = cooldown_dt.isoformat()
+            cooldown_triggered = True
+            _HOST_COOLDOWN_FALLBACK[host_key] = cooldown_dt
+            try:
+                write_db = get_write_db() or db
+                _safe_update_row(
+                    write_db,
+                    "users",
+                    event_host_id,
+                    {"event_cooldown_until": cooldown_until_iso},
+                )
+            except Exception as cd_err:
+                logger.warning(f"[Events Cancel] Could not persist event_cooldown_until for {event_host_id}: {cd_err}")
 
     refund_result = None
     try:
@@ -2934,8 +3032,10 @@ def _cancel_host_event_impl(
     return {
         "status": "cancelled",
         "event_id": event_id,
-        "visibility_status": "expired",
+        "visibility_status": "cancelled",
         "is_recurring": False,
+        "cooldown_triggered": cooldown_triggered,
+        "cooldown_until": cooldown_until_iso,
         "refund": refund_result,
     }
 
