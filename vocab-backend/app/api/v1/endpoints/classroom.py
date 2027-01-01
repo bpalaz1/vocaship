@@ -1538,138 +1538,7 @@ def _empty_board_state() -> Dict[str, Any]:
         "strokes": {},
         "session_id": None,
         "savedDocEdits": None,
-        "originalUrl": None,
-        "convertedPdfUrl": None,
-        "conversionError": None,
-        "pptxViewMode": "original",
     }
-
-
-import threading as _pptx_threading
-
-
-def _resolve_max_pptx_convert_bytes() -> int:
-    try:
-        mb = float(os.getenv("PPTX_PDF_MAX_MB", "12"))
-        return max(1, int(mb * 1024 * 1024))
-    except Exception:
-        return 12 * 1024 * 1024
-
-
-MAX_PPTX_CONVERT_BYTES = _resolve_max_pptx_convert_bytes()
-PPTX_CONVERT_LOCK_WAIT_SEC = 5
-PPTX_CONVERT_TIMEOUT_SEC = 35
-_PPTX_CONVERT_LOCK = _pptx_threading.Lock()
-
-
-def _board_converted_pdf_path(class_id: str) -> str:
-    safe_cid = _safe_board_class_id(class_id)
-    return os.path.join(_BOARD_PDF_DIR, f"converted_{safe_cid}.pdf")
-
-
-def _convert_pptx_to_pdf(input_path: str, class_id: str) -> tuple[Optional[str], Optional[str]]:
-    """LibreOffice (soffice) ile boyut/kilit/zaman aşımı korumalı .ppt/.pptx -> PDF dönüşümü."""
-    import logging
-    import shutil
-    import subprocess
-    import uuid
-
-    logger = logging.getLogger(__name__)
-    if not input_path or not os.path.exists(input_path):
-        err = f"Girdi dosyası bulunamadı: {input_path}"
-        logger.warning("[PPTX->PDF] %s", err)
-        return None, err
-
-    try:
-        file_size = os.path.getsize(input_path)
-    except Exception:
-        file_size = 0
-    if file_size > MAX_PPTX_CONVERT_BYTES:
-        logger.warning(
-            "[PPTX->PDF] FILE_TOO_LARGE_FOR_SERVER_PDF (%d bytes > %d bytes, class_id=%s)",
-            file_size,
-            MAX_PPTX_CONVERT_BYTES,
-            class_id,
-        )
-        return None, "FILE_TOO_LARGE_FOR_SERVER_PDF"
-
-    soffice_bin = shutil.which("soffice") or shutil.which("libreoffice")
-    if not soffice_bin:
-        err = "LibreOffice (soffice) sunucuda kurulu değil."
-        logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
-        return None, err
-
-    acquired = _PPTX_CONVERT_LOCK.acquire(timeout=PPTX_CONVERT_LOCK_WAIT_SEC)
-    if not acquired:
-        logger.warning("[PPTX->PDF] CONVERTER_BUSY (class_id=%s)", class_id)
-        return None, "CONVERTER_BUSY"
-
-    profile_dir = os.path.join(tempfile.gettempdir(), f"lo_profile_{uuid.uuid4().hex}")
-    profile_path_uri = profile_dir.replace(os.sep, "/")
-    if not profile_path_uri.startswith("/"):
-        profile_path_uri = f"/{profile_path_uri}"
-    profile_uri = f"file://{profile_path_uri}"
-    proc: Optional[subprocess.Popen[str]] = None
-
-    try:
-        os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
-        os.makedirs(profile_dir, exist_ok=True)
-        proc = subprocess.Popen(
-            [
-                soffice_bin,
-                f"-env:UserInstallation={profile_uri}",
-                "--headless",
-                "--convert-to",
-                "pdf",
-                "--outdir",
-                _BOARD_PDF_DIR,
-                input_path,
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        try:
-            stdout_data, stderr_data = proc.communicate(timeout=PPTX_CONVERT_TIMEOUT_SEC)
-        except subprocess.TimeoutExpired:
-            try:
-                proc.kill()
-                proc.wait(timeout=5)
-            except Exception:
-                pass
-            err = f"LibreOffice dönüşümü {PPTX_CONVERT_TIMEOUT_SEC} sn zaman aşımına uğradı."
-            logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
-            return None, err
-
-        if proc.returncode != 0:
-            detail = (stderr_data or stdout_data or f"exit code {proc.returncode}").strip()[:300]
-            err = f"LibreOffice dönüşüm hatası: {detail}"
-            logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
-            return None, err
-
-        stem, _ = os.path.splitext(os.path.basename(input_path))
-        generated_pdf = os.path.join(_BOARD_PDF_DIR, f"{stem}.pdf")
-        target_pdf = _board_converted_pdf_path(class_id)
-        if os.path.exists(generated_pdf) and os.path.getsize(generated_pdf) > 0:
-            if os.path.abspath(generated_pdf) != os.path.abspath(target_pdf):
-                shutil.move(generated_pdf, target_pdf)
-            return target_pdf, None
-
-        err = "LibreOffice çıktısı oluşturulamadı veya boş PDF üretildi."
-        logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
-        return None, err
-    except Exception as exc:
-        if proc is not None and proc.poll() is None:
-            try:
-                proc.kill()
-            except Exception:
-                pass
-        err = f"PPTX->PDF dönüşüm istisnası: {exc}"
-        logger.warning("[PPTX->PDF] %s (class_id=%s)", err, class_id)
-        return None, err
-    finally:
-        shutil.rmtree(profile_dir, ignore_errors=True)
-        _PPTX_CONVERT_LOCK.release()
 
 
 def _board_doc_edits_path(class_id: str) -> str:
@@ -1714,7 +1583,6 @@ def _remove_board_pdf_files(class_id: str, keep_originals: bool = False) -> None
     ]
     if not keep_originals:
         candidates.append(_board_doc_edits_path(class_id))
-        candidates.append(_board_converted_pdf_path(class_id))
     for ext in _ALLOWED_BOARD_FILE_MIME:
         candidates.append(_board_file_path(class_id, ext))
         if not keep_originals:
@@ -1759,7 +1627,6 @@ class BoardStateUpdatePayload(BaseModel):
     active_sheet: Optional[str] = None
     clear_pdf: Optional[bool] = False
     session_id: Optional[str] = None
-    pptxViewMode: Optional[str] = None
 
 
 class BoardDocSavePayload(BaseModel):
@@ -1852,31 +1719,12 @@ async def upload_board_file(
         _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = resolved_session_id
 
     served_url = f"/api/v1/classroom/classes/{norm_cid}/board-file?v={version}"
-    converted_pdf_url: Optional[str] = None
-    conversion_error: Optional[str] = None
-    pptx_view_mode = prev_state.get("pptxViewMode") or "original"
-
-    if ext in (".ppt", ".pptx"):
-        converted_path, conversion_error = _convert_pptx_to_pdf(file_path, class_id)
-        if converted_path and os.path.exists(converted_path):
-            converted_pdf_url = f"/api/v1/classroom/classes/{norm_cid}/board-file?converted=1&v={version}"
-            conversion_error = None
-            if not is_save_overwrite:
-                pptx_view_mode = "original"
-        else:
-            converted_pdf_url = None
-            pptx_view_mode = "editable"
-    else:
-        pptx_view_mode = "original"
-
     state = {
         "has_pdf": True,
         "has_file": True,
         "active_pdf_filename": raw_name,
-        "filename": raw_name,
         "file_type": file_type,
         "file_ext": ext,
-        "fileExt": ext.lstrip("."),
         "mime_type": mime_type,
         "file_path": file_path,
         "original_backup_path": orig_backup_path if os.path.exists(orig_backup_path) else None,
@@ -1886,11 +1734,6 @@ async def upload_board_file(
         "updatedAt": version,
         "pdf_url": served_url,
         "file_url": served_url,
-        "fileUrl": served_url,
-        "originalUrl": served_url,
-        "convertedPdfUrl": converted_pdf_url,
-        "conversionError": conversion_error,
-        "pptxViewMode": pptx_view_mode,
         "storage_url": storage_url,
         "strokes": prev_state.get("strokes", {}) if is_save_overwrite else {},
         "session_id": resolved_session_id,
@@ -1902,22 +1745,10 @@ async def upload_board_file(
 
 @router.get("/classes/{class_id}/board-file")
 @router.get("/classes/{class_id}/board-pdf")
-async def get_board_file(class_id: str, converted: Optional[str] = None):
+async def get_board_file(class_id: str):
     """Kayıtlı tahta dosyasını doğru Content-Type ve CORS başlıklarıyla öğrencilere sunar."""
     norm_cid = _norm_board_key(class_id)
     state = _BOARD_STATE_STORE.get(norm_cid) or {}
-    if str(converted or "").strip().lower() in ("1", "true", "yes"):
-        converted_path = _board_converted_pdf_path(norm_cid)
-        if os.path.exists(converted_path):
-            return FileResponse(
-                path=converted_path,
-                media_type="application/pdf",
-                headers={
-                    "Content-Disposition": "inline",
-                    "Access-Control-Allow-Origin": "*",
-                    "Cache-Control": "public, max-age=3600",
-                },
-            )
     file_path = _find_existing_board_file(norm_cid)
     if not (state.get("has_file") or state.get("has_pdf")) or not file_path or not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Aktif tahta dosyası bulunamadı.")
@@ -2107,8 +1938,6 @@ async def update_board_state(class_id: str, payload: BoardStateUpdatePayload):
         state["active_sheet"] = payload.active_sheet.strip() or None
     if payload.session_id and payload.session_id.strip():
         state["session_id"] = payload.session_id.strip()
-    if payload.pptxViewMode in ("original", "editable"):
-        state["pptxViewMode"] = payload.pptxViewMode
     _BOARD_STATE_STORE[norm_cid] = state
     return state
 

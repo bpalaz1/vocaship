@@ -589,11 +589,6 @@ export interface UniversalFileStageContentProps {
   onExcelCellChange?: (sheetName: string, row: number, col: number, value: string) => void;
   onWordHtmlChange?: (html: string) => void;
   onPptxTextChange?: (slideIndex: number, textIndex: number, value: string) => void;
-  pptxFallbackNotice?: boolean;
-  pptxConversionError?: string | null;
-  hasConvertedPdf?: boolean;
-  pptxViewMode?: "original" | "editable";
-  onSwitchPptxViewMode?: (mode: "original" | "editable") => void;
   onContentLoaded?: () => void;
 }
 
@@ -619,11 +614,6 @@ export function UniversalFileStageContent({
   onExcelCellChange,
   onWordHtmlChange,
   onPptxTextChange,
-  pptxFallbackNotice = false,
-  pptxConversionError = null,
-  hasConvertedPdf = false,
-  pptxViewMode = "editable",
-  onSwitchPptxViewMode,
   onContentLoaded,
 }: UniversalFileStageContentProps) {
   if (fileType === "image" && imageUrl) {
@@ -887,51 +877,14 @@ export function UniversalFileStageContent({
           <div className="flex items-center gap-2 text-[13px] font-bold text-indigo-700 min-w-0">
             <Presentation className="w-4 h-4 shrink-0" />
             <span className="truncate max-w-[260px]">{fileName}</span>
-            {pptxFallbackNotice && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-semibold shrink-0">
-                Düzenlenebilir Mod
-              </span>
-            )}
+            <span
+              className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-medium shrink-0 cursor-help"
+              title="Birebir orijinal görünüm için sunumu PDF olarak yükleyebilirsiniz"
+            >
+              PDF ipucu
+            </span>
           </div>
-          <div className="ml-auto flex items-center gap-1.5 shrink-0 flex-wrap">
-            {fileType === "ppt" && canEditDoc && onSwitchPptxViewMode && (
-              <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 border border-slate-300 shrink-0">
-                <button
-                  type="button"
-                  disabled={!hasConvertedPdf}
-                  onClick={() => onSwitchPptxViewMode("original")}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition whitespace-nowrap ${
-                    hasConvertedPdf && pptxViewMode === "original"
-                      ? "bg-indigo-600 text-white cursor-pointer"
-                      : !hasConvertedPdf
-                      ? "text-slate-400 opacity-60 cursor-not-allowed"
-                      : "text-slate-700 hover:bg-white cursor-pointer"
-                  }`}
-                  title={
-                    hasConvertedPdf
-                      ? "Orijinal Görünüm (PDF)"
-                      : pptxConversionError === "FILE_TOO_LARGE_FOR_SERVER_PDF"
-                      ? "Dosya sunucu PDF dönüşümü için çok büyük (>12 MB). Düzenlenebilir Mod'da açıldı."
-                      : pptxConversionError === "CONVERTER_BUSY"
-                      ? "PDF dönüştürücü şu an meşgul. Biraz sonra tekrar deneyin veya dosyayı PDF olarak yükleyin."
-                      : "Sunucu PDF dönüştürücüsü hazır değil, dosyayı PDF olarak yükleyebilirsiniz"
-                  }
-                >
-                  Orijinal Görünüm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSwitchPptxViewMode("editable")}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
-                    pptxViewMode === "editable" || !hasConvertedPdf
-                      ? "bg-emerald-600 text-white"
-                      : "text-slate-700 hover:bg-white"
-                  }`}
-                >
-                  Metni Düzenle
-                </button>
-              </div>
-            )}
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
             {onToggleDocEditMode && canEditDoc && (
               <button
                 type="button"
