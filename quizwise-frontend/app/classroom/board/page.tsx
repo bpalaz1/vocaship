@@ -93,6 +93,7 @@ import {
   parseNonPdfBoardFile,
   exportExcelWorkbookToFile,
   exportWordHtmlToFile,
+  exportPptxWithEditsToFile,
   drawDocumentDomFallbackToCanvas,
   UniversalFileStageContent,
 } from "./components/UniversalFileViewer";
@@ -692,11 +693,17 @@ function SmartBoardConsoleInner({
   const [excelSheetsData, setExcelSheetsData] = useState<Record<string, ExcelSheetData>>({});
   const [activeExcelSheet, setActiveExcelSheet] = useState<string>("");
   const [isDocEditMode, setIsDocEditMode] = useState<boolean>(false);
+  const [isSavingDoc, setIsSavingDoc] = useState<boolean>(false);
+  const [docSaveToast, setDocSaveToast] = useState<string | null>(null);
   const excelSheetsDataRef = useRef<Record<string, ExcelSheetData>>({});
   excelSheetsDataRef.current = excelSheetsData;
   const wordHtmlRef = useRef<string>("");
   wordHtmlRef.current = wordHtml;
+  const pptSlidesRef = useRef<PptSlideItem[]>([]);
+  const lastPptxBufferRef = useRef<ArrayBuffer | null>(null);
+  const appliedDocEditsStampRef = useRef<number>(0);
   const wordSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const docSaveToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pptSlides, setPptSlides] = useState<PptSlideItem[]>([]);
   const [imageFileUrl, setImageFileUrl] = useState<string | null>(null);
   const [stageViewportSize, setStageViewportSize] = useState<{ width: number; height: number }>({
@@ -2271,6 +2278,9 @@ function SmartBoardConsoleInner({
     setActiveExcelSheet("");
     setIsDocEditMode(false);
     setPptSlides([]);
+    pptSlidesRef.current = [];
+    lastPptxBufferRef.current = null;
+    appliedDocEditsStampRef.current = 0;
     setImageFileUrl(null);
     setActiveFileType("pdf");
   }, []);
@@ -2329,6 +2339,13 @@ function SmartBoardConsoleInner({
             : firstSheet
         );
         setPptSlides(parsed.pptSlides || []);
+        pptSlidesRef.current = parsed.pptSlides || [];
+        if (parsed.fileType === "ppt") {
+          lastPptxBufferRef.current = arrayBuffer.slice(0);
+        } else {
+          lastPptxBufferRef.current = null;
+        }
+        appliedDocEditsStampRef.current = 0;
         setImageFileUrl(parsed.imageDataUrl || null);
         const totalSlides = parsed.pptSlides?.length || 1;
         setCurrentPdfPage(Math.max(1, Math.min(totalSlides, targetPage || 1)));
@@ -2590,14 +2607,59 @@ function SmartBoardConsoleInner({
           const incomingPage = Number(data.page_num || 1);
           const incomingSheet = data.active_sheet || undefined;
 
+          const applySavedDocEditsFromPayload = (edits: any) => {
+            if (!edits || typeof edits !== "object") return;
+            const stamp = Number(edits.updatedAt || 0);
+            if (stamp <= appliedDocEditsStampRef.current) return;
+            appliedDocEditsStampRef.current = stamp;
+            if (edits.sheets && typeof edits.sheets === "object") {
+              setExcelSheetsData(edits.sheets);
+              excelSheetsDataRef.current = edits.sheets;
+            }
+            if (typeof edits.html === "string") {
+              setWordHtml(edits.html);
+              wordHtmlRef.current = edits.html;
+            }
+            if (edits.slideTexts && typeof edits.slideTexts === "object") {
+              setPptSlides((prev) => {
+                const next = prev.map((s, sIdx) => {
+                  const slideMap =
+                    edits.slideTexts[String(sIdx)] || edits.slideTexts[sIdx];
+                  if (!slideMap || typeof slideMap !== "object") return s;
+                  const nextTitle =
+                    typeof slideMap["0"] === "string"
+                      ? slideMap["0"]
+                      : typeof slideMap[0] === "string"
+                      ? slideMap[0]
+                      : s.title;
+                  const nextBullets = s.bullets.map((b, bIdx) => {
+                    const key = String(bIdx + 1);
+                    return typeof slideMap[key] === "string"
+                      ? slideMap[key]
+                      : typeof slideMap[bIdx + 1] === "string"
+                      ? slideMap[bIdx + 1]
+                      : b;
+                  });
+                  return { ...s, title: nextTitle, bullets: nextBullets };
+                });
+                pptSlidesRef.current = next;
+                return next;
+              });
+            }
+          };
+
           scheduleRemoteBoardFileLoad(
             remoteUrl,
             incomingName,
             incomingPage,
             incomingVersion,
             data.file_type || undefined,
-            incomingSheet
+            incomingSheet,
+            () => applySavedDocEditsFromPayload(data?.savedDocEdits)
           );
+          if (data?.savedDocEdits) {
+            applySavedDocEditsFromPayload(data.savedDocEdits);
+          }
         }
       } catch { }
     };
@@ -3730,6 +3792,32 @@ function SmartBoardConsoleInner({
         }
         wordHtmlRef.current = msg.html;
         setWordHtml(msg.html);
+        return;
+      }
+
+      if (msg.type === "PPTX_TEXT_UPDATE") {
+        const msgSender = typeof msg.senderId === "string" ? msg.senderId : "";
+        if (localIdentity && (senderIdentity === localIdentity || msgSender === localIdentity)) {
+          return;
+        }
+        const sIdx = Number(msg.slideIndex);
+        const tIdx = Number(msg.textIndex);
+        if (!Number.isInteger(sIdx) || !Number.isInteger(tIdx) || sIdx < 0 || tIdx < 0) {
+          return;
+        }
+        const val = msg.value === null || msg.value === undefined ? "" : String(msg.value);
+        setPptSlides((prev) => {
+          if (sIdx >= prev.length) return prev;
+          const next = prev.map((s, idx) => {
+            if (idx !== sIdx) return s;
+            if (tIdx === 0) return { ...s, title: val };
+            const nextBullets = [...s.bullets];
+            nextBullets[tIdx - 1] = val;
+            return { ...s, bullets: nextBullets };
+          });
+          pptSlidesRef.current = next;
+          return next;
+        });
         return;
       }
 
@@ -4872,8 +4960,96 @@ function SmartBoardConsoleInner({
       />
     ) : null;
 
-  const isEditableDocType = activeFileType === "excel" || activeFileType === "word";
+  const isEditableDocType =
+    activeFileType === "excel" || activeFileType === "word" || activeFileType === "ppt";
   const isDocEditingActive = isEditableDocType && isDocEditMode && canDrawNow;
+
+  pptSlidesRef.current = pptSlides;
+
+  const showDocSaveToast = useCallback((label: string) => {
+    setDocSaveToast(label);
+    if (docSaveToastTimerRef.current) clearTimeout(docSaveToastTimerRef.current);
+    docSaveToastTimerRef.current = setTimeout(() => setDocSaveToast(null), 2500);
+  }, []);
+
+  const handlePptxTextChange = useCallback(
+    (slideIndex: number, textIndex: number, value: string) => {
+      if (!isTeacher && !allowStudentDrawRef.current) return;
+      setPptSlides((prev) => {
+        if (slideIndex < 0 || slideIndex >= prev.length) return prev;
+        const next = prev.map((s, idx) => {
+          if (idx !== slideIndex) return s;
+          if (textIndex === 0) return { ...s, title: value };
+          const nextBullets = [...s.bullets];
+          nextBullets[textIndex - 1] = value;
+          return { ...s, bullets: nextBullets };
+        });
+        pptSlidesRef.current = next;
+        return next;
+      });
+      publishBoardData(
+        {
+          type: "PPTX_TEXT_UPDATE",
+          slideIndex,
+          textIndex,
+          value,
+          senderId: localIdentity || undefined,
+        },
+        { reliable: true }
+      );
+    },
+    [isTeacher, localIdentity, publishBoardData]
+  );
+
+  const handleSaveDoc = useCallback(async () => {
+    if (!classId || (!isTeacher && !allowStudentDrawRef.current) || isSavingDoc) return;
+    setIsSavingDoc(true);
+    try {
+      const slideTexts: Record<string, Record<string, string>> = {};
+      if (activeFileType === "ppt") {
+        pptSlidesRef.current.forEach((s, sIdx) => {
+          const map: Record<string, string> = { "0": s.title };
+          s.bullets.forEach((b, bIdx) => {
+            map[String(bIdx + 1)] = b;
+          });
+          slideTexts[String(sIdx)] = map;
+        });
+      }
+      const docTypeMap: Record<string, string> = {
+        excel: "xlsx",
+        word: "docx",
+        ppt: "pptx",
+      };
+      const payload = {
+        docType: docTypeMap[activeFileType] || activeFileType,
+        filename: pdfFileName || undefined,
+        sheets: activeFileType === "excel" ? excelSheetsDataRef.current : undefined,
+        html: activeFileType === "word" ? wordHtmlRef.current || wordHtml : undefined,
+        slideTexts: activeFileType === "ppt" ? slideTexts : undefined,
+        updatedAt: Date.now(),
+      };
+      const res = await fetch(
+        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
+          classId.trim().toLowerCase()
+        )}/board-doc-save`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+      if (res.ok) {
+        appliedDocEditsStampRef.current = payload.updatedAt;
+        showDocSaveToast("Kaydedildi");
+      } else {
+        showDocSaveToast("Kaydedilemedi");
+      }
+    } catch {
+      showDocSaveToast("Kaydedilemedi");
+    } finally {
+      setIsSavingDoc(false);
+    }
+  }, [activeFileType, classId, isSavingDoc, isTeacher, pdfFileName, showDocSaveToast, wordHtml]);
 
   const handleExcelCellChange = useCallback(
     (sheetName: string, row: number, col: number, value: string) => {
@@ -4944,12 +5120,19 @@ function SmartBoardConsoleInner({
       );
     } else if (activeFileType === "word") {
       exportWordHtmlToFile(pdfFileName || "document.doc", wordHtmlRef.current || wordHtml);
+    } else if (activeFileType === "ppt") {
+      void exportPptxWithEditsToFile(
+        pdfFileName || "presentation.pptx",
+        lastPptxBufferRef.current,
+        pptSlidesRef.current
+      ).catch(() => showDocSaveToast("İndirilemedi"));
     }
-  }, [activeFileType, pdfFileName, excelSheets, wordHtml]);
+  }, [activeFileType, pdfFileName, excelSheets, wordHtml, showDocSaveToast]);
 
   useEffect(() => {
     return () => {
       if (wordSyncTimerRef.current) clearTimeout(wordSyncTimerRef.current);
+      if (docSaveToastTimerRef.current) clearTimeout(docSaveToastTimerRef.current);
     };
   }, []);
 
@@ -6497,10 +6680,13 @@ function SmartBoardConsoleInner({
                               isTeacher={isTeacher}
                               isDocEditMode={isDocEditMode}
                               canEditDoc={canDrawNow}
+                              isSavingDoc={isSavingDoc}
                               onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                              onSaveDoc={handleSaveDoc}
                               onExportDoc={handleExportDoc}
                               onExcelCellChange={handleExcelCellChange}
                               onWordHtmlChange={handleWordHtmlChange}
+                              onPptxTextChange={handlePptxTextChange}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -6562,10 +6748,13 @@ function SmartBoardConsoleInner({
                               isTeacher={isTeacher}
                               isDocEditMode={isDocEditMode}
                               canEditDoc={canDrawNow}
+                              isSavingDoc={isSavingDoc}
                               onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                              onSaveDoc={handleSaveDoc}
                               onExportDoc={handleExportDoc}
                               onExcelCellChange={handleExcelCellChange}
                               onWordHtmlChange={handleWordHtmlChange}
+                              onPptxTextChange={handlePptxTextChange}
                               onContentLoaded={syncCanvasSize}
                             />
                             {renderStageBackgroundAndTemplate(true)}
@@ -6619,10 +6808,13 @@ function SmartBoardConsoleInner({
                             isTeacher={isTeacher}
                             isDocEditMode={isDocEditMode}
                             canEditDoc={canDrawNow}
+                            isSavingDoc={isSavingDoc}
                             onToggleDocEditMode={() => setIsDocEditMode((prev) => !prev)}
+                            onSaveDoc={handleSaveDoc}
                             onExportDoc={handleExportDoc}
                             onExcelCellChange={handleExcelCellChange}
                             onWordHtmlChange={handleWordHtmlChange}
+                            onPptxTextChange={handlePptxTextChange}
                             onContentLoaded={syncCanvasSize}
                           />
                         ) : pdfPageImages.length > 0 ? (
@@ -7140,6 +7332,12 @@ function SmartBoardConsoleInner({
           </button>
         )}
       </div>
+
+      {docSaveToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-2xl border border-emerald-400/50 animate-in fade-in slide-in-from-top-2 duration-150">
+          ✅ {docSaveToast}
+        </div>
+      )}
 
       {isLessonEndedByTeacher && (
         <div className="fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-6">

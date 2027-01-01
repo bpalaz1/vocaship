@@ -8,6 +8,8 @@ import {
   Image as ImageIcon,
   Pencil,
   Download,
+  Save,
+  Loader2,
 } from "lucide-react";
 
 export type BoardFileType = "pdf" | "word" | "excel" | "ppt" | "image";
@@ -16,6 +18,7 @@ export interface PptSlideItem {
   index: number;
   title: string;
   bullets: string[];
+  slidePath?: string;
 }
 
 export interface ExcelMergeRange {
@@ -267,6 +270,7 @@ export async function parseNonPdfBoardFile(
         index: i + 1,
         title: uniqueLines[0] || `Slayt ${i + 1}`,
         bullets: uniqueLines.slice(1),
+        slidePath: slidePaths[i],
       });
     }
 
@@ -399,6 +403,69 @@ export async function exportExcelWorkbookToFile(
   XLSX.writeFile(wb, `${base}.xlsx`);
 }
 
+export async function exportPptxWithEditsToFile(
+  fileName: string,
+  originalBuffer: ArrayBuffer | null,
+  slides: PptSlideItem[]
+) {
+  if (!originalBuffer) {
+    throw new Error("Orijinal sunum verisi bulunamadı.");
+  }
+  const JSZipMod = await import("jszip");
+  const JSZip = (JSZipMod as any).default || JSZipMod;
+  const zip = await JSZip.loadAsync(originalBuffer.slice(0));
+
+  if (typeof DOMParser !== "undefined" && typeof XMLSerializer !== "undefined") {
+    const parser = new DOMParser();
+    const serializer = new XMLSerializer();
+
+    for (const slide of slides) {
+      const path = slide.slidePath || `ppt/slides/slide${slide.index}.xml`;
+      const entry = zip.file(path);
+      if (!entry) continue;
+      const xmlStr = await entry.async("string");
+      const doc = parser.parseFromString(xmlStr, "application/xml");
+      const pNodes = Array.from(doc.getElementsByTagNameNS("*", "p"));
+      const nonEmptyPNodes: Array<{ tNodes: Element[]; text: string }> = [];
+
+      for (const pNode of pNodes) {
+        const tNodes = Array.from(pNode.getElementsByTagNameNS("*", "t"));
+        const combined = tNodes.map((t) => t.textContent || "").join("").trim();
+        if (combined) {
+          if (
+            nonEmptyPNodes.length === 0 ||
+            combined !== nonEmptyPNodes[nonEmptyPNodes.length - 1].text
+          ) {
+            nonEmptyPNodes.push({ tNodes, text: combined });
+          }
+        }
+      }
+
+      const desiredLines = [slide.title, ...slide.bullets];
+      for (let idx = 0; idx < nonEmptyPNodes.length && idx < desiredLines.length; idx++) {
+        const { tNodes } = nonEmptyPNodes[idx];
+        if (tNodes.length > 0) {
+          tNodes[0].textContent = desiredLines[idx] ?? "";
+          for (let j = 1; j < tNodes.length; j++) {
+            tNodes[j].textContent = "";
+          }
+        }
+      }
+
+      zip.file(path, serializer.serializeToString(doc));
+    }
+  }
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const base = (fileName || "presentation").replace(/\.(pptx|ppt)$/i, "");
+  link.href = url;
+  link.download = `${base}.pptx`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function exportWordHtmlToFile(fileName: string, html: string) {
   if (typeof document === "undefined") return;
   const wrapped = `<!DOCTYPE html>
@@ -488,10 +555,13 @@ export interface UniversalFileStageContentProps {
   isTeacher: boolean;
   isDocEditMode?: boolean;
   canEditDoc?: boolean;
+  isSavingDoc?: boolean;
   onToggleDocEditMode?: () => void;
+  onSaveDoc?: () => void;
   onExportDoc?: () => void;
   onExcelCellChange?: (sheetName: string, row: number, col: number, value: string) => void;
   onWordHtmlChange?: (html: string) => void;
+  onPptxTextChange?: (slideIndex: number, textIndex: number, value: string) => void;
   onContentLoaded?: () => void;
 }
 
@@ -510,10 +580,13 @@ export function UniversalFileStageContent({
   isTeacher,
   isDocEditMode = false,
   canEditDoc = false,
+  isSavingDoc = false,
   onToggleDocEditMode,
+  onSaveDoc,
   onExportDoc,
   onExcelCellChange,
   onWordHtmlChange,
+  onPptxTextChange,
   onContentLoaded,
 }: UniversalFileStageContentProps) {
   if (fileType === "image" && imageUrl) {
@@ -557,6 +630,17 @@ export function UniversalFileStageContent({
               >
                 <Pencil className="w-3 h-3" />
                 <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
+              </button>
+            )}
+            {onSaveDoc && canEditDoc && (
+              <button
+                type="button"
+                disabled={isSavingDoc}
+                onClick={onSaveDoc}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
+              >
+                {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                <span>Kaydet</span>
               </button>
             )}
             {onExportDoc && (
@@ -657,6 +741,17 @@ export function UniversalFileStageContent({
                 <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
               </button>
             )}
+            {onSaveDoc && canEditDoc && (
+              <button
+                type="button"
+                disabled={isSavingDoc}
+                onClick={onSaveDoc}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
+              >
+                {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                <span>Kaydet</span>
+              </button>
+            )}
             {onExportDoc && (
               <button
                 type="button"
@@ -739,38 +834,107 @@ export function UniversalFileStageContent({
       title: fileName || "Sunum",
       bullets: [],
     };
+    const isEditable = Boolean(isDocEditMode && canEditDoc);
 
     return (
       <div
         style={{ width: PPT_VIRTUAL_WIDTH, height: PPT_VIRTUAL_HEIGHT }}
-        className="bg-gradient-to-br from-slate-50 via-white to-indigo-50/70 opacity-100 text-slate-900 p-[44px] box-border shrink-0 overflow-hidden flex flex-col justify-between relative select-none"
+        className={`bg-gradient-to-br from-slate-50 via-white to-indigo-50/70 opacity-100 text-slate-900 p-[36px] box-border shrink-0 overflow-hidden flex flex-col justify-between relative ${
+          isEditable ? "select-text" : "select-none"
+        }`}
       >
-        <div className="flex items-center justify-between border-b border-indigo-200/70 pb-[12px] shrink-0">
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          className="relative z-20 pointer-events-auto flex items-center gap-2 border-b border-indigo-200/70 pb-[10px] shrink-0 flex-wrap"
+        >
           <div className="flex items-center gap-2 text-[13px] font-bold text-indigo-700 min-w-0">
             <Presentation className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[560px]">{fileName}</span>
+            <span className="truncate max-w-[320px]">{fileName}</span>
           </div>
-          <span className="px-3 py-0.5 rounded-full bg-indigo-600 text-white text-[12px] font-mono font-bold shrink-0">
-            Slayt {safeIdx + 1} / {Math.max(1, pptSlides.length)}
-          </span>
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            {onToggleDocEditMode && canEditDoc && (
+              <button
+                type="button"
+                onClick={onToggleDocEditMode}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                  isDocEditMode
+                    ? "bg-indigo-600 border-indigo-700 text-white shadow-sm"
+                    : "bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-100"
+                }`}
+              >
+                <Pencil className="w-3 h-3" />
+                <span>{isDocEditMode ? "Düzenle (Açık)" : "Düzenle / Çiz"}</span>
+              </button>
+            )}
+            {onSaveDoc && canEditDoc && (
+              <button
+                type="button"
+                disabled={isSavingDoc}
+                onClick={onSaveDoc}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 border border-emerald-700 text-white transition cursor-pointer"
+              >
+                {isSavingDoc ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                <span>Kaydet</span>
+              </button>
+            )}
+            {onExportDoc && (
+              <button
+                type="button"
+                onClick={onExportDoc}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>İndir</span>
+              </button>
+            )}
+            <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-mono font-bold shrink-0">
+              Slayt {safeIdx + 1} / {Math.max(1, pptSlides.length)}
+            </span>
+          </div>
         </div>
 
-        <div className="my-auto py-[16px] space-y-[16px] overflow-hidden">
-          <h2 className="text-[32px] leading-[1.2] font-black text-slate-950 break-words">
-            {slide.title}
-          </h2>
+        <div
+          onMouseDown={(e) => {
+            if (isEditable) e.stopPropagation();
+          }}
+          onTouchStart={(e) => {
+            if (isEditable) e.stopPropagation();
+          }}
+          className="my-auto py-[12px] space-y-[12px] overflow-y-auto"
+        >
+          {isEditable ? (
+            <input
+              type="text"
+              value={slide.title}
+              onChange={(e) => onPptxTextChange?.(safeIdx, 0, e.target.value)}
+              className="w-full px-2.5 py-1 rounded-lg bg-white/90 border border-indigo-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-[28px] leading-[1.2] font-black text-slate-950 outline-none"
+            />
+          ) : (
+            <h2 className="text-[32px] leading-[1.2] font-black text-slate-950 break-words">
+              {slide.title}
+            </h2>
+          )}
           {slide.bullets.length > 0 && (
-            <ul className="space-y-[10px] text-[19px] leading-[1.4] text-slate-700 font-medium list-disc pl-[28px]">
+            <ul className="space-y-[8px] text-[18px] leading-[1.4] text-slate-800 font-medium list-disc pl-[26px]">
               {slide.bullets.slice(0, 8).map((b, idx) => (
                 <li key={idx} className="break-words">
-                  {b}
+                  {isEditable ? (
+                    <input
+                      type="text"
+                      value={b}
+                      onChange={(e) => onPptxTextChange?.(safeIdx, idx + 1, e.target.value)}
+                      className="w-full px-2 py-0.5 rounded-md bg-white/90 border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 text-[18px] text-slate-900 outline-none"
+                    />
+                  ) : (
+                    b
+                  )}
                 </li>
               ))}
             </ul>
           )}
         </div>
 
-        <div className="flex items-center justify-between text-[12px] font-mono text-slate-400 pt-[10px] border-t border-slate-200/70 shrink-0">
+        <div className="flex items-center justify-between text-[12px] font-mono text-slate-400 pt-[8px] border-t border-slate-200/70 shrink-0">
           <span>POWERPOINT SUNUM SAHNESİ • 960×540</span>
           <span>{safeIdx + 1}</span>
         </div>

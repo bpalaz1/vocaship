@@ -1537,13 +1537,44 @@ def _empty_board_state() -> Dict[str, Any]:
         "file_url": None,
         "strokes": {},
         "session_id": None,
+        "savedDocEdits": None,
     }
+
+
+def _board_doc_edits_path(class_id: str) -> str:
+    safe_cid = _safe_board_class_id(class_id)
+    return os.path.join(_BOARD_PDF_DIR, f"board_doc_edits_{safe_cid}.json")
+
+
+def _load_board_doc_edits(class_id: str) -> Optional[Dict[str, Any]]:
+    import json
+    path = _board_doc_edits_path(class_id)
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _save_board_doc_edits(class_id: str, edits: Dict[str, Any]) -> None:
+    import json
+    os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
+    path = _board_doc_edits_path(class_id)
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(edits, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 
 def _remove_board_pdf_files(class_id: str) -> None:
     safe_cid = _safe_board_class_id(class_id)
     candidates = [
         _board_pdf_path(class_id),
+        _board_doc_edits_path(class_id),
         os.path.join(_BOARD_PDF_DIR, f"board_pdf_{safe_cid}.pdf"),
     ]
     for ext in _ALLOWED_BOARD_FILE_MIME:
@@ -1588,6 +1619,15 @@ class BoardStateUpdatePayload(BaseModel):
     active_sheet: Optional[str] = None
     clear_pdf: Optional[bool] = False
     session_id: Optional[str] = None
+
+
+class BoardDocSavePayload(BaseModel):
+    docType: str
+    filename: Optional[str] = None
+    sheets: Optional[Dict[str, Any]] = None
+    html: Optional[str] = None
+    slideTexts: Optional[Dict[str, Any]] = None
+    updatedAt: Optional[int] = None
 
 
 @router.post("/classes/{class_id}/board-file", status_code=status.HTTP_200_OK)
@@ -1790,11 +1830,40 @@ async def get_board_state(class_id: str, session_id: Optional[str] = None, db: C
             "session_id": active_sid,
         }
 
+    saved_edits = state.get("savedDocEdits")
+    if saved_edits is None:
+        saved_edits = _load_board_doc_edits(norm_cid)
+        if saved_edits is not None:
+            state["savedDocEdits"] = saved_edits
+
     return {
         **state,
+        "savedDocEdits": saved_edits,
         "has_active_session": has_active_session or bool(state.get("has_pdf")),
         "session_id": state_sid or active_sid or None,
     }
+
+
+@router.post("/classes/{class_id}/board-doc-save", status_code=status.HTTP_200_OK)
+@router.post("/classes/{class_id}/board-doc-save/", status_code=status.HTTP_200_OK, include_in_schema=False)
+async def save_board_doc_edits(class_id: str, payload: BoardDocSavePayload):
+    """Düzenlenen Excel/Word/PowerPoint dokümanının son halini derste kalıcı olarak saklar."""
+    norm_cid = _norm_board_key(class_id)
+    edits_record: Dict[str, Any] = {
+        "docType": (payload.docType or "").strip().lower(),
+        "filename": (payload.filename or "").strip() or None,
+        "sheets": payload.sheets,
+        "html": payload.html,
+        "slideTexts": payload.slideTexts,
+        "updatedAt": int(payload.updatedAt or int(time.time() * 1000)),
+    }
+    state = _BOARD_STATE_STORE.get(norm_cid)
+    if state is None:
+        state = _empty_board_state()
+    state["savedDocEdits"] = edits_record
+    _BOARD_STATE_STORE[norm_cid] = state
+    _save_board_doc_edits(norm_cid, edits_record)
+    return {"status": "saved", "savedDocEdits": edits_record}
 
 
 @router.delete("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)
