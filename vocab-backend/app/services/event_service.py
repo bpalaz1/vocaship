@@ -458,6 +458,25 @@ def fetch_event_attendee_stats(db: Any, event_id: str) -> Dict[str, Any]:
     }
 
 
+_MISSING_AVATAR_COL_LOGGED = False
+
+
+def _normalize_avatar_url(raw: Any) -> Optional[str]:
+    """localhost ön eklerini temizleyip masaüstü/mobil uyumlu avatar URL döndürür."""
+    trimmed = str(raw or "").strip()
+    if not trimmed or trimmed.lower() in ("null", "none", "undefined"):
+        return None
+    if trimmed.startswith("data:image/"):
+        return trimmed
+    import re as _re
+    m = _re.match(r"^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?(/.*)$", trimmed, flags=_re.IGNORECASE)
+    if m:
+        return m.group(1)
+    if trimmed.startswith("avatars/"):
+        return f"/{trimmed}"
+    return trimmed
+
+
 def _resolve_host_name_and_initials(u: Dict[str, Any]) -> Tuple[str, str]:
     full_name = str(
         u.get("full_name")
@@ -641,7 +660,7 @@ def fetch_host_summary(db: Any, host_id: str) -> Dict[str, Any]:
                         host_name, host_initials = _resolve_host_name_and_initials(p_res.data[0])
                 except Exception:
                     pass
-            resolved_av = str(u.get("avatar_url") or "").strip() or None
+            resolved_av = _normalize_avatar_url(u.get("avatar_url"))
             if not resolved_av:
                 try:
                     from app.core.local_db import LocalDBClient
@@ -834,6 +853,13 @@ def fetch_bulk_host_summaries(
         hid = id_lookup.get(raw_hid.lower()) or raw_hid
         if not hid or hid not in result:
             continue
+        global _MISSING_AVATAR_COL_LOGGED
+        if "avatar_url" not in u and not _MISSING_AVATAR_COL_LOGGED:
+            _MISSING_AVATAR_COL_LOGGED = True
+            logger.warning(
+                "[Events] public.users tablosunda 'avatar_url' sütunu yok — "
+                "supabase_users_avatar_migration.sql dosyasını Supabase SQL Editor'de çalıştırın."
+            )
         host_name, host_initials = _resolve_host_name_and_initials(u)
         avg_val = float(u.get("avg_host_rating") or 0.0)
         cnt_val = max(0, int(u.get("host_rating_count") or 0))
@@ -848,7 +874,7 @@ def fetch_bulk_host_summaries(
             "host_rating_count": cnt_val,
             "host_badge": badge,
             "host_rating_tags": _normalize_tag_counts(u.get("host_rating_tags")),
-            "avatar_url": u.get("avatar_url") or None,
+            "avatar_url": _normalize_avatar_url(u.get("avatar_url")),
             "completed_events_count": int(u.get("completed_events_count") or 0),
         }
 

@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import { useAuth } from "./AuthContext";
 import { API_BASE } from "../config";
-import { sanitizeUsername } from "../utils/avatarHelper";
+import { sanitizeUsername, normalizeAvatarUrl } from "../utils/avatarHelper";
 import {
   COUNTRY_CHANGE_EVENT,
   PROFILE_CHANGE_EVENT,
@@ -353,7 +353,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
                 preservedEmail
               ),
               email: preservedEmail,
-              avatar_url: data.avatar_url || localStored.avatar_url || base.avatar_url || "",
+              avatar_url: normalizeAvatarUrl(data.avatar_url || localStored.avatar_url || base.avatar_url) || "",
               is_pro: isProServer,
               plan_tier: tier,
               planTier: tier,
@@ -421,7 +421,12 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
   // 4. Genel Profil Güncelleme (Local + CustomEvent + Backend sync)
   const updateProfile = async (updates: Partial<UserProfile>) => {
-    const resolvedUpdates: Partial<UserProfile> = { ...updates };
+    const normalizedAvatarUpdate =
+      updates.avatar_url !== undefined ? normalizeAvatarUrl(updates.avatar_url) || "" : undefined;
+    const resolvedUpdates: Partial<UserProfile> = {
+      ...updates,
+      ...(normalizedAvatarUpdate !== undefined ? { avatar_url: normalizedAvatarUpdate } : {}),
+    };
     let changedCountryInfo: ReturnType<typeof getCountryCurrencyInfo> | null = null;
     if (updates.country_code) {
       const info = getCountryCurrencyInfo(updates.country_code);
@@ -491,7 +496,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (Object.keys(payload).length > 0) {
-          await fetch(`${API_BASE}/api/v1/auth/profile`, {
+          const patchRes = await fetch(`${API_BASE}/api/v1/auth/profile`, {
             method: "PATCH",
             headers: {
               "Content-Type": "application/json",
@@ -499,6 +504,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
             },
             body: JSON.stringify(payload),
           });
+          if (!patchRes.ok) {
+            const errTxt = await patchRes.text().catch(() => "");
+            console.warn(
+              `[ProfileContext] PATCH /api/v1/auth/profile başarısız (${patchRes.status}):`,
+              errTxt
+            );
+          }
         }
       } catch (err) {
         console.warn("[ProfileContext] Backend profil güncelleme uyarısı:", err);

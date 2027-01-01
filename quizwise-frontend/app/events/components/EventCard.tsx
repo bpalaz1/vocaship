@@ -38,6 +38,7 @@ import {
   isEventTrulyLive,
 } from "../types";
 import { getEffectiveTimezone } from "../../utils/countries";
+import { normalizeAvatarUrl } from "../../utils/avatarHelper";
 
 export interface EventCardProps {
   event: EventItem;
@@ -98,6 +99,10 @@ export default function EventCard({
   const [addingCalendar, setAddingCalendar] = useState(false);
   const [showAgenda, setShowAgenda] = useState(false);
   const [hostAvatarError, setHostAvatarError] = useState(false);
+
+  useEffect(() => {
+    setHostAvatarError(false);
+  }, [event.host_avatar_url, userProfile?.avatar_url]);
   const [addedToCalendar, setAddedToCalendar] = useState(
     Boolean(event.in_calendar ?? event.is_favorite ?? event.is_registered)
   );
@@ -366,10 +371,11 @@ export default function EventCard({
             : hostParts.length >= 2
             ? `${hostParts[0][0]}${hostParts[1][0]}`.toUpperCase()
             : resolvedHostName.slice(0, 2).toUpperCase();
-          const resolvedAvatarUrl =
-            !hostAvatarError
-              ? event.host_avatar_url || (isEventHost ? userProfile?.avatar_url : null) || null
-              : null;
+          const resolvedAvatarUrl = !hostAvatarError
+            ? normalizeAvatarUrl(
+                event.host_avatar_url || (isEventHost ? userProfile?.avatar_url : null)
+              )
+            : null;
 
           return (
             <div className="flex items-center justify-between gap-2">
@@ -386,7 +392,14 @@ export default function EventCard({
                       src={resolvedAvatarUrl}
                       alt={resolvedHostName}
                       className="w-full h-full object-cover"
-                      onError={() => setHostAvatarError(true)}
+                      onError={() => {
+                        console.warn("[EventCard] Avatar load failed:", {
+                          eventId: event.id,
+                          hostName: resolvedHostName,
+                          url: resolvedAvatarUrl,
+                        });
+                        setHostAvatarError(true);
+                      }}
                     />
                   ) : (
                     resolvedInitials

@@ -76,3 +76,26 @@ export function isImageAvatarUrl(avatarUrl?: string | null): boolean {
     avatarUrl.startsWith("data:")
   );
 }
+
+/**
+ * Avatar URL'lerini masaüstü/mobil/canlı ortamlar arasında tutarlı hale getirir:
+ * - http://localhost[:port]/avatars/... -> /avatars/...
+ * - avatars/... -> /avatars/...
+ * - https://... ve data:image/... olduğu gibi korunur.
+ */
+export function normalizeAvatarUrl(raw?: string | null): string | null {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || trimmed === "null" || trimmed === "undefined") return null;
+  if (trimmed.startsWith("data:image/")) return trimmed;
+  const localhostMatch = trimmed.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/.*)$/i);
+  if (localhostMatch && localhostMatch[1]) {
+    return localhostMatch[1];
+  }
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://") || trimmed.startsWith("/")) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("avatars/")) {
+    return `/${trimmed}`;
+  }
+  return trimmed;
+}

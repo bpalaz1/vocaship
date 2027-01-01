@@ -81,6 +81,7 @@ import {
   isEventTrulyLive,
 } from "./types";
 import { getEffectiveTimezone } from "../utils/countries";
+import { normalizeAvatarUrl } from "../utils/avatarHelper";
 import {
   useSessionCountdown,
   SessionCountdownBadge,
@@ -119,6 +120,10 @@ function ManagedClubCard({
   const isLive = isEventTrulyLive(ev);
   const [showAgenda, setShowAgenda] = useState(false);
   const [hostAvatarError, setHostAvatarError] = useState(false);
+
+  useEffect(() => {
+    setHostAvatarError(false);
+  }, [ev.host_avatar_url, currentUserAvatarUrl]);
   const speakerCount = Number(ev.speaker_count || 0);
   const maxParticipants = Number(ev.max_participants || 12);
   const listenerCount = Number(ev.listener_count || 0);
@@ -385,7 +390,9 @@ function ManagedClubCard({
             ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase()
             : resolvedHostName.slice(0, 2).toUpperCase();
           const resolvedAvatarUrl = !hostAvatarError
-            ? ev.host_avatar_url || (isSelfManaged ? currentUserAvatarUrl : null) || null
+            ? normalizeAvatarUrl(
+                ev.host_avatar_url || (isSelfManaged ? currentUserAvatarUrl : null)
+              )
             : null;
           const hostedCount = Number(ev.host_completed_events_count || 0);
 
@@ -403,7 +410,14 @@ function ManagedClubCard({
                     src={resolvedAvatarUrl}
                     alt={resolvedHostName}
                     className="w-full h-full object-cover"
-                    onError={() => setHostAvatarError(true)}
+                    onError={() => {
+                      console.warn("[ManagedClubCard] Avatar load failed:", {
+                        eventId: ev.id,
+                        hostName: resolvedHostName,
+                        url: resolvedAvatarUrl,
+                      });
+                      setHostAvatarError(true);
+                    }}
                   />
                 ) : (
                   hostInitials
