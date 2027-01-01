@@ -2828,7 +2828,10 @@ function SmartBoardConsoleInner({
         el.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     } else {
-      setTimeout(() => syncCanvasSize(), 60);
+      setTimeout(() => {
+        syncCanvasSize();
+        redrawAllStrokes();
+      }, 60);
     }
     broadcastPdfPage(clamped);
     fetch(
@@ -2854,6 +2857,34 @@ function SmartBoardConsoleInner({
       });
     }
   };
+
+  const handleGoToPdfPageRef = useRef(handleGoToPdfPage);
+  handleGoToPdfPageRef.current = handleGoToPdfPage;
+
+  useEffect(() => {
+    if (!isTeacher) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleGoToPdfPageRef.current(currentPdfPage - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleGoToPdfPageRef.current(currentPdfPage + 1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isTeacher, currentPdfPage]);
 
   const handleSelectExcelSheet = useCallback(
     (sheetName: string) => {
@@ -6751,6 +6782,7 @@ function SmartBoardConsoleInner({
                               onSelectExcelSheet={handleSelectExcelSheet}
                               pptSlides={pptSlides}
                               currentPage={currentPdfPage}
+                              onChangePage={isTeacher ? handleGoToPdfPage : undefined}
                               imageUrl={imageFileUrl}
                               isTeacher={isTeacher}
                               isDocEditMode={isDocEditMode}
@@ -6819,6 +6851,7 @@ function SmartBoardConsoleInner({
                               onSelectExcelSheet={handleSelectExcelSheet}
                               pptSlides={pptSlides}
                               currentPage={currentPdfPage}
+                              onChangePage={isTeacher ? handleGoToPdfPage : undefined}
                               imageUrl={imageFileUrl}
                               isTeacher={isTeacher}
                               isDocEditMode={isDocEditMode}

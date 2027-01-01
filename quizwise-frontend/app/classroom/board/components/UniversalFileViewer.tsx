@@ -12,6 +12,8 @@ import {
   Loader2,
   Info,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useLanguage } from "../../../context/LanguageContext";
 
@@ -637,6 +639,7 @@ export interface UniversalFileStageContentProps {
   onSelectExcelSheet: (sheetName: string) => void;
   pptSlides: PptSlideItem[];
   currentPage: number;
+  onChangePage?: (nextPage: number) => void;
   imageUrl: string | null;
   isTeacher: boolean;
   isDocEditMode?: boolean;
@@ -662,6 +665,7 @@ export function UniversalFileStageContent({
   onSelectExcelSheet,
   pptSlides,
   currentPage,
+  onChangePage,
   imageUrl,
   isTeacher,
   isDocEditMode = false,
@@ -1000,12 +1004,51 @@ export function UniversalFileStageContent({
                 <span>{t("board_doc_download", "İndir")}</span>
               </button>
             )}
-            <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-mono font-bold shrink-0">
-              {t("board_doc_slide_counter", "Slayt {current} / {total}", {
-                current: String(safeIdx + 1),
-                total: String(Math.max(1, pptSlides.length)),
-              })}
-            </span>
+            {onChangePage && pptSlides.length > 1 ? (
+              <div
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-mono font-bold shrink-0 shadow-sm"
+              >
+                <button
+                  type="button"
+                  disabled={safeIdx <= 0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChangePage(safeIdx);
+                  }}
+                  title={t("board_prev_slide", "Önceki Slayt")}
+                  className="p-0.5 rounded-full hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-1 whitespace-nowrap">
+                  {t("board_doc_slide_counter", "Slayt {current} / {total}", {
+                    current: String(safeIdx + 1),
+                    total: String(Math.max(1, pptSlides.length)),
+                  })}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeIdx >= pptSlides.length - 1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChangePage(safeIdx + 2);
+                  }}
+                  title={t("board_next_slide", "Sonraki Slayt")}
+                  className="p-0.5 rounded-full hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-mono font-bold shrink-0">
+                {t("board_doc_slide_counter", "Slayt {current} / {total}", {
+                  current: String(safeIdx + 1),
+                  total: String(Math.max(1, pptSlides.length)),
+                })}
+              </span>
+            )}
           </div>
         </div>
 

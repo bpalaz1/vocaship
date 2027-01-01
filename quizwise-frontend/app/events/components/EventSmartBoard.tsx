@@ -815,7 +815,10 @@ export default function EventSmartBoard({
           onNotifyRef.current?.(
             tRef.current("ev_board_pdf_uploaded_ok", "📂 Dosya akıllı tahtaya yüklendi ve tüm katılımcılarla paylaşıldı.")
           );
-        } else if (msg.type === "EVENT_BOARD_PAGE" && typeof msg.pageNum === "number") {
+        } else if (
+          (msg.type === "EVENT_BOARD_PAGE" || msg.type === "PAGE_CHANGED") &&
+          typeof msg.pageNum === "number"
+        ) {
           setCurrentPage(Math.max(1, msg.pageNum));
         } else if (msg.type === "EVENT_BOARD_SHEET" && typeof msg.activeSheet === "string") {
           setActiveExcelSheet(msg.activeSheet);
@@ -1088,12 +1091,41 @@ export default function EventSmartBoard({
 
   const totalBoardPages = activeFileType === "ppt" ? pptSlides.length : pdfPages.length;
 
-  const handleChangePage = (nextPage: number) => {
-    if (!isHost || totalBoardPages === 0) return;
-    const clamped = Math.max(1, Math.min(totalBoardPages, nextPage));
-    setCurrentPage(clamped);
-    void publishBoardData({ type: "EVENT_BOARD_PAGE", pageNum: clamped });
-  };
+  const handleChangePage = useCallback(
+    (nextPage: number) => {
+      if (!isHost || totalBoardPages === 0) return;
+      const clamped = Math.max(1, Math.min(totalBoardPages, nextPage));
+      setCurrentPage(clamped);
+      void publishBoardData({ type: "EVENT_BOARD_PAGE", pageNum: clamped }, true);
+    },
+    [isHost, totalBoardPages, publishBoardData]
+  );
+
+  // Klavye ok tuşlarıyla slayt / sayfa değiştirme (input/textarea odakta değilken)
+  useEffect(() => {
+    if (!isHost || totalBoardPages <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleChangePage(currentPage - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleChangePage(currentPage + 1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isHost, totalBoardPages, currentPage, handleChangePage]);
 
   const handleSelectExcelSheet = (sheetName: string) => {
     if (!sheetName) return;
@@ -2103,6 +2135,44 @@ export default function EventSmartBoard({
             : "bg-white/90 border-slate-300 text-slate-800"
         }`}
       >
+        {/* Sayfa / Slayt Hızlı Geçişi (PPTX & PDF) */}
+        {totalBoardPages > 1 && (
+          <>
+            <div className="flex items-center gap-0.5 text-[11px] font-mono shrink-0">
+              {isHost ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => handleChangePage(currentPage - 1)}
+                    className="p-1 rounded-lg hover:bg-slate-800/50 hover:text-indigo-400 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    title="←"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-1 tabular-nums whitespace-nowrap font-bold">
+                    {currentPage} / {totalBoardPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalBoardPages}
+                    onClick={() => handleChangePage(currentPage + 1)}
+                    className="p-1 rounded-lg hover:bg-slate-800/50 hover:text-indigo-400 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    title="→"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              ) : (
+                <span className="px-1.5 tabular-nums whitespace-nowrap font-bold text-slate-400">
+                  {currentPage} / {totalBoardPages}
+                </span>
+              )}
+            </div>
+            <div className="w-px h-4 bg-slate-600/50 mx-0.5" />
+          </>
+        )}
+
         {/* Zoom (- 100% +) */}
         <div className="flex items-center gap-0.5 text-[11px] font-mono shrink-0">
           <button
@@ -2327,6 +2397,7 @@ export default function EventSmartBoard({
                         onSelectExcelSheet={handleSelectExcelSheet}
                         pptSlides={pptSlides}
                         currentPage={currentPage}
+                        onChangePage={isHost ? handleChangePage : undefined}
                         imageUrl={null}
                         isTeacher={isHost}
                         canEditDoc={canDraw}
