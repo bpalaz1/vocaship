@@ -45,6 +45,7 @@ export interface EventCardProps {
   featured?: boolean;
   onCalendarToggle?: (eventId: string, nextInCalendar: boolean, event: EventItem) => void;
   onCalendarError?: (message: string) => void;
+  onHostClick?: (hostId: string, hostName?: string, hostAvatarUrl?: string | null) => void;
 }
 
 const CLUB_TYPE_META: Record<
@@ -89,6 +90,7 @@ export default function EventCard({
   featured = false,
   onCalendarToggle,
   onCalendarError,
+  onHostClick,
 }: EventCardProps) {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
@@ -379,7 +381,19 @@ export default function EventCard({
 
           return (
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (event.host_id) {
+                    onHostClick?.(event.host_id, resolvedHostName, resolvedAvatarUrl);
+                  }
+                }}
+                className={`flex items-center gap-2 min-w-0 flex-1 text-left ${
+                  onHostClick ? "cursor-pointer hover:opacity-85 transition" : ""
+                }`}
+              >
                 <div
                   className={`w-7 h-7 rounded-full overflow-hidden shrink-0 border flex items-center justify-center text-[10px] font-semibold uppercase ${
                     isDark
@@ -406,7 +420,7 @@ export default function EventCard({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate hover:underline">
                     {resolvedHostName}
                   </span>
                   <span className="text-slate-400 dark:text-slate-600 text-[10px] shrink-0">•</span>
@@ -426,7 +440,7 @@ export default function EventCard({
                     </span>
                   )}
                 </div>
-              </div>
+              </button>
 
               {/* SAĞ ÜST AYRI FAVORİ YILDIZ / TİK BUTONU (Başkalarının aktif kulüpleri için) */}
               {!isClosed && !isEventHost && (

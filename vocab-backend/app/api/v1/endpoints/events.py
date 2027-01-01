@@ -33,6 +33,7 @@ from app.services.event_service import (
     enrich_and_rank_events,
     fetch_bulk_event_attendee_stats,
     fetch_bulk_event_rating_stats,
+    fetch_bulk_host_summaries,
     fetch_event_attendee_stats,
     fetch_host_summary,
     fetch_linked_class_summary,
@@ -1248,6 +1249,164 @@ def get_archived_events_for_user(
         "count": len(items),
         "hosted_count": sum(1 for it in items if it.get("user_role") == "host"),
         "participant_count": sum(1 for it in items if it.get("user_role") == "participant"),
+    }
+
+
+# =========================================================================
+# 2D. HERKESE AÇIK GEÇMİŞ KULÜPLER (GET /api/v1/events/past) & ORGANİZATÖR ÖZETİ
+# =========================================================================
+@router.get("/past", status_code=status.HTTP_200_OK)
+def get_public_past_events(
+    host_id: Optional[str] = Query(default=None, description="Opsiyonel organizatör kimliği"),
+    target_lang: Optional[str] = Query(default=None, description="Kulüp dili filtresi"),
+    cefr_level: Optional[str] = Query(default=None, description="CEFR seviyesi"),
+    club_type: Optional[str] = Query(default=None, description="Kulüp türü: speaking, reading, writing"),
+    search: Optional[str] = Query(default=None, description="Başlık veya organizatör adı araması"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Any = Depends(get_db),
+):
+    """
+    Herkese açık yalnızca visibility_status == 'completed' olan geçmiş kulüpleri
+    scheduled_at azalan sırada döndürür (taslak, iptal, expired gösterilmez).
+    """
+    read_db = get_write_db() or db
+    try:
+        q = read_db.table("events").select("*").eq("visibility_status", "completed")
+        if host_id and str(host_id).strip():
+            q = q.eq("host_id", str(host_id).strip())
+        if target_lang and str(target_lang).strip().upper() not in ("", "ALL"):
+            q = q.eq("target_lang", str(target_lang).strip().upper())
+        if cefr_level and str(cefr_level).strip().upper() not in ("", "ALL"):
+            q = q.eq("cefr_level", str(cefr_level).strip().upper())
+        if club_type and str(club_type).strip().lower() in ("speaking", "reading", "writing"):
+            q = q.eq("club_type", str(club_type).strip().lower())
+        res = q.execute()
+        rows = [dict(r) for r in (res.data or [])]
+    except Exception as exc:
+        logger.warning(f"[Events Past] Query warning: {exc}")
+        rows = []
+
+    rows.sort(key=lambda r: str(r.get("scheduled_at") or r.get("created_at") or ""), reverse=True)
+
+    ev_ids = [str(ev.get("id") or "").strip() for ev in rows if str(ev.get("id") or "").strip()]
+    host_ids = [str(ev.get("host_id") or "").strip() for ev in rows if str(ev.get("host_id") or "").strip()]
+    host_cache = fetch_bulk_host_summaries(read_db, host_ids)
+    host_cache_lower = {k.lower(): v for k, v in host_cache.items()}
+    bulk_stats = fetch_bulk_event_attendee_stats(read_db, ev_ids)
+    host_map_for_ratings = {eid: str(ev.get("host_id") or "").strip() for eid, ev in zip(ev_ids, rows)}
+    bulk_ratings = fetch_bulk_event_rating_stats(read_db, ev_ids, host_map_for_ratings)
+
+    clean_search = str(search or "").strip().lower()
+    enriched: List[Dict[str, Any]] = []
+    for ev in rows:
+        eid = str(ev.get("id") or "").strip()
+        hid = str(ev.get("host_id") or "").strip()
+        host_info = host_cache.get(hid) or host_cache_lower.get(hid.lower()) or {}
+        stats = bulk_stats.get(eid) or {"speaker_count": 0, "listener_count": 0, "total_attendees": 0}
+        r_stats = bulk_ratings.get(eid) or {"event_avg_rating": None, "event_rating_count": 0, "top_tags": []}
+        h_name = host_info.get("full_name") or None
+        h_username = host_info.get("username") or None
+        if clean_search:
+            haystack = " ".join([
+                str(ev.get("title") or ""),
+                str(h_name or ""),
+                str(h_username or ""),
+                str(ev.get("topic_tag") or ""),
+            ]).lower()
+            if clean_search not in haystack:
+                continue
+        enriched.append({
+            "id": eid,
+            "title": ev.get("title") or "",
+            "club_type": ev.get("club_type") or "speaking",
+            "target_lang": ev.get("target_lang") or "EN",
+            "cefr_level": ev.get("cefr_level") or "ALL",
+            "scheduled_at": ev.get("scheduled_at"),
+            "duration_minutes": int(ev.get("duration_minutes") or 45),
+            "host_id": hid,
+            "host_name": h_name,
+            "host_initials": host_info.get("initials") or "",
+            "host_username": h_username,
+            "host_avatar_url": host_info.get("avatar_url") or None,
+            "host_rating": float(host_info.get("avg_host_rating") or 0.0),
+            "host_rating_count": int(host_info.get("host_rating_count") or 0),
+            "host_badge": str(host_info.get("host_badge") or "new"),
+            "host_completed_events_count": int(host_info.get("completed_events_count") or 0),
+            "speaker_count": int(stats["speaker_count"]),
+            "listener_count": int(stats["listener_count"]),
+            "max_participants": int(ev.get("max_participants") or 12),
+            "avg_rating": r_stats["event_avg_rating"],
+            "rating_count": int(r_stats["event_rating_count"]),
+            "visibility_status": "completed",
+        })
+
+    total = len(enriched)
+    return {
+        "events": enriched[offset : offset + limit],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.get("/host/{host_id}/summary", status_code=status.HTTP_200_OK)
+def get_host_public_summary(host_id: str, db: Any = Depends(get_db)):
+    """Organizatörün toplam tamamlanan oturum sayısını, puanını ve son 10 tamamlanan kulübünü döner."""
+    clean_hid = str(host_id or "").strip()
+    if not clean_hid:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Geçersiz host_id.")
+    read_db = get_write_db() or db
+    host_info = fetch_host_summary(read_db, clean_hid)
+    try:
+        res = (
+            read_db.table("events")
+            .select("*")
+            .eq("host_id", clean_hid)
+            .eq("visibility_status", "completed")
+            .execute()
+        )
+        rows = [dict(r) for r in (res.data or [])]
+    except Exception as exc:
+        logger.warning(f"[Events Host Summary] Query warning for {clean_hid}: {exc}")
+        rows = []
+
+    rows.sort(key=lambda r: str(r.get("scheduled_at") or r.get("created_at") or ""), reverse=True)
+    recent_rows = rows[:10]
+    ev_ids = [str(ev.get("id") or "").strip() for ev in recent_rows if str(ev.get("id") or "").strip()]
+    bulk_stats = fetch_bulk_event_attendee_stats(read_db, ev_ids)
+    bulk_ratings = fetch_bulk_event_rating_stats(read_db, ev_ids, {eid: clean_hid for eid in ev_ids})
+    recent_events: List[Dict[str, Any]] = []
+    for ev in recent_rows:
+        eid = str(ev.get("id") or "").strip()
+        stats = bulk_stats.get(eid) or {"speaker_count": 0, "listener_count": 0}
+        r_stats = bulk_ratings.get(eid) or {"event_avg_rating": None, "event_rating_count": 0}
+        recent_events.append({
+            "id": eid,
+            "title": ev.get("title") or "",
+            "club_type": ev.get("club_type") or "speaking",
+            "target_lang": ev.get("target_lang") or "EN",
+            "cefr_level": ev.get("cefr_level") or "ALL",
+            "scheduled_at": ev.get("scheduled_at"),
+            "duration_minutes": int(ev.get("duration_minutes") or 45),
+            "speaker_count": int(stats["speaker_count"]),
+            "listener_count": int(stats["listener_count"]),
+            "max_participants": int(ev.get("max_participants") or 12),
+            "avg_rating": r_stats["event_avg_rating"],
+            "rating_count": int(r_stats["event_rating_count"]),
+        })
+
+    return {
+        "host_id": clean_hid,
+        "host_name": host_info.get("full_name") or None,
+        "host_initials": host_info.get("initials") or "",
+        "host_username": host_info.get("username") or None,
+        "host_avatar_url": host_info.get("avatar_url") or None,
+        "completed_events_count": max(int(host_info.get("completed_events_count") or 0), len(rows)),
+        "avg_host_rating": float(host_info.get("avg_host_rating") or 0.0),
+        "host_rating_count": int(host_info.get("host_rating_count") or 0),
+        "host_badge": str(host_info.get("host_badge") or "new"),
+        "recent_events": recent_events,
     }
 
 

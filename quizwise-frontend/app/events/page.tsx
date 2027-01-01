@@ -31,12 +31,14 @@ import {
   Users,
   MessageSquareText,
 } from "lucide-react";
+import { API_BASE } from "../config";
 import { useAuth, getAuthToken } from "../context/AuthContext";
 import { useProfile } from "../context/ProfileContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useAppTheme } from "../context/ThemeContext";
 import EventCard from "./components/EventCard";
 import EventTableView from "./components/EventTableView";
+import HostHistoryModal from "./components/HostHistoryModal";
 import CreateEventModal from "./components/CreateEventModal";
 import CreateClassModal from "../components/classroom/CreateClassModal";
 import PayoutSetupModal from "../components/classroom/PayoutSetupModal";
@@ -660,7 +662,7 @@ export default function EventsDiscoverPage() {
     } catch {}
   }, []);
 
-  const handleSetClubScope = useCallback((scope: "discover" | "favorites" | "managed") => {
+  const handleSetClubScope = useCallback((scope: "discover" | "favorites" | "managed" | "past") => {
     setClubScope(scope);
     setCurrentPage(1);
   }, []);
@@ -708,8 +710,23 @@ export default function EventsDiscoverPage() {
 
   // Ana Görünüm Sekmesi: 'clubs' (Kulüpler Vitrini) | 'calendar' (Takvim & Arşiv)
   const [activeTab, setActiveTab] = useState<"clubs" | "calendar">("clubs");
-  // Kulüp Kapsam Sekmesi: 'discover' | 'favorites' | 'managed'
-  const [clubScope, setClubScope] = useState<"discover" | "favorites" | "managed">("discover");
+  // Kulüp Kapsam Sekmesi: 'discover' | 'favorites' | 'managed' | 'past'
+  const [clubScope, setClubScope] = useState<"discover" | "favorites" | "managed" | "past">("discover");
+  const [pastEvents, setPastEvents] = useState<any[]>([]);
+  const [pastTotal, setPastTotal] = useState<number>(0);
+  const [pastLoading, setPastLoading] = useState<boolean>(false);
+  const [hostHistoryTarget, setHostHistoryTarget] = useState<{
+    hostId: string;
+    hostName?: string;
+    hostAvatarUrl?: string | null;
+  } | null>(null);
+  const openHostHistory = useCallback(
+    (hostId: string, hostName?: string, hostAvatarUrl?: string | null) => {
+      if (!hostId) return;
+      setHostHistoryTarget({ hostId, hostName, hostAvatarUrl });
+    },
+    []
+  );
   const [timelineRefreshKey, setTimelineRefreshKey] = useState<number>(0);
   const [timelineTotalCount, setTimelineTotalCount] = useState<number | null>(null);
 
@@ -723,6 +740,37 @@ export default function EventsDiscoverPage() {
     (Boolean(userProfile?.is_pro) &&
       userProfile?.plan_tier !== "free" &&
       userProfile?.planTier !== "free");
+
+  // Geçmiş / Tamamlanan Kulüpler (GET /api/v1/events/past)
+  useEffect(() => {
+    if (clubScope !== "past") return;
+    const controller = new AbortController();
+    setPastLoading(true);
+    const params = new URLSearchParams();
+    if (targetLang && targetLang !== "ALL") params.set("target_lang", targetLang);
+    if (cefrLevel && cefrLevel !== "ALL") params.set("cefr_level", cefrLevel);
+    if (clubType && clubType !== "all") params.set("club_type", clubType);
+    if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
+    params.set("limit", "40");
+    params.set("offset", "0");
+
+    const cleanBase = API_BASE.replace(/\/+$/, "");
+    fetch(`${cleanBase}/api/v1/events/past?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setPastEvents(Array.isArray(data?.events) ? data.events : []);
+        setPastTotal(Number(data?.total || 0));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setPastLoading(false);
+      });
+    return () => controller.abort();
+  }, [clubScope, targetLang, cefrLevel, clubType, debouncedSearch]);
 
   // Modal Durumları (Kulüp Oluşturma & Takvimden Yeni Sınıf Oluşturma)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
@@ -1398,9 +1446,23 @@ export default function EventsDiscoverPage() {
                 👑 {t("events_tab_managed", "Yönettiğim")} ({managedHostEvents.length}/{maxManagedQuota})
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => handleSetClubScope("past")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                clubScope === "past"
+                  ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30"
+                  : isDark
+                  ? "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                  : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
+              }`}
+            >
+              <span>🕒 {t("events_tab_past", "Geçmiş")}</span>
+            </button>
           </div>
 
-          {clubScope === "discover" && (
+          {(clubScope === "discover" || clubScope === "past") && (
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <div className="relative flex-1 min-w-0">
                 <Search
@@ -1548,6 +1610,7 @@ export default function EventsDiscoverPage() {
                 events={favoriteActiveEvents}
                 onCalendarToggle={handleEventCalendarToggle}
                 onCalendarError={showCalendarError}
+                onHostClick={openHostHistory}
               />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -1557,8 +1620,176 @@ export default function EventsDiscoverPage() {
                     event={ev}
                     onCalendarToggle={handleEventCalendarToggle}
                     onCalendarError={showCalendarError}
+                    onHostClick={openHostHistory}
                   />
                 ))}
+              </div>
+            )}
+          </section>
+        ) : clubScope === "past" ? (
+          /* ================================================================= */
+          /* HERKESE AÇIK GEÇMİŞ / TAMAMLANAN KULÜPLER SEKMESİ                 */
+          /* ================================================================= */
+          <section className="space-y-3 animate-in fade-in duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={clubType}
+                  onChange={(e) => setClubType(e.target.value as any)}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold ${
+                    isDark ? "bg-slate-950 border-slate-800 text-slate-200" : "bg-white border-slate-300 text-slate-800"
+                  }`}
+                >
+                  <option value="all">{t("events_type_all", "Tüm Türler")}</option>
+                  <option value="speaking">🎙️ {t("events_type_speaking", "Konuşma Kulübü")}</option>
+                  <option value="reading">📖 {t("events_type_reading", "Okuma Kulübü")}</option>
+                  <option value="writing">✍️ {t("events_type_writing", "Yazma Kulübü")}</option>
+                </select>
+                <select
+                  value={targetLang}
+                  onChange={(e) => setTargetLang(e.target.value)}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold ${
+                    isDark ? "bg-slate-950 border-slate-800 text-slate-200" : "bg-white border-slate-300 text-slate-800"
+                  }`}
+                >
+                  <option value="ALL">{t("events_lang_all", "Tüm Diller")}</option>
+                  {["EN", "TR", "DE", "ES", "FR", "IT", "RU"].map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={cefrLevel}
+                  onChange={(e) => setCefrLevel(e.target.value as any)}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold ${
+                    isDark ? "bg-slate-950 border-slate-800 text-slate-200" : "bg-white border-slate-300 text-slate-800"
+                  }`}
+                >
+                  <option value="ALL">{t("events_level_all", "Tüm Seviyeler")}</option>
+                  {["A1-A2", "B1-B2", "C1-C2"].map((lv) => (
+                    <option key={lv} value={lv}>
+                      {lv}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <span className="text-[11px] font-mono text-slate-500">
+                {pastTotal} {t("events_status_completed", "Tamamlandı")}
+              </span>
+            </div>
+
+            {pastLoading ? (
+              <div className="py-12 flex justify-center">
+                <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
+              </div>
+            ) : pastEvents.length === 0 ? (
+              <div
+                className={`py-14 px-6 rounded-3xl border text-center text-xs sm:text-sm ${
+                  isDark
+                    ? "bg-slate-900/90 border-slate-800 text-slate-400"
+                    : "bg-white border-slate-300 text-slate-600"
+                }`}
+              >
+                {t("events_past_empty", "Henüz tamamlanmış kulüp yok.")}
+              </div>
+            ) : (
+              <div
+                className={`overflow-x-auto rounded-2xl border shadow-sm ${
+                  isDark ? "border-slate-800 bg-slate-900/70" : "border-slate-200 bg-white"
+                }`}
+              >
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr
+                      className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                        isDark ? "bg-slate-950/70 text-slate-400" : "bg-slate-50 text-slate-600"
+                      }`}
+                    >
+                      <th className="px-3.5 py-2.5">{t("events_col_club", "Kulüp")}</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">{t("events_col_level", "Dil / Seviye")}</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">{t("events_col_time", "Tarih & Süre")}</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">{t("events_col_host", "Organizatör")}</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">{t("events_participants_count", "Katılım")}</th>
+                      <th className="px-3.5 py-2.5 text-right whitespace-nowrap">{t("events_col_status", "Durum")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/40 dark:divide-slate-800/60">
+                    {pastEvents.map((ev) => {
+                      const hName =
+                        ev.host_name || ev.host_username || t("events_default_host", "Organizatör");
+                      const hParts = String(hName).trim().split(/\s+/).filter(Boolean);
+                      const hInitials = ev.host_initials
+                        ? String(ev.host_initials).slice(0, 2).toUpperCase()
+                        : hParts.length >= 2
+                        ? `${hParts[0][0]}${hParts[1][0]}`.toUpperCase()
+                        : String(hName).slice(0, 2).toUpperCase();
+                      const hAvatar = normalizeAvatarUrl(ev.host_avatar_url);
+                      const typeEmoji =
+                        ev.club_type === "reading" ? "📖" : ev.club_type === "writing" ? "✍️" : "🎙️";
+                      return (
+                        <tr
+                          key={`past-${ev.id}`}
+                          className={isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50"}
+                        >
+                          <td className="px-3.5 py-2.5 font-semibold text-slate-900 dark:text-white max-w-[260px]">
+                            <div className="truncate">
+                              {typeEmoji} {ev.title}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap font-mono text-[11px]">
+                            {ev.target_lang} • {ev.cefr_level}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                            {formatLocalEventDateTime(ev.scheduled_at, language, userTimeZone)} •{" "}
+                            {ev.duration_minutes} {t("events_min_short", "dk")}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openHostHistory(ev.host_id, hName, hAvatar)}
+                              className="inline-flex items-center gap-2 cursor-pointer hover:underline"
+                            >
+                              <span
+                                className={`w-6 h-6 rounded-full overflow-hidden shrink-0 border flex items-center justify-center text-[9px] font-bold uppercase ${
+                                  isDark
+                                    ? "bg-slate-800 border-slate-700 text-indigo-300"
+                                    : "bg-indigo-100 border-indigo-200 text-indigo-700"
+                                }`}
+                              >
+                                {hAvatar ? (
+                                  <img
+                                    src={hAvatar}
+                                    alt={hName}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  hInitials
+                                )}
+                              </span>
+                              <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[140px]">
+                                {hName}
+                              </span>
+                              {ev.avg_rating !== null && ev.avg_rating !== undefined && (
+                                <span className="font-mono text-[10px] text-amber-600 dark:text-amber-300">
+                                  ★ {Number(ev.avg_rating).toFixed(1)}
+                                </span>
+                              )}
+                            </button>
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap font-mono text-[11px]">
+                            {ev.speaker_count}/{ev.max_participants}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                              {t("events_status_completed", "Tamamlandı")}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </section>
@@ -2123,6 +2354,7 @@ export default function EventsDiscoverPage() {
                       featured
                       onCalendarToggle={handleEventCalendarToggle}
                       onCalendarError={showCalendarError}
+                      onHostClick={openHostHistory}
                     />
                   ))}
                 </div>
@@ -2237,6 +2469,7 @@ export default function EventsDiscoverPage() {
                       events={paginatedEvents}
                       onCalendarToggle={handleEventCalendarToggle}
                       onCalendarError={showCalendarError}
+                      onHostClick={openHostHistory}
                     />
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -2246,6 +2479,7 @@ export default function EventsDiscoverPage() {
                           event={ev}
                           onCalendarToggle={handleEventCalendarToggle}
                           onCalendarError={showCalendarError}
+                          onHostClick={openHostHistory}
                         />
                       ))}
                     </div>
@@ -2400,6 +2634,16 @@ export default function EventsDiscoverPage() {
         onSaved={() => {
           setPayoutRefreshKey((k) => k + 1);
         }}
+      />
+
+      {/* Organizatör Geçmişi Modalı */}
+      <HostHistoryModal
+        hostId={hostHistoryTarget?.hostId || null}
+        initialHostName={hostHistoryTarget?.hostName}
+        initialHostAvatarUrl={hostHistoryTarget?.hostAvatarUrl}
+        language={language}
+        timeZone={userTimeZone}
+        onClose={() => setHostHistoryTarget(null)}
       />
     </div>
   );

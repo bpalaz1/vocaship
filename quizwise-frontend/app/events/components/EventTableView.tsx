@@ -25,6 +25,7 @@ export interface EventTableViewProps {
   events: EventItem[];
   onCalendarToggle?: (eventId: string, nextInCalendar: boolean, event: EventItem) => void;
   onCalendarError?: (message: string) => void;
+  onHostClick?: (hostId: string, hostName?: string, hostAvatarUrl?: string | null) => void;
 }
 
 const CLUB_TYPE_META: Record<
@@ -68,10 +69,12 @@ function EventTableRow({
   event,
   onCalendarToggle,
   onCalendarError,
+  onHostClick,
 }: {
   event: EventItem;
   onCalendarToggle?: (eventId: string, nextInCalendar: boolean, event: EventItem) => void;
   onCalendarError?: (message: string) => void;
+  onHostClick?: (hostId: string, hostName?: string, hostAvatarUrl?: string | null) => void;
 }) {
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { userProfile } = useProfile();
@@ -355,14 +358,21 @@ function EventTableRow({
       {/* Organizatör */}
       <td className="px-3 py-2.5 whitespace-nowrap">
         <div className="flex items-center gap-1.5 text-xs">
-          <span
-            className={`font-semibold max-w-[140px] truncate ${
-              isDark ? "text-slate-200" : "text-slate-800"
-            }`}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (event.host_id) {
+                onHostClick?.(event.host_id, hostDisplayName, event.host_avatar_url);
+              }
+            }}
+            className={`font-semibold max-w-[140px] truncate text-left ${
+              onHostClick ? "cursor-pointer hover:underline" : ""
+            } ${isDark ? "text-slate-200" : "text-slate-800"}`}
             title={hostDisplayName}
           >
             {hostDisplayName}
-          </span>
+          </button>
           <span
             className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border font-mono text-[10px] font-bold shrink-0 ${
               isDark
@@ -509,6 +519,7 @@ export default function EventTableView({
   events,
   onCalendarToggle,
   onCalendarError,
+  onHostClick,
 }: EventTableViewProps) {
   const { t } = useLanguage();
   const { isDark } = useAppTheme();
@@ -558,6 +569,7 @@ export default function EventTableView({
               event={ev}
               onCalendarToggle={onCalendarToggle}
               onCalendarError={onCalendarError}
+              onHostClick={onHostClick}
             />
           ))}
         </tbody>
