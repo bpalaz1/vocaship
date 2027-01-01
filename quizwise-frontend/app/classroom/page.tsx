@@ -92,6 +92,7 @@ function ClassroomContent() {
 
   const currentUserId = user?.id || userProfile?.id || "";
   const apiUrl = API_BASE.replace(/\/+$/, "");
+  const [classScope, setClassScope] = useState<"all" | "attending" | "teaching" | "past">("all");
 
   const fetchWithRetry = async (url: string, retries = 2, delayMs = 2000): Promise<Response | null> => {
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -770,6 +771,24 @@ function ClassroomContent() {
 
   const activeClasses = classrooms.filter((cls) => !isClassCompleted(cls));
   const completedClasses = classrooms.filter(isClassCompleted);
+  const isClsRoleTeacher = (cls: ClassroomItem) => {
+    const role = String(cls.user_role || "").trim().toLowerCase();
+    if (role === "teacher") return true;
+    if (role === "student") return false;
+    return (
+      Boolean(currentUserId) &&
+      Boolean(cls.teacher_id) &&
+      String(cls.teacher_id).trim().toLowerCase() === String(currentUserId).trim().toLowerCase()
+    );
+  };
+  const activeTeachingClasses = activeClasses.filter(isClsRoleTeacher);
+  const activeAttendingClasses = activeClasses.filter((cls) => !isClsRoleTeacher(cls));
+  const visibleActiveClasses =
+    classScope === "teaching"
+      ? activeTeachingClasses
+      : classScope === "attending"
+      ? activeAttendingClasses
+      : activeClasses;
 
   const upcomingSessions = filteredCombined.filter(
     (s) => s.status !== "completed" && s.status !== "expired"
@@ -968,209 +987,307 @@ function ClassroomContent() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-8 animate-in fade-in duration-200">
-                {/* BÖLÜM A — 🏫 AKTİF SINIFLARIM */}
-                <section className="space-y-4">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div>
-                      <h2 className={`text-base sm:text-lg font-bold flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
-                        <span>{t("cls_active_classes_hdr", "🏫 Aktif Sınıflarım")}</span>
-                        <span className={`text-xs font-normal ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                          ({activeClasses.length} {t("cls_active_count_unit", "Aktif Sınıf")})
-                        </span>
-                      </h2>
-                      <p className={`text-xs ${isDark ? "text-slate-400" : "text-slate-600"}`}>
-                        {t("cls_reg_sub", "Branşsız evrensel akıllı tahtada ders başlatmak veya materyal göndermek için sınıf kartını kullanın.")}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {activeClasses.map((cls) => {
-                      const classSessions = [...teachingSessions, ...attendingSessions].filter(
-                        (s) => s.class_id === cls.id
-                      );
-                      const hasLiveBackendSession = classSessions.some(
-                        (s) => String(s.status || "").trim().toLowerCase() === "live"
-                      );
-                      const hasOnlyNonLiveBackendSessions =
-                        classSessions.length > 0 && !hasLiveBackendSession;
-                      const isCurrentActive =
-                        hasLiveBackendSession ||
-                        (activeSession?.classId === cls.id &&
-                          String(activeSession?.status || "live").trim().toLowerCase() === "live" &&
-                          !hasOnlyNonLiveBackendSessions);
-                      return (
-                        <ClassCard
-                          key={cls.id}
-                          classroom={cls}
-                          currentUserId={currentUserId}
-                          isActiveLesson={isCurrentActive}
-                          onOpenPinModal={() => setPinModalClass(cls)}
-                          onOpenAssignments={() => setAssignmentModalClass(cls)}
-                          onOpenBoard={async () => {
-                            const normUid = String(currentUserId || "").trim().toLowerCase();
-                            const isClsTeacher =
-                              String((cls as any)?.user_role || "").trim().toLowerCase() === "teacher" ||
-                              (Boolean(cls.teacher_id) &&
-                                Boolean(normUid) &&
-                                String(cls.teacher_id).trim().toLowerCase() === normUid) ||
-                              (Boolean((cls as any)?.owner_id) &&
-                                Boolean(normUid) &&
-                                String((cls as any).owner_id).trim().toLowerCase() === normUid);
-
-                            // Ücretli derste öğrenci kartına tıkladığında ödeme durumu (paid) doğrulanmadan sınıfa sokma
-                            const isPaidCls =
-                              Number(cls.price || 0) > 0 ||
-                              Number(cls.monthly_price || 0) > 0 ||
-                              (Boolean(cls.billing_model) &&
-                                String(cls.billing_model).toLowerCase() !== "free");
-                            if (!isClsTeacher && isPaidCls) {
-                              try {
-                                const verifyRes = await fetch(
-                                  `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
-                                    cls.id
-                                  )}/verify-access?user_id=${encodeURIComponent(currentUserId || "")}`,
-                                  { cache: "no-store" }
-                                );
-                                if (verifyRes.ok) {
-                                  const vData = await verifyRes.json();
-                                  if (vData?.allowed === false && vData?.requires_payment === true) {
-                                    const targetSlug = vData?.invite_slug || cls.invite_slug || cls.code || cls.id;
-                                    router.push(`/join/${encodeURIComponent(String(targetSlug))}?pay=1`);
-                                    return;
-                                  }
-                                }
-                              } catch { }
-                            }
-
-                            router.push(
-                              `/classroom/${encodeURIComponent(cls.id)}${isClsTeacher ? "?role=teacher" : ""}`
-                            );
-                          }}
-                          onSendMaterial={() => setSendMaterialClass(cls)}
-                          onDeleteClass={() => handleDeleteClass(cls.id)}
-                          onArchiveClass={() => handleArchiveClass(cls.id)}
-                          isArchiving={archivingClassId === cls.id}
-                        />
-                      );
-                    })}
-
-                    {/* Yeni Sınıf Ekleme Kesikli Butonu */}
+              <div className="space-y-5 animate-in fade-in duration-200">
+                {/* 4'LÜ ALT SEKME ÇUBUĞU: All | Attending | Teaching | Past */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div
+                    className={`inline-flex items-center gap-1 p-0.5 rounded-xl border overflow-x-auto no-scrollbar max-w-full ${
+                      isDark
+                        ? "bg-slate-900/90 border-slate-800"
+                        : "bg-[#f8fafc] border-slate-300 shadow-xs"
+                    }`}
+                  >
                     <button
                       type="button"
-                      onClick={handleOpenCreateClass}
-                      className={`p-6 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center gap-2 min-h-[220px] cursor-pointer group shadow-sm ${isDark
-                          ? "border-slate-800 hover:border-indigo-500 bg-slate-900/40 hover:bg-slate-900/80 text-slate-400 hover:text-white"
-                          : "border-indigo-300 hover:border-indigo-500 bg-[#f8fafc] hover:bg-white text-indigo-700 hover:text-indigo-900"
-                        }`}
+                      onClick={() => setClassScope("all")}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        classScope === "all"
+                          ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                          : isDark
+                          ? "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                          : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
+                      }`}
                     >
-                      <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition ${isDark ? "bg-slate-800 group-hover:bg-indigo-600/20 text-slate-400 group-hover:text-indigo-400" : "bg-indigo-50 group-hover:bg-indigo-100 text-indigo-600"}`}>
-                        <Plus className="w-5 h-5" />
-                      </div>
-                      <span className="text-xs font-bold">{t("cls_add_more", "+ Yeni Sınıf Ekle")}</span>
+                      <span>{t("cls_tab_all", "Tümü")} ({activeClasses.length})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setClassScope("attending")}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        classScope === "attending"
+                          ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30"
+                          : isDark
+                          ? "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                          : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>🟢 {t("cls_tab_attending", "Aldığım")} ({activeAttendingClasses.length})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setClassScope("teaching")}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        classScope === "teaching"
+                          ? "bg-sky-600 text-white shadow-sm shadow-sky-600/30"
+                          : isDark
+                          ? "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                          : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>🔵 {t("cls_tab_teaching", "Verdiğim")} ({activeTeachingClasses.length})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setClassScope("past")}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        classScope === "past"
+                          ? "bg-slate-700 text-white shadow-sm"
+                          : isDark
+                          ? "text-slate-300 hover:text-white hover:bg-slate-800/70"
+                          : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>🗂️ {t("cls_tab_past", "Geçmiş")} ({completedClasses.length})</span>
                     </button>
                   </div>
-                </section>
+                </div>
 
-                {/* BÖLÜM B — 🗂️ TAMAMLANAN SINIFLAR (PASİF ARŞİV) */}
-                {completedClasses.length > 0 && (
-                  <section className="space-y-4 pt-4 border-t border-slate-800/80">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div>
-                        <h2 className="text-base sm:text-lg font-bold text-slate-300 flex items-center gap-2">
-                          <span>{t("cls_completed_classes_hdr", "🗂️ Tamamlanan Sınıflar (Pasif)")}</span>
-                          <span className="text-xs font-normal text-slate-500">
-                            ({completedClasses.length})
-                          </span>
-                        </h2>
-                        <p className="text-xs text-slate-500">
-                          {t("cls_completed_classes_sub", "Tüm ders oturumları tamamlanmış sınıflar salt okunur arşiv olarak burada saklanır.")}
+                {classScope === "past" ? (
+                  /* BÖLÜM B — 🗂️ GEÇMİŞ / TAMAMLANAN SINIFLAR (KOMPAKT LİSTE) */
+                  <section className="space-y-3">
+                    {completedClasses.length === 0 ? (
+                      <div
+                        className={`py-14 px-6 rounded-3xl border text-center space-y-4 ${
+                          isDark
+                            ? "bg-slate-900/90 border-slate-800 text-slate-400"
+                            : "bg-white border-slate-300 text-slate-600"
+                        }`}
+                      >
+                        <p className="text-xs sm:text-sm">
+                          {t("cls_empty_tab_past", "Henüz tamamlanmış veya arşivlenmiş bir sınıf yok.")}
                         </p>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="divide-y divide-slate-800/70 rounded-xl border border-slate-800/80 bg-slate-900/40 overflow-hidden">
+                        {completedClasses.map((cls) => {
+                          const isTeacher = isClsRoleTeacher(cls);
+                          const total = Number(cls.total_sessions || 0);
+                          const attended = Number(cls.attended_sessions ?? cls.completed_sessions ?? 0);
+                          const missed = Number(cls.missed_sessions ?? cls.expired_sessions ?? 0);
+                          const isExpiredArchive =
+                            String(cls.archive_status || "").toLowerCase() === "expired" ||
+                            (missed > 0 && attended === 0);
 
-                    <div className="divide-y divide-slate-800/70 rounded-xl border border-slate-800/80 bg-slate-900/40 overflow-hidden">
-                      {completedClasses.map((cls) => {
-                        const isTeacher =
-                          cls.user_role === "teacher" ||
-                          (cls.user_role !== "student" && cls.teacher_id === currentUserId);
-                        const total = Number(cls.total_sessions || 0);
-                        const attended = Number(cls.attended_sessions ?? cls.completed_sessions ?? 0);
-                        const missed = Number(cls.missed_sessions ?? cls.expired_sessions ?? 0);
-                        const isExpiredArchive =
-                          String(cls.archive_status || "").toLowerCase() === "expired" ||
-                          (missed > 0 && attended === 0);
-
-                        return (
-                          <div
-                            key={`completed-${cls.id}`}
-                            className="px-4 py-3 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 opacity-80 hover:opacity-100 hover:bg-slate-800/40 transition select-none"
-                          >
-                            {/* Sol: Sınıf Adı + Rol Rozeti + Eğitmen Adı */}
-                            <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <h3 className="text-sm font-bold text-slate-200 truncate">
-                                  {cls.name}
-                                </h3>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 whitespace-nowrap shrink-0">
-                                  {isTeacher
-                                    ? t("cls_role_teaching", "🔵 Verdiğim Sınıf")
-                                    : t("cls_role_attending", "🟢 Aldığım Sınıf")}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-medium min-w-0">
-                                <GraduationCap className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-                                <span className="truncate">
-                                  {t("classroom_instructor_label", "Eğitmen")}: {cls.teacher_name || t("classroom_instructor_label", "Eğitmen")}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Orta: Durum Rozetleri */}
-                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                              {isExpiredArchive ? (
-                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200 whitespace-nowrap">
-                                  ⌛ {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")} ({missed}/{total || missed})
-                                </span>
-                              ) : (
-                                <>
-                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-emerald-500/30 bg-slate-800 text-emerald-200 whitespace-nowrap">
-                                    ✅ {attended}/{total || attended} {t("cls_progress_done", "Ders Tamamlandı")}
+                          return (
+                            <div
+                              key={`completed-${cls.id}`}
+                              className="px-4 py-3 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 opacity-85 hover:opacity-100 hover:bg-slate-800/40 transition select-none"
+                            >
+                              {/* Sol: Sınıf Adı + Rol Rozeti + Eğitmen Adı */}
+                              <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <h3 className="text-sm font-bold text-slate-200 truncate">
+                                    {cls.name}
+                                  </h3>
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 whitespace-nowrap shrink-0">
+                                    {isTeacher
+                                      ? t("cls_role_teaching", "🔵 Verdiğim Sınıf")
+                                      : t("cls_role_attending", "🟢 Aldığım Sınıf")}
                                   </span>
-                                  {missed > 0 && (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200 whitespace-nowrap">
-                                      ({missed} {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")})
+                                </div>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-medium min-w-0">
+                                  <GraduationCap className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                                  <span className="truncate">
+                                    {t("classroom_instructor_label", "Eğitmen")}: {cls.teacher_name || t("classroom_instructor_label", "Eğitmen")}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Orta: Durum Rozetleri */}
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                {isExpiredArchive ? (
+                                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200 whitespace-nowrap">
+                                    ⌛ {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")} ({missed}/{total || missed})
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-emerald-500/30 bg-slate-800 text-emerald-200 whitespace-nowrap">
+                                      ✅ {attended}/{total || attended} {t("cls_progress_done", "Ders Tamamlandı")}
                                     </span>
-                                  )}
-                                </>
-                              )}
-                            </div>
+                                    {missed > 0 && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-500/30 bg-slate-800 text-amber-200 whitespace-nowrap">
+                                        ({missed} {t("cls_progress_missed", "Süresi Geçti / Katılınmadı")})
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </div>
 
-                            {/* Sağ: Öğrenci Sayısı + Arşiv Rozeti + Sınıf Kodu */}
-                            <div className="flex items-center gap-3 text-[11px] text-slate-400 shrink-0 whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1">
-                                <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                                <span>
-                                  {cls.student_count || 0} {t("cls_students_unit", "Öğrenci")}
+                              {/* Sağ: Öğrenci Sayısı + Arşiv Rozeti + Sınıf Kodu */}
+                              <div className="flex items-center gap-3 text-[11px] text-slate-400 shrink-0 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1">
+                                  <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                  <span>
+                                    {cls.student_count || 0} {t("cls_students_unit", "Öğrenci")}
+                                  </span>
                                 </span>
-                              </span>
 
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/70 border border-slate-700/70 text-[10px] text-slate-400">
-                                <Archive className="w-3 h-3 text-slate-500 shrink-0" />
-                                <span>{t("cls_readonly_archive", "Salt Okunur Arşiv")}</span>
-                              </span>
-
-                              {(cls.invite_slug || cls.code) && (
-                                <span className="font-mono text-[10px] text-slate-500 min-w-[64px] text-right">
-                                  {cls.invite_slug || cls.code}
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/70 border border-slate-700/70 text-[10px] text-slate-400">
+                                  <Archive className="w-3 h-3 text-slate-500 shrink-0" />
+                                  <span>{t("cls_readonly_archive", "Salt Okunur Arşiv")}</span>
                                 </span>
-                              )}
+
+                                {(cls.invite_slug || cls.code) && (
+                                  <span className="font-mono text-[10px] text-slate-500 min-w-[64px] text-right">
+                                    {cls.invite_slug || cls.code}
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                ) : (
+                  /* BÖLÜM A — 🏫 AKTİF SINIF KARTLARI (ALL / ATTENDING / TEACHING) */
+                  <section className="space-y-4">
+                    {visibleActiveClasses.length === 0 ? (
+                      <div
+                        className={`py-14 px-6 rounded-3xl border text-center space-y-4 ${
+                          isDark
+                            ? "bg-slate-900/90 border-slate-800 text-slate-300"
+                            : "bg-white border-slate-300 text-slate-700"
+                        }`}
+                      >
+                        <p className="text-xs sm:text-sm max-w-md mx-auto">
+                          {classScope === "teaching"
+                            ? t("cls_empty_tab_teaching", "Henüz eğitmen olarak yönettiğiniz aktif bir sınıf yok.")
+                            : classScope === "attending"
+                            ? t("cls_empty_tab_attending", "Henüz öğrenci olarak katıldığınız aktif bir sınıf yok.")
+                            : t("cls_empty_tab_all", "Henüz aktif sınıfınız yok. PIN ile katılabilir veya yeni sınıf oluşturabilirsiniz.")}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-2.5">
+                          {classScope !== "teaching" && (
+                            <button
+                              type="button"
+                              onClick={() => setShowJoinPinModal(true)}
+                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              <span>{t("classroom_join_pin_btn", "PIN ile Katıl")}</span>
+                            </button>
+                          )}
+                          {classScope !== "attending" && (
+                            <button
+                              type="button"
+                              onClick={handleOpenCreateClass}
+                              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>{t("cls_add_more", "+ Yeni Sınıf Ekle")}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                        {visibleActiveClasses.map((cls) => {
+                          const classSessions = [...teachingSessions, ...attendingSessions].filter(
+                            (s) => s.class_id === cls.id
+                          );
+                          const hasLiveBackendSession = classSessions.some(
+                            (s) => String(s.status || "").trim().toLowerCase() === "live"
+                          );
+                          const hasOnlyNonLiveBackendSessions =
+                            classSessions.length > 0 && !hasLiveBackendSession;
+                          const isCurrentActive =
+                            hasLiveBackendSession ||
+                            (activeSession?.classId === cls.id &&
+                              String(activeSession?.status || "live").trim().toLowerCase() === "live" &&
+                              !hasOnlyNonLiveBackendSessions);
+                          return (
+                            <ClassCard
+                              key={cls.id}
+                              classroom={cls}
+                              currentUserId={currentUserId}
+                              isActiveLesson={isCurrentActive}
+                              onOpenPinModal={() => setPinModalClass(cls)}
+                              onOpenAssignments={() => setAssignmentModalClass(cls)}
+                              onOpenBoard={async () => {
+                                const normUid = String(currentUserId || "").trim().toLowerCase();
+                                const isClsTeacher =
+                                  String((cls as any)?.user_role || "").trim().toLowerCase() === "teacher" ||
+                                  (Boolean(cls.teacher_id) &&
+                                    Boolean(normUid) &&
+                                    String(cls.teacher_id).trim().toLowerCase() === normUid) ||
+                                  (Boolean((cls as any)?.owner_id) &&
+                                    Boolean(normUid) &&
+                                    String((cls as any).owner_id).trim().toLowerCase() === normUid);
+
+                                const isPaidCls =
+                                  Number(cls.price || 0) > 0 ||
+                                  Number(cls.monthly_price || 0) > 0 ||
+                                  (Boolean(cls.billing_model) &&
+                                    String(cls.billing_model).toLowerCase() !== "free");
+                                if (!isClsTeacher && isPaidCls) {
+                                  try {
+                                    const verifyRes = await fetch(
+                                      `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
+                                        cls.id
+                                      )}/verify-access?user_id=${encodeURIComponent(currentUserId || "")}`,
+                                      { cache: "no-store" }
+                                    );
+                                    if (verifyRes.ok) {
+                                      const vData = await verifyRes.json();
+                                      if (vData?.allowed === false && vData?.requires_payment === true) {
+                                        const targetSlug = vData?.invite_slug || cls.invite_slug || cls.code || cls.id;
+                                        router.push(`/join/${encodeURIComponent(String(targetSlug))}?pay=1`);
+                                        return;
+                                      }
+                                    }
+                                  } catch { }
+                                }
+
+                                router.push(
+                                  `/classroom/${encodeURIComponent(cls.id)}${isClsTeacher ? "?role=teacher" : ""}`
+                                );
+                              }}
+                              onSendMaterial={() => setSendMaterialClass(cls)}
+                              onDeleteClass={() => handleDeleteClass(cls.id)}
+                              onArchiveClass={() => handleArchiveClass(cls.id)}
+                              isArchiving={archivingClassId === cls.id}
+                            />
+                          );
+                        })}
+
+                        {classScope !== "attending" && (
+                          <button
+                            type="button"
+                            onClick={handleOpenCreateClass}
+                            className={`p-6 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center gap-2 min-h-[220px] cursor-pointer group shadow-sm ${
+                              isDark
+                                ? "border-slate-800 hover:border-indigo-500 bg-slate-900/40 hover:bg-slate-900/80 text-slate-400 hover:text-white"
+                                : "border-indigo-300 hover:border-indigo-500 bg-[#f8fafc] hover:bg-white text-indigo-700 hover:text-indigo-900"
+                            }`}
+                          >
+                            <div
+                              className={`w-10 h-10 rounded-2xl flex items-center justify-center transition ${
+                                isDark
+                                  ? "bg-slate-800 group-hover:bg-indigo-600/20 text-slate-400 group-hover:text-indigo-400"
+                                  : "bg-indigo-50 group-hover:bg-indigo-100 text-indigo-600"
+                              }`}
+                            >
+                              <Plus className="w-5 h-5" />
+                            </div>
+                            <span className="text-xs font-bold">{t("cls_add_more", "+ Yeni Sınıf Ekle")}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </section>
                 )}
               </div>
