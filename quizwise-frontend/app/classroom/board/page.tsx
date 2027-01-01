@@ -91,6 +91,9 @@ import {
   type ExcelSheetData,
   detectBoardFileType,
   parseNonPdfBoardFile,
+  buildExcelWorkbookBlob,
+  buildPptxWithEditsBlob,
+  buildWordDocBlob,
   exportExcelWorkbookToFile,
   exportWordHtmlToFile,
   exportPptxWithEditsToFile,
@@ -5005,6 +5008,7 @@ function SmartBoardConsoleInner({
     if (!classId || (!isTeacher && !allowStudentDrawRef.current) || isSavingDoc) return;
     setIsSavingDoc(true);
     try {
+      const roomKeyLower = classId.trim().toLowerCase();
       const slideTexts: Record<string, Record<string, string>> = {};
       if (activeFileType === "ppt") {
         pptSlidesRef.current.forEach((s, sIdx) => {
@@ -5020,26 +5024,83 @@ function SmartBoardConsoleInner({
         word: "docx",
         ppt: "pptx",
       };
+      const updatedAt = Date.now();
       const payload = {
         docType: docTypeMap[activeFileType] || activeFileType,
         filename: pdfFileName || undefined,
         sheets: activeFileType === "excel" ? excelSheetsDataRef.current : undefined,
         html: activeFileType === "word" ? wordHtmlRef.current || wordHtml : undefined,
         slideTexts: activeFileType === "ppt" ? slideTexts : undefined,
-        updatedAt: Date.now(),
+        updatedAt,
       };
-      const res = await fetch(
-        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(
-          classId.trim().toLowerCase()
-        )}/board-doc-save`,
+
+      // 1) JSON düzenlemelerini (özellikle Word HTML & hızlı yükleme için) savedDocEdits olarak kaydet
+      const metaRes = await fetch(
+        `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-doc-save`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         }
       );
-      if (res.ok) {
-        appliedDocEditsStampRef.current = payload.updatedAt;
+
+      // 2) Güncel gerçek .xlsx / .pptx / .doc dosyasını üretip sunucudaki dosyanın üzerine yaz (original_ yedeği korunur)
+      let fileSaved = false;
+      try {
+        let uploadBlob: Blob | null = null;
+        let uploadName = (pdfFileName || "document").trim();
+
+        if (activeFileType === "excel") {
+          uploadBlob = await buildExcelWorkbookBlob(excelSheets, excelSheetsDataRef.current);
+          uploadName = `${uploadName.replace(/\.(xlsx|xls)$/i, "")}.xlsx`;
+        } else if (activeFileType === "ppt" && lastPptxBufferRef.current) {
+          uploadBlob = await buildPptxWithEditsBlob(
+            lastPptxBufferRef.current,
+            pptSlidesRef.current
+          );
+          uploadName = `${uploadName.replace(/\.(pptx|ppt)$/i, "")}.pptx`;
+        } else if (activeFileType === "word") {
+          uploadBlob = buildWordDocBlob(uploadName, wordHtmlRef.current || wordHtml);
+          uploadName = `${uploadName.replace(/\.(docx|doc|html)$/i, "")}.doc`;
+        }
+
+        if (uploadBlob) {
+          const fd = new FormData();
+          fd.append("file", uploadBlob, uploadName);
+          fd.append("is_doc_save", "true");
+          const activeSid = String(liveSessionId || sessionId || "").trim();
+          if (activeSid) fd.append("session_id", activeSid);
+
+          const upRes = await fetch(
+            `${API_BASE}/api/v1/classroom/classes/${encodeURIComponent(roomKeyLower)}/board-file`,
+            { method: "POST", body: fd }
+          );
+          if (upRes.ok) {
+            const upData = await upRes.json();
+            const newVer = Number(upData?.version || updatedAt);
+            const newUrl = upData?.file_url || upData?.pdf_url || "";
+            lastLoadedPdfVersionRef.current = newVer;
+            if (newUrl) {
+              const normUrl = normalizeBoardFileUrl(newUrl);
+              lastLoadedFileUrlRef.current = normUrl;
+              lastProcessedPdfUrlRef.current = normUrl;
+            }
+            if (serverPdfMetaRef.current) {
+              serverPdfMetaRef.current = {
+                ...serverPdfMetaRef.current,
+                version: newVer,
+                pdfUrl: newUrl || serverPdfMetaRef.current.pdfUrl,
+              };
+            }
+            fileSaved = true;
+          }
+        }
+      } catch (err) {
+        console.warn("Sunucu dosya üzerine yazma uyarısı:", err);
+      }
+
+      if (metaRes.ok || fileSaved) {
+        appliedDocEditsStampRef.current = updatedAt;
         showDocSaveToast("Kaydedildi");
       } else {
         showDocSaveToast("Kaydedilemedi");
@@ -5049,7 +5110,19 @@ function SmartBoardConsoleInner({
     } finally {
       setIsSavingDoc(false);
     }
-  }, [activeFileType, classId, isSavingDoc, isTeacher, pdfFileName, showDocSaveToast, wordHtml]);
+  }, [
+    activeFileType,
+    classId,
+    excelSheets,
+    isSavingDoc,
+    isTeacher,
+    liveSessionId,
+    normalizeBoardFileUrl,
+    pdfFileName,
+    sessionId,
+    showDocSaveToast,
+    wordHtml,
+  ]);
 
   const handleExcelCellChange = useCallback(
     (sheetName: string, row: number, col: number, value: string) => {

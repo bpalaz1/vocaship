@@ -377,17 +377,16 @@ export function drawDocumentDomFallbackToCanvas(
   }
 }
 
-export async function exportExcelWorkbookToFile(
-  fileName: string,
+export async function buildExcelWorkbookBlob(
   sheetNames: string[],
   sheetsData: Record<string, ExcelSheetData>
-) {
+): Promise<Blob> {
   const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
   const names = sheetNames.length > 0 ? sheetNames : Object.keys(sheetsData);
-  if (names.length === 0) return;
+  const safeNames = names.length > 0 ? names : ["Sheet1"];
 
-  for (const name of names) {
+  for (const name of safeNames) {
     const data = sheetsData[name];
     const ws = XLSX.utils.aoa_to_sheet(data?.rows || [[]]);
     if (data?.merges && data.merges.length > 0) {
@@ -399,15 +398,31 @@ export async function exportExcelWorkbookToFile(
     XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31) || "Sheet1");
   }
 
-  const base = (fileName || "workbook").replace(/\.(xlsx|xls)$/i, "");
-  XLSX.writeFile(wb, `${base}.xlsx`);
+  const outArray = XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+  return new Blob([outArray], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
 }
 
-export async function exportPptxWithEditsToFile(
+export async function exportExcelWorkbookToFile(
   fileName: string,
+  sheetNames: string[],
+  sheetsData: Record<string, ExcelSheetData>
+) {
+  const blob = await buildExcelWorkbookBlob(sheetNames, sheetsData);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const base = (fileName || "workbook").replace(/\.(xlsx|xls)$/i, "");
+  link.href = url;
+  link.download = `${base}.xlsx`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function buildPptxWithEditsBlob(
   originalBuffer: ArrayBuffer | null,
   slides: PptSlideItem[]
-) {
+): Promise<Blob> {
   if (!originalBuffer) {
     throw new Error("Orijinal sunum verisi bulunamadı.");
   }
@@ -456,7 +471,15 @@ export async function exportPptxWithEditsToFile(
     }
   }
 
-  const blob = await zip.generateAsync({ type: "blob" });
+  return await zip.generateAsync({ type: "blob" });
+}
+
+export async function exportPptxWithEditsToFile(
+  fileName: string,
+  originalBuffer: ArrayBuffer | null,
+  slides: PptSlideItem[]
+) {
+  const blob = await buildPptxWithEditsBlob(originalBuffer, slides);
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   const base = (fileName || "presentation").replace(/\.(pptx|ppt)$/i, "");
@@ -466,8 +489,7 @@ export async function exportPptxWithEditsToFile(
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportWordHtmlToFile(fileName: string, html: string) {
-  if (typeof document === "undefined") return;
+export function buildWordDocBlob(fileName: string, html: string): Blob {
   const wrapped = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
@@ -481,9 +503,14 @@ export function exportWordHtmlToFile(fileName: string, html: string) {
 </head>
 <body>${html || ""}</body>
 </html>`;
-  const blob = new Blob(["\ufeff", wrapped], {
+  return new Blob(["\ufeff", wrapped], {
     type: "application/msword;charset=utf-8",
   });
+}
+
+export function exportWordHtmlToFile(fileName: string, html: string) {
+  if (typeof document === "undefined") return;
+  const blob = buildWordDocBlob(fileName, html);
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   const base = (fileName || "document").replace(/\.(docx|doc|html)$/i, "");

@@ -1570,15 +1570,23 @@ def _save_board_doc_edits(class_id: str, edits: Dict[str, Any]) -> None:
         pass
 
 
-def _remove_board_pdf_files(class_id: str) -> None:
+def _board_original_file_path(class_id: str, ext: str) -> str:
+    safe_cid = _safe_board_class_id(class_id)
+    return os.path.join(_BOARD_PDF_DIR, f"original_{safe_cid}{ext.lower()}")
+
+
+def _remove_board_pdf_files(class_id: str, keep_originals: bool = False) -> None:
     safe_cid = _safe_board_class_id(class_id)
     candidates = [
         _board_pdf_path(class_id),
-        _board_doc_edits_path(class_id),
         os.path.join(_BOARD_PDF_DIR, f"board_pdf_{safe_cid}.pdf"),
     ]
+    if not keep_originals:
+        candidates.append(_board_doc_edits_path(class_id))
     for ext in _ALLOWED_BOARD_FILE_MIME:
         candidates.append(_board_file_path(class_id, ext))
+        if not keep_originals:
+            candidates.append(_board_original_file_path(class_id, ext))
     for candidate in candidates:
         try:
             if os.path.exists(candidate):
@@ -1636,9 +1644,12 @@ async def upload_board_file(
     class_id: str,
     file: UploadFile = File(...),
     session_id: Optional[str] = Form(default=None),
+    is_doc_save: Optional[str] = Form(default=None),
     db: Client = Depends(get_db),
 ):
     """Öğretmenin yüklediği tahta dosyasını (PDF, Word, Excel, PowerPoint, Görsel) diske kaydeder."""
+    import shutil
+
     os.makedirs(_BOARD_PDF_DIR, exist_ok=True)
     content = await file.read()
     if not content:
@@ -1653,11 +1664,36 @@ async def upload_board_file(
             detail=f"Desteklenmeyen dosya formatı: {ext or 'bilinmiyor'}. Desteklenenler: PDF, Word, Excel, PowerPoint, PNG/JPG/WEBP.",
         )
 
+    norm_cid = _norm_board_key(class_id)
+    prev_state = _BOARD_STATE_STORE.get(norm_cid) or {}
+    is_save_overwrite = str(is_doc_save or "").strip().lower() in ("1", "true", "yes")
     mime_type, file_type = _ALLOWED_BOARD_FILE_MIME[ext]
-    _remove_board_pdf_files(class_id)
     file_path = _board_file_path(class_id, ext)
-    with open(file_path, "wb") as f:
-        f.write(content)
+    orig_backup_path = _board_original_file_path(class_id, ext)
+
+    if is_save_overwrite:
+        # İlk kayıtta orijinal dosyanın yedeğini koru
+        existing_path = _find_existing_board_file(norm_cid)
+        if existing_path and os.path.exists(existing_path) and not os.path.exists(orig_backup_path):
+            _, existing_ext = os.path.splitext(existing_path)
+            backup_target = _board_original_file_path(class_id, existing_ext or ext)
+            try:
+                shutil.copy2(existing_path, backup_target)
+            except Exception:
+                pass
+        _remove_board_pdf_files(class_id, keep_originals=True)
+        with open(file_path, "wb") as f:
+            f.write(content)
+    else:
+        _remove_board_pdf_files(class_id, keep_originals=False)
+        with open(file_path, "wb") as f:
+            f.write(content)
+        # İlk yüklemede dokunulmamış original_ yedeğini sakla
+        try:
+            with open(orig_backup_path, "wb") as bf:
+                bf.write(content)
+        except Exception:
+            pass
 
     version = int(time.time() * 1000)
 
@@ -1674,8 +1710,11 @@ async def upload_board_file(
     except Exception:
         storage_url = None
 
-    norm_cid = _norm_board_key(class_id)
-    resolved_session_id = (session_id or "").strip() or _ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid)
+    resolved_session_id = (
+        (session_id or "").strip()
+        or _ACTIVE_BOARD_SESSION_BY_CLASS.get(norm_cid)
+        or (prev_state.get("session_id") if is_save_overwrite else None)
+    )
     if resolved_session_id:
         _ACTIVE_BOARD_SESSION_BY_CLASS[norm_cid] = resolved_session_id
 
@@ -1688,14 +1727,17 @@ async def upload_board_file(
         "file_ext": ext,
         "mime_type": mime_type,
         "file_path": file_path,
-        "page_num": 1,
-        "active_sheet": None,
+        "original_backup_path": orig_backup_path if os.path.exists(orig_backup_path) else None,
+        "page_num": prev_state.get("page_num", 1) if is_save_overwrite else 1,
+        "active_sheet": prev_state.get("active_sheet") if is_save_overwrite else None,
         "version": version,
+        "updatedAt": version,
         "pdf_url": served_url,
         "file_url": served_url,
         "storage_url": storage_url,
-        "strokes": {},
+        "strokes": prev_state.get("strokes", {}) if is_save_overwrite else {},
         "session_id": resolved_session_id,
+        "savedDocEdits": prev_state.get("savedDocEdits") if is_save_overwrite else None,
     }
     _BOARD_STATE_STORE[norm_cid] = state
     return state
@@ -1849,21 +1891,23 @@ async def get_board_state(class_id: str, session_id: Optional[str] = None, db: C
 async def save_board_doc_edits(class_id: str, payload: BoardDocSavePayload):
     """Düzenlenen Excel/Word/PowerPoint dokümanının son halini derste kalıcı olarak saklar."""
     norm_cid = _norm_board_key(class_id)
+    now_ms = int(payload.updatedAt or int(time.time() * 1000))
     edits_record: Dict[str, Any] = {
         "docType": (payload.docType or "").strip().lower(),
         "filename": (payload.filename or "").strip() or None,
         "sheets": payload.sheets,
         "html": payload.html,
         "slideTexts": payload.slideTexts,
-        "updatedAt": int(payload.updatedAt or int(time.time() * 1000)),
+        "updatedAt": now_ms,
     }
     state = _BOARD_STATE_STORE.get(norm_cid)
     if state is None:
         state = _empty_board_state()
     state["savedDocEdits"] = edits_record
+    state["updatedAt"] = now_ms
     _BOARD_STATE_STORE[norm_cid] = state
     _save_board_doc_edits(norm_cid, edits_record)
-    return {"status": "saved", "savedDocEdits": edits_record}
+    return {"status": "saved", "savedDocEdits": edits_record, "updatedAt": now_ms}
 
 
 @router.delete("/classes/{class_id}/board-state", status_code=status.HTTP_200_OK)
