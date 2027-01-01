@@ -17,6 +17,7 @@ import {
   Loader2,
   Radio,
   Lock,
+  GraduationCap,
 } from "lucide-react";
 import { useAppTheme } from "../../context/ThemeContext";
 import { useLanguage } from "../../context/LanguageContext";
@@ -35,6 +36,7 @@ export interface ClassroomItem {
   student_count: number;
   created_at?: string;
   teacher_id?: string | null;
+  teacher_name?: string | null;
   price?: number;
   monthly_price?: number;
   currency?: string;
@@ -404,6 +406,13 @@ export default function ClassCard({
                 )}
               </button>
             )}
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-medium min-w-0">
+            <GraduationCap className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+            <span className="truncate">
+              {t("classroom_instructor_label", "Eğitmen")}: {classroom.teacher_name || t("classroom_instructor_label", "Eğitmen")}
+            </span>
           </div>
         </div>
       </div>

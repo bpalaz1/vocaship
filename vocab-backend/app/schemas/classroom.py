@@ -17,6 +17,7 @@ class ClassroomResponse(BaseModel):
     grade_level: Optional[str] = "Intermediate"
     created_at: Optional[str] = None
     teacher_id: Optional[str] = None
+    teacher_name: Optional[str] = None
     invite_slug: Optional[str] = None
     pin: Optional[str] = None
     price: float = 0.0

@@ -478,6 +478,55 @@ def archive_class_sessions(class_id: str, db=None) -> Dict[str, Any]:
     }
 
 
+def _pick_user_display_name(row: Dict[str, Any]) -> str:
+    """Kullanıcı/profil satırından güvenli bir görünen ad türetir."""
+    for field in ("full_name", "display_name", "username"):
+        val = str(row.get(field) or "").strip()
+        if val:
+            return val
+    email = str(row.get("email") or "").strip()
+    if email and "@" in email:
+        prefix = email.split("@", 1)[0].strip()
+        if prefix:
+            return prefix
+    return ""
+
+
+def _resolve_teacher_names(db, teacher_ids: List[str]) -> Dict[str, str]:
+    """Birden fazla teacher_id için users/profiles tablolarından tek seferde eğitmen adlarını çözer."""
+    resolved: Dict[str, str] = {}
+    unique_ids = list({str(tid).strip() for tid in teacher_ids if str(tid or "").strip()})
+    if not db or not unique_ids:
+        return resolved
+
+    def _fetch_from_table(table_name: str, target_ids: List[str]) -> None:
+        if not target_ids:
+            return
+        for cols in (
+            "id, full_name, display_name, username, email",
+            "id, full_name, username, email",
+            "id, full_name, username",
+        ):
+            try:
+                res = db.table(table_name).select(cols).in_("id", target_ids).execute()
+                for row in (getattr(res, "data", None) or []):
+                    uid = str(row.get("id") or "").strip().lower()
+                    if not uid or uid in resolved:
+                        continue
+                    name = _pick_user_display_name(row)
+                    if name:
+                        resolved[uid] = name
+                return
+            except Exception:
+                continue
+
+    _fetch_from_table("users", unique_ids)
+    missing_ids = [tid for tid in unique_ids if tid.lower() not in resolved]
+    if missing_ids:
+        _fetch_from_table("profiles", missing_ids)
+    return resolved
+
+
 def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Kullanıcının hem eğitmen (teacher_id == user_id) hem öğrenci (session_attendees / class_subscriptions)
@@ -746,6 +795,21 @@ def list_classrooms(db=None, user_id: Optional[str] = None) -> List[Dict[str, An
             "user_role": user_role,
         }
         user_classes.append(enriched)
+
+    teacher_ids_for_classes = [
+        str(item.get("teacher_id") or "").strip()
+        for item in user_classes
+        if item.get("teacher_id")
+    ]
+    teacher_names_map = _resolve_teacher_names(db, teacher_ids_for_classes)
+    for item in user_classes:
+        tid_key = str(item.get("teacher_id") or "").strip().lower()
+        resolved_name = (
+            teacher_names_map.get(tid_key)
+            or str(item.get("teacher_name") or "").strip()
+            or "Eğitmen"
+        )
+        item["teacher_name"] = resolved_name
 
     user_classes.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
     return user_classes

@@ -261,6 +261,7 @@ function ClassroomContent() {
           invite_slug: canonicalSlug || null,
           student_count: rc.student_count ?? 0,
           teacher_id: rc.teacher_id ?? null,
+          teacher_name: rc.teacher_name ?? null,
           created_at: rc.created_at,
           price: Number(rc.price ?? 0),
           monthly_price: Number(rc.monthly_price ?? 0),
@@ -1095,16 +1096,24 @@ function ClassroomContent() {
                             key={`completed-${cls.id}`}
                             className="px-4 py-3 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 opacity-80 hover:opacity-100 hover:bg-slate-800/40 transition select-none"
                           >
-                            {/* Sol: Sınıf Adı + Rol Rozeti */}
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <h3 className="text-sm font-bold text-slate-200 truncate">
-                                {cls.name}
-                              </h3>
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 whitespace-nowrap shrink-0">
-                                {isTeacher
-                                  ? t("cls_role_teaching", "🔵 Verdiğim Sınıf")
-                                  : t("cls_role_attending", "🟢 Aldığım Sınıf")}
-                              </span>
+                            {/* Sol: Sınıf Adı + Rol Rozeti + Eğitmen Adı */}
+                            <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <h3 className="text-sm font-bold text-slate-200 truncate">
+                                  {cls.name}
+                                </h3>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 whitespace-nowrap shrink-0">
+                                  {isTeacher
+                                    ? t("cls_role_teaching", "🔵 Verdiğim Sınıf")
+                                    : t("cls_role_attending", "🟢 Aldığım Sınıf")}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-medium min-w-0">
+                                <GraduationCap className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                                <span className="truncate">
+                                  {t("classroom_instructor_label", "Eğitmen")}: {cls.teacher_name || t("classroom_instructor_label", "Eğitmen")}
+                                </span>
+                              </div>
                             </div>
 
                             {/* Orta: Durum Rozetleri */}
@@ -1276,6 +1285,12 @@ function ClassroomContent() {
             invite_slug: canonicalSlug || null,
             student_count: 0,
             teacher_id: newClass.teacher_id || currentUserId,
+            teacher_name:
+              newClass.teacher_name ||
+              userProfile?.full_name ||
+              userProfile?.username ||
+              (userProfile?.email ? userProfile.email.split("@")[0] : null) ||
+              null,
             created_at: newClass.created_at || new Date().toISOString(),
             price: Number(newClass.price ?? 0),
             monthly_price: Number(newClass.monthly_price ?? 0),
