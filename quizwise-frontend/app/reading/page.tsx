@@ -282,7 +282,7 @@ export default function ReadingPage() {
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
-      <main className="flex-1 w-full max-w-7xl xl:max-w-[1440px] 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 overflow-x-hidden">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-4 space-y-4 overflow-x-hidden">
         <ReadingRoom
           decks={decks}
           selectedDeckId={activeDeckId || decks[0]?.id || ""}

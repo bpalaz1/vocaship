@@ -3,6 +3,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import PageHeaderBanner from "../components/ui/PageHeaderBanner";
 import {
   GraduationCap,
   Plus,
@@ -805,94 +806,87 @@ function ClassroomContent() {
       {/* 1. ÜST BAR: BAŞLIK, SEKMELER VE AKSİYONLAR                                 */}
       {/* ========================================================================= */}
       <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 shrink-0">
-        <header
-          data-theme-preserve="dark"
-          className="w-full rounded-2xl border border-slate-800/80 bg-[#0B1222] dark:bg-slate-900 backdrop-blur-md text-white shadow-md px-4 py-3 sm:px-6 sm:py-3.5 mb-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4">
-          {/* Sol: Başlık ve Sekmeler */}
-          <div className="flex flex-wrap items-center gap-5">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center shrink-0 shadow-inner">
-                <GraduationCap className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2">
-                  <span>{t("cls_header_title", "Canlı Sınıflar & Konuşma Odaları")}</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowFeaturesModal(true)}
-                    title={t("cls_features_info", "Özellikler")}
-                    aria-label={t("cls_features_info", "Özellikler")}
-                    className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-slate-700/80 bg-slate-800/70 text-slate-400 hover:text-white hover:border-indigo-400/60 hover:bg-indigo-500/20 transition cursor-pointer shrink-0"
-                  >
-                    <Info className="w-3.5 h-3.5" />
-                  </button>
-                </h1>
-              </div>
-            </div>
+        <PageHeaderBanner
+          className="mb-4"
+          icon={
+            <span className="w-9 h-9 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center shrink-0 shadow-inner">
+              <GraduationCap className="w-5 h-5" />
+            </span>
+          }
+          title={t("cls_header_title", "Canlı Sınıflar & Konuşma Odaları")}
+          badge={
+            <button
+              type="button"
+              onClick={() => setShowFeaturesModal(true)}
+              title={t("cls_features_info", "Özellikler")}
+              aria-label={t("cls_features_info", "Özellikler")}
+              className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-slate-700/80 bg-slate-800/70 text-slate-400 hover:text-white hover:border-indigo-400/60 hover:bg-indigo-500/20 transition cursor-pointer shrink-0"
+            >
+              <Info className="w-3.5 h-3.5" />
+            </button>
+          }
+          actions={
+            <>
+              {/* İki Ana Görünüm Sekmesi */}
+              <div className="flex items-center p-1 rounded-2xl bg-slate-800/85 border border-slate-700/80 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("classes");
+                    void fetchClasses(false);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    activeTab === "classes"
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <span>{t("cls_tab_rooms", "🏫 Sınıflarım")}</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-900/70 text-slate-200">
+                    {activeClasses.length}
+                  </span>
+                </button>
 
-            {/* İki Ana Görünüm Sekmesi */}
-            <div className="flex items-center p-1 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs font-bold flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("calendar");
+                    fetchTimeline();
+                    setTimelineRefreshKey((k) => k + 1);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    activeTab === "calendar"
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <span>📅 {t("cls_tab_cal_archive", "Takvim & Pasif Arşiv")}</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-900/70 text-slate-200">
+                    {upcomingSessions.length + completedSessions.length}
+                  </span>
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("classes");
-                  void fetchClasses(false);
-                }}
-                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTab === "classes"
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-400 hover:text-white"
-                  }`}
+                onClick={handleOpenJoinPin}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700 border border-slate-700/80 text-xs font-semibold text-slate-100 hover:text-white transition cursor-pointer whitespace-nowrap"
               >
-                <span>{t("cls_tab_rooms", "🏫 Sınıflarım")}</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">
-                  {activeClasses.length}
-                </span>
+                <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+                <span>{t("cls_join_pin", "PIN ile Katıl")}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("calendar");
-                  fetchTimeline();
-                  setTimelineRefreshKey((k) => k + 1);
-                }}
-                className={`px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 ${activeTab === "calendar"
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "text-slate-400 hover:text-white"
-                  }`}
+                onClick={handleOpenCreateClass}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                <span>📅 {t("cls_tab_cal_archive", "Takvim & Pasif Arşiv")}</span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">
-                  {upcomingSessions.length + completedSessions.length}
-                </span>
+                <Plus className="w-4 h-4" />
+                <span>{t("cls_new_btn", "+ Yeni Sınıf Oluştur")}</span>
               </button>
-            </div>
-          </div>
-
-          {/* Sağ: Eylemler */}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleOpenJoinPin}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
-              <span>{t("cls_join_pin", "PIN ile Katıl")}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenCreateClass}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t("cls_new_btn", "+ Yeni Sınıf Oluştur")}</span>
-            </button>
-          </div>
-          </div>
-        </header>
+            </>
+          }
+        />
       </div>
 
       {/* ========================================================================= */}

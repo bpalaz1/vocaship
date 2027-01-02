@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import PageHeaderBanner from "../components/ui/PageHeaderBanner";
 import {
   Plus,
   Search,
@@ -1195,227 +1196,155 @@ export default function EventsDiscoverPage() {
 
   return (
     <div
-      className={`min-h-screen transition-colors pt-3 pb-10 px-4 sm:px-6 lg:px-8 selection:bg-indigo-500 selection:text-white ${
+      className={`min-h-screen transition-colors pt-4 sm:pt-5 pb-4 px-4 sm:px-6 lg:px-8 selection:bg-indigo-500 selection:text-white ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
-      <div className="max-w-[1440px] mx-auto space-y-3">
+      <div className="max-w-7xl mx-auto space-y-4">
         {/* =================================================================== */}
-        {/* SATIR 1-2: MOBİLDE KOMPAKT 2 SATIR • MASAÜSTÜNDE TEK SATIR          */}
+        {/* STANDART SAYFA ÜST BAŞLIK ŞERİDİ (PageHeaderBanner)                 */}
         {/* =================================================================== */}
-        <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between py-1">
-          {/* Mobil Satır 1: Başlık + Saat Dilimi Alt Metni | Sağda Kompakt + Oluştur */}
-          <div className="flex items-center justify-between gap-2 w-full md:w-auto min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className={`w-8 h-8 rounded-xl border flex items-center justify-center text-base shadow-inner shrink-0 ${
-                  isDark
-                    ? "bg-indigo-600/20 border-indigo-500/35"
-                    : "bg-indigo-100 border-indigo-300"
-                }`}
-              >
-                🌍
+        <PageHeaderBanner
+          icon={<span>🌍</span>}
+          title={t("events_page_title", "Küresel Kulüpler")}
+          badge={
+            <>
+              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-slate-700/80 bg-slate-800/85 text-slate-200 text-[11px] font-mono font-semibold whitespace-nowrap shrink-0">
+                <Clock className="w-3 h-3 text-emerald-400" />
+                <span>{userTimeZone}</span>
               </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h1
-                    className={`text-lg sm:text-xl font-black tracking-tight whitespace-nowrap truncate ${
-                      isDark ? "text-white" : "text-slate-900"
-                    }`}
-                  >
-                    {t("events_page_title", "Küresel Kulüpler")}
-                  </h1>
 
-                  <span
-                    className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono font-semibold whitespace-nowrap shrink-0 ${
-                      isDark
-                        ? "bg-slate-900 border-slate-800 text-slate-300"
-                        : "bg-[#f8fafc] border-slate-300 text-slate-700 shadow-xs"
-                    }`}
-                  >
-                    <Clock className={`w-3 h-3 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
-                    <span>{userTimeZone}</span>
-                  </span>
-
-                  {user && tier === "free" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (monthlyClubsRemaining <= 0) {
-                          openProUpgradeModal(
-                            t(
-                              "events_monthly_quota_exhausted_msg",
-                              "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
-                            )
-                          );
-                        }
-                      }}
-                      title={t(
-                        "events_monthly_quota_tooltip",
-                        "Ücretsiz planda ayda 1 ücretsiz kulübe katılabilirsiniz. PRO ile sınırsızdır."
-                      )}
-                      className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
-                        monthlyClubsRemaining > 0
-                          ? isDark
-                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                            : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                          : isDark
-                          ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300 cursor-pointer"
-                          : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900 cursor-pointer"
-                      }`}
-                    >
-                      <span>
-                        🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
-                      </span>
-                    </button>
+              {user && tier === "free" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (monthlyClubsRemaining <= 0) {
+                      openProUpgradeModal(
+                        t(
+                          "events_monthly_quota_exhausted_msg",
+                          "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
+                        )
+                      );
+                    }
+                  }}
+                  title={t(
+                    "events_monthly_quota_tooltip",
+                    "Ücretsiz planda ayda 1 ücretsiz kulübe katılabilirsiniz. PRO ile sınırsızdır."
                   )}
-                </div>
-
-                {/* Mobil Saat Dilimi Alt Metni */}
-                <p className="md:hidden text-[11px] font-mono text-slate-500 leading-tight truncate flex items-center gap-1.5">
-                  <span>{userTimeZone}</span>
-                  {user && tier === "free" && (
-                    <span className="font-sans font-bold text-emerald-600 dark:text-emerald-400">
-                      • 🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            {/* Mobil Kompakt + Create Butonu */}
-            <button
-              type="button"
-              onClick={handleOpenCreateClub}
-              className="md:hidden px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span>{t("events_btn_create_short", "Oluştur")}</span>
-            </button>
-          </div>
-
-          {/* Mobil Satır 2: [ Kulüpler | Takvim & Arşiv ] (flex-1) + Yenile (↻) */}
-          <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-            <div
-              className={`grid grid-cols-2 flex-1 md:flex-none md:inline-flex items-center p-0.5 rounded-xl border text-xs font-bold ${
-                isDark
-                  ? "bg-slate-900/90 border-slate-800"
-                  : "bg-[#f8fafc] border-slate-300 shadow-xs"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("clubs");
-                  void loadClubsData();
-                }}
-                className={`px-2.5 md:px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                  activeTab === "clubs"
-                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                    : isDark
-                    ? "text-slate-400 hover:text-white"
-                    : "text-slate-600 hover:text-slate-950"
-                }`}
-              >
-                <span>🌍 {t("nav_clubs", "Kulüpler")}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
-                    activeTab === "clubs"
-                      ? "bg-white/20 text-white"
-                      : isDark
-                      ? "bg-slate-800 text-slate-300"
-                      : "bg-slate-200 text-slate-700"
+                  className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
+                    monthlyClubsRemaining > 0
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                      : "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300 cursor-pointer"
                   }`}
                 >
-                  {myEvents.length + filteredEvents.length}
-                </span>
+                  <span>
+                    🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
+                  </span>
+                </button>
+              )}
+
+              {/* Mobilde başlık satırının sağında kompakt + Oluştur */}
+              <button
+                type="button"
+                onClick={handleOpenCreateClub}
+                className="md:hidden ml-auto px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("events_btn_create_short", "Oluştur")}</span>
               </button>
+            </>
+          }
+          subtitle={
+            <span className="md:hidden font-mono text-[11px] text-slate-300 inline-flex items-center gap-1.5">
+              <span>{userTimeZone}</span>
+              {user && tier === "free" && (
+                <span className="font-sans font-bold text-emerald-400">
+                  • 🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
+                </span>
+              )}
+            </span>
+          }
+          actions={
+            <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+              <div className="grid grid-cols-2 flex-1 md:flex-none md:inline-flex items-center p-0.5 rounded-xl border border-slate-700/80 bg-slate-800/85 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("clubs");
+                    void loadClubsData();
+                  }}
+                  className={`px-2.5 md:px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    activeTab === "clubs"
+                      ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <span>🌍 {t("nav_clubs", "Kulüpler")}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
+                      activeTab === "clubs"
+                        ? "bg-white/20 text-white"
+                        : "bg-slate-900/70 text-slate-200"
+                    }`}
+                  >
+                    {myEvents.length + filteredEvents.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("calendar");
+                    setTimelineRefreshKey((k) => k + 1);
+                  }}
+                  className={`px-2.5 md:px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    activeTab === "calendar"
+                      ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <span>📅 {t("classroom_tab_calendar", "Takvim & Arşiv")}</span>
+                  {timelineTotalCount !== null && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
+                        activeTab === "calendar"
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-900/70 text-slate-200"
+                      }`}
+                    >
+                      {timelineTotalCount}
+                    </span>
+                  )}
+                </button>
+              </div>
 
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab("calendar");
-                  setTimelineRefreshKey((k) => k + 1);
+                  if (activeTab === "calendar") {
+                    setTimelineRefreshKey((k) => k + 1);
+                  } else {
+                    void loadClubsData();
+                  }
                 }}
-                className={`px-2.5 md:px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                  activeTab === "calendar"
-                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                    : isDark
-                    ? "text-slate-400 hover:text-white"
-                    : "text-slate-600 hover:text-slate-950"
-                }`}
+                disabled={loading}
+                title={t("events_refresh_list", "Listeyi Yenile")}
+                className="p-2 rounded-xl border border-slate-700/80 bg-slate-800/85 hover:bg-slate-700 text-slate-200 hover:text-white transition cursor-pointer disabled:opacity-50 shrink-0"
               >
-                <span>📅 {t("classroom_tab_calendar", "Takvim & Arşiv")}</span>
-                {timelineTotalCount !== null && (
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
-                      activeTab === "calendar"
-                        ? "bg-white/20 text-white"
-                        : isDark
-                        ? "bg-slate-800 text-slate-300"
-                        : "bg-slate-200 text-slate-700"
-                    }`}
-                  >
-                    {timelineTotalCount}
-                  </span>
-                )}
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-indigo-400" : ""}`} />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenCreateClub}
+                className="hidden md:inline-flex px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("events_btn_create", "Yeni Kulüp Aç").replace(/^\+\s*/, "")}</span>
               </button>
             </div>
-
-            {/* Mobil Yenile Butonu */}
-            <button
-              type="button"
-              onClick={() => {
-                if (activeTab === "calendar") {
-                  setTimelineRefreshKey((k) => k + 1);
-                } else {
-                  void loadClubsData();
-                }
-              }}
-              disabled={loading}
-              title={t("events_refresh_list", "Listeyi Yenile")}
-              className={`md:hidden p-2 rounded-xl border transition cursor-pointer disabled:opacity-50 shrink-0 ${
-                isDark
-                  ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
-                  : "bg-[#f8fafc] hover:bg-white border-slate-300 text-slate-700 hover:text-slate-900 shadow-xs"
-              }`}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-indigo-500" : ""}`} />
-            </button>
-          </div>
-
-          {/* Masaüstü Sağ: Yenile + Yeni Kulüp Aç */}
-          <div className="hidden md:flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (activeTab === "calendar") {
-                  setTimelineRefreshKey((k) => k + 1);
-                } else {
-                  void loadClubsData();
-                }
-              }}
-              disabled={loading}
-              title={t("events_refresh_list", "Listeyi Yenile")}
-              className={`p-2 rounded-xl border transition cursor-pointer disabled:opacity-50 ${
-                isDark
-                  ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
-                  : "bg-[#f8fafc] hover:bg-white border-slate-300 text-slate-700 hover:text-slate-900 shadow-xs"
-              }`}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-indigo-500" : ""}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenCreateClub}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/25 transition active:scale-95 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span>{t("events_btn_create", "Yeni Kulüp Aç").replace(/^\+\s*/, "")}</span>
-            </button>
-          </div>
-        </div>
+          }
+        />
 
         {activeTab === "calendar" ? (
           <div className="animate-in fade-in duration-200">

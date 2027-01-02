@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import PageHeaderBanner from "../components/ui/PageHeaderBanner";
 import {
   PenTool,
   Columns2,
@@ -1798,90 +1799,85 @@ function WritingStudioContent() {
 
   return (
     <main
-      className={`flex-1 w-full max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3 bg-[#0B0F19] text-slate-100 ${
+      className={`flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 flex flex-col gap-4 bg-[#0B0F19] text-slate-100 ${
         isSideBySide
-          ? "lg:h-[calc(100dvh-76px)] lg:max-h-[calc(100dvh-76px)] lg:overflow-hidden"
+          ? "lg:h-[calc(100dvh-76px)] lg:max-h-[calc(100dvh-76px)] lg:overflow-hidden pb-4"
           : "pb-10"
       }`}
     >
-      {/* 1. ÜST KONTROL ŞERİDİ (KOMPAKT TEK SATIR) */}
-      <header
-        data-theme-preserve="dark"
-        className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg text-white shrink-0"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 pr-2 mr-1 border-r border-slate-700/80">
-            <PenTool className="w-4 h-4 text-indigo-400 shrink-0" />
-            <h1 className="text-sm sm:text-base font-bold text-white tracking-tight">
-              {t("nav_writing", "Writing Studio")}
-            </h1>
-          </div>
+      {/* 1. STANDART SAYFA ÜST BAŞLIK ŞERİDİ */}
+      <PageHeaderBanner
+        className="shrink-0"
+        icon={<span>✍️</span>}
+        title={t("nav_writing", "Writing Studio")}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={loadFromStory}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                sourceType === "story"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : "bg-slate-800/85 hover:bg-slate-700 text-slate-100 border border-slate-700/80"
+              }`}
+            >
+              <span>📖 {t("wr_tab_story", "Hikayeden")}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={loadFromStory}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              sourceType === "story"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                : "bg-slate-950/70 text-slate-300 border border-slate-800 hover:text-white"
-            }`}
-          >
-            <span>📖 {t("wr_tab_story", "Hikayeden")}</span>
-          </button>
+            <button
+              type="button"
+              onClick={loadFromSpeaking}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                sourceType === "speaking"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : "bg-slate-800/85 hover:bg-slate-700 text-slate-100 border border-slate-700/80"
+              }`}
+            >
+              <span>🎙️ {t("wr_tab_speaking", "Konuşmamdan")}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={loadFromSpeaking}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              sourceType === "speaking"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                : "bg-slate-950/70 text-slate-300 border border-slate-800 hover:text-white"
-            }`}
-          >
-            <span>🎙️ {t("wr_tab_speaking", "Konuşmamdan")}</span>
-          </button>
+            <button
+              type="button"
+              onClick={loadFromDeck}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                sourceType === "deck"
+                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                  : "bg-slate-800/85 hover:bg-slate-700 text-slate-100 border border-slate-700/80"
+              }`}
+            >
+              <span>🃏 {t("wr_tab_deck", "Destemden")}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={loadFromDeck}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              sourceType === "deck"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                : "bg-slate-950/70 text-slate-300 border border-slate-800 hover:text-white"
-            }`}
-          >
-            <span>🃏 {t("wr_tab_deck", "Destemden")}</span>
-          </button>
-        </div>
-
-        {/* Sağ: Bölünme Yönü Anahtarı */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
-          <button
-            type="button"
-            onClick={() => setSplitMode("side_by_side")}
-            className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
-              isSideBySide
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            <Columns2 className="w-3.5 h-3.5" />
-            <span>◫ {t("wr_view_side", "Yan Yana")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSplitMode("top_bottom")}
-            className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer ${
-              !isSideBySide
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
-          >
-            <Rows2 className="w-3.5 h-3.5" />
-            <span>⊟ {t("wr_view_stack", "Üst-Alt")}</span>
-          </button>
-        </div>
-      </header>
+            {/* Bölünme Yönü Anahtarı */}
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-800/85 border border-slate-700/80 text-xs font-bold shrink-0">
+              <button
+                type="button"
+                onClick={() => setSplitMode("side_by_side")}
+                className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                  isSideBySide
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+                <span>◫ {t("wr_view_side", "Yan Yana")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSplitMode("top_bottom")}
+                className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                  !isSideBySide
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Rows2 className="w-3.5 h-3.5" />
+                <span>⊟ {t("wr_view_stack", "Üst-Alt")}</span>
+              </button>
+            </div>
+          </>
+        }
+      />
 
       {/* 2. BÖLÜNEBİLİR ÇALIŞMA ALANI */}
       <div

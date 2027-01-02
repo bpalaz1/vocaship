@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import PageHeaderBanner from "./components/ui/PageHeaderBanner";
 import {
   Search,
   Plus,
@@ -1769,8 +1770,8 @@ export default function Home() {
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
-      <div className="flex-1 w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20 lg:pb-6">
-        {/* Tam Genişlik Üst Günlük Tekrar Banner'ı — Akıllı Sıfır Durumu (Sakin Zümrüt Yeşili) vs Bekleyen Tekrar (Dikkat Çekici Mor) */}
+      <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-20 lg:pb-4">
+        {/* Tam Genişlik Üst Günlük Tekrar Banner'ı — Standart PageHeaderBanner */}
         {(() => {
           const isZeroReviewState = Boolean(
             user && !isGuest && dueCount === 0 && weakSpotCount === 0
@@ -1779,81 +1780,72 @@ export default function Home() {
             user && !isGuest && (dueCount > 0 || weakSpotCount > 0)
           );
           return (
-            <div
-              data-theme-preserve="dark"
-              className={`w-full mb-4 px-5 py-3.5 sm:px-6 sm:py-4 rounded-3xl text-white border shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${
+            <PageHeaderBanner
+              className={`mb-4 relative overflow-hidden transition-colors ${
                 isZeroReviewState
-                  ? "bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/55 border-emerald-500/30"
-                  : "bg-slate-900 border-slate-800"
+                  ? "!bg-gradient-to-br from-[#0B1222] via-slate-900 to-emerald-950/60 !border-emerald-500/30"
+                  : ""
               }`}
-            >
-              <div
-                className={`absolute -right-10 -top-10 w-44 h-44 rounded-full blur-2xl pointer-events-none ${
-                  isZeroReviewState ? "bg-emerald-500/15" : "bg-indigo-500/15"
-                }`}
-              />
-              <div className="space-y-1 z-10 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-tight">
-                    {t("nav_library", "Kelime Havuzu")}
-                  </h1>
-                  {isZeroReviewState ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-bold uppercase tracking-wider">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                      <span>{t("lib_zero_review_badge", "GÜNLÜK TEKRARLAR TAMAM")}</span>
-                    </span>
-                  ) : (
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold uppercase tracking-wider">
-                      {t("lib_daily_review_badge")}
-                    </span>
+              icon={<span>📚</span>}
+              title={t("nav_library", "Kelime Havuzu")}
+              badge={
+                isZeroReviewState ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-bold uppercase tracking-wider">
+                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                    <span>{t("lib_zero_review_badge", "GÜNLÜK TEKRARLAR TAMAM")}</span>
+                  </span>
+                ) : (
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold uppercase tracking-wider">
+                    {t("lib_daily_review_badge")}
+                  </span>
+                )
+              }
+              subtitle={
+                isZeroReviewState
+                  ? t(
+                      "lib_zero_review_msg",
+                      "Bugünkü tekrarların tamam! Yeni kelime ekleyebilir veya serbest çalışma başlatabilirsin."
+                    )
+                  : hasPendingReviews
+                  ? t("lib_waiting_words_msg", undefined, { count: heroWaitingCount })
+                  : t(
+                      "lib_guest_hero_msg",
+                      "Kişisel kelime destelerini oluştur, bilimsel tekrar algoritmasıyla kalıcı hafızana yerleştir."
+                    )
+              }
+              actions={
+                <>
+                  {user && !isGuest && weakSpotCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsWeakSpotModalOpen(true)}
+                      className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95 whitespace-nowrap"
+                    >
+                      <Target className="w-3.5 h-3.5 text-rose-300" />
+                      <span>🎯 {t("lib_weak_spot")} ({weakSpotCount})</span>
+                    </button>
                   )}
-                </div>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  {isZeroReviewState
-                    ? t(
-                        "lib_zero_review_msg",
-                        "Bugünkü tekrarların tamam! Yeni kelime ekleyebilir veya serbest çalışma başlatabilirsin."
-                      )
-                    : hasPendingReviews
-                    ? t("lib_waiting_words_msg", undefined, { count: heroWaitingCount })
-                    : t(
-                        "lib_guest_hero_msg",
-                        "Kişisel kelime destelerini oluştur, bilimsel tekrar algoritmasıyla kalıcı hafızana yerleştir."
-                      )}
-                </p>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 z-10 shrink-0">
-                {user && !isGuest && weakSpotCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => setIsWeakSpotModalOpen(true)}
-                    className="px-4 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
+                    onClick={handleOpenQuickStudyModal}
+                    className={`px-4 py-2 rounded-xl text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer whitespace-nowrap ${
+                      isZeroReviewState
+                        ? "bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-600/25"
+                        : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 shadow-lg shadow-indigo-600/30"
+                    }`}
                   >
-                    <Target className="w-3.5 h-3.5 text-rose-300" />
-                    <span>🎯 {t("lib_weak_spot")} ({weakSpotCount})</span>
+                    <Sparkles className={`w-4 h-4 ${isZeroReviewState ? "text-emerald-200" : "text-amber-300"}`} />
+                    <span>
+                      {isZeroReviewState
+                        ? t("lib_start_free_study", "Serbest Çalışma Başlat")
+                        : `✨ ${t("lib_start_quick_study")}`}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleOpenQuickStudyModal}
-                  className={`px-5 py-2.5 rounded-2xl text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer ${
-                    isZeroReviewState
-                      ? "bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-600/25"
-                      : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 shadow-lg shadow-indigo-600/30"
-                  }`}
-                >
-                  <Sparkles className={`w-4 h-4 ${isZeroReviewState ? "text-emerald-200" : "text-amber-300"}`} />
-                  <span>
-                    {isZeroReviewState
-                      ? t("lib_start_free_study", "Serbest Çalışma Başlat")
-                      : `✨ ${t("lib_start_quick_study")}`}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+                </>
+              }
+            />
           );
         })()}
 

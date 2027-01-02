@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import PageHeaderBanner from "../components/ui/PageHeaderBanner";
 import {
   Mic,
   Volume2,
@@ -2967,7 +2968,7 @@ function SpeakingContent() {
   return (
     <div
       data-ocean-speaking="root"
-      className={`h-[calc(100dvh-76px)] max-h-[calc(100dvh-76px)] w-full max-w-full overflow-hidden flex flex-col justify-between relative px-3 sm:px-4 py-3 pb-16 md:pb-3 select-none transition-colors duration-200 ${
+      className={`h-[calc(100dvh-76px)] max-h-[calc(100dvh-76px)] w-full max-w-full overflow-hidden flex flex-col relative px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-16 md:pb-4 select-none transition-colors duration-200 ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
     >
@@ -2991,17 +2992,13 @@ function SpeakingContent() {
       {/* ========================================================================= */}
       {/* STANDART SAYFA ÜST BAŞLIK ŞERİDİ (MASAÜSTÜNDE ARAÇ ÇUBUĞU BANNER İÇİNDE)   */}
       {/* ========================================================================= */}
-      <div
-        data-theme-preserve="dark"
-        className="relative z-30 w-full mb-3 sm:mb-4 shrink-0 bg-[#0B1222] dark:bg-slate-900 border border-slate-800/80 rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 text-white shadow-xl flex items-center justify-between gap-3"
-      >
-        <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 flex items-center gap-2.5 min-w-0">
-          <span className="text-xl sm:text-2xl leading-none shrink-0">🎙️</span>
-          <span className="truncate">{t("nav_speaking_studio", "Konuşma Stüdyosu")}</span>
-        </h1>
-
-        {/* Masaüstü (lg+): Tüm araç çubuğu tek satırda sağda */}
-        <div className="hidden lg:flex items-center gap-2 shrink-0">
+      <div className="max-w-7xl mx-auto w-full shrink-0">
+      <PageHeaderBanner
+        className="relative z-30 mb-3 sm:mb-4"
+        icon={<span>🎙️</span>}
+        title={t("nav_speaking_studio", "Konuşma Stüdyosu")}
+        actions={
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
           {activeStoryTitle && (
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-violet-400/40 bg-violet-500/15 text-violet-200 text-xs font-medium whitespace-nowrap max-w-[160px]">
               <BookOpen className="w-3.5 h-3.5 shrink-0 text-violet-300" />
@@ -3130,6 +3127,8 @@ function SpeakingContent() {
             )}
           </button>
         </div>
+        }
+      />
       </div>
 
       {/* ========================================================================= */}
