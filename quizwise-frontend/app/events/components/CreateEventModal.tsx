@@ -619,6 +619,13 @@ export default function CreateEventModal({
         setErrorMsg(t("ev_create_err_pro", "Yeni bir dil kulübü açabilmek için PRO üyelik gereklidir."));
       } else if (res.status === 400 && rawDetail) {
         setErrorMsg(`${t("ev_create_err_moderation", "İçerik denetimi uyarısı:")} ${rawDetail}`);
+      } else if (rawDetail === "EVENT_SAVE_FAILED" || res.status >= 500) {
+        setErrorMsg(
+          t(
+            "event_save_failed",
+            "Etkinlik kaydedilemedi. Lütfen bilgileri kontrol edip tekrar deneyin."
+          )
+        );
       } else {
         setErrorMsg(
           rawDetail || t("ev_create_err_generic", "Etkinlik oluşturulamadı. Lütfen tekrar deneyin.")

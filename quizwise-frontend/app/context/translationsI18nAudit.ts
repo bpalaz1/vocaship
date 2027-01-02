@@ -4875,6 +4875,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "PARLATO",
     ru: "РЕЧЬ",
   },
+  event_save_failed: {
+    tr: "Etkinlik kaydedilemedi. Lütfen bilgileri kontrol edip tekrar deneyin.",
+    en: "Could not save the event. Please check your details and try again.",
+    de: "Das Event konnte nicht gespeichert werden. Bitte prüfe deine Angaben und versuche es erneut.",
+    es: "No se pudo guardar el evento. Revisa los datos e inténtalo de nuevo.",
+    fr: "Impossible d'enregistrer l'événement. Vérifiez vos informations et réessayez.",
+    it: "Impossibile salvare l'evento. Controlla i dati e riprova.",
+    ru: "Не удалось сохранить событие. Проверьте данные и попробуйте снова.",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

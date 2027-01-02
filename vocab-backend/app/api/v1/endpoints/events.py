@@ -25,6 +25,7 @@ from app.schemas.events import (
     EventRegisterRequest,
     EventReportRequest,
     canonicalize_topic_tag,
+    normalize_event_cefr_level,
 )
 from app.services.payment_service import calculate_split
 from app.services.quota_service import check_and_consume_monthly_club_quota
@@ -611,7 +612,7 @@ async def create_event(
         "custom_club_type": payload.custom_club_type if payload.club_type == "custom" else None,
         "subject_category": payload.subject_category if payload.club_type == "custom" else None,
         "target_lang": payload.target_lang,
-        "cefr_level": payload.cefr_level or ("All Levels" if payload.club_type == "custom" else "ALL"),
+        "cefr_level": normalize_event_cefr_level(payload.cefr_level),
         "age_group": payload.age_group,
         "topic_tag": resolved_topic_tag,
         "topic_tags": resolved_topic_tags,
@@ -635,10 +636,10 @@ async def create_event(
     try:
         created = _safe_insert_row(write_db, "events", event_record)
     except Exception as exc:
-        logger.error(f"[Events] Insert error: {exc}")
+        logger.error(f"[Events] Insert error: {exc}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Etkinlik kaydedilemedi: {exc}",
+            detail={"code": "EVENT_SAVE_FAILED", "message": "Could not save event."},
         )
 
     _EVENT_TAGS_FALLBACK[str(created.get("id") or event_id)] = {

@@ -34,6 +34,51 @@ def canonicalize_topic_tag(value: Any) -> str:
     return "general"
 
 
+_DB_CEFR_MAP: Dict[str, str] = {
+    "a1": "A1-A2",
+    "a2": "A1-A2",
+    "a1-a2": "A1-A2",
+    "a1/a2": "A1-A2",
+    "a1 - a2": "A1-A2",
+    "beginner": "A1-A2",
+    "başlangıç": "A1-A2",
+    "baslangic": "A1-A2",
+    "b1": "B1-B2",
+    "b2": "B1-B2",
+    "b1-b2": "B1-B2",
+    "b1/b2": "B1-B2",
+    "b1 - b2": "B1-B2",
+    "intermediate": "B1-B2",
+    "orta": "B1-B2",
+    "c1": "C1-C2",
+    "c2": "C1-C2",
+    "c1-c2": "C1-C2",
+    "c1/c2": "C1-C2",
+    "c1 - c2": "C1-C2",
+    "advanced": "C1-C2",
+    "ileri": "C1-C2",
+    "all": "ALL",
+    "any": "ALL",
+    "all level": "ALL",
+    "all levels": "ALL",
+    "tüm seviyeler": "ALL",
+    "tum seviyeler": "ALL",
+    "k-12": "ALL",
+    "k12": "ALL",
+    "university": "ALL",
+    "üniversite": "ALL",
+    "universite": "ALL",
+}
+
+
+def normalize_event_cefr_level(value: Any) -> str:
+    """Normalizes CEFR or audience level labels to DB events_cefr_level_check values."""
+    clean = str(value or "").strip().lower()
+    if not clean:
+        return "ALL"
+    return _DB_CEFR_MAP.get(clean, "ALL")
+
+
 class EventCreateRequest(BaseModel):
     host_id: str = Field(..., min_length=1, description="Etkinliği oluşturan PRO kullanıcının kimliği")
     title: str = Field(..., min_length=10, max_length=120, description="Kulüp / etkinlik başlığı (10-120 karakter)")
@@ -175,22 +220,7 @@ class EventCreateRequest(BaseModel):
     @field_validator("cefr_level", mode="before")
     @classmethod
     def normalize_cefr_level(cls, value: Any) -> str:
-        clean = str(value or "ALL").strip()
-        if not clean:
-            return "ALL"
-        allowed_map = {
-            "a1-a2": "A1-A2",
-            "b1-b2": "B1-B2",
-            "c1-c2": "C1-C2",
-            "all": "ALL",
-            "all levels": "All Levels",
-            "beginner": "Beginner",
-            "intermediate": "Intermediate",
-            "advanced": "Advanced",
-            "k-12": "K-12",
-            "university": "University",
-        }
-        return allowed_map.get(clean.lower(), clean[:32])
+        return normalize_event_cefr_level(value)
 
     @field_validator("target_lang")
     @classmethod
