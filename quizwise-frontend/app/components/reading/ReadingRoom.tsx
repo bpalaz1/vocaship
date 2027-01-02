@@ -850,15 +850,11 @@ export default function ReadingRoom({
               <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 whitespace-nowrap shrink-0">
                 {allAvailableStories.length} {t("read_story_unit", "Hikaye")}
               </span>
-              {!user && isGuest ? (
+              {!user && isGuest && (
                 <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 font-bold text-[11px] flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0">
                   {t("read_guest_badge", "🧭 Misafir • 3 Vitrin Hikayesi")}
                 </span>
-              ) : planTier === "pro" ? (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-extrabold text-[11px] flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0">
-                  👑 {t("read_plan_pro", "PRO • Sınırsız AI")}
-                </span>
-              ) : null}
+              )}
             </div>
 
             {/* Orta/Sağ: Arama + Seviye Filtre Hapları + Eylem Butonları */}
