@@ -242,7 +242,7 @@ html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
 /* ========================================================================= */
 
 /* Üst Bar & Mobil Alt Bar: Derin Okyanus Laciverti (#0F2744) + Beyaz Metin */
-html[data-theme="ocean"] header {
+html[data-theme="ocean"] header.fixed.top-0 {
   background-color: rgba(15, 39, 68, 0.96) !important;
   border-bottom-color: #275182 !important;
   backdrop-filter: blur(12px) !important;
@@ -423,6 +423,55 @@ html[data-theme="ocean"] :is(button, a):is(
   [class*="bg-purple-600"]
 ):not([class*="from-amber-"]) {
   color: #ffffff !important;
+}
+
+/* ========================================================================= */
+/* /speaking KONUŞMA STÜDYOSU — OCEAN TEMASI NET AYRIM KURALLARI             */
+/* ========================================================================= */
+html[data-theme="ocean"] [data-ocean-speaking="root"] {
+  background: linear-gradient(180deg, #b8d0e8 0%, #d0e3f5 100%) !important;
+  color: #0b1f38 !important;
+}
+
+html[data-theme="ocean"] [data-ocean-speaking="toolbar"] {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+html[data-theme="ocean"] [data-ocean-speaking="toolbar"] :is(button, div[class*="rounded-full"], div[class*="border"]):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-violet-6"]):not([class*="bg-purple-6"]):not([class*="from-"]):not([class*="bg-transparent"]) {
+  background-color: #e5f0fb !important;
+  border-color: #8fb2d8 !important;
+  color: #0b1f38 !important;
+}
+
+html[data-theme="ocean"] [data-ocean-speaking="toolbar"] button:not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-violet-6"]):not([class*="bg-purple-6"]):not([class*="from-"]):hover {
+  background-color: #d6e7f7 !important;
+  border-color: #7ea4cc !important;
+}
+
+html[data-theme="ocean"] [data-ocean-speaking="bubble"] {
+  background-color: #edf5fd !important;
+  border: 1.5px solid #8fb2d8 !important;
+  box-shadow: 0 8px 24px rgba(15, 39, 68, 0.12) !important;
+  color: #0b1f38 !important;
+}
+
+html[data-theme="ocean"] [data-testid="speaking-target-words-bar"] {
+  background-color: #edf5fd !important;
+  border: 1.5px solid #8fb2d8 !important;
+  box-shadow: 0 8px 24px rgba(15, 39, 68, 0.12) !important;
+  color: #0b1f38 !important;
+}
+
+html[data-theme="ocean"] [data-testid="speaking-target-words-bar"] button:not([class*="bg-emerald-100"]):not([class*="bg-indigo-100"]) {
+  background-color: #d6e7f7 !important;
+  border-color: #7ea4cc !important;
+  color: #0b1f38 !important;
+}
+
+html[data-theme="ocean"] [data-testid="speaking-target-words-bar"] button:not([class*="bg-emerald-100"]):hover {
+  background-color: #c6ddf4 !important;
+  border-color: #4f46e5 !important;
 }
 
 @keyframes damageFloat {

@@ -2876,6 +2876,7 @@ function SpeakingContent() {
 
   return (
     <div
+      data-ocean-speaking="root"
       className={`h-[calc(100dvh-76px)] max-h-[calc(100dvh-76px)] w-full max-w-full overflow-hidden flex flex-col justify-between relative px-3 sm:px-4 py-3 pb-16 md:pb-3 select-none transition-colors duration-200 ${
         isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
       }`}
@@ -2900,7 +2901,10 @@ function SpeakingContent() {
       {/* ========================================================================= */}
       {/* ÜST BAR: SOL (TAM EKRAN + GEÇMİŞ + HİKAYE) & SAĞ (AKIŞ•METİN + AVATARLAR) */}
       {/* ========================================================================= */}
-      <header className="relative z-30 w-full max-w-full flex items-center justify-between gap-2 flex-wrap shrink-0">
+      <header
+        data-ocean-speaking="toolbar"
+        className="relative z-30 w-full max-w-full flex items-center justify-between gap-2 flex-wrap shrink-0"
+      >
         {/* SOL GRUP */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0 max-w-full">
           <button
@@ -3186,6 +3190,7 @@ function SpeakingContent() {
               <div className="w-full flex flex-col items-center justify-center gap-2 shrink-0">
                 <div className="flex flex-col items-center gap-2 max-w-2xl">
                   <p
+                    data-ocean-speaking="bubble"
                     className={`max-w-2xl px-6 py-4 text-base sm:text-lg md:text-xl font-semibold text-center leading-relaxed tracking-tight rounded-3xl border ${
                       isDark
                         ? "bg-slate-900/90 border-slate-800 text-white shadow-lg"
@@ -3392,6 +3397,7 @@ function SpeakingContent() {
           /* METİN (TRANSCRIPT) MODU */
           <div className="w-full flex-1 min-h-0 flex flex-col gap-3">
             <div
+              data-ocean-speaking="bubble"
               className={`flex-1 min-h-0 w-full rounded-3xl border p-4 overflow-y-auto text-left space-y-3 backdrop-blur-md shadow-inner ${
                 isDark
                   ? "bg-slate-900/85 border-slate-800 text-slate-100"
