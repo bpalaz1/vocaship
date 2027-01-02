@@ -107,9 +107,37 @@ const CLUB_CARDS_META: Array<{
     activeBorder: "border-amber-400",
     activeBg: "bg-amber-500/15",
   },
+  {
+    type: "custom",
+    emoji: "🎯",
+    titleKey: "events_type_custom",
+    titleFallback: "Özel / Konu Kulübü",
+    descKey: "ev_create_custom_desc",
+    descFallback: "Matematik, fen, yazılım, sınav hazırlığı veya herhangi bir özel konu",
+    activeBorder: "border-fuchsia-400",
+    activeBg: "bg-fuchsia-500/15",
+  },
 ];
 
 const CEFR_BANDS: CefrBand[] = ["A1-A2", "B1-B2", "C1-C2", "ALL"];
+
+const SUBJECT_CATEGORIES: Array<{ value: string; labelKey: string; fallback: string }> = [
+  { value: "Math & Science", labelKey: "ev_cat_math_science", fallback: "Matematik & Fen" },
+  { value: "Exam Prep", labelKey: "ev_cat_exam_prep", fallback: "Sınav Hazırlık" },
+  { value: "Tech & Coding", labelKey: "ev_cat_tech_coding", fallback: "Teknoloji & Yazılım" },
+  { value: "Arts & Culture", labelKey: "ev_cat_arts_culture", fallback: "Sanat & Kültür" },
+  { value: "Study Group", labelKey: "ev_cat_study_group", fallback: "Çalışma Grubu" },
+  { value: "Other", labelKey: "ev_cat_other", fallback: "Diğer" },
+];
+
+const AUDIENCE_LEVELS: Array<{ value: CefrBand; labelKey: string; fallback: string }> = [
+  { value: "All Levels", labelKey: "ev_level_all_levels", fallback: "Tüm Seviyeler" },
+  { value: "Beginner", labelKey: "ev_level_beginner", fallback: "Başlangıç" },
+  { value: "Intermediate", labelKey: "ev_level_intermediate", fallback: "Orta" },
+  { value: "Advanced", labelKey: "ev_level_advanced", fallback: "İleri" },
+  { value: "K-12", labelKey: "ev_level_k12", fallback: "İlköğretim / Lise" },
+  { value: "University", labelKey: "ev_level_university", fallback: "Üniversite" },
+];
 
 function getDefaultLocalDate(): string {
   const d = new Date();
@@ -150,8 +178,11 @@ export default function CreateEventModal({
   const [description, setDescription] = useState("");
   const [confirmedSummary, setConfirmedSummary] = useState(false);
   const [clubType, setClubType] = useState<ClubType>("speaking");
+  const [customClubType, setCustomClubType] = useState("");
+  const [subjectCategory, setSubjectCategory] = useState("");
   const [targetLang, setTargetLang] = useState("EN");
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("B1-B2");
+  const [audienceLevel, setAudienceLevel] = useState<CefrBand>("All Levels");
   const [localDate, setLocalDate] = useState(getDefaultLocalDate());
   const [localTime, setLocalTime] = useState("20:00");
   const [durationMinutes, setDurationMinutes] = useState<number>(45);
@@ -258,6 +289,8 @@ export default function CreateEventModal({
     setDescription("");
     setConfirmedSummary(false);
     setClubType("speaking");
+    setCustomClubType("");
+    setSubjectCategory("");
     setTargetLang("EN");
     const profileLevel =
       userProfile?.target_level ||
@@ -266,6 +299,7 @@ export default function CreateEventModal({
       userProfile?.cefrLevel;
     const mappedBand = mapProfileLevelToCefrBand(profileLevel);
     setCefrLevel(mappedBand === "ALL" ? "B1-B2" : mappedBand);
+    setAudienceLevel("All Levels");
 
     let defaultDate = getDefaultLocalDate();
     let defaultTime = "20:00";
@@ -372,6 +406,7 @@ export default function CreateEventModal({
   const isStep1Valid = (() => {
     if (title.trim().length < 10 || title.trim().length > 120) return false;
     if (description.trim().length < 30 || description.trim().length > 600) return false;
+    if (clubType === "custom" && customClubType.trim().length < 2) return false;
     if (!localDate || !localTime) return false;
     const dt = new Date(`${localDate}T${localTime}:00`);
     return !isNaN(dt.getTime());
@@ -504,8 +539,10 @@ export default function CreateEventModal({
           title: title.trim(),
           description: description.trim(),
           club_type: clubType,
+          custom_club_type: clubType === "custom" ? customClubType.trim() : null,
+          subject_category: clubType === "custom" && subjectCategory ? subjectCategory : null,
           target_lang: targetLang,
-          cefr_level: cefrLevel,
+          cefr_level: clubType === "custom" ? audienceLevel : cefrLevel,
           age_group: ageGroup,
           topic_tag: topicTag,
           topic_tags: topicTag !== "general" ? [topicTag] : [],
@@ -817,12 +854,12 @@ export default function CreateEventModal({
                 )}
               </div>
 
-              {/* Kulüp Türü (3 Büyük Kart) */}
-              <div className="space-y-2">
+              {/* Kulüp Türü (4 Kart: Speaking, Reading, Writing, Custom) */}
+              <div className="space-y-2.5">
                 <label className={`text-xs font-bold block ${labelCls}`}>
                   {t("ev_create_club_type_label", "Kulüp Türü")} <span className="text-rose-500">*</span>
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                   {CLUB_CARDS_META.map((card) => {
                     const selected = clubType === card.type;
                     return (
@@ -830,7 +867,7 @@ export default function CreateEventModal({
                         key={card.type}
                         type="button"
                         onClick={() => setClubType(card.type)}
-                        className={`p-3.5 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+                        className={`p-3 rounded-2xl border text-left transition cursor-pointer space-y-1 ${
                           selected
                             ? `${card.activeBorder} ${card.activeBg} shadow-md`
                             : isDark
@@ -838,20 +875,76 @@ export default function CreateEventModal({
                             : "border-slate-300 bg-slate-50 hover:border-slate-400"
                         }`}
                       >
-                        <div className="text-2xl leading-none">{card.emoji}</div>
-                        <div className={`text-xs font-black ${isDark ? "text-white" : "text-slate-900"}`}>
+                        <div className="text-xl leading-none">{card.emoji}</div>
+                        <div className={`text-xs font-black leading-tight ${isDark ? "text-white" : "text-slate-900"}`}>
                           {t(card.titleKey, card.titleFallback)}
                         </div>
-                        <p className={`text-[11px] leading-snug ${isDark ? "text-slate-400" : "text-slate-600"}`}>
+                        <p className={`text-[10px] leading-snug line-clamp-2 ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                           {t(card.descKey, card.descFallback)}
                         </p>
                       </button>
                     );
                   })}
                 </div>
+
+                {/* Custom / Subject Club seçildiğinde açılan kompakt alan */}
+                {clubType === "custom" && (
+                  <div
+                    className={`p-3 rounded-2xl border grid grid-cols-1 sm:grid-cols-2 gap-3 animate-in fade-in duration-150 ${
+                      isDark
+                        ? "bg-fuchsia-500/10 border-fuchsia-400/30"
+                        : "bg-fuchsia-50 border-fuchsia-200"
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <label className={`text-[11px] font-bold block ${labelCls}`}>
+                        {t("ev_create_custom_name_label", "Özel Kulüp Türü Adı")}{" "}
+                        <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={customClubType}
+                        onChange={(e) => setCustomClubType(e.target.value)}
+                        placeholder={t(
+                          "ev_create_custom_name_placeholder",
+                          "Örn: Matematik Kulübü, Fizik Soru Çözümü, Yazılım Atölyesi"
+                        )}
+                        className={`w-full px-3 py-2 rounded-xl border text-xs focus:outline-none transition ${inputCls}`}
+                      />
+                      {customClubType.trim().length > 0 && customClubType.trim().length < 2 && (
+                        <p className="text-[10px] text-amber-500">
+                          {t(
+                            "ev_create_custom_name_min_err",
+                            "Lütfen özel kulüp türü adını girin (en az 2 karakter)."
+                          )}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className={`text-[11px] font-bold block ${labelCls}`}>
+                        {t("ev_create_subject_category_label", "Kategori (opsiyonel)")}
+                      </label>
+                      <select
+                        aria-label={t("ev_create_subject_category_label", "Kategori (opsiyonel)")}
+                        value={subjectCategory}
+                        onChange={(e) => setSubjectCategory(e.target.value)}
+                        className={`w-full px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none cursor-pointer ${inputCls}`}
+                      >
+                        <option value="">{t("ev_cat_none", "Kategori seçin...")}</option>
+                        {SUBJECT_CATEGORIES.map((cat) => (
+                          <option key={cat.value} value={cat.value}>
+                            {t(cat.labelKey, cat.fallback)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Hedef Dil & CEFR Seviye Bandı */}
+              {/* Hedef Dil & Dinamik Seviye Alanı */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <label className={`text-xs font-bold block ${labelCls}`}>
@@ -871,29 +964,49 @@ export default function CreateEventModal({
                   </select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className={`text-xs font-bold block ${labelCls}`}>
-                    {t("ev_create_cefr_label", "CEFR Seviye Bandı")}
-                  </label>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {CEFR_BANDS.map((band) => (
-                      <button
-                        key={band}
-                        type="button"
-                        onClick={() => setCefrLevel(band)}
-                        className={`py-2.5 rounded-xl text-[11px] font-mono font-bold border transition cursor-pointer ${
-                          cefrLevel === band
-                            ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
-                            : isDark
-                            ? "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
-                            : "bg-slate-50 border-slate-300 text-slate-700 hover:text-slate-950"
-                        }`}
-                      >
-                        {band === "ALL" ? t("events_filter_all", "Tümü") : band}
-                      </button>
-                    ))}
+                {clubType === "custom" ? (
+                  <div className="space-y-1.5">
+                    <label className={`text-xs font-bold block ${labelCls}`}>
+                      {t("ev_create_level_audience_label", "Seviye / Hedef Kitle")}
+                    </label>
+                    <select
+                      aria-label={t("ev_create_level_audience_label", "Seviye / Hedef Kitle")}
+                      value={audienceLevel}
+                      onChange={(e) => setAudienceLevel(e.target.value as CefrBand)}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer ${inputCls}`}
+                    >
+                      {AUDIENCE_LEVELS.map((lv) => (
+                        <option key={lv.value} value={lv.value}>
+                          {t(lv.labelKey, lv.fallback)}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className={`text-xs font-bold block ${labelCls}`}>
+                      {t("ev_create_cefr_label", "CEFR Seviye Bandı")}
+                    </label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {CEFR_BANDS.map((band) => (
+                        <button
+                          key={band}
+                          type="button"
+                          onClick={() => setCefrLevel(band)}
+                          className={`py-2.5 rounded-xl text-[11px] font-mono font-bold border transition cursor-pointer ${
+                            cefrLevel === band
+                              ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
+                              : isDark
+                              ? "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                              : "bg-slate-50 border-slate-300 text-slate-700 hover:text-slate-950"
+                          }`}
+                        >
+                          {band === "ALL" ? t("events_filter_all", "Tümü") : band}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Tarih, Yerel Saat & Süre Combobox Satırı (CreateClassModal ile Birebir Uyumlu) */}
@@ -1590,16 +1703,22 @@ export default function CreateEventModal({
                 <div className={`flex flex-wrap items-center gap-2 text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                   {(() => {
                     const card = CLUB_CARDS_META.find((c) => c.type === clubType);
+                    const typeLabel =
+                      clubType === "custom"
+                        ? customClubType.trim() || t("events_type_custom", "Özel / Konu Kulübü")
+                        : card
+                        ? t(card.titleKey, card.titleFallback)
+                        : "";
                     return (
                       <span>
-                        {card?.emoji} {card ? t(card.titleKey, card.titleFallback) : ""}
+                        {card?.emoji} {typeLabel}
                       </span>
                     );
                   })()}
                   <span>•</span>
                   <span>{targetLang}</span>
                   <span>•</span>
-                  <span>{cefrLevel}</span>
+                  <span>{clubType === "custom" ? audienceLevel : cefrLevel}</span>
                   <span>•</span>
                   <span>{durationMinutes} {t("events_min_short", "dk")}</span>
                   <span>•</span>

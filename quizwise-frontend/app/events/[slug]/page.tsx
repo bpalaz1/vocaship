@@ -116,6 +116,13 @@ const CLUB_BADGES: Record<
     badgeDark: "bg-amber-500/15 border-amber-400/40 text-amber-300",
     badgeLight: "bg-amber-100 border-amber-300 text-amber-800",
   },
+  custom: {
+    emoji: "🎯",
+    labelKey: "events_type_custom",
+    fallback: "Özel Kulüp",
+    badgeDark: "bg-fuchsia-500/15 border-fuchsia-400/40 text-fuchsia-300",
+    badgeLight: "bg-fuchsia-100 border-fuchsia-300 text-fuchsia-800",
+  },
 };
 
 function mapTargetLangToSpeechLocale(targetLang?: string): string {
@@ -942,7 +949,10 @@ function ClubLiveStage({
                 isDark ? clubBadge.badgeDark : clubBadge.badgeLight
               }`}
             >
-              {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
+              {clubBadge.emoji}{" "}
+              {event.club_type === "custom"
+                ? event.custom_club_type?.trim() || t(clubBadge.labelKey, clubBadge.fallback)
+                : t(clubBadge.labelKey, clubBadge.fallback)}
             </span>
             <h1
               className={`text-sm sm:text-base font-black truncate max-w-[180px] sm:max-w-[260px] ${
@@ -3120,7 +3130,10 @@ export default function EventRoomPage() {
                       isDark ? clubBadge.badgeDark : clubBadge.badgeLight
                     }`}
                   >
-                    {clubBadge.emoji} {t(clubBadge.labelKey, clubBadge.fallback)}
+                    {clubBadge.emoji}{" "}
+              {event.club_type === "custom"
+                ? event.custom_club_type?.trim() || t(clubBadge.labelKey, clubBadge.fallback)
+                : t(clubBadge.labelKey, clubBadge.fallback)}
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold border ${

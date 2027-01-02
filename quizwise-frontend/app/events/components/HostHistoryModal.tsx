@@ -209,7 +209,13 @@ export default function HostHistoryModal({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="font-semibold text-sm text-slate-900 dark:text-white line-clamp-1">
-                    {ev.club_type === "reading" ? "📖" : ev.club_type === "writing" ? "✍️" : "🎙️"}{" "}
+                    {ev.club_type === "reading"
+                      ? "📖"
+                      : ev.club_type === "writing"
+                      ? "✍️"
+                      : ev.club_type === "custom"
+                      ? "🎯"
+                      : "🎙️"}{" "}
                     {ev.title}
                   </div>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0 whitespace-nowrap">

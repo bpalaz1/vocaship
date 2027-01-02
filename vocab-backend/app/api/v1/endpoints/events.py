@@ -322,12 +322,13 @@ def _safe_update_row(db: Any, table_name: str, row_id: str, updates: Dict[str, A
 
 
 _EVENT_LIST_SELECT_COLS = (
-    "id, host_id, title, description, club_type, target_lang, cefr_level, age_group, topic_tag, topic_tags, scheduled_at, "
+    "id, host_id, title, description, club_type, custom_club_type, subject_category, target_lang, cefr_level, age_group, topic_tag, topic_tags, scheduled_at, "
     "duration_minutes, is_recurring, max_participants, max_listeners, invite_slug, price, currency, "
     "visibility_status, linked_class_id, discussion_prompts, created_at"
 )
 
 _EVENT_DESCRIPTION_FALLBACK: Dict[str, str] = {}
+_EVENT_CUSTOM_META_FALLBACK: Dict[str, Dict[str, Optional[str]]] = {}
 _HOST_COOLDOWN_FALLBACK: Dict[str, datetime] = {}
 _HOST_CANCEL_HISTORY: Dict[str, List[datetime]] = {}
 _COOLDOWN_CANCEL_THRESHOLD = 2
@@ -607,8 +608,10 @@ async def create_event(
         "title": payload.title,
         "description": payload.description,
         "club_type": payload.club_type,
+        "custom_club_type": payload.custom_club_type if payload.club_type == "custom" else None,
+        "subject_category": payload.subject_category if payload.club_type == "custom" else None,
         "target_lang": payload.target_lang,
-        "cefr_level": payload.cefr_level,
+        "cefr_level": payload.cefr_level or ("All Levels" if payload.club_type == "custom" else "ALL"),
         "age_group": payload.age_group,
         "topic_tag": resolved_topic_tag,
         "topic_tags": resolved_topic_tags,
@@ -644,6 +647,13 @@ async def create_event(
         "topic_tags": list(resolved_topic_tags),
     }
     _EVENT_DESCRIPTION_FALLBACK[str(created.get("id") or event_id)] = payload.description
+    if payload.club_type == "custom":
+        _EVENT_CUSTOM_META_FALLBACK[str(created.get("id") or event_id)] = {
+            "custom_club_type": payload.custom_club_type,
+            "subject_category": payload.subject_category,
+        }
+        created.setdefault("custom_club_type", payload.custom_club_type)
+        created.setdefault("subject_category", payload.subject_category)
 
     created.setdefault("description", payload.description)
     created.setdefault("invite_slug", invite_slug)
@@ -781,7 +791,7 @@ def discover_events(
 
         if clean_level and clean_level != "ALL":
             ev_lvl = str(ev.get("cefr_level") or "").strip().upper()
-            if ev_lvl != clean_level and ev_lvl != "ALL":
+            if ev_lvl != clean_level and ev_lvl not in ("ALL", "ALL LEVELS"):
                 continue
 
         if clean_type and clean_type != "all":
@@ -902,6 +912,11 @@ def discover_events(
         eid_desc = str(item.get("id") or "").strip()
         if not str(item.get("description") or "").strip() and eid_desc in _EVENT_DESCRIPTION_FALLBACK:
             item["description"] = _EVENT_DESCRIPTION_FALLBACK[eid_desc]
+        fb_custom = _EVENT_CUSTOM_META_FALLBACK.get(eid_desc) or {}
+        if item.get("custom_club_type") is None and fb_custom.get("custom_club_type"):
+            item["custom_club_type"] = fb_custom["custom_club_type"]
+        if item.get("subject_category") is None and fb_custom.get("subject_category"):
+            item["subject_category"] = fb_custom["subject_category"]
     enriched_by_id = {str(item.get("id") or "").strip(): item for item in all_enriched}
 
     if clean_uid_for_discover and all_enriched:
@@ -1096,9 +1111,12 @@ def get_my_managed_events(
         }
         max_participants = int(ev.get("max_participants") or 12)
         age_v, topic_v, tags_v = _normalize_event_age_and_tags(ev)
+        fb_custom = _EVENT_CUSTOM_META_FALLBACK.get(ev_id) or {}
         enriched.append({
             **ev,
             "description": str(ev.get("description") or "").strip() or _EVENT_DESCRIPTION_FALLBACK.get(ev_id, ""),
+            "custom_club_type": ev.get("custom_club_type") or fb_custom.get("custom_club_type"),
+            "subject_category": ev.get("subject_category") or fb_custom.get("subject_category"),
             "discussion_prompts": ev.get("discussion_prompts") if isinstance(ev.get("discussion_prompts"), list) else [],
             "age_group": age_v,
             "topic_tag": topic_v,
@@ -1279,7 +1297,7 @@ def get_public_past_events(
             q = q.eq("target_lang", str(target_lang).strip().upper())
         if cefr_level and str(cefr_level).strip().upper() not in ("", "ALL"):
             q = q.eq("cefr_level", str(cefr_level).strip().upper())
-        if club_type and str(club_type).strip().lower() in ("speaking", "reading", "writing"):
+        if club_type and str(club_type).strip().lower() in ("speaking", "reading", "writing", "custom"):
             q = q.eq("club_type", str(club_type).strip().lower())
         res = q.execute()
         rows = [dict(r) for r in (res.data or [])]
@@ -1316,10 +1334,13 @@ def get_public_past_events(
             ]).lower()
             if clean_search not in haystack:
                 continue
+        fb_custom = _EVENT_CUSTOM_META_FALLBACK.get(eid) or {}
         enriched.append({
             "id": eid,
             "title": ev.get("title") or "",
             "club_type": ev.get("club_type") or "speaking",
+            "custom_club_type": ev.get("custom_club_type") or fb_custom.get("custom_club_type"),
+            "subject_category": ev.get("subject_category") or fb_custom.get("subject_category"),
             "target_lang": ev.get("target_lang") or "EN",
             "cefr_level": ev.get("cefr_level") or "ALL",
             "scheduled_at": ev.get("scheduled_at"),
@@ -1381,10 +1402,13 @@ def get_host_public_summary(host_id: str, db: Any = Depends(get_db)):
         eid = str(ev.get("id") or "").strip()
         stats = bulk_stats.get(eid) or {"speaker_count": 0, "listener_count": 0}
         r_stats = bulk_ratings.get(eid) or {"event_avg_rating": None, "event_rating_count": 0}
+        fb_custom = _EVENT_CUSTOM_META_FALLBACK.get(eid) or {}
         recent_events.append({
             "id": eid,
             "title": ev.get("title") or "",
             "club_type": ev.get("club_type") or "speaking",
+            "custom_club_type": ev.get("custom_club_type") or fb_custom.get("custom_club_type"),
+            "subject_category": ev.get("subject_category") or fb_custom.get("subject_category"),
             "target_lang": ev.get("target_lang") or "EN",
             "cefr_level": ev.get("cefr_level") or "ALL",
             "scheduled_at": ev.get("scheduled_at"),
@@ -1526,8 +1550,11 @@ def get_event_by_invite_slug(
         stats["speaker_count"] >= max_participants
         and stats["listener_count"] >= max_listeners
     )
+    fb_custom = _EVENT_CUSTOM_META_FALLBACK.get(ev_id) or {}
     return {
         **event_row,
+        "custom_club_type": event_row.get("custom_club_type") or fb_custom.get("custom_club_type"),
+        "subject_category": event_row.get("subject_category") or fb_custom.get("subject_category"),
         "age_group": age_v,
         "topic_tag": topic_v,
         "topic_tags": tags_v,

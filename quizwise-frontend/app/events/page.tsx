@@ -162,6 +162,14 @@ function ManagedClubCard({
             ? "bg-amber-500/15 border-amber-400/45 text-amber-300"
             : "bg-amber-100 border-amber-300 text-amber-900",
         }
+      : ev.club_type === "custom"
+      ? {
+          emoji: "🎯",
+          label: ev.custom_club_type?.trim() || t("events_type_custom", "Özel Kulüp"),
+          cls: isDark
+            ? "bg-fuchsia-500/15 border-fuchsia-400/45 text-fuchsia-300"
+            : "bg-fuchsia-100 border-fuchsia-300 text-fuchsia-900",
+        }
       : {
           emoji: "🎙️",
           label: t("events_type_speaking", "Konuşma Kulübü"),
@@ -587,11 +595,12 @@ export default function EventsDiscoverPage() {
   const monthlyClubsUsed = Math.max(0, Number(user?.monthlyClubsJoined ?? 0));
   const monthlyClubsRemaining = Math.max(0, monthlyClubsLimit - monthlyClubsUsed);
 
-  const clubTypeOptions: Array<{ value: "all" | "speaking" | "reading" | "writing"; label: string }> = [
+  const clubTypeOptions: Array<{ value: "all" | "speaking" | "reading" | "writing" | "custom"; label: string }> = [
     { value: "all", label: t("events_filter_all", "Tümü") },
     { value: "speaking", label: `🎙️ ${t("events_type_speaking_short", "Konuşma")}` },
     { value: "reading", label: `📖 ${t("events_type_reading_short", "Okuma")}` },
     { value: "writing", label: `✍️ ${t("events_type_writing_short", "Yazma")}` },
+    { value: "custom", label: `🎯 ${t("events_type_custom_short", "Özel / Diğer")}` },
   ];
 
   const targetLangOptions = [
@@ -627,7 +636,7 @@ export default function EventsDiscoverPage() {
   }, [effectiveTimezone]);
 
   // Akıllı Filtre Durumları (CEFR varsayılan olarak her zaman ALL / Tüm Seviyeler başlar)
-  const [clubType, setClubType] = useState<"all" | "speaking" | "reading" | "writing">("all");
+  const [clubType, setClubType] = useState<"all" | "speaking" | "reading" | "writing" | "custom">("all");
   const [targetLang, setTargetLang] = useState<string>("ALL");
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("ALL");
   const [ageGroupFilter, setAgeGroupFilter] = useState<EventAgeGroup>("all");
@@ -1644,6 +1653,7 @@ export default function EventsDiscoverPage() {
                   <option value="speaking">🎙️ {t("events_type_speaking", "Konuşma Kulübü")}</option>
                   <option value="reading">📖 {t("events_type_reading", "Okuma Kulübü")}</option>
                   <option value="writing">✍️ {t("events_type_writing", "Yazma Kulübü")}</option>
+                  <option value="custom">🎯 {t("events_type_custom_short", "Özel / Diğer")}</option>
                 </select>
                 <select
                   value={targetLang}
@@ -1726,7 +1736,13 @@ export default function EventsDiscoverPage() {
                         : String(hName).slice(0, 2).toUpperCase();
                       const hAvatar = normalizeAvatarUrl(ev.host_avatar_url);
                       const typeEmoji =
-                        ev.club_type === "reading" ? "📖" : ev.club_type === "writing" ? "✍️" : "🎙️";
+                        ev.club_type === "reading"
+                          ? "📖"
+                          : ev.club_type === "writing"
+                          ? "✍️"
+                          : ev.club_type === "custom"
+                          ? "🎯"
+                          : "🎙️";
                       return (
                         <tr
                           key={`past-${ev.id}`}

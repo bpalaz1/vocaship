@@ -83,6 +83,14 @@ const CLUB_TYPE_META: Record<
     badgeLight: "bg-amber-100 border-amber-300 text-amber-900",
     progressClass: "from-amber-500 to-orange-400",
   },
+  custom: {
+    emoji: "🎯",
+    labelKey: "events_type_custom",
+    fallback: "Özel Kulüp",
+    badgeDark: "bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200",
+    badgeLight: "bg-fuchsia-100 border-fuchsia-300 text-fuchsia-900",
+    progressClass: "from-fuchsia-500 to-pink-400",
+  },
 };
 
 export default function EventCard({
@@ -492,7 +500,10 @@ export default function EventCard({
                 isDark ? meta.badgeDark : meta.badgeLight
               }`}
             >
-              {meta.emoji} {t(meta.labelKey, meta.fallback)}
+              {meta.emoji}{" "}
+              {event.club_type === "custom"
+                ? event.custom_club_type?.trim() || t("events_type_custom", "Özel Kulüp")
+                : t(meta.labelKey, meta.fallback)}
             </span>
 
             <span

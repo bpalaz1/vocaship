@@ -21,8 +21,18 @@ export {
 };
 export type { EventAgeGroup, EventClubLanguageCode, EventTopicTag };
 
-export type ClubType = "speaking" | "reading" | "writing";
-export type CefrBand = "A1-A2" | "B1-B2" | "C1-C2" | "ALL";
+export type ClubType = "speaking" | "reading" | "writing" | "custom";
+export type CefrBand =
+  | "A1-A2"
+  | "B1-B2"
+  | "C1-C2"
+  | "ALL"
+  | "All Levels"
+  | "Beginner"
+  | "Intermediate"
+  | "Advanced"
+  | "K-12"
+  | "University";
 export type EventPricingFilter = "all" | "free" | "paid";
 export type EventVisibilityStatus =
   | "draft_invite_only"
@@ -54,6 +64,8 @@ export interface EventItem {
   description?: string | null;
   topic?: string | null;
   club_type: ClubType;
+  custom_club_type?: string | null;
+  subject_category?: string | null;
   target_lang: string;
   cefr_level: CefrBand;
   age_group?: EventAgeGroup;
@@ -116,11 +128,28 @@ export function normalizeEventItem(raw: any): EventItem {
   const hostObj = raw?.host || {};
   const clubTypeRaw = String(raw?.club_type || "speaking").toLowerCase();
   const club_type: ClubType =
-    clubTypeRaw === "reading" || clubTypeRaw === "writing" ? clubTypeRaw : "speaking";
+    clubTypeRaw === "reading" || clubTypeRaw === "writing" || clubTypeRaw === "custom"
+      ? clubTypeRaw
+      : "speaking";
 
-  const cefrRaw = String(raw?.cefr_level || "ALL").toUpperCase();
+  const cefrRawOriginal = String(raw?.cefr_level || "ALL").trim();
+  const cefrRawUpper = cefrRawOriginal.toUpperCase();
   const cefr_level: CefrBand =
-    cefrRaw === "A1-A2" || cefrRaw === "B1-B2" || cefrRaw === "C1-C2" ? cefrRaw : "ALL";
+    cefrRawUpper === "A1-A2" || cefrRawUpper === "B1-B2" || cefrRawUpper === "C1-C2"
+      ? cefrRawUpper
+      : cefrRawOriginal.toLowerCase() === "all levels"
+      ? "All Levels"
+      : cefrRawOriginal.toLowerCase() === "beginner"
+      ? "Beginner"
+      : cefrRawOriginal.toLowerCase() === "intermediate"
+      ? "Intermediate"
+      : cefrRawOriginal.toLowerCase() === "advanced"
+      ? "Advanced"
+      : cefrRawOriginal.toLowerCase() === "k-12"
+      ? "K-12"
+      : cefrRawOriginal.toLowerCase() === "university"
+      ? "University"
+      : "ALL";
 
   const currencyRaw = String(raw?.currency || "TRY").toUpperCase();
   const currency: "TRY" | "USD" | "EUR" =
@@ -172,6 +201,14 @@ export function normalizeEventItem(raw: any): EventItem {
     description: raw?.description ?? null,
     topic: raw?.topic ?? null,
     club_type,
+    custom_club_type:
+      typeof raw?.custom_club_type === "string" && raw.custom_club_type.trim()
+        ? raw.custom_club_type.trim()
+        : null,
+    subject_category:
+      typeof raw?.subject_category === "string" && raw.subject_category.trim()
+        ? raw.subject_category.trim()
+        : null,
     target_lang: String(raw?.target_lang || "EN").toUpperCase(),
     cefr_level,
     age_group: normalizeAgeGroup(raw?.age_group),

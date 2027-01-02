@@ -253,6 +253,8 @@ def spawn_next_recurring_event(db: Any, event_row: Dict[str, Any]) -> Optional[D
         "host_id": host_id,
         "title": title_str or "Dil Kulübü",
         "club_type": event_row.get("club_type") or "speaking",
+        "custom_club_type": event_row.get("custom_club_type"),
+        "subject_category": event_row.get("subject_category"),
         "target_lang": event_row.get("target_lang") or "EN",
         "cefr_level": event_row.get("cefr_level") or "ALL",
         "scheduled_at": next_sched_iso,

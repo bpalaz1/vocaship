@@ -43,8 +43,18 @@ class EventCreateRequest(BaseModel):
         max_length=600,
         description="Kısa kulüp açıklaması / amacı (30-600 karakter)",
     )
-    club_type: Literal["speaking", "reading", "writing"] = Field(
-        ..., description="Kulüp türü: speaking, reading veya writing"
+    club_type: Literal["speaking", "reading", "writing", "custom"] = Field(
+        ..., description="Kulüp türü: speaking, reading, writing veya custom"
+    )
+    custom_club_type: Optional[str] = Field(
+        default=None,
+        max_length=40,
+        description="club_type == 'custom' olduğunda özel kulüp türü adı (ör. Math Club)",
+    )
+    subject_category: Optional[str] = Field(
+        default=None,
+        max_length=60,
+        description="Opsiyonel konu kategorisi (ör. Math & Science, Exam Prep, Tech & Coding)",
     )
     target_lang: str = Field(
         default="EN",
@@ -52,8 +62,10 @@ class EventCreateRequest(BaseModel):
         max_length=16,
         description="Kulüp hedef dil kodu (TR, EN, DE, ES, FR, IT, RU)",
     )
-    cefr_level: Literal["A1-A2", "B1-B2", "C1-C2", "ALL"] = Field(
-        ..., description="CEFR seviye aralığı"
+    cefr_level: Optional[str] = Field(
+        default="ALL",
+        max_length=32,
+        description="CEFR seviye aralığı (A1-A2, B1-B2, C1-C2, ALL) veya custom kulüp seviyesi (All Levels, Beginner, Intermediate, Advanced, K-12, University)",
     )
     age_group: Literal["kids", "teens", "adults", "all"] = Field(
         default="all", description="Hedef yaş grubu: all | kids | teens | adults"
@@ -139,6 +151,46 @@ class EventCreateRequest(BaseModel):
         if clean not in ("TRY", "USD", "EUR"):
             raise ValueError("Para birimi TRY, USD veya EUR olmalıdır.")
         return clean
+
+    @field_validator("custom_club_type", mode="before")
+    @classmethod
+    def normalize_custom_club_type(cls, value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        clean = str(value).strip()
+        if not clean:
+            return None
+        return clean[:40]
+
+    @field_validator("subject_category", mode="before")
+    @classmethod
+    def normalize_subject_category(cls, value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        clean = str(value).strip()
+        if not clean:
+            return None
+        return clean[:60]
+
+    @field_validator("cefr_level", mode="before")
+    @classmethod
+    def normalize_cefr_level(cls, value: Any) -> str:
+        clean = str(value or "ALL").strip()
+        if not clean:
+            return "ALL"
+        allowed_map = {
+            "a1-a2": "A1-A2",
+            "b1-b2": "B1-B2",
+            "c1-c2": "C1-C2",
+            "all": "ALL",
+            "all levels": "All Levels",
+            "beginner": "Beginner",
+            "intermediate": "Intermediate",
+            "advanced": "Advanced",
+            "k-12": "K-12",
+            "university": "University",
+        }
+        return allowed_map.get(clean.lower(), clean[:32])
 
     @field_validator("target_lang")
     @classmethod
