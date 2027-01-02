@@ -536,26 +536,18 @@ export default function WeakSpotRecoveryModal({
                   <button
                     type="button"
                     onClick={() => handleAnswer(false)}
-                    className={`flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl border-2 font-bold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer ${
-                      isDark
-                        ? "bg-rose-600/20 hover:bg-rose-600/30 border-rose-500/50 text-rose-200"
-                        : "bg-rose-100 hover:bg-rose-200 border-rose-400 text-rose-900"
-                    }`}
+                    className="flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl border font-semibold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer bg-rose-100 hover:bg-rose-200 border-rose-300 text-rose-950 dark:bg-rose-600/25 dark:hover:bg-rose-600/35 dark:border-rose-500/50 dark:text-rose-100"
                   >
-                    <X className={`w-4 h-4 ${isDark ? "text-rose-400" : "text-rose-700"}`} />
+                    <X className="w-4 h-4 text-rose-700 dark:text-rose-400" />
                     <span>{t("btn_dont_know", "Bilemedim / Hatırlayamadım (✗)")}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleAnswer(true)}
-                    className={`flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl border-2 font-bold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer ${
-                      isDark
-                        ? "bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/50 text-emerald-200"
-                        : "bg-emerald-100 hover:bg-emerald-200 border-emerald-400 text-emerald-900"
-                    }`}
+                    className="flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl border font-semibold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer bg-emerald-100 hover:bg-emerald-200 border-emerald-300 text-emerald-950 dark:bg-emerald-600/25 dark:hover:bg-emerald-600/35 dark:border-emerald-500/50 dark:text-emerald-100"
                   >
-                    <Check className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-700"}`} />
+                    <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                     <span>{t("btn_i_know", "Biliyorum / Doğru (✓)")}</span>
                   </button>
                 </div>
