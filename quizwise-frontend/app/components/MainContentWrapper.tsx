@@ -32,7 +32,7 @@ export default function MainContentWrapper({ children }: { children: React.React
             ? "pt-0 h-screen overflow-hidden"
             : isLiveClubRoomOpen
             ? "pt-0 min-h-screen"
-            : `pt-16 min-h-[calc(100vh-64px)] ${hideTabbar ? "" : "pb-24 md:pb-0"}`
+            : `pt-[calc(4rem+env(safe-area-inset-top))] min-h-[calc(100vh-64px)] ${hideTabbar ? "" : "pb-24 md:pb-0"}`
         }`}
       >
         {children}

@@ -309,8 +309,11 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-50 w-full max-w-full h-16 bg-[#0B0F19]/95 backdrop-blur-xl border-b border-slate-800/80 shadow-lg overflow-visible">
-        <div className="max-w-7xl mx-auto w-full max-w-full h-full px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 overflow-visible">
+      <header
+        data-theme-preserve="dark"
+        className="fixed top-0 inset-x-0 z-50 w-full max-w-full pt-[env(safe-area-inset-top)] bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 shadow-lg overflow-visible"
+      >
+        <div className="max-w-7xl mx-auto w-full max-w-full h-16 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 overflow-visible">
             {/* SOL BÖLGE: LOGO (asla sıkışmaz) */}
             <div className="flex items-center shrink-0">
               <Link
@@ -425,7 +428,7 @@ export default function Navbar() {
                   {isUserDropdownOpen && (
                     <div
                       data-theme-preserve="dark"
-                      className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-68px)] overflow-y-auto overscroll-contain z-[9999] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-2 pb-5 space-y-1 animate-in fade-in zoom-in-95 duration-150"
+                      className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-16px)] max-h-[75vh] overflow-y-auto overscroll-contain z-[9999] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-2 pb-5 space-y-1 animate-in fade-in zoom-in-95 duration-150"
                     >
                       {/* Kullanıcı Özeti Başlığı */}
                       <div className="px-3 py-2 border-b border-slate-800/80 flex items-center gap-2.5">
@@ -611,7 +614,7 @@ export default function Navbar() {
 
         {/* MOBİL MENÜ AÇILIR PANEL (Dikey kaydırmalı, Çıkış Yap dahil) */}
         {mobileMenuOpen && (
-          <div className="md:hidden w-full max-w-full max-h-[calc(100dvh-68px)] overflow-y-auto overscroll-contain border-t border-slate-800 bg-slate-950/98 px-4 pt-3 pb-6 space-y-2 shadow-2xl">
+          <div className="md:hidden w-full max-w-full max-h-[75vh] overflow-y-auto overscroll-contain border-t border-slate-800 bg-slate-950/98 px-4 pt-3 pb-6 space-y-2 shadow-2xl">
             <div className="space-y-1">
               {navLinks.map((item) => (
                 <Link
@@ -677,12 +680,13 @@ export default function Navbar() {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
+                  setSettingsInitialTab("profile");
                   setIsSettingsModalOpen(true);
                 }}
-                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-900 text-left cursor-pointer"
+                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-900 text-left cursor-pointer"
               >
-                <Settings className="w-4 h-4 text-indigo-400" />
-                <span>⚙️ {t("nav_account_settings")}</span>
+                <Settings className="w-4 h-4 text-indigo-400 shrink-0" />
+                <span>{t("nav_account_settings", "Hesap Ayarları")}</span>
               </button>
 
               {user && (
