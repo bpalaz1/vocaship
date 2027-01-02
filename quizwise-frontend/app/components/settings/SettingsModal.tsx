@@ -583,13 +583,16 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
   return (
     <>
       <div
-        className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150 overflow-y-auto"
+        className="fixed inset-0 z-[100] flex items-center justify-center pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[calc(env(safe-area-inset-bottom)+0.75rem)] px-3 sm:px-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150 overflow-hidden"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
       >
         <div
-          className="relative w-full max-w-3xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100 my-auto"
+          className="relative w-full max-w-3xl max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
@@ -598,16 +601,16 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
           <div className="absolute -bottom-24 -left-24 w-60 h-60 rounded-full bg-violet-500/10 blur-3xl pointer-events-none" />
 
           {/* Modal Üst Başlığı */}
-          <div className="relative z-10 flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-200 dark:border-slate-800/80 bg-slate-50/90 dark:bg-slate-900/90">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
+          <div className="relative z-20 shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30 shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
-              <div>
-                <h2 className="text-base text-slate-900 dark:text-white font-extrabold tracking-tight">
+              <div className="min-w-0">
+                <h2 className="text-base text-slate-900 dark:text-white font-extrabold tracking-tight truncate">
                   {t("settings_title")}
                 </h2>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium truncate">
                   {t("settings_subtitle")}
                 </p>
               </div>
@@ -616,15 +619,16 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition cursor-pointer"
+              className="relative z-30 pointer-events-auto w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-slate-200 hover:bg-slate-300 text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0 active:scale-95"
               aria-label={t("auth_close")}
+              title={t("auth_close")}
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* 5'li Sekme Çubuğu */}
-          <div className="relative z-10 px-4 sm:px-6 pt-4 pb-2 border-b border-slate-200 dark:border-slate-800/60 bg-slate-100/70 dark:bg-slate-950/40">
+          <div className="relative z-10 shrink-0 px-4 sm:px-6 pt-3 pb-2 border-b border-slate-200 dark:border-slate-800/60 bg-slate-100 dark:bg-slate-950/60">
             <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-200/80 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 overflow-x-auto no-scrollbar">
               <button
                 type="button"
@@ -689,7 +693,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
           </div>
 
           {/* Sekme Gövde İçerikleri */}
-          <form onSubmit={handleSave} className="relative z-10 p-6 min-h-[340px]">
+          <form onSubmit={handleSave} className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
             {/* =================================================================== */}
             {/* SEKME 1: PROFİL & KİMLİK                                           */}
             {/* =================================================================== */}
