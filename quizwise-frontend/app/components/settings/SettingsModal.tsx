@@ -1186,13 +1186,13 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                         setAppTheme("ocean");
                       }}
                       className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${themeMode === "ocean"
-                        ? "bg-[#E8F0F8] border-[#4F46E5] text-[#0F172A] dark:bg-[#22324E] dark:border-[#34D399] dark:text-[#F1F5F9] ring-2 ring-[#6366F1]/40 shadow-sm"
+                        ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-[#31486B] dark:border-[#34D399] dark:text-[#F8FAFC] ring-2 ring-[#6366F1]/50 shadow-sm"
                         : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                         }`}
                     >
                       <span
-                        className="w-6 h-6 rounded-full border border-[#B8CBE0] shrink-0 shadow-inner"
-                        style={{ background: "linear-gradient(135deg, #D8E4F2 0%, #6366F1 55%, #10B981 100%)" }}
+                        className="w-6 h-6 rounded-full border border-[#4A658E] shrink-0 shadow-inner"
+                        style={{ background: "linear-gradient(135deg, #24344D 0%, #6366F1 55%, #10B981 100%)" }}
                       />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{t("settings_ocean_mode", "VocaShip Okyanus")}</div>

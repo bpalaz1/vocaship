@@ -1309,17 +1309,17 @@ export default function StoryReader({
         switch (readerTheme) {
             case "ocean":
                 return {
-                    cardBg: "bg-[#F4F8FC] border-[#C2D3E6] text-[#0F172A] shadow-xl shadow-slate-900/10",
-                    subText: "text-[#334155]",
-                    divider: "border-[#C2D3E6]",
-                    activeSentenceHighlight: "bg-[#4F46E5]/12 text-[#0F172A] rounded-lg px-1.5 py-0.5 transition-colors duration-200",
-                    hoverSentence: "hover:bg-[#E8F0F8] rounded px-1",
-                    wordSaved: "bg-[#10B981]/18 text-[#065F46] border-b-2 border-[#059669] font-semibold rounded px-1 transition-colors duration-200",
+                    cardBg: "bg-[#31486B] border-[#4A658E] text-[#F8FAFC] shadow-2xl shadow-[#1E2C42]/50",
+                    subText: "text-[#E2E8F0]",
+                    divider: "border-[#4A658E]",
+                    activeSentenceHighlight: "bg-[#6366F1]/25 text-[#F8FAFC] rounded-lg px-1.5 py-0.5 transition-colors duration-200",
+                    hoverSentence: "hover:bg-[#2B3F5E]/80 rounded px-1",
+                    wordSaved: "bg-[#10B981]/25 text-[#A7F3D0] border-b-2 border-[#34D399] font-semibold rounded px-1 transition-colors duration-200",
                     wordTarget:
-                        "bg-[#4F46E5]/14 text-[#312E81] border-b-2 border-[#4F46E5] hover:bg-[#4F46E5]/22 font-medium rounded px-1 transition-colors duration-200",
-                    wordHover: "hover:bg-[#E8F0F8] rounded px-0.5 cursor-pointer",
-                    navBtn: "bg-[#E8F0F8] text-[#0F172A] hover:bg-[#D8E4F2] border-[#B8CBE0]",
-                    counterBadge: "bg-[#E8F0F8] text-[#334155] border-[#B8CBE0]",
+                        "bg-[#6366F1]/28 text-[#E0E7FF] border-b-2 border-[#818CF8] hover:bg-[#6366F1]/40 font-medium rounded px-1 transition-colors duration-200",
+                    wordHover: "hover:bg-[#1F2F47] rounded px-0.5 cursor-pointer",
+                    navBtn: "bg-[#1F2F47] text-[#F8FAFC] hover:bg-[#24344D] border-[#455F85]",
+                    counterBadge: "bg-[#1F2F47] text-[#E2E8F0] border-[#455F85]",
                 };
             case "sepia":
                 return {
@@ -1601,13 +1601,13 @@ export default function StoryReader({
                                                     localStorage.setItem("vocaship_reader_theme", "ocean");
                                                 }}
                                                 className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition text-[11px] font-semibold cursor-pointer ${readerTheme === "ocean"
-                                                        ? "bg-[#E6EFF8] text-[#0F172A] border-[#4F46E5] ring-2 ring-[#4F46E5]/35"
-                                                        : "bg-[#F4F8FC] text-[#334155] border-[#B8CBE0] hover:text-[#0F172A]"
+                                                        ? "bg-[#24344D] text-[#F8FAFC] border-[#34D399] ring-2 ring-[#6366F1]/50"
+                                                        : "bg-[#31486B] text-[#E2E8F0] border-[#4A658E] hover:text-white"
                                                     }`}
                                             >
                                                 <span
-                                                    className="w-4 h-4 rounded-full border border-[#B8CBE0]"
-                                                    style={{ background: "linear-gradient(135deg, #D8E4F2 0%, #6366F1 55%, #10B981 100%)" }}
+                                                    className="w-4 h-4 rounded-full border border-white/25"
+                                                    style={{ background: "linear-gradient(135deg, #24344D 0%, #6366F1 55%, #10B981 100%)" }}
                                                 />
                                                 <span>{t("theme_ocean", "Okyanus")}</span>
                                             </button>
@@ -1772,7 +1772,7 @@ export default function StoryReader({
                         {/* Kitap Sayfası Kartı */}
                         <div
                             data-reader-theme={readerTheme}
-                            data-theme-preserve={readerTheme === "dark" ? "dark" : undefined}
+                            data-theme-preserve={readerTheme === "dark" || readerTheme === "ocean" ? "dark" : undefined}
                             className={`flex-1 rounded-3xl p-6 sm:p-10 border transition-all duration-300 min-h-[420px] flex flex-col justify-between ${themeStyles.cardBg} ${fontFamilyClass}`}
                         >
                             {/* Sayfa İçi İçerik */}

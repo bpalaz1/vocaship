@@ -14,21 +14,23 @@ html.dark {
 }
 
 html[data-theme="ocean"] {
-  --background: #d8e4f2;
-  --foreground: #0f172a;
-  --ocean-canvas-top: #d8e4f2;
-  --ocean-canvas-bottom: #e6eff8;
-  --ocean-surface: #f4f8fc;
-  --ocean-secondary: #e8f0f8;
-  --ocean-border: #c2d3e6;
-  --ocean-bar-border: #b8cbe0;
-  --ocean-indigo: #4f46e5;
-  --ocean-indigo-light: #6366f1;
-  --ocean-emerald: #059669;
-  --ocean-emerald-light: #10b981;
-  --ocean-text-primary: #0f172a;
-  --ocean-text-body: #334155;
-  --ocean-text-muted: #475569;
+  --background: #24344d;
+  --foreground: #f8fafc;
+  --ocean-canvas-top: #24344d;
+  --ocean-canvas-bottom: #2b3f5e;
+  --ocean-surface: #31486b;
+  --ocean-surface-glass: rgba(49, 72, 107, 0.92);
+  --ocean-secondary: #1f2f47;
+  --ocean-bar: rgba(30, 44, 66, 0.94);
+  --ocean-bar-border: #455f85;
+  --ocean-border: #4a658e;
+  --ocean-indigo: #6366f1;
+  --ocean-indigo-light: #818cf8;
+  --ocean-emerald: #10b981;
+  --ocean-emerald-light: #34d399;
+  --ocean-text-primary: #f8fafc;
+  --ocean-text-body: #e2e8f0;
+  --ocean-text-muted: #b6c7df;
 }
 
 @theme inline {
@@ -56,9 +58,9 @@ html.dark body {
 
 html[data-theme="ocean"],
 html[data-theme="ocean"] body {
-  background: linear-gradient(180deg, #d8e4f2 0%, #e6eff8 100%) fixed !important;
-  background-color: #d8e4f2 !important;
-  color: #0f172a !important;
+  background: linear-gradient(180deg, #24344d 0%, #2b3f5e 100%) fixed !important;
+  background-color: #24344d !important;
+  color: #f8fafc !important;
 }
 
 html,
@@ -92,9 +94,9 @@ html[data-theme="light"] [data-reader-theme="ocean"],
 html[data-theme="dark"] [data-reader-theme="ocean"],
 html[data-theme="ocean"] [data-reader-theme="ocean"],
 [data-reader-theme="ocean"] {
-  background-color: #f4f8fc !important;
-  border-color: #c2d3e6 !important;
-  color: #0f172a !important;
+  background-color: #31486b !important;
+  border-color: #4a658e !important;
+  color: #f8fafc !important;
 }
 
 html[data-theme="light"] [data-reader-theme="sepia"],
@@ -235,74 +237,34 @@ html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
 }
 
 /* ========================================================================= */
-/* 3. TEMA: VOCASHIP OKYANUS (OCEAN) — FERAH BUZUL / AÇIK MAVİ-GRİ PALET    */
+/* 3. TEMA: VOCASHIP OKYANUS (OCEAN) — ORTA ÇELİK MAVİSİ (MID STEEL BLUE)    */
 /* ========================================================================= */
 
 /* Üst Bar (Desktop & Mobile Header) */
 html[data-theme="ocean"] header {
-  background-color: rgba(230, 239, 248, 0.92) !important;
-  border-bottom-color: #b8cbe0 !important;
+  background-color: rgba(30, 44, 66, 0.94) !important;
+  border-bottom-color: #455f85 !important;
   backdrop-filter: blur(12px) !important;
-  color: #0f172a !important;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06) !important;
-}
-
-/* Header içi logo, nav linkleri ve nötr buton metinleri (#0F172A / #334155) */
-html[data-theme="ocean"] header a > div > span:first-child {
-  color: #0f172a !important;
-}
-
-html[data-theme="ocean"] header nav a:not([class*="from-indigo-500/20"]) {
-  color: #334155 !important;
-}
-
-html[data-theme="ocean"] header nav a:not([class*="from-indigo-500/20"]):hover {
-  background-color: rgba(184, 203, 224, 0.35) !important;
-  color: #0f172a !important;
-}
-
-html[data-theme="ocean"] header nav a[class*="from-indigo-500/20"] {
-  background: linear-gradient(90deg, rgba(79, 70, 229, 0.14) 0%, rgba(16, 185, 129, 0.12) 100%) !important;
-  border-color: rgba(79, 70, 229, 0.35) !important;
-  color: #0f172a !important;
-}
-
-html[data-theme="ocean"] header nav a span.bg-emerald-400 {
-  background-color: #059669 !important;
-}
-
-/* Header sağ butonlar (dil seçici, kullanıcı kapsülü, hamburger) */
-html[data-theme="ocean"] header button[data-testid="navbar-user-capsule"],
-html[data-theme="ocean"] header button[aria-haspopup="listbox"],
-html[data-theme="ocean"] header button[aria-label] {
-  background-color: #f4f8fc !important;
-  border-color: #b8cbe0 !important;
-  color: #0f172a !important;
-}
-
-html[data-theme="ocean"] header button[data-testid="navbar-user-capsule"] span,
-html[data-theme="ocean"] header button[aria-haspopup="listbox"] span {
-  color: #0f172a !important;
+  color: #f8fafc !important;
 }
 
 /* Mobil 7 Sekmeli Sabit Alt Bar */
 html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] {
-  background-color: rgba(230, 239, 248, 0.94) !important;
-  border-top-color: #b8cbe0 !important;
+  background-color: rgba(30, 44, 66, 0.94) !important;
+  border-top-color: #455f85 !important;
   backdrop-filter: blur(12px) !important;
-  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08) !important;
 }
 
 html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] a.text-indigo-400 {
-  color: #4f46e5 !important;
+  color: #34d399 !important;
 }
 
 html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] a.text-indigo-400 span.bg-indigo-400 {
-  background-color: #059669 !important;
+  background-color: #34d399 !important;
 }
 
 html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] a.text-slate-400 {
-  color: #475569 !important;
+  color: #b6c7df !important;
 }
 
 /* Ana Sayfa / Sekme Zeminleri (modal backdrop .inset-0 ve document stage hariç) */
@@ -310,131 +272,121 @@ html[data-theme="ocean"] :is(main, div, section):not(.inset-0):not([data-documen
   .bg-\[\#0B0F19\],
   [class*="bg-[#0B0F19]"],
   .bg-\[\#020617\],
-  [class*="bg-[#020617]"],
-  .bg-slate-950,
-  [class*="bg-slate-950/"]
+  [class*="bg-[#020617]"]
 ) {
-  background-color: #d8e4f2 !important;
-  background-image: linear-gradient(180deg, #d8e4f2 0%, #e6eff8 100%) !important;
-  color: #0f172a !important;
+  background-color: #24344d !important;
+  background-image: linear-gradient(180deg, #24344d 0%, #2b3f5e 100%) !important;
 }
 
-/* Kart, Panel, Sidebar ve Modal Yüzeyleri (#F4F8FC + #C2D3E6) */
+/* İkincil Koyu Zeminler / İç Kutular (bg-slate-950 -> #1F2F47) */
+html[data-theme="ocean"] :is(main, div, section, aside, article):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *).bg-slate-950 {
+  background-color: #1f2f47 !important;
+  background-image: none !important;
+}
+
+/* Kart, Panel, Sidebar ve Modal Yüzeyleri (#31486B / rgba(49, 72, 107, 0.92)) */
 html[data-theme="ocean"] :is(div, section, article, aside, form, table):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not(header):not(header *):not(nav):not(nav *):is(
   .bg-slate-900,
   [class*="bg-slate-900/"],
   .bg-\[\#111827\],
   [class*="bg-[#111827]"],
-  .bg-white:not([class*="bg-white/"]),
   .bg-gray-900,
   .bg-zinc-900
 ) {
-  background-color: #f4f8fc !important;
+  background-color: rgba(49, 72, 107, 0.92) !important;
   background-image: none !important;
-  border-color: #c2d3e6 !important;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06) !important;
-  color: #0f172a !important;
+  border-color: #4a658e !important;
 }
 
-/* İkincil İç Kutular & Açılır Menüler (#E8F0F8 + #B8CBE0) */
-html[data-theme="ocean"] :is(div, section, aside, button, span, a, li):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-violet-6"]):not([class*="bg-purple-6"]):not([class*="from-"]):is(
+/* İç Kutular & Pasif Rozetler (bg-slate-950/*, bg-slate-800/* -> #1F2F47) */
+html[data-theme="ocean"] :is(div, section, button, span, a, li):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-violet-6"]):not([class*="bg-purple-6"]):not([class*="from-"]):is(
+  [class*="bg-slate-950/"]:not([class*="bg-slate-950/70"]):not([class*="bg-slate-950/85"]),
   .bg-slate-800,
-  [class*="bg-slate-800/"],
-  .bg-slate-100,
-  .bg-slate-50
+  [class*="bg-slate-800/"]
 ) {
-  background-color: #e8f0f8 !important;
-  border-color: #b8cbe0 !important;
-  color: #0f172a !important;
+  background-color: #1f2f47 !important;
+  border-color: #455f85 !important;
 }
 
 /* Dropdown & Menü Yüzeyleri */
 html[data-theme="ocean"] [role="menu"],
 html[data-theme="ocean"] header [class*="rounded-2xl"][class*="shadow-2xl"] {
-  background-color: #f4f8fc !important;
-  border-color: #b8cbe0 !important;
-  color: #0f172a !important;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14) !important;
+  background-color: #24344d !important;
+  border-color: #455f85 !important;
+  color: #f8fafc !important;
 }
 
 html[data-theme="ocean"] [role="menu"] button:hover,
 html[data-theme="ocean"] header [class*="rounded-2xl"][class*="shadow-2xl"] button:hover,
 html[data-theme="ocean"] header [class*="rounded-2xl"][class*="shadow-2xl"] a:hover {
-  background-color: #e8f0f8 !important;
+  background-color: #31486b !important;
 }
 
 /* Modal Dialog Kartları */
 html[data-theme="ocean"] [role="dialog"] > div:not([data-document-stage="true"]) {
-  background-color: #f4f8fc !important;
-  border-color: #c2d3e6 !important;
-  color: #0f172a !important;
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16) !important;
+  background-color: #31486b !important;
+  border-color: #4a658e !important;
+  color: #f8fafc !important;
 }
 
-/* Kenarlıklar */
-html[data-theme="ocean"] :is(div, section, article, aside, table, tr, th, td):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):is(
+/* Saf Beyaz / Açık Zemin Sızıntılarını Kapat (Akıllı Tahta PDF ve Reader Light/Sepia Hariç) */
+html[data-theme="ocean"] :is(div, section, article, aside, table, thead, tbody):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):is(
+  .bg-white:not([class*="dark:bg-"]),
+  .bg-slate-50:not([class*="dark:bg-"]),
+  .bg-slate-100:not([class*="dark:bg-"])
+) {
+  background-color: #31486b !important;
+  border-color: #4a658e !important;
+  color: #f8fafc !important;
+}
+
+/* Kenarlıklar (#4A658E) */
+html[data-theme="ocean"] :is(div, section, article, aside, header, footer, table, tr, th, td, button, a, span):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):is(
   .border-slate-800,
   [class*="border-slate-800/"],
   .border-slate-700,
   [class*="border-slate-700/"]
 ) {
-  border-color: #c2d3e6 !important;
+  border-color: #4a658e !important;
 }
 
-/* Input / Select / Textarea (#E8F0F8 + #B8CBE0 + #0F172A) */
+/* Input / Select / Textarea (#1F2F47 + #455F85 + focus #6366F1) */
 html[data-theme="ocean"] select:not([data-document-stage="true"] *),
 html[data-theme="ocean"] input:not([type="checkbox"]):not([type="radio"]):not([data-document-stage="true"] *),
 html[data-theme="ocean"] textarea:not([data-document-stage="true"] *) {
-  background-color: #e8f0f8 !important;
-  border-color: #b8cbe0 !important;
-  color: #0f172a !important;
+  background-color: #1f2f47 !important;
+  border-color: #455f85 !important;
+  color: #f8fafc !important;
 }
 
 html[data-theme="ocean"] input::placeholder,
 html[data-theme="ocean"] textarea::placeholder {
-  color: #475569 !important;
+  color: #b6c7df !important;
 }
 
 html[data-theme="ocean"] select:not([data-document-stage="true"] *) option {
-  background-color: #f4f8fc !important;
-  color: #0f172a !important;
+  background-color: #24344d !important;
+  color: #f8fafc !important;
 }
 
 html[data-theme="ocean"] input:focus,
 html[data-theme="ocean"] select:focus,
 html[data-theme="ocean"] textarea:focus {
-  border-color: #4f46e5 !important;
+  border-color: #6366f1 !important;
 }
 
-/* Yüksek Kontrastlı Metin Renkleri (Koyu/renkli butonlar, dark reader ve document stage hariç) */
-html[data-theme="ocean"] body :not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-6"]):not(button[class*="bg-indigo-6"] *):not(button[class*="bg-emerald-6"]):not(button[class*="bg-emerald-6"] *):not(button[class*="bg-rose-6"]):not(button[class*="bg-rose-6"] *):not(button[class*="bg-purple-6"]):not(button[class*="bg-purple-6"] *):not(button[class*="bg-violet-6"]):not(button[class*="bg-violet-6"] *):not(button[class*="from-"]):not(button[class*="from-"] *):not(a[class*="bg-indigo-6"]):not(a[class*="bg-indigo-6"] *):not(a[class*="bg-emerald-6"]):not(a[class*="bg-emerald-6"] *):not(a[class*="bg-rose-6"]):not(a[class*="bg-rose-6"] *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-purple-6"]):not([class*="bg-violet-6"]):is(
-  .text-white,
-  .text-slate-100,
-  .text-slate-200
-) {
-  color: #0f172a !important;
+/* Metin Kontrastı (#F8FAFC / #E2E8F0 / #B6C7DF) */
+html[data-theme="ocean"] body :not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):is(.text-slate-900:not([class*="dark:text-"]), .text-slate-800:not([class*="dark:text-"])) {
+  color: #f8fafc !important;
 }
 
-html[data-theme="ocean"] body :not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-6"]):not(button[class*="bg-indigo-6"] *):not(button[class*="bg-emerald-6"]):not(button[class*="bg-emerald-6"] *):not(button[class*="bg-rose-6"]):not(button[class*="bg-rose-6"] *):not(button[class*="bg-purple-6"]):not(button[class*="bg-purple-6"] *):not(button[class*="bg-violet-6"]):not(button[class*="bg-violet-6"] *):not(button[class*="from-"]):not(button[class*="from-"] *):not(a[class*="bg-indigo-6"]):not(a[class*="bg-indigo-6"] *):not(a[class*="bg-emerald-6"]):not(a[class*="bg-emerald-6"] *):is(
-  .text-slate-300,
-  .text-slate-400
-) {
-  color: #334155 !important;
+html[data-theme="ocean"] body :not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):is(.text-slate-700:not([class*="dark:text-"]), .text-slate-600:not([class*="dark:text-"])) {
+  color: #e2e8f0 !important;
 }
 
-html[data-theme="ocean"] body :not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):is(.text-slate-500) {
-  color: #475569 !important;
-}
-
-/* Aktif birincil / ikincil butonlarda beyaz yazı güvencesi */
-html[data-theme="ocean"] :is(button, a):is(
-  [class*="bg-indigo-600"],
-  [class*="bg-emerald-600"],
-  [class*="bg-rose-600"],
-  [class*="bg-violet-600"],
-  [class*="bg-purple-600"]
-):not([class*="from-amber-"]) {
-  color: #ffffff !important;
+html[data-theme="ocean"] .text-slate-400,
+html[data-theme="ocean"] .text-slate-500 {
+  color: #b6c7df;
 }
 
 @keyframes damageFloat {

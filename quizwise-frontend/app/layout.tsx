@@ -83,7 +83,7 @@ export default function RootLayout({
                   var savedTheme = localStorage.getItem('vocaship_app_theme') || localStorage.getItem('vocaship_reader_theme') || 'dark';
                   if (savedTheme !== 'light' && savedTheme !== 'dark' && savedTheme !== 'ocean') savedTheme = 'dark';
                   document.documentElement.setAttribute('data-theme', savedTheme);
-                  document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+                  document.documentElement.classList.toggle('dark', savedTheme === 'dark' || savedTheme === 'ocean');
                 } catch (e) {}
               })();
             `,
