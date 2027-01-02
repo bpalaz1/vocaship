@@ -647,11 +647,33 @@ export default function GamesPage() {
       }`}
     >
       {/* ========================================================================= */}
+      {/* STANDART SAYFA ÜST BAŞLIK ŞERİDİ (WORD POOL & READING ROOM İLE UYUMLU)    */}
+      {/* ========================================================================= */}
+      <div className="max-w-7xl mx-auto w-full px-4 pt-3 lg:pt-3.5 shrink-0">
+        <div
+          data-theme-preserve="dark"
+          className="w-full mb-1 bg-[#0B1222] dark:bg-slate-900 border border-slate-800/80 rounded-2xl px-4 py-3 sm:px-6 sm:py-3.5 text-white shadow-xl flex items-center justify-between gap-3"
+        >
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white whitespace-nowrap flex items-center gap-2.5 min-w-0">
+            <span className="text-xl sm:text-2xl leading-none shrink-0">🎮</span>
+            <span className="truncate">{t("games_arena_title")}</span>
+          </h1>
+
+          <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/90 border border-slate-700/80 text-xs font-bold text-slate-100 whitespace-nowrap shrink-0 max-w-[260px]">
+            <FolderOpen className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+            <span className="truncate">
+              {activeDeck ? activeDeck.title : t("games_default_pool")}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
       {/* TEK EKRANA SIĞAN SPLIT-CONSOLE DÜZENİ (15.6" DİZÜSTÜ EKRANDA TAŞMA YOK)    */}
       {/* ========================================================================= */}
-      <main className="max-w-7xl mx-auto px-4 py-3 lg:py-4 flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4 items-stretch">
+      <main className="max-w-7xl mx-auto px-4 py-3 lg:py-3.5 flex-1 min-h-0 w-full grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-4 items-stretch">
         {/* ======================================================================= */}
-        {/* SOL SÜTUN - ARENA BAŞLIĞI, DESTE SEÇİCİ, SAYAÇLAR & SANDIK MAĞAZASI    */}
+        {/* SOL SÜTUN - DESTE SEÇİCİ, SAYAÇLAR & SANDIK MAĞAZASI                    */}
         {/* ======================================================================= */}
         <aside
           className={`w-full lg:w-[300px] h-full min-h-0 flex-shrink-0 border rounded-3xl p-3.5 flex flex-col justify-between gap-2.5 backdrop-blur-md transition-colors ${
@@ -661,13 +683,8 @@ export default function GamesPage() {
           }`}
         >
           <div className="space-y-3">
-            {/* 1. Taşınan Başlık & Tam Genişlik Deste Seçici Bloğu */}
-            <div className={`space-y-2 pb-3 border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
-              <h1 className={`text-base font-black flex items-center gap-2 tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
-                <span className="text-lg">🎮</span>
-                <span>{t("games_arena_title")}</span>
-              </h1>
-
+            {/* 1. Tam Genişlik Deste Seçici Bloğu */}
+            <div className={`pb-3 border-b ${isDark ? "border-slate-800" : "border-slate-200"}`}>
               <button
                 type="button"
                 onClick={() => setIsDeckPickerOpen(true)}
