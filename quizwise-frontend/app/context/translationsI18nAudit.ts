@@ -4884,6 +4884,15 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Impossibile salvare il club. Controlla i dati e riprova.",
     ru: "Не удалось сохранить клуб. Проверьте данные и попробуйте снова.",
   },
+  events_btn_create_short: {
+    tr: "Oluştur",
+    en: "Create",
+    de: "Erstellen",
+    es: "Crear",
+    fr: "Créer",
+    it: "Crea",
+    ru: "Создать",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

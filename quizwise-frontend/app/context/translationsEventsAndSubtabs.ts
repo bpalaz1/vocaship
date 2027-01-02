@@ -47,7 +47,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     cls_delete_err: "Sınıf silinemedi",
 
     // Kulüpler & Etkinlikler (/events) Ana Anahtarlar
-    events_page_title: "Küresel Dil Kulüpleri",
+    events_page_title: "Küresel Kulüpler",
     events_btn_create: "+ Yeni Kulüp Aç",
     events_filter_all: "Tümü",
     events_type_speaking: "Konuşma Kulübü",
@@ -615,7 +615,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     cls_delete_err: "Failed to delete class",
 
     // Events Page Main Keys
-    events_page_title: "Global Language Clubs",
+    events_page_title: "Global Clubs",
     events_btn_create: "+ Create Club",
     events_filter_all: "All",
     events_type_speaking: "Speaking Club",
@@ -1183,7 +1183,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     cls_delete_err: "Klasse konnte nicht gelöscht werden",
 
     // Globale Sprachclubs (/events)
-    events_page_title: "Globale Sprachclubs",
+    events_page_title: "Globale Clubs",
     events_btn_create: "+ Club erstellen",
     events_filter_all: "Alle",
     events_type_speaking: "Sprechclub",
@@ -1751,7 +1751,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     cls_delete_err: "No se pudo eliminar la clase",
 
     // Clubes Globales (/events)
-    events_page_title: "Clubes Globales de Idiomas",
+    events_page_title: "Clubes Globales",
     events_btn_create: "+ Crear Club",
     events_filter_all: "Todos",
     events_type_speaking: "Club de Conversación",
@@ -2319,7 +2319,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     cls_delete_err: "Impossible de supprimer la classe",
 
     // Clubs Linguistiques Mondiaux (/events)
-    events_page_title: "Clubs Linguistiques Mondiaux",
+    events_page_title: "Clubs Mondiaux",
     events_btn_create: "+ Créer un Club",
     events_filter_all: "Tous",
     events_type_speaking: "Club de Conversation",
@@ -2887,7 +2887,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     cls_delete_err: "Impossibile eliminare la classe",
 
     // Club Linguistici Globali (/events)
-    events_page_title: "Club Linguistici Globali",
+    events_page_title: "Club Globali",
     events_btn_create: "+ Crea Club",
     events_filter_all: "Tutti",
     events_type_speaking: "Club di Conversazione",
@@ -3455,7 +3455,7 @@ export const EVENTS_SUBTABS_TRANSLATIONS: Record<
     cls_delete_err: "Не удалось удалить класс",
 
     // Глобальные языковые клубы (/events)
-    events_page_title: "Глобальные языковые клубы",
+    events_page_title: "Глобальные клубы",
     events_btn_create: "+ Создать клуб",
     events_filter_all: "Все",
     events_type_speaking: "Разговорный клуб",

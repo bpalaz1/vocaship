@@ -1201,16 +1201,12 @@ export default function EventsDiscoverPage() {
     >
       <div className="max-w-[1440px] mx-auto space-y-3">
         {/* =================================================================== */}
-        {/* SATIR 1: TEK SATIRLIK BAŞLIK + ANA SEKMELER + YENİLE / KULÜP AÇ     */}
+        {/* SATIR 1-2: MOBİLDE KOMPAKT 2 SATIR • MASAÜSTÜNDE TEK SATIR          */}
         {/* =================================================================== */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 py-1">
-          {/* Sol: İkon + Başlık + Saat Dilimi Rozeti */}
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <h1
-              className={`text-lg sm:text-xl font-black tracking-tight flex items-center gap-2 whitespace-nowrap ${
-                isDark ? "text-white" : "text-slate-900"
-              }`}
-            >
+        <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between py-1">
+          {/* Mobil Satır 1: Başlık + Saat Dilimi Alt Metni | Sağda Kompakt + Oluştur */}
+          <div className="flex items-center justify-between gap-2 w-full md:w-auto min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <span
                 className={`w-8 h-8 rounded-xl border flex items-center justify-center text-base shadow-inner shrink-0 ${
                   isDark
@@ -1220,123 +1216,176 @@ export default function EventsDiscoverPage() {
               >
                 🌍
               </span>
-              <span>{t("events_page_title", "Küresel Dil Kulüpleri")}</span>
-            </h1>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h1
+                    className={`text-lg sm:text-xl font-black tracking-tight whitespace-nowrap truncate ${
+                      isDark ? "text-white" : "text-slate-900"
+                    }`}
+                  >
+                    {t("events_page_title", "Küresel Kulüpler")}
+                  </h1>
 
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono font-semibold whitespace-nowrap ${
+                  <span
+                    className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono font-semibold whitespace-nowrap shrink-0 ${
+                      isDark
+                        ? "bg-slate-900 border-slate-800 text-slate-300"
+                        : "bg-[#f8fafc] border-slate-300 text-slate-700 shadow-xs"
+                    }`}
+                  >
+                    <Clock className={`w-3 h-3 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                    <span>{userTimeZone}</span>
+                  </span>
+
+                  {user && tier === "free" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (monthlyClubsRemaining <= 0) {
+                          openProUpgradeModal(
+                            t(
+                              "events_monthly_quota_exhausted_msg",
+                              "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
+                            )
+                          );
+                        }
+                      }}
+                      title={t(
+                        "events_monthly_quota_tooltip",
+                        "Ücretsiz planda ayda 1 ücretsiz kulübe katılabilirsiniz. PRO ile sınırsızdır."
+                      )}
+                      className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
+                        monthlyClubsRemaining > 0
+                          ? isDark
+                            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                            : "bg-emerald-100 border-emerald-300 text-emerald-800"
+                          : isDark
+                          ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300 cursor-pointer"
+                          : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900 cursor-pointer"
+                      }`}
+                    >
+                      <span>
+                        🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Mobil Saat Dilimi Alt Metni */}
+                <p className="md:hidden text-[11px] font-mono text-slate-500 leading-tight truncate flex items-center gap-1.5">
+                  <span>{userTimeZone}</span>
+                  {user && tier === "free" && (
+                    <span className="font-sans font-bold text-emerald-600 dark:text-emerald-400">
+                      • 🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Mobil Kompakt + Create Butonu */}
+            <button
+              type="button"
+              onClick={handleOpenCreateClub}
+              className="md:hidden px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-md shadow-indigo-600/25 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>{t("events_btn_create_short", "Oluştur")}</span>
+            </button>
+          </div>
+
+          {/* Mobil Satır 2: [ Kulüpler | Takvim & Arşiv ] (flex-1) + Yenile (↻) */}
+          <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+            <div
+              className={`grid grid-cols-2 flex-1 md:flex-none md:inline-flex items-center p-0.5 rounded-xl border text-xs font-bold ${
                 isDark
-                  ? "bg-slate-900 border-slate-800 text-slate-300"
-                  : "bg-[#f8fafc] border-slate-300 text-slate-700 shadow-xs"
+                  ? "bg-slate-900/90 border-slate-800"
+                  : "bg-[#f8fafc] border-slate-300 shadow-xs"
               }`}
             >
-              <Clock className={`w-3 h-3 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
-              <span>{userTimeZone}</span>
-            </span>
-
-            {user && tier === "free" && (
               <button
                 type="button"
                 onClick={() => {
-                  if (monthlyClubsRemaining <= 0) {
-                    openProUpgradeModal(
-                      t(
-                        "events_monthly_quota_exhausted_msg",
-                        "Bu ayki ücretsiz kulüp hakkınızı (1/1) kullandınız. Sınırsız kulüp katılımı için PRO'ya geçin."
-                      )
-                    );
-                  }
+                  setActiveTab("clubs");
+                  void loadClubsData();
                 }}
-                title={t(
-                  "events_monthly_quota_tooltip",
-                  "Ücretsiz planda ayda 1 ücretsiz kulübe katılabilirsiniz. PRO ile sınırsızdır."
-                )}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold transition whitespace-nowrap ${
-                  monthlyClubsRemaining > 0
-                    ? isDark
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-                      : "bg-emerald-100 border-emerald-300 text-emerald-800"
-                    : isDark
-                    ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-300 cursor-pointer"
-                    : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900 cursor-pointer"
-                }`}
-              >
-                <span>
-                  🎟️ {monthlyClubsRemaining}/{monthlyClubsLimit}
-                </span>
-              </button>
-            )}
-          </div>
-
-          {/* Orta: [ Kulüpler | Takvim & Arşiv ] Ana Sekme Kapsülü */}
-          <div
-            className={`inline-flex items-center p-0.5 rounded-xl border text-xs font-bold shrink-0 ${
-              isDark
-                ? "bg-slate-900/90 border-slate-800"
-                : "bg-[#f8fafc] border-slate-300 shadow-xs"
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("clubs");
-                void loadClubsData();
-              }}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                activeTab === "clubs"
-                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                  : isDark
-                  ? "text-slate-400 hover:text-white"
-                  : "text-slate-600 hover:text-slate-950"
-              }`}
-            >
-              <span>🌍 {t("nav_clubs", "Kulüpler")}</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
+                className={`px-2.5 md:px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   activeTab === "clubs"
-                    ? "bg-white/20 text-white"
+                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
                     : isDark
-                    ? "bg-slate-800 text-slate-300"
-                    : "bg-slate-200 text-slate-700"
+                    ? "text-slate-400 hover:text-white"
+                    : "text-slate-600 hover:text-slate-950"
                 }`}
               >
-                {myEvents.length + filteredEvents.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("calendar");
-                setTimelineRefreshKey((k) => k + 1);
-              }}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                activeTab === "calendar"
-                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                  : isDark
-                  ? "text-slate-400 hover:text-white"
-                  : "text-slate-600 hover:text-slate-950"
-              }`}
-            >
-              <span>📅 {t("classroom_tab_calendar", "Takvim & Arşiv")}</span>
-              {timelineTotalCount !== null && (
+                <span>🌍 {t("nav_clubs", "Kulüpler")}</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
-                    activeTab === "calendar"
+                    activeTab === "clubs"
                       ? "bg-white/20 text-white"
                       : isDark
                       ? "bg-slate-800 text-slate-300"
                       : "bg-slate-200 text-slate-700"
                   }`}
                 >
-                  {timelineTotalCount}
+                  {myEvents.length + filteredEvents.length}
                 </span>
-              )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("calendar");
+                  setTimelineRefreshKey((k) => k + 1);
+                }}
+                className={`px-2.5 md:px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  activeTab === "calendar"
+                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                    : isDark
+                    ? "text-slate-400 hover:text-white"
+                    : "text-slate-600 hover:text-slate-950"
+                }`}
+              >
+                <span>📅 {t("classroom_tab_calendar", "Takvim & Arşiv")}</span>
+                {timelineTotalCount !== null && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none ${
+                      activeTab === "calendar"
+                        ? "bg-white/20 text-white"
+                        : isDark
+                        ? "bg-slate-800 text-slate-300"
+                        : "bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {timelineTotalCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {/* Mobil Yenile Butonu */}
+            <button
+              type="button"
+              onClick={() => {
+                if (activeTab === "calendar") {
+                  setTimelineRefreshKey((k) => k + 1);
+                } else {
+                  void loadClubsData();
+                }
+              }}
+              disabled={loading}
+              title={t("events_refresh_list", "Listeyi Yenile")}
+              className={`md:hidden p-2 rounded-xl border transition cursor-pointer disabled:opacity-50 shrink-0 ${
+                isDark
+                  ? "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
+                  : "bg-[#f8fafc] hover:bg-white border-slate-300 text-slate-700 hover:text-slate-900 shadow-xs"
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-indigo-500" : ""}`} />
             </button>
           </div>
 
-          {/* Sağ: Yenile + Yeni Kulüp Aç */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Masaüstü Sağ: Yenile + Yeni Kulüp Aç */}
+          <div className="hidden md:flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1410,11 +1459,11 @@ export default function EventsDiscoverPage() {
         <>
 
         {/* =================================================================== */}
-        {/* SATIR 2: KAPSAM SEKMELERİ + ARAMA ÇUBUĞU + KART/LİSTE GÖRÜNÜMÜ      */}
+        {/* SATIR 3-4: KAPSAM SEKMELERİ + ARAMA ÇUBUĞU + (MASAÜSTÜ) KART/LİSTE    */}
         {/* =================================================================== */}
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
           <div
-            className={`inline-flex items-center gap-1 p-0.5 rounded-xl border overflow-x-auto no-scrollbar max-w-full shrink-0 ${
+            className={`flex items-center w-full md:w-auto md:inline-flex gap-1 p-0.5 rounded-xl border max-w-full shrink-0 ${
               isDark
                 ? "bg-slate-900/90 border-slate-800"
                 : "bg-[#f8fafc] border-slate-300 shadow-xs"
@@ -1423,7 +1472,7 @@ export default function EventsDiscoverPage() {
             <button
               type="button"
               onClick={() => handleSetClubScope("discover")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              className={`flex-auto md:flex-none px-2 md:px-3 py-1.5 rounded-lg text-[11px] md:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 clubScope === "discover"
                   ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
                   : isDark
@@ -1431,13 +1480,14 @@ export default function EventsDiscoverPage() {
                   : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
               }`}
             >
-              <span>✨ {t("events_tab_discover", "Keşfet")}</span>
+              <span className="hidden sm:inline">✨</span>
+              <span>{t("events_tab_discover", "Keşfet")}</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSetClubScope("favorites")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              className={`flex-auto md:flex-none px-2 md:px-3 py-1.5 rounded-lg text-[11px] md:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 clubScope === "favorites"
                   ? "bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/30"
                   : isDark
@@ -1445,15 +1495,16 @@ export default function EventsDiscoverPage() {
                   : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
               }`}
             >
+              <span className="hidden sm:inline">⭐</span>
               <span>
-                ⭐ {t("events_tab_favorites", "Favorilerim")} ({favoriteActiveEvents.length})
+                {t("events_tab_favorites", "Favorilerim")} ({favoriteActiveEvents.length})
               </span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSetClubScope("managed")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              className={`flex-auto md:flex-none px-2 md:px-3 py-1.5 rounded-lg text-[11px] md:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 clubScope === "managed"
                   ? "bg-violet-600 text-white shadow-sm shadow-violet-600/30"
                   : isDark
@@ -1461,15 +1512,16 @@ export default function EventsDiscoverPage() {
                   : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
               }`}
             >
+              <span className="hidden sm:inline">👑</span>
               <span>
-                👑 {t("events_tab_managed", "Yönettiğim")} ({managedHostEvents.length}/{maxManagedQuota})
+                {t("events_tab_managed", "Yönettiğim")} ({managedHostEvents.length}/{maxManagedQuota})
               </span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSetClubScope("past")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              className={`flex-auto md:flex-none px-2 md:px-3 py-1.5 rounded-lg text-[11px] md:text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer whitespace-nowrap ${
                 clubScope === "past"
                   ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30"
                   : isDark
@@ -1477,7 +1529,8 @@ export default function EventsDiscoverPage() {
                   : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
               }`}
             >
-              <span>🕒 {t("events_tab_past", "Geçmiş")}</span>
+              <span className="hidden sm:inline">🕒</span>
+              <span>{t("events_tab_past", "Geçmiş")}</span>
             </button>
           </div>
 
@@ -1540,7 +1593,7 @@ export default function EventsDiscoverPage() {
           {(clubScope === "discover" ||
             (clubScope === "favorites" && favoriteActiveEvents.length > 0)) && (
             <div
-              className={`inline-flex items-center rounded-xl border p-0.5 shrink-0 self-end lg:self-auto ml-auto lg:ml-0 ${
+              className={`hidden md:inline-flex items-center rounded-xl border p-0.5 shrink-0 self-end lg:self-auto ml-auto lg:ml-0 ${
                 isDark
                   ? "bg-slate-950/80 border-slate-800"
                   : "bg-slate-100 border-slate-300"
@@ -2419,16 +2472,16 @@ export default function EventsDiscoverPage() {
             {/* BÖLÜM 2: 📋 TÜM AKTİF KULÜPLER */}
             <section className="space-y-3.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <h2
-                    className={`text-base sm:text-lg font-black tracking-tight ${
+                    className={`text-base sm:text-lg font-black tracking-tight truncate ${
                       isDark ? "text-white" : "text-slate-900"
                     }`}
                   >
                     📋 {t("events_all_active_title", "Tüm Aktif Kulüpler")}
                   </h2>
                   <span
-                    className={`px-2 py-0.5 rounded-full border text-[11px] font-mono font-bold ${
+                    className={`px-2 py-0.5 rounded-full border text-[11px] font-mono font-bold shrink-0 ${
                       isDark
                         ? "bg-slate-800 border-slate-700 text-slate-300"
                         : "bg-white border-slate-300 text-slate-700"
@@ -2438,22 +2491,68 @@ export default function EventsDiscoverPage() {
                   </span>
                 </div>
 
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className={`text-xs font-bold transition cursor-pointer ${
-                      isDark ? "text-indigo-400 hover:text-indigo-300" : "text-indigo-700 hover:text-indigo-900"
+                <div className="flex items-center gap-2 shrink-0">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className={`text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                        isDark ? "text-indigo-400 hover:text-indigo-300" : "text-indigo-700 hover:text-indigo-900"
+                      }`}
+                    >
+                      {t("events_clear_filters", "Filtreleri Temizle")}
+                    </button>
+                  )}
+
+                  {/* Mobilde Grid | List anahtarı ayrı satır kaplamasın */}
+                  <div
+                    className={`inline-flex md:hidden items-center rounded-xl border p-0.5 shrink-0 ${
+                      isDark
+                        ? "bg-slate-950/80 border-slate-800"
+                        : "bg-slate-100 border-slate-300"
                     }`}
                   >
-                    {t("events_clear_filters", "Filtreleri Temizle")}
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      onClick={() => handleSetViewMode("grid")}
+                      aria-pressed={viewMode === "grid"}
+                      aria-label={t("events_view_grid", "Kartlar")}
+                      className={`p-1.5 rounded-lg text-[11px] font-bold inline-flex items-center transition cursor-pointer ${
+                        viewMode === "grid"
+                          ? isDark
+                            ? "bg-indigo-600 text-white shadow-xs"
+                            : "bg-white text-indigo-700 shadow-xs"
+                          : isDark
+                          ? "text-slate-400 hover:text-slate-200"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetViewMode("list")}
+                      aria-pressed={viewMode === "list"}
+                      aria-label={t("events_view_list", "Liste")}
+                      className={`p-1.5 rounded-lg text-[11px] font-bold inline-flex items-center transition cursor-pointer ${
+                        viewMode === "list"
+                          ? isDark
+                            ? "bg-indigo-600 text-white shadow-xs"
+                            : "bg-white text-indigo-700 shadow-xs"
+                          : isDark
+                          ? "text-slate-400 hover:text-slate-200"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {filteredEvents.length === 0 ? (
                 <div
-                  className={`py-14 px-6 rounded-3xl border text-center space-y-4 ${
+                  className={`py-8 px-4 md:py-12 md:px-6 rounded-3xl border text-center space-y-3.5 md:space-y-4 ${
                     isDark
                       ? "bg-slate-900/90 border-slate-800 shadow-xl"
                       : "bg-[#f8fafc] border-slate-300 shadow-sm"
