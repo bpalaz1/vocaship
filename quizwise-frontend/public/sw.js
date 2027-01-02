@@ -1,5 +1,20 @@
-const CACHE_NAME = "vocaship-pwa-v1";
-const STATIC_ASSETS = ["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/favicon.svg"];
+const CACHE_NAME = "vocaship-pwa-v2";
+const STATIC_ASSETS = [
+  "/manifest.json",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
+  "/favicon.svg",
+];
+
+const BYPASS_PREFIXES = [
+  "/api/",
+  "/decks/",
+  "/folders/",
+  "/avatar/",
+  "/tts/",
+  "/_next/webpack",
+];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -32,10 +47,13 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/webpack")) return;
+  if (BYPASS_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return;
 
-  // Network-first stratejisi: canlı ders ve güncel veriler asla bayat önbelleğe takılmaz
+  // Network-first: API çağrıları asla önbelleğe alınmaz, sadece kurulum kriteri karşılanır
   event.respondWith(
-    fetch(req).catch(() => caches.match(req))
+    fetch(req).catch(async () => {
+      const cached = await caches.match(req);
+      return cached || Response.error();
+    })
   );
 });
