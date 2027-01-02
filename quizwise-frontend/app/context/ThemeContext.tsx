@@ -14,9 +14,9 @@ interface ThemeContextType {
 }
 
 const ThemeContext = createContext<ThemeContextType>({
-  theme: "dark",
-  isDark: true,
-  isOcean: false,
+  theme: "ocean",
+  isDark: false,
+  isOcean: true,
   setAppTheme: () => {},
   setTheme: () => {},
   toggleTheme: () => {},
@@ -26,10 +26,11 @@ export const useAppTheme = () => useContext(ThemeContext);
 export const useTheme = useAppTheme;
 
 function normalizeTheme(raw: unknown): Theme {
-  const val = String(raw || "dark").trim().toLowerCase();
+  const val = String(raw || "ocean").trim().toLowerCase();
   if (val === "light") return "light";
+  if (val === "dark") return "dark";
   if (val === "ocean") return "ocean";
-  return "dark";
+  return "ocean";
 }
 
 function applyThemeToDocument(resolved: Theme) {
@@ -49,7 +50,7 @@ function applyThemeToDocument(resolved: Theme) {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("dark");
+  const [theme, setThemeState] = useState<Theme>("ocean");
 
   const setAppTheme = useCallback((newTheme: Theme) => {
     const resolved = normalizeTheme(newTheme);
@@ -76,7 +77,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         const stored =
           localStorage.getItem("vocaship_app_theme") ||
           localStorage.getItem("vocaship_reader_theme") ||
-          "dark";
+          "ocean";
         const resolved = normalizeTheme(stored);
         setThemeState(resolved);
         applyThemeToDocument(resolved);

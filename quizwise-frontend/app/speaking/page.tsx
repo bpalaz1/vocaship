@@ -138,13 +138,13 @@ function buildContextualHints(
   if (storyTitle) {
     return turnCount % 2 === 0
       ? [
-          `In "${storyTitle}", I think the turning point was...`,
-          "If I were in that situation, I would probably...",
-        ]
+        `In "${storyTitle}", I think the turning point was...`,
+        "If I were in that situation, I would probably...",
+      ]
       : [
-          `What surprised me most in "${storyTitle}" was...`,
-          "I agree with the character's choice because...",
-        ];
+        `What surprised me most in "${storyTitle}" was...`,
+        "I agree with the character's choice because...",
+      ];
   }
   if (/(weather|sunny|rain|temperature)/.test(lower)) {
     return [
@@ -261,7 +261,7 @@ function pickSupportedRecorderMime(): string {
   for (const mime of candidates) {
     try {
       if (MediaRecorder.isTypeSupported(mime)) return mime;
-    } catch {}
+    } catch { }
   }
   return "";
 }
@@ -397,9 +397,9 @@ async function fetchRealTurkishMeaning(
       const data = await enrichRes.json();
       const candidate = String(
         data?.translation ||
-          data?.turkish_meaning ||
-          data?.meanings?.[0]?.translation ||
-          ""
+        data?.turkish_meaning ||
+        data?.meanings?.[0]?.translation ||
+        ""
       ).trim();
       if (
         candidate &&
@@ -409,7 +409,7 @@ async function fetchRealTurkishMeaning(
         return candidate;
       }
     }
-  } catch {}
+  } catch { }
 
   // 2. Ücretsiz fallback: MyMemory Translate API (yalnızca target != native)
   if (activeNativeLang !== "en") {
@@ -429,7 +429,7 @@ async function fetchRealTurkishMeaning(
           return translated;
         }
       }
-    } catch {}
+    } catch { }
   }
 
   return null;
@@ -485,7 +485,7 @@ function SpeakingContent() {
         if (resolved) {
           setActiveVoiceId(resolved);
         }
-      } catch {}
+      } catch { }
     }
 
     const syncVoice = () => {
@@ -522,12 +522,12 @@ function SpeakingContent() {
 
   const isPro = Boolean(
     user &&
-      (user.isPro ||
-        user.planTier === "pro" ||
-        user.role === "admin" ||
-        userProfile?.is_pro ||
-        userProfile?.planTier === "pro" ||
-        userProfile?.plan_tier === "pro")
+    (user.isPro ||
+      user.planTier === "pro" ||
+      user.role === "admin" ||
+      userProfile?.is_pro ||
+      userProfile?.planTier === "pro" ||
+      userProfile?.plan_tier === "pro")
   );
   const [dailySpeakingUsed, setDailySpeakingUsed] = useState<number>(0);
   const [isProCheckoutOpen, setIsProCheckoutOpen] = useState<boolean>(false);
@@ -565,7 +565,7 @@ function SpeakingContent() {
           if (rawProfile) {
             localProfile = JSON.parse(rawProfile);
           }
-        } catch {}
+        } catch { }
       }
       setSyncedProfile({
         displayName:
@@ -593,7 +593,7 @@ function SpeakingContent() {
       try {
         const directStored = normalizeCefrLevel(localStorage.getItem("vocaship_target_level"));
         if (directStored) return directStored;
-      } catch {}
+      } catch { }
     }
     return (
       normalizeCefrLevel(userProfile?.target_level) ||
@@ -629,7 +629,7 @@ function SpeakingContent() {
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem("vocaship_speaking_view_mode", mode);
-      } catch {}
+      } catch { }
     }
   }, []);
   useEffect(() => {
@@ -639,7 +639,7 @@ function SpeakingContent() {
       if (saved === "flow" || saved === "text" || saved === "focus") {
         setViewModeState(saved);
       }
-    } catch {}
+    } catch { }
   }, []);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
@@ -737,7 +737,7 @@ function SpeakingContent() {
         if (Array.isArray(foldersJson)) {
           setUserFolders(foldersJson);
         }
-      } catch {}
+      } catch { }
     }
 
     if (decksRes && decksRes.ok) {
@@ -752,7 +752,7 @@ function SpeakingContent() {
             return decksJson.length > 0 ? decksJson[0].id : "__new__";
           });
         }
-      } catch {}
+      } catch { }
     }
   }, [getBearerToken, user?.id]);
 
@@ -795,7 +795,7 @@ function SpeakingContent() {
       } else {
         await document.exitFullscreen();
       }
-    } catch {}
+    } catch { }
   };
 
   const loadSavedArchives = useCallback(() => {
@@ -931,13 +931,13 @@ function SpeakingContent() {
   const hybridVadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hybridAnalyserRef = useRef<AnalyserNode | null>(null);
   const hybridAbortRef = useRef<AbortController | null>(null);
-  const hybridStartRecordingRef = useRef<() => void>(() => {});
-  const hybridSpeakRef = useRef<(text: string) => void>(() => {});
+  const hybridStartRecordingRef = useRef<() => void>(() => { });
+  const hybridSpeakRef = useRef<(text: string) => void>(() => { });
   const hybridManualFlushRef = useRef<(() => void) | null>(null);
 
   // FAZ 3: Sayfa Açılışında Render Sunucusunu Arka Planda Uyandır (/health)
   useEffect(() => {
-    fetch(`${API_BASE}/health`, { method: "GET" }).catch(() => {});
+    fetch(`${API_BASE}/health`, { method: "GET" }).catch(() => { });
   }, []);
 
   // Okuma Odasından Gelindiğinde Hikayeye Özel Açılış Sorusu Çek
@@ -951,14 +951,13 @@ function SpeakingContent() {
     const snippetToSend = (storyContext?.snippet || storyContext?.content || "").slice(0, 800);
     const firstSentence = snippetToSend
       ? snippetToSend
-          .split(/[.!?]+/)
-          .find((s) => s.trim().length > 15)
-          ?.trim()
+        .split(/[.!?]+/)
+        .find((s) => s.trim().length > 15)
+        ?.trim()
       : "";
     const fallbackQ = firstSentence
-      ? `We just read "${activeStoryTitle}", where ${
-          firstSentence[0].toLowerCase() + firstSentence.slice(1)
-        }. What stood out to you the most in this story?`
+      ? `We just read "${activeStoryTitle}", where ${firstSentence[0].toLowerCase() + firstSentence.slice(1)
+      }. What stood out to you the most in this story?`
       : `We just finished reading "${activeStoryTitle}"! What moment or character decision caught your attention the most?`;
 
     setStoryOpeningQuestion(fallbackQ);
@@ -982,7 +981,7 @@ function SpeakingContent() {
         if (dynamicQ && !cancelled) {
           setStoryOpeningQuestion(dynamicQ);
         }
-      } catch {}
+      } catch { }
     })();
 
     return () => {
@@ -1194,7 +1193,7 @@ function SpeakingContent() {
             setTargetWordsSource("deck");
             return;
           }
-        } catch {}
+        } catch { }
       }
 
       // 2. Seçili kaynak yoksa (veya yenilemede daha geniş havuz gerekiyorsa) kullanıcının destelerini tara
@@ -1349,8 +1348,8 @@ function SpeakingContent() {
     () =>
       selectedTargetWord
         ? targetWordsItems.find(
-            (i) => i.word.toLowerCase() === selectedTargetWord.toLowerCase()
-          ) || null
+          (i) => i.word.toLowerCase() === selectedTargetWord.toLowerCase()
+        ) || null
         : null,
     [selectedTargetWord, targetWordsItems]
   );
@@ -1415,7 +1414,7 @@ function SpeakingContent() {
         src.onended = null;
         src.stop();
         src.disconnect();
-      } catch {}
+      } catch { }
     });
     activeAudioSourcesRef.current.clear();
     nextPlayTimeRef.current = 0;
@@ -1427,7 +1426,7 @@ function SpeakingContent() {
     const ctx = playbackCtxRef.current;
     if (!ctx || ctx.state === "closed") return;
     if (ctx.state === "suspended") {
-      ctx.resume().catch(() => {});
+      ctx.resume().catch(() => { });
     }
 
     try {
@@ -1488,7 +1487,7 @@ function SpeakingContent() {
     if (hybridAbortRef.current) {
       try {
         hybridAbortRef.current.abort();
-      } catch {}
+      } catch { }
       hybridAbortRef.current = null;
     }
 
@@ -1499,7 +1498,7 @@ function SpeakingContent() {
         if (hybridRecorderRef.current.state !== "inactive") {
           hybridRecorderRef.current.stop();
         }
-      } catch {}
+      } catch { }
       hybridRecorderRef.current = null;
     }
     hybridManualFlushRef.current = null;
@@ -1511,14 +1510,14 @@ function SpeakingContent() {
         hybridAudioRef.current.onplay = null;
         hybridAudioRef.current.pause();
         hybridAudioRef.current.src = "";
-      } catch {}
+      } catch { }
       hybridAudioRef.current = null;
     }
 
     if (hybridAnalyserRef.current) {
       try {
         hybridAnalyserRef.current.disconnect();
-      } catch {}
+      } catch { }
       hybridAnalyserRef.current = null;
     }
 
@@ -1534,7 +1533,7 @@ function SpeakingContent() {
         ) {
           wsRef.current.close();
         }
-      } catch {}
+      } catch { }
       wsRef.current = null;
     }
 
@@ -1542,7 +1541,7 @@ function SpeakingContent() {
       try {
         workletNodeRef.current.port.onmessage = null;
         workletNodeRef.current.disconnect();
-      } catch {}
+      } catch { }
       workletNodeRef.current = null;
     }
 
@@ -1550,35 +1549,35 @@ function SpeakingContent() {
       try {
         scriptProcessorRef.current.onaudioprocess = null;
         scriptProcessorRef.current.disconnect();
-      } catch {}
+      } catch { }
       scriptProcessorRef.current = null;
     }
 
     if (micSourceRef.current) {
       try {
         micSourceRef.current.disconnect();
-      } catch {}
+      } catch { }
       micSourceRef.current = null;
     }
 
     if (silentGainRef.current) {
       try {
         silentGainRef.current.disconnect();
-      } catch {}
+      } catch { }
       silentGainRef.current = null;
     }
 
     if (workletBlobUrlRef.current) {
       try {
         URL.revokeObjectURL(workletBlobUrlRef.current);
-      } catch {}
+      } catch { }
       workletBlobUrlRef.current = null;
     }
 
     if (mediaStreamRef.current) {
       try {
         mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      } catch {}
+      } catch { }
       mediaStreamRef.current = null;
     }
 
@@ -1587,7 +1586,7 @@ function SpeakingContent() {
         if (captureCtxRef.current.state !== "closed") {
           void captureCtxRef.current.close();
         }
-      } catch {}
+      } catch { }
       captureCtxRef.current = null;
     }
 
@@ -1596,7 +1595,7 @@ function SpeakingContent() {
         if (playbackCtxRef.current.state !== "closed") {
           void playbackCtxRef.current.close();
         }
-      } catch {}
+      } catch { }
       playbackCtxRef.current = null;
     }
 
@@ -1615,7 +1614,7 @@ function SpeakingContent() {
         try {
           previewAudioRef.current.pause();
           previewAudioRef.current.src = "";
-        } catch {}
+        } catch { }
       }
     };
     window.addEventListener("beforeunload", handleUnload);
@@ -1628,7 +1627,7 @@ function SpeakingContent() {
   }, [cleanupLiveSession]);
 
   // Oturum Süresi Sayacı (Ücretsiz üyeler için maks. 3 dakika = 180 sn)
-  const endChatRef = useRef<() => Promise<void>>(async () => {});
+  const endChatRef = useRef<() => Promise<void>>(async () => { });
 
   useEffect(() => {
     if (sessionState !== "active") return;
@@ -1665,7 +1664,7 @@ function SpeakingContent() {
       if (hybridAbortRef.current) {
         try {
           hybridAbortRef.current.abort();
-        } catch {}
+        } catch { }
         hybridAbortRef.current = null;
       }
       if (hybridAudioRef.current) {
@@ -1674,7 +1673,7 @@ function SpeakingContent() {
           hybridAudioRef.current.onerror = null;
           hybridAudioRef.current.pause();
           hybridAudioRef.current.src = "";
-        } catch {}
+        } catch { }
         hybridAudioRef.current = null;
       }
       isAiSpeakingRef.current = false;
@@ -1713,7 +1712,7 @@ function SpeakingContent() {
           text: "Could you please repeat your last sentence slowly and clearly?",
         })
       );
-    } catch {}
+    } catch { }
   }, [stopAiPlayback, aiMessage, openingGreeting]);
 
   // ---------------------------------------------------------------------------
@@ -1815,7 +1814,7 @@ function SpeakingContent() {
         const today = new Date().toISOString().slice(0, 10);
         try {
           localStorage.setItem(`vocaship_speaking_daily_${today}`, String(nextCount));
-        } catch {}
+        } catch { }
       }
     }
 
@@ -1874,21 +1873,21 @@ function SpeakingContent() {
           wsRef.current.onerror = null;
           wsRef.current.onclose = null;
           wsRef.current.close();
-        } catch {}
+        } catch { }
         wsRef.current = null;
       }
       if (workletNodeRef.current) {
         try {
           workletNodeRef.current.port.onmessage = null;
           workletNodeRef.current.disconnect();
-        } catch {}
+        } catch { }
         workletNodeRef.current = null;
       }
       if (scriptProcessorRef.current) {
         try {
           scriptProcessorRef.current.onaudioprocess = null;
           scriptProcessorRef.current.disconnect();
-        } catch {}
+        } catch { }
         scriptProcessorRef.current = null;
       }
 
@@ -1910,7 +1909,7 @@ function SpeakingContent() {
         analyser.fftSize = 1024;
         srcNode.connect(analyser);
         hybridAnalyserRef.current = analyser;
-      } catch {}
+      } catch { }
 
       const stopHybridRecording = () => {
         if (hybridVadIntervalRef.current) {
@@ -1925,7 +1924,7 @@ function SpeakingContent() {
             if (hybridRecorderRef.current.state !== "inactive") {
               hybridRecorderRef.current.stop();
             }
-          } catch {}
+          } catch { }
           hybridRecorderRef.current = null;
         }
         setIsListening(false);
@@ -1944,7 +1943,7 @@ function SpeakingContent() {
         if (hybridAbortRef.current) {
           try {
             hybridAbortRef.current.abort();
-          } catch {}
+          } catch { }
         }
         if (hybridAudioRef.current) {
           try {
@@ -1952,7 +1951,7 @@ function SpeakingContent() {
             hybridAudioRef.current.onerror = null;
             hybridAudioRef.current.pause();
             hybridAudioRef.current.src = "";
-          } catch {}
+          } catch { }
           hybridAudioRef.current = null;
         }
 
@@ -2074,13 +2073,13 @@ function SpeakingContent() {
               level: activeLevel,
               story_context: activeStoryTitle
                 ? {
-                    title: activeStoryTitle,
-                    level: activeLevel,
-                    snippet: (storyContext?.snippet || storyContext?.content || "").slice(0, 600),
-                    content: (storyContext?.content || storyContext?.snippet || "").slice(0, 600),
-                    target_words: targetWordsList,
-                    target_vocabulary: targetWordsList,
-                  }
+                  title: activeStoryTitle,
+                  level: activeLevel,
+                  snippet: (storyContext?.snippet || storyContext?.content || "").slice(0, 600),
+                  content: (storyContext?.content || storyContext?.snippet || "").slice(0, 600),
+                  target_words: targetWordsList,
+                  target_vocabulary: targetWordsList,
+                }
                 : null,
               conversation_mode: activeStoryTitle ? "story_debate" : "casual",
             }),
@@ -2094,10 +2093,10 @@ function SpeakingContent() {
           const respData = await respondRes.json();
           const replyText = String(
             respData.assistant_reply ||
-              respData.reply_message ||
-              respData.reply ||
-              respData.response ||
-              ""
+            respData.reply_message ||
+            respData.reply ||
+            respData.response ||
+            ""
           ).trim();
 
           const incomingHints =
@@ -2174,7 +2173,7 @@ function SpeakingContent() {
           if (recorder.state !== "inactive") {
             try {
               recorder.stop();
-            } catch {}
+            } catch { }
           }
         };
 
@@ -2386,7 +2385,7 @@ function SpeakingContent() {
                 greeting: startGreetingPrompt,
               })
             );
-          } catch {}
+          } catch { }
           break;
         }
 
@@ -2470,7 +2469,7 @@ function SpeakingContent() {
     if (typeof window !== "undefined") {
       try {
         sessionStorage.removeItem("vocaship_active_story_context");
-      } catch {}
+      } catch { }
     }
 
     const userTurnCount = dialogueRef.current.filter((d) => d.role === "user").length;
@@ -2482,12 +2481,12 @@ function SpeakingContent() {
       sessionArchiveRef.current.length > 0
         ? sessionArchiveRef.current
         : dialogueRef.current.map((d) => ({
-            speaker: d.role === "assistant" ? ("AI" as const) : ("Sen" as const),
-            text: d.message,
-            timestamp:
-              d.timestamp ||
-              new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          }));
+          speaker: d.role === "assistant" ? ("AI" as const) : ("Sen" as const),
+          text: d.message,
+          timestamp:
+            d.timestamp ||
+            new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        }));
 
     if (typeof window !== "undefined" && turnsToSave.length > 0) {
       try {
@@ -2498,8 +2497,8 @@ function SpeakingContent() {
           id: Date.now().toString(),
           title: activeStoryTitle
             ? t("speak_story_discussion_title", "Hikaye Tartışması: {title}", {
-                title: activeStoryTitle,
-              })
+              title: activeStoryTitle,
+            })
             : `${activeVoiceName} Speaking`,
           created_at: new Date().toISOString(),
           turns: turnsToSave,
@@ -2508,15 +2507,15 @@ function SpeakingContent() {
           archiveKey,
           JSON.stringify([newEntry, ...(Array.isArray(existing) ? existing : [])])
         );
-      } catch {}
+      } catch { }
     }
 
     saveSpeakingArchiveSession({
       user_id: user?.id,
       session_title: activeStoryTitle
         ? t("speak_story_discussion_title", "Hikaye Tartışması: {title}", {
-            title: activeStoryTitle,
-          })
+          title: activeStoryTitle,
+        })
         : `${activeVoiceName} Speaking`,
       transcript: dialogueRef.current.map((d) => ({
         sender: d.role === "assistant" ? ("ai" as const) : ("user" as const),
@@ -2530,7 +2529,7 @@ function SpeakingContent() {
         overall_score: 91,
         level: activeLevel,
       },
-    }).catch(() => {});
+    }).catch(() => { });
 
     setIsGeneratingSummary(true);
     setWordsSavedStatus(null);
@@ -2592,8 +2591,8 @@ function SpeakingContent() {
           const incoming = Array.isArray(data.extracted_words)
             ? data.extracted_words
             : Array.isArray(data.vocabulary)
-            ? data.vocabulary
-            : [];
+              ? data.vocabulary
+              : [];
           rawVocabList = incoming
             .map((w: Record<string, unknown>) => ({
               word: String(w?.word || "").trim().toLowerCase(),
@@ -2618,10 +2617,10 @@ function SpeakingContent() {
         rawVocabList.length > 0
           ? rawVocabList
           : extractCandidateSessionWords(dialogueRef.current).map((c) => ({
-              word: c.word,
-              turkish_meaning: "",
-              example_sentence: c.example_sentence,
-            }));
+            word: c.word,
+            turkish_meaning: "",
+            example_sentence: c.example_sentence,
+          }));
 
       const activeUiLang = language || "tr";
       const resolvedWordsRaw = await Promise.all(
@@ -2678,12 +2677,12 @@ function SpeakingContent() {
       try {
         previewAudioRef.current.pause();
         previewAudioRef.current.src = "";
-      } catch {}
+      } catch { }
     }
     const url = buildNeuralTtsStreamUrl(API_BASE, clean, activeVoiceId);
     const audio = new Audio(url);
     previewAudioRef.current = audio;
-    audio.play().catch(() => {});
+    audio.play().catch(() => { });
   };
 
   const handleSaveSessionWords = async () => {
@@ -2740,7 +2739,7 @@ function SpeakingContent() {
           try {
             const errJson = await createRes.json();
             if (errJson?.detail) errDetail = String(errJson.detail);
-          } catch {}
+          } catch { }
           throw new Error(errDetail);
         }
         const createdDeck = await createRes.json();
@@ -2879,24 +2878,22 @@ function SpeakingContent() {
     <div
       data-avatar-state={isAiSpeaking ? "speaking" : isListening ? "listening" : "idle"}
       title={t("speak_select_mentor", "Nöral Mentor Seç")}
-      className={`relative flex items-center gap-1.5 pl-1.5 pr-2.5 py-1.5 sm:py-1 rounded-full border backdrop-blur-md transition-all duration-300 cursor-pointer shrink-0 whitespace-nowrap ${
-        isAiSpeaking
-          ? "bg-indigo-600/25 border-indigo-400/70 shadow-lg shadow-indigo-500/35 ring-2 ring-indigo-400/50 scale-[1.03]"
-          : inBanner
+      className={`relative flex items-center gap-1.5 pl-1.5 pr-2.5 py-1.5 sm:py-1 rounded-full border backdrop-blur-md transition-all duration-300 cursor-pointer shrink-0 whitespace-nowrap ${isAiSpeaking
+        ? "bg-indigo-600/25 border-indigo-400/70 shadow-lg shadow-indigo-500/35 ring-2 ring-indigo-400/50 scale-[1.03]"
+        : inBanner
           ? "bg-slate-800/85 hover:bg-slate-700 border-slate-700/80 text-slate-100"
           : isDark
-          ? "bg-slate-900/90 hover:border-indigo-400/60 border-slate-700/80"
-          : "bg-white/95 hover:border-indigo-400 border-slate-300"
-      }`}
+            ? "bg-slate-900/90 hover:border-indigo-400/60 border-slate-700/80"
+            : "bg-white/95 hover:border-indigo-400 border-slate-300"
+        }`}
     >
       <div
-        className={`relative w-6 h-6 rounded-full overflow-hidden flex items-center justify-center shrink-0 border ${
-          isAiSpeaking
-            ? "border-indigo-300 animate-pulse"
-            : inBanner || isDark
+        className={`relative w-6 h-6 rounded-full overflow-hidden flex items-center justify-center shrink-0 border ${isAiSpeaking
+          ? "border-indigo-300 animate-pulse"
+          : inBanner || isDark
             ? "border-slate-700 bg-slate-800"
             : "border-slate-300 bg-slate-100"
-        }`}
+          }`}
       >
         {activePersonaAvatar && !personaImgFailed ? (
           <img
@@ -2914,9 +2911,8 @@ function SpeakingContent() {
       </div>
 
       <span
-        className={`text-xs font-bold leading-none ${
-          inBanner || isDark ? "text-slate-100" : "text-slate-900"
-        }`}
+        className={`text-xs font-bold leading-none ${inBanner || isDark ? "text-slate-100" : "text-slate-900"
+          }`}
       >
         {activeVoiceName}
       </span>
@@ -2936,9 +2932,8 @@ function SpeakingContent() {
       )}
 
       <ChevronDown
-        className={`w-3.5 h-3.5 shrink-0 ${
-          inBanner || isDark ? "text-slate-300" : "text-slate-600"
-        }`}
+        className={`w-3.5 h-3.5 shrink-0 ${inBanner || isDark ? "text-slate-300" : "text-slate-600"
+          }`}
         aria-hidden="true"
       />
 
@@ -2968,156 +2963,150 @@ function SpeakingContent() {
   return (
     <div
       data-ocean-speaking="root"
-      className={`h-[calc(100dvh-76px)] max-h-[calc(100dvh-76px)] w-full max-w-full overflow-hidden flex flex-col relative px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-16 md:pb-4 select-none transition-colors duration-200 ${
-        isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
-      }`}
+      className={`h-[calc(100dvh-76px)] max-h-[calc(100dvh-76px)] w-full max-w-full overflow-hidden flex flex-col relative px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-16 md:pb-4 select-none transition-colors duration-200 ${isDark ? "bg-[#0B0F19] text-slate-100" : "bg-[#dce3ec] text-slate-900"
+        }`}
     >
       {/* 🌟 Arka Plan Ambient Radyal Işık Parıltısı */}
       <div
-        className={`absolute inset-0 pointer-events-none transition-all duration-700 blur-[130px] ${
-          isDark ? "opacity-40" : "opacity-25"
-        } ${
-          isAiSpeaking
+        className={`absolute inset-0 pointer-events-none transition-all duration-700 blur-[130px] ${isDark ? "opacity-40" : "opacity-25"
+          } ${isAiSpeaking
             ? "bg-gradient-to-b from-blue-600/40 via-indigo-800/30 to-transparent"
             : isListening
-            ? "bg-gradient-to-b from-emerald-700/40 via-teal-900/30 to-transparent"
-            : isThinking || isConnecting
-            ? "bg-gradient-to-b from-amber-700/30 via-indigo-900/30 to-transparent"
-            : isDark
-            ? "bg-gradient-to-b from-slate-900/30 via-slate-950 to-transparent"
-            : "bg-gradient-to-b from-indigo-300/40 to-transparent"
-        }`}
+              ? "bg-gradient-to-b from-emerald-700/40 via-teal-900/30 to-transparent"
+              : isThinking || isConnecting
+                ? "bg-gradient-to-b from-amber-700/30 via-indigo-900/30 to-transparent"
+                : isDark
+                  ? "bg-gradient-to-b from-slate-900/30 via-slate-950 to-transparent"
+                  : "bg-gradient-to-b from-indigo-300/40 to-transparent"
+          }`}
       />
 
       {/* ========================================================================= */}
       {/* STANDART SAYFA ÜST BAŞLIK ŞERİDİ (MASAÜSTÜNDE ARAÇ ÇUBUĞU BANNER İÇİNDE)   */}
       {/* ========================================================================= */}
       <div className="max-w-7xl mx-auto w-full shrink-0">
-      <PageHeaderBanner
-        className="relative z-30 mb-3 sm:mb-4"
-        icon={<span>🎙️</span>}
-        title={t("nav_speaking_studio", "Konuşma Stüdyosu")}
-        actions={
-          <div className="hidden lg:flex items-center gap-2 shrink-0">
-          {activeStoryTitle && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-violet-400/40 bg-violet-500/15 text-violet-200 text-xs font-medium whitespace-nowrap max-w-[160px]">
-              <BookOpen className="w-3.5 h-3.5 shrink-0 text-violet-300" />
-              <span className="truncate">{activeStoryTitle}</span>
-              {isStoryLevelLocked && (
-                <span className="px-1 py-0.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-[10px] font-bold shrink-0">
-                  🔒 {activeLevel}
+        <PageHeaderBanner
+          className="relative z-30 mb-3 sm:mb-4"
+          icon={<span>🎙️</span>}
+          title={t("nav_speaking_studio", "Konuşma Stüdyosu")}
+          actions={
+            <div className="hidden lg:flex items-center gap-2 shrink-0">
+              {activeStoryTitle && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-violet-400/40 bg-violet-500/15 text-violet-200 text-xs font-medium whitespace-nowrap max-w-[160px]">
+                  <BookOpen className="w-3.5 h-3.5 shrink-0 text-violet-300" />
+                  <span className="truncate">{activeStoryTitle}</span>
+                  {isStoryLevelLocked && (
+                    <span className="px-1 py-0.5 rounded-full bg-violet-500/25 border border-violet-400/40 text-[10px] font-bold shrink-0">
+                      🔒 {activeLevel}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleExitStoryMode}
+                    className="ml-0.5 text-[10px] font-bold text-slate-300 hover:text-rose-300 cursor-pointer shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              {user && !isPro && (
+                <span
+                  data-testid="speaking-quota-badge"
+                  className="hidden xl:inline-flex px-2.5 py-1.5 rounded-full border border-slate-700/80 bg-slate-800/85 text-slate-200 text-[11px] font-bold whitespace-nowrap items-center gap-1 shrink-0"
+                >
+                  {t("speak_free_quota_badge", "🆓 {left}/1 Seans • Maks. 3 dk", {
+                    left: Math.max(0, 1 - dailySpeakingUsed),
+                  })}
                 </span>
               )}
+
+              {/* Akış • Metin • Odak */}
+              <div
+                role="tablist"
+                aria-label={t("speak_view_mode_aria", "Görünüm Modu")}
+                className="inline-flex items-center p-0.5 rounded-full border border-slate-700/80 bg-slate-800/85 text-xs font-bold shrink-0"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === "flow"}
+                  onClick={() => setViewMode("flow")}
+                  className={`px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${viewMode === "flow"
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                    }`}
+                >
+                  <Radio className="w-3 h-3 shrink-0" />
+                  <span>{t("speak_mode_flow", "Akış")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === "text"}
+                  onClick={() => setViewMode("text")}
+                  className={`px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${viewMode === "text"
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                    }`}
+                >
+                  <MessageSquareText className="w-3 h-3 shrink-0" />
+                  <span>{t("speak_mode_text", "Metin")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === "focus"}
+                  onClick={() => setViewMode("focus")}
+                  className={`px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${viewMode === "focus"
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                    }`}
+                >
+                  <Headphones className="w-3 h-3 shrink-0" />
+                  <span>{t("speak_mode_focus", "Odak")}</span>
+                </button>
+              </div>
+
+              {/* Mentor Seçici */}
+              {renderMentorSelector(true)}
+
+              {/* History */}
               <button
                 type="button"
-                onClick={handleExitStoryMode}
-                className="ml-0.5 text-[10px] font-bold text-slate-300 hover:text-rose-300 cursor-pointer shrink-0"
+                onClick={() => {
+                  loadSavedArchives();
+                  setIsHistoryOpen(true);
+                }}
+                className="px-3 py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-700 border border-slate-700/80 text-slate-100 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
               >
-                ✕
+                <History className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                <span>{t("speak_history", "📜 Geçmiş")}</span>
+              </button>
+
+              {/* Fullscreen (xl altında sadece ikon, xl+ ikon + yazı) */}
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                title={isFullscreen ? t("speak_exit_fullscreen", "Küçült") : t("speak_fullscreen", "Tam Ekran")}
+                aria-label={isFullscreen ? t("speak_exit_fullscreen", "Küçült") : t("speak_fullscreen", "Tam Ekran")}
+                className="px-2.5 xl:px-3 py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-700 border border-slate-700/80 text-slate-100 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {isFullscreen ? (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                    <span className="hidden xl:inline">{t("speak_exit_fullscreen", "🗗 Küçült")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                    <span className="hidden xl:inline">{t("speak_fullscreen", "⛶ Tam Ekran")}</span>
+                  </>
+                )}
               </button>
             </div>
-          )}
-
-          {user && !isPro && (
-            <span
-              data-testid="speaking-quota-badge"
-              className="hidden xl:inline-flex px-2.5 py-1.5 rounded-full border border-slate-700/80 bg-slate-800/85 text-slate-200 text-[11px] font-bold whitespace-nowrap items-center gap-1 shrink-0"
-            >
-              {t("speak_free_quota_badge", "🆓 {left}/1 Seans • Maks. 3 dk", {
-                left: Math.max(0, 1 - dailySpeakingUsed),
-              })}
-            </span>
-          )}
-
-          {/* Akış • Metin • Odak */}
-          <div
-            role="tablist"
-            aria-label={t("speak_view_mode_aria", "Görünüm Modu")}
-            className="inline-flex items-center p-0.5 rounded-full border border-slate-700/80 bg-slate-800/85 text-xs font-bold shrink-0"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "flow"}
-              onClick={() => setViewMode("flow")}
-              className={`px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                viewMode === "flow"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <Radio className="w-3 h-3 shrink-0" />
-              <span>{t("speak_mode_flow", "Akış")}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "text"}
-              onClick={() => setViewMode("text")}
-              className={`px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                viewMode === "text"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <MessageSquareText className="w-3 h-3 shrink-0" />
-              <span>{t("speak_mode_text", "Metin")}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === "focus"}
-              onClick={() => setViewMode("focus")}
-              className={`px-2.5 py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                viewMode === "focus"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <Headphones className="w-3 h-3 shrink-0" />
-              <span>{t("speak_mode_focus", "Odak")}</span>
-            </button>
-          </div>
-
-          {/* Mentor Seçici */}
-          {renderMentorSelector(true)}
-
-          {/* History */}
-          <button
-            type="button"
-            onClick={() => {
-              loadSavedArchives();
-              setIsHistoryOpen(true);
-            }}
-            className="px-3 py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-700 border border-slate-700/80 text-slate-100 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <History className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
-            <span>{t("speak_history", "📜 Geçmiş")}</span>
-          </button>
-
-          {/* Fullscreen (xl altında sadece ikon, xl+ ikon + yazı) */}
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            title={isFullscreen ? t("speak_exit_fullscreen", "Küçült") : t("speak_fullscreen", "Tam Ekran")}
-            aria-label={isFullscreen ? t("speak_exit_fullscreen", "Küçült") : t("speak_fullscreen", "Tam Ekran")}
-            className="px-2.5 xl:px-3 py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-700 border border-slate-700/80 text-slate-100 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {isFullscreen ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                <span className="hidden xl:inline">{t("speak_exit_fullscreen", "🗗 Küçült")}</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                <span className="hidden xl:inline">{t("speak_fullscreen", "⛶ Tam Ekran")}</span>
-              </>
-            )}
-          </button>
-        </div>
-        }
-      />
+          }
+        />
       </div>
 
       {/* ========================================================================= */}
@@ -3136,11 +3125,10 @@ function SpeakingContent() {
                 loadSavedArchives();
                 setIsHistoryOpen(true);
               }}
-              className={`px-3 py-1.5 rounded-full border shadow-sm text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 cursor-pointer shrink-0 ${
-                isDark
-                  ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
-                  : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
-              }`}
+              className={`px-3 py-1.5 rounded-full border shadow-sm text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 cursor-pointer shrink-0 ${isDark
+                ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
+                : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
+                }`}
             >
               <History className={`w-3.5 h-3.5 ${isDark ? "text-indigo-400" : "text-indigo-700"}`} />
               <span>{t("speak_history", "📜 Geçmiş")}</span>
@@ -3153,11 +3141,10 @@ function SpeakingContent() {
               type="button"
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? t("speak_exit_fullscreen", "Küçült") : t("speak_fullscreen", "Tam Ekran")}
-              className={`p-2 rounded-full border shadow-sm flex items-center justify-center backdrop-blur-md transition-all active:scale-95 cursor-pointer shrink-0 ${
-                isDark
-                  ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
-                  : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
-              }`}
+              className={`p-2 rounded-full border shadow-sm flex items-center justify-center backdrop-blur-md transition-all active:scale-95 cursor-pointer shrink-0 ${isDark
+                ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
+                : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
+                }`}
             >
               {isFullscreen ? (
                 <Minimize2 className={`w-3.5 h-3.5 ${isDark ? "text-cyan-400" : "text-cyan-700"}`} />
@@ -3173,24 +3160,22 @@ function SpeakingContent() {
           <div
             role="tablist"
             aria-label={t("speak_view_mode_aria", "Görünüm Modu")}
-            className={`grid grid-cols-3 w-full items-center p-0.5 rounded-full border backdrop-blur-md shadow-sm text-xs font-bold ${
-              isDark
-                ? "bg-slate-900/90 border-slate-700/80"
-                : "bg-white/90 border-slate-300"
-            }`}
+            className={`grid grid-cols-3 w-full items-center p-0.5 rounded-full border backdrop-blur-md shadow-sm text-xs font-bold ${isDark
+              ? "bg-slate-900/90 border-slate-700/80"
+              : "bg-white/90 border-slate-300"
+              }`}
           >
             <button
               type="button"
               role="tab"
               aria-selected={viewMode === "flow"}
               onClick={() => setViewMode("flow")}
-              className={`px-2.5 py-1.5 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                viewMode === "flow"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : isDark
+              className={`px-2.5 py-1.5 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${viewMode === "flow"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : isDark
                   ? "text-slate-400 hover:text-slate-200"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <Radio className="w-3 h-3 shrink-0" />
               <span>{t("speak_mode_flow", "Akış")}</span>
@@ -3200,13 +3185,12 @@ function SpeakingContent() {
               role="tab"
               aria-selected={viewMode === "text"}
               onClick={() => setViewMode("text")}
-              className={`px-2.5 py-1.5 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                viewMode === "text"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : isDark
+              className={`px-2.5 py-1.5 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${viewMode === "text"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : isDark
                   ? "text-slate-400 hover:text-slate-200"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <MessageSquareText className="w-3 h-3 shrink-0" />
               <span>{t("speak_mode_text", "Metin")}</span>
@@ -3216,13 +3200,12 @@ function SpeakingContent() {
               role="tab"
               aria-selected={viewMode === "focus"}
               onClick={() => setViewMode("focus")}
-              className={`px-2.5 py-1.5 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
-                viewMode === "focus"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : isDark
+              className={`px-2.5 py-1.5 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${viewMode === "focus"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : isDark
                   ? "text-slate-400 hover:text-slate-200"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <Headphones className="w-3 h-3 shrink-0" />
               <span>{t("speak_mode_focus", "Odak")}</span>
@@ -3237,11 +3220,10 @@ function SpeakingContent() {
       <main className="relative z-10 flex flex-col items-center justify-start pt-3 md:my-auto md:justify-center md:pt-0 gap-3 sm:gap-4 max-w-3xl mx-auto w-full max-w-full text-center min-h-0 flex-1 pb-2 px-1 overflow-x-hidden overflow-y-auto">
         {micError && (
           <div
-            className={`px-4 py-2 rounded-2xl border text-xs font-medium shadow-xl max-w-md shrink-0 ${
-              isDark
-                ? "bg-rose-950/70 border-rose-800 text-rose-200"
-                : "bg-rose-100 border-rose-300 text-rose-900"
-            }`}
+            className={`px-4 py-2 rounded-2xl border text-xs font-medium shadow-xl max-w-md shrink-0 ${isDark
+              ? "bg-rose-950/70 border-rose-800 text-rose-200"
+              : "bg-rose-100 border-rose-300 text-rose-900"
+              }`}
           >
             ⚠️ {micError}
           </div>
@@ -3255,16 +3237,14 @@ function SpeakingContent() {
                 <div className="flex flex-col items-center gap-2 max-w-2xl">
                   <p
                     data-ocean-speaking="bubble"
-                    className={`max-w-2xl px-6 py-4 text-base sm:text-lg md:text-xl font-semibold text-center leading-relaxed tracking-tight rounded-3xl border ${
-                      isDark
-                        ? "bg-slate-900/90 border-slate-800 text-white shadow-lg"
-                        : "bg-[#f8fafc] border-slate-300 text-slate-900 shadow-md"
-                    }`}
+                    className={`max-w-2xl px-6 py-4 text-base sm:text-lg md:text-xl font-semibold text-center leading-relaxed tracking-tight rounded-3xl border ${isDark
+                      ? "bg-slate-900/90 border-slate-800 text-white shadow-lg"
+                      : "bg-[#f8fafc] border-slate-300 text-slate-900 shadow-md"
+                      }`}
                   >
                     <span
-                      className={`text-xs font-bold uppercase tracking-wider mr-2 ${
-                        isDark ? "text-indigo-400" : "text-indigo-700"
-                      }`}
+                      className={`text-xs font-bold uppercase tracking-wider mr-2 ${isDark ? "text-indigo-400" : "text-indigo-700"
+                        }`}
                     >
                       {activeVoiceName}:
                     </span>
@@ -3274,11 +3254,10 @@ function SpeakingContent() {
                     <button
                       type="button"
                       onClick={handleRepeatLastAi}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold transition active:scale-95 cursor-pointer shadow-sm ${
-                        isDark
-                          ? "bg-slate-900/80 hover:bg-slate-800 border-slate-700/80 text-indigo-300"
-                          : "bg-[#f8fafc] hover:bg-indigo-50 border-slate-300 text-indigo-700"
-                      }`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold transition active:scale-95 cursor-pointer shadow-sm ${isDark
+                        ? "bg-slate-900/80 hover:bg-slate-800 border-slate-700/80 text-indigo-300"
+                        : "bg-[#f8fafc] hover:bg-indigo-50 border-slate-300 text-indigo-700"
+                        }`}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                       <span>{t("speak_listen_again", "Tekrar Dinle")}</span>
@@ -3288,22 +3267,19 @@ function SpeakingContent() {
 
                 {sessionState === "active" && (
                   <div
-                    className={`w-full max-w-xl px-4 py-2 rounded-2xl border backdrop-blur-md shadow-sm ${
-                      isDark
-                        ? "bg-slate-900/90 border-indigo-500/25"
-                        : "bg-[#f8fafc] border-slate-300"
-                    }`}
+                    className={`w-full max-w-xl px-4 py-2 rounded-2xl border backdrop-blur-md shadow-sm ${isDark
+                      ? "bg-slate-900/90 border-indigo-500/25"
+                      : "bg-[#f8fafc] border-slate-300"
+                      }`}
                   >
                     {userTranscript ? (
                       <p
-                        className={`text-sm font-medium ${
-                          isDark ? "text-indigo-200" : "text-slate-800"
-                        }`}
+                        className={`text-sm font-medium ${isDark ? "text-indigo-200" : "text-slate-800"
+                          }`}
                       >
                         <span
-                          className={`font-semibold mr-1.5 ${
-                            isDark ? "text-emerald-400" : "text-emerald-700"
-                          }`}
+                          className={`font-semibold mr-1.5 ${isDark ? "text-emerald-400" : "text-emerald-700"
+                            }`}
                         >
                           {t("speak_you_prefix", "🎙️ Sen:")}
                         </span>
@@ -3313,9 +3289,8 @@ function SpeakingContent() {
                       </p>
                     ) : (
                       <p
-                        className={`text-xs italic ${
-                          isDark ? "text-slate-400" : "text-slate-600"
-                        }`}
+                        className={`text-xs italic ${isDark ? "text-slate-400" : "text-slate-600"
+                          }`}
                       >
                         {t(
                           "speak_listening_prompt",
@@ -3333,11 +3308,10 @@ function SpeakingContent() {
               <button
                 type="button"
                 onClick={handleRepeatLastAi}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold transition active:scale-95 cursor-pointer shadow-sm shrink-0 ${
-                  isDark
-                    ? "bg-slate-900/80 hover:bg-slate-800 border-slate-700/80 text-indigo-300"
-                    : "bg-[#f8fafc] hover:bg-indigo-50 border-slate-300 text-indigo-700"
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold transition active:scale-95 cursor-pointer shadow-sm shrink-0 ${isDark
+                  ? "bg-slate-900/80 hover:bg-slate-800 border-slate-700/80 text-indigo-300"
+                  : "bg-[#f8fafc] hover:bg-indigo-50 border-slate-300 text-indigo-700"
+                  }`}
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 <span>{t("speak_listen_again", "Tekrar Dinle")}</span>
@@ -3349,8 +3323,9 @@ function SpeakingContent() {
               {sessionState === "idle" ? (
                 <button
                   type="button"
+                  data-theme-preserve="dark"
                   onClick={handleStartChat}
-                  className="w-32 h-32 md:w-36 md:h-36 rounded-full transition-all duration-500 flex flex-col items-center justify-center relative cursor-pointer shadow-2xl active:scale-95 bg-gradient-to-tr from-indigo-900 via-indigo-600 to-violet-500 hover:scale-105 shadow-indigo-600/40 ring-4 ring-indigo-400/30"
+                  className="w-32 h-32 md:w-36 md:h-36 rounded-full transition-all duration-500 flex flex-col items-center justify-center relative cursor-pointer shadow-2xl active:scale-95 bg-gradient-to-tr from-indigo-900 via-indigo-600 to-violet-500 hover:scale-105 shadow-indigo-600/40 ring-4 ring-indigo-400/30 !text-white text-white"
                 >
                   <Mic className="w-8 h-8 mb-1.5 text-white animate-bounce" />
                   <span className="text-xs sm:text-sm font-bold text-white tracking-wide px-3 text-center leading-tight">
@@ -3386,6 +3361,7 @@ function SpeakingContent() {
 
                   <button
                     type="button"
+                    data-theme-preserve="dark"
                     onClick={() => {
                       if (isAiSpeaking) {
                         interruptAi();
@@ -3394,13 +3370,13 @@ function SpeakingContent() {
                       }
                     }}
                     disabled={!isAiSpeaking && !(isListening && connectionModeRef.current === "hybrid")}
-                    className={`w-32 h-32 md:w-36 md:h-36 rounded-full transition-all duration-500 flex flex-col items-center justify-center relative shadow-2xl select-none ${
+                    className={`w-32 h-32 md:w-36 md:h-36 rounded-full transition-all duration-500 flex flex-col items-center justify-center relative shadow-2xl select-none !text-white text-white ${
                       isAiSpeaking
                         ? "cursor-pointer active:scale-95 bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 shadow-indigo-500/60 ring-4 ring-indigo-400/50 animate-pulse"
                         : isThinking || isConnecting
                         ? "bg-gradient-to-tr from-amber-600 via-indigo-600 to-purple-600 shadow-purple-500/50 ring-4 ring-purple-400/40"
                         : "cursor-pointer active:scale-95 bg-gradient-to-tr from-emerald-600 via-teal-600 to-cyan-500 shadow-emerald-500/50 ring-4 ring-emerald-400/40"
-                    }`}
+                      }`}
                   >
                     {isAiSpeaking ? (
                       <div className="flex flex-col items-center justify-center p-2">
@@ -3445,11 +3421,10 @@ function SpeakingContent() {
               <button
                 type="button"
                 onClick={() => setIsHintBoxOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs sm:text-sm font-semibold transition active:scale-95 cursor-pointer shadow-sm ${
-                  isHintBoxOpen
-                    ? "bg-amber-300 border-amber-400 text-amber-950"
-                    : "bg-amber-300/90 hover:bg-amber-300 border-amber-500/40 text-amber-950"
-                }`}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs sm:text-sm font-semibold transition active:scale-95 cursor-pointer shadow-sm ${isHintBoxOpen
+                  ? "bg-amber-300 border-amber-400 text-amber-950"
+                  : "bg-amber-300/90 hover:bg-amber-300 border-amber-500/40 text-amber-950"
+                  }`}
               >
                 <Lightbulb className="w-4 h-4 text-amber-900" />
                 <span>{t("speak_what_to_say", "Ne Diyebilirim?")}</span>
@@ -3461,11 +3436,10 @@ function SpeakingContent() {
           <div className="w-full flex-1 min-h-0 flex flex-col gap-3">
             <div
               data-ocean-speaking="bubble"
-              className={`flex-1 min-h-0 w-full rounded-3xl border p-4 overflow-y-auto text-left space-y-3 backdrop-blur-md shadow-inner ${
-                isDark
-                  ? "bg-slate-900/85 border-slate-800 text-slate-100"
-                  : "bg-[#f8fafc] border-slate-300 text-slate-900"
-              }`}
+              className={`flex-1 min-h-0 w-full rounded-3xl border p-4 overflow-y-auto text-left space-y-3 backdrop-blur-md shadow-inner ${isDark
+                ? "bg-slate-900/85 border-slate-800 text-slate-100"
+                : "bg-[#f8fafc] border-slate-300 text-slate-900"
+                }`}
             >
               {dialogue.length === 0 && !aiMessage && !userTranscript ? (
                 <div className="h-full flex flex-col items-center justify-center text-center gap-2 py-8">
@@ -3484,26 +3458,24 @@ function SpeakingContent() {
                       className={`flex ${turn.role === "user" ? "justify-end" : "justify-start"}`}
                     >
                       <div
-                        className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                          turn.role === "user"
-                            ? isDark
-                              ? "bg-emerald-600/25 border border-emerald-500/40 text-emerald-100"
-                              : "bg-emerald-100 border border-emerald-300 text-emerald-950"
-                            : isDark
+                        className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${turn.role === "user"
+                          ? isDark
+                            ? "bg-emerald-600/25 border border-emerald-500/40 text-emerald-100"
+                            : "bg-emerald-100 border border-emerald-300 text-emerald-950"
+                          : isDark
                             ? "bg-indigo-600/20 border border-indigo-500/35 text-slate-100"
                             : "bg-white border border-slate-300 text-slate-900"
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`block text-[10px] font-bold uppercase tracking-wider mb-0.5 ${
-                            turn.role === "user"
-                              ? isDark
-                                ? "text-emerald-300"
-                                : "text-emerald-700"
-                              : isDark
+                          className={`block text-[10px] font-bold uppercase tracking-wider mb-0.5 ${turn.role === "user"
+                            ? isDark
+                              ? "text-emerald-300"
+                              : "text-emerald-700"
+                            : isDark
                               ? "text-indigo-300"
                               : "text-indigo-700"
-                          }`}
+                            }`}
                         >
                           {turn.role === "user" ? t("speak_you_prefix", "🎙️ Sen") : activeVoiceName}
                         </span>
@@ -3515,11 +3487,10 @@ function SpeakingContent() {
                     dialogue[dialogue.length - 1]?.message !== userTranscript && (
                       <div className="flex justify-end">
                         <div
-                          className={`max-w-[85%] px-4 py-2 rounded-2xl text-sm border border-dashed ${
-                            isDark
-                              ? "bg-emerald-950/50 border-emerald-500/40 text-emerald-200"
-                              : "bg-emerald-50 border-emerald-400 text-emerald-900"
-                          }`}
+                          className={`max-w-[85%] px-4 py-2 rounded-2xl text-sm border border-dashed ${isDark
+                            ? "bg-emerald-950/50 border-emerald-500/40 text-emerald-200"
+                            : "bg-emerald-50 border-emerald-400 text-emerald-900"
+                            }`}
                         >
                           <span className="font-semibold mr-1.5">
                             {t("speak_you_prefix", "🎙️ Sen:")}
@@ -3531,11 +3502,10 @@ function SpeakingContent() {
                   {aiMessage && dialogue[dialogue.length - 1]?.message !== aiMessage && (
                     <div className="flex justify-start">
                       <div
-                        className={`max-w-[85%] px-4 py-2 rounded-2xl text-sm border border-dashed ${
-                          isDark
-                            ? "bg-indigo-950/50 border-indigo-500/40 text-indigo-100"
-                            : "bg-indigo-50 border-indigo-300 text-indigo-950"
-                        }`}
+                        className={`max-w-[85%] px-4 py-2 rounded-2xl text-sm border border-dashed ${isDark
+                          ? "bg-indigo-950/50 border-indigo-500/40 text-indigo-100"
+                          : "bg-indigo-50 border-indigo-300 text-indigo-950"
+                          }`}
                       >
                         <span className="font-semibold mr-1.5">{activeVoiceName}:</span>
                         <span>{aiMessage}</span>
@@ -3569,13 +3539,12 @@ function SpeakingContent() {
                     if (isAiSpeaking) interruptAi();
                   }}
                   disabled={!isAiSpeaking}
-                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-white shadow-lg transition ${
-                    isAiSpeaking
-                      ? "bg-indigo-600 hover:bg-indigo-500 cursor-pointer animate-pulse"
-                      : isThinking || isConnecting
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-white shadow-lg transition ${isAiSpeaking
+                    ? "bg-indigo-600 hover:bg-indigo-500 cursor-pointer animate-pulse"
+                    : isThinking || isConnecting
                       ? "bg-amber-600"
                       : "bg-emerald-600"
-                  }`}
+                    }`}
                 >
                   {isAiSpeaking ? (
                     <>
@@ -3607,11 +3576,10 @@ function SpeakingContent() {
               <button
                 type="button"
                 onClick={() => setIsHintBoxOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs sm:text-sm font-semibold transition active:scale-95 cursor-pointer shadow-sm ${
-                  isHintBoxOpen
-                    ? "bg-amber-300 border-amber-400 text-amber-950"
-                    : "bg-amber-300/90 hover:bg-amber-300 border-amber-500/40 text-amber-950"
-                }`}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs sm:text-sm font-semibold transition active:scale-95 cursor-pointer shadow-sm ${isHintBoxOpen
+                  ? "bg-amber-300 border-amber-400 text-amber-950"
+                  : "bg-amber-300/90 hover:bg-amber-300 border-amber-500/40 text-amber-950"
+                  }`}
               >
                 <Lightbulb className="w-4 h-4 text-amber-900" />
                 <span>{t("speak_what_to_say", "Ne Diyebilirim?")}</span>
@@ -3626,16 +3594,14 @@ function SpeakingContent() {
             {activeStarterPhrases.map((phrase, idx) => (
               <div
                 key={idx}
-                className={`px-3.5 py-2 rounded-2xl border text-xs shadow-md ${
-                  isDark
-                    ? "bg-slate-900/90 border-amber-500/35 text-amber-100"
-                    : "bg-[#f8fafc] border-amber-300 text-slate-900"
-                }`}
+                className={`px-3.5 py-2 rounded-2xl border text-xs shadow-md ${isDark
+                  ? "bg-slate-900/90 border-amber-500/35 text-amber-100"
+                  : "bg-[#f8fafc] border-amber-300 text-slate-900"
+                  }`}
               >
                 <span
-                  className={`block text-[10px] font-bold uppercase tracking-wider mb-0.5 ${
-                    isDark ? "text-amber-400" : "text-amber-700"
-                  }`}
+                  className={`block text-[10px] font-bold uppercase tracking-wider mb-0.5 ${isDark ? "text-amber-400" : "text-amber-700"
+                    }`}
                 >
                   {idx === 0 ? t("speak_tip_1", "İpucu 1") : t("speak_tip_2", "İpucu 2")}
                 </span>
@@ -3653,11 +3619,10 @@ function SpeakingContent() {
               <div
                 role="tooltip"
                 data-testid="speaking-target-word-tooltip"
-                className={`mb-2 mx-auto max-w-md px-3.5 py-2 rounded-2xl border shadow-lg flex items-center justify-between gap-2 text-left animate-in fade-in duration-150 ${
-                  isDark
-                    ? "bg-slate-900/95 border-indigo-500/45 text-slate-100"
-                    : "bg-white border-indigo-300 text-slate-900"
-                }`}
+                className={`mb-2 mx-auto max-w-md px-3.5 py-2 rounded-2xl border shadow-lg flex items-center justify-between gap-2 text-left animate-in fade-in duration-150 ${isDark
+                  ? "bg-slate-900/95 border-indigo-500/45 text-slate-100"
+                  : "bg-white border-indigo-300 text-slate-900"
+                  }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -3665,20 +3630,18 @@ function SpeakingContent() {
                     <button
                       type="button"
                       onClick={() => speakSentencePreview(activeTooltipItem.word)}
-                      className={`p-0.5 rounded-full transition cursor-pointer ${
-                        isDark
-                          ? "text-indigo-300 hover:bg-indigo-500/20"
-                          : "text-indigo-700 hover:bg-indigo-100"
-                      }`}
+                      className={`p-0.5 rounded-full transition cursor-pointer ${isDark
+                        ? "text-indigo-300 hover:bg-indigo-500/20"
+                        : "text-indigo-700 hover:bg-indigo-100"
+                        }`}
                       title={t("speak_listen_btn", "Dinle")}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   <p
-                    className={`text-xs mt-0.5 leading-snug ${
-                      isDark ? "text-emerald-300" : "text-emerald-800"
-                    }`}
+                    className={`text-xs mt-0.5 leading-snug ${isDark ? "text-emerald-300" : "text-emerald-800"
+                      }`}
                   >
                     {(() => {
                       const activeUiLang = (language || "tr").trim().toLowerCase().slice(0, 2);
@@ -3704,11 +3667,10 @@ function SpeakingContent() {
                 <button
                   type="button"
                   onClick={() => setSelectedTargetWord(null)}
-                  className={`p-1 rounded-full shrink-0 cursor-pointer transition ${
-                    isDark
-                      ? "text-slate-400 hover:text-white hover:bg-slate-800"
-                      : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                  }`}
+                  className={`p-1 rounded-full shrink-0 cursor-pointer transition ${isDark
+                    ? "text-slate-400 hover:text-white hover:bg-slate-800"
+                    : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                    }`}
                   aria-label={t("close", "Kapat")}
                 >
                   <X className="w-3.5 h-3.5" />
@@ -3718,11 +3680,10 @@ function SpeakingContent() {
 
             <div
               data-testid="speaking-target-words-bar"
-              className={`w-full px-3 py-1.5 rounded-2xl border flex items-center justify-between gap-2 shadow-sm ${
-                isDark
-                  ? "bg-slate-900/90 border-slate-800"
-                  : "bg-[#f8fafc] border-slate-300"
-              }`}
+              className={`w-full px-3 py-1.5 rounded-2xl border flex items-center justify-between gap-2 shadow-sm ${isDark
+                ? "bg-slate-900/90 border-slate-800"
+                : "bg-[#f8fafc] border-slate-300"
+                }`}
             >
               <div className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1 justify-center">
                 <span
@@ -3731,12 +3692,11 @@ function SpeakingContent() {
                     targetWordsSource === "story"
                       ? t("speak_target_source_story", "Hikâye")
                       : targetWordsSource === "deck"
-                      ? t("speak_target_source_deck", "Deste")
-                      : `${t("speak_target_source_level", "Seviye")} ${activeLevel}`
+                        ? t("speak_target_source_deck", "Deste")
+                        : `${t("speak_target_source_level", "Seviye")} ${activeLevel}`
                   }
-                  className={`text-[11px] font-bold mr-1 shrink-0 ${
-                    isDark ? "text-amber-300" : "text-amber-800"
-                  }`}
+                  className={`text-[11px] font-bold mr-1 shrink-0 ${isDark ? "text-amber-300" : "text-amber-800"
+                    }`}
                 >
                   🎯 {huntedTargetWords.size}/{targetWordsItems.length}
                 </span>
@@ -3750,19 +3710,18 @@ function SpeakingContent() {
                       type="button"
                       onClick={() => void handleToggleTargetWordTooltip(item)}
                       title={t("speak_target_word_tip", "Anlamını görmek için tıkla")}
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer active:scale-95 ${
-                        isHunted
-                          ? isDark
-                            ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
-                            : "bg-emerald-100 border-emerald-400 text-emerald-900"
-                          : isSelected
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer active:scale-95 ${isHunted
+                        ? isDark
+                          ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-200"
+                          : "bg-emerald-100 border-emerald-400 text-emerald-900"
+                        : isSelected
                           ? isDark
                             ? "bg-indigo-500/25 border-indigo-400 text-indigo-100 ring-1 ring-indigo-400/50"
                             : "bg-indigo-100 border-indigo-400 text-indigo-950 ring-1 ring-indigo-300"
                           : isDark
-                          ? "bg-slate-950/80 border-slate-700/70 text-slate-300 hover:border-indigo-400/60 hover:text-white"
-                          : "bg-slate-100 border-slate-300 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50"
-                      }`}
+                            ? "bg-slate-950/80 border-slate-700/70 text-slate-300 hover:border-indigo-400/60 hover:text-white"
+                            : "bg-slate-100 border-slate-300 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50"
+                        }`}
                     >
                       {isHunted ? `✓ ${item.word}` : item.word}
                     </button>
@@ -3777,11 +3736,10 @@ function SpeakingContent() {
                 disabled={isRefreshingTargetWords}
                 title={t("speak_refresh_target_words", "Kelimeleri Yenile (Yeni 6 kelime)")}
                 aria-label={t("speak_refresh_target_words", "Kelimeleri Yenile (Yeni 6 kelime)")}
-                className={`p-1.5 rounded-full border shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-50 ${
-                  isDark
-                    ? "bg-slate-950/80 border-slate-700/80 text-slate-300 hover:text-amber-300 hover:border-amber-400/50"
-                    : "bg-white border-slate-300 text-slate-700 hover:text-amber-700 hover:border-amber-400"
-                }`}
+                className={`p-1.5 rounded-full border shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-50 ${isDark
+                  ? "bg-slate-950/80 border-slate-700/80 text-slate-300 hover:text-amber-300 hover:border-amber-400/50"
+                  : "bg-white border-slate-300 text-slate-700 hover:text-amber-700 hover:border-amber-400"
+                  }`}
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isRefreshingTargetWords ? "animate-spin" : ""}`}
@@ -3794,24 +3752,22 @@ function SpeakingContent() {
         {/* KATMAN 3: ALT KOMPAKT KONUŞMA AKIŞI (Yalnızca Akış Modunda) */}
         {viewMode === "flow" && dialogue.length > 0 && (
           <div
-            className={`w-full max-w-xl px-3.5 py-2 rounded-2xl border text-xs max-h-20 overflow-y-auto text-left space-y-1 backdrop-blur-sm shadow-sm shrink-0 ${
-              isDark
-                ? "bg-slate-900/90 border-slate-800 text-slate-200"
-                : "bg-[#f8fafc] border-slate-300 text-slate-900"
-            }`}
+            className={`w-full max-w-xl px-3.5 py-2 rounded-2xl border text-xs max-h-20 overflow-y-auto text-left space-y-1 backdrop-blur-sm shadow-sm shrink-0 ${isDark
+              ? "bg-slate-900/90 border-slate-800 text-slate-200"
+              : "bg-[#f8fafc] border-slate-300 text-slate-900"
+              }`}
           >
             {dialogue.slice(-6).map((turn, idx) => (
               <div key={idx} className="leading-relaxed">
                 <span
-                  className={`font-bold mr-1.5 ${
-                    turn.role === "assistant"
-                      ? isDark
-                        ? "text-indigo-400"
-                        : "text-indigo-700"
-                      : isDark
+                  className={`font-bold mr-1.5 ${turn.role === "assistant"
+                    ? isDark
+                      ? "text-indigo-400"
+                      : "text-indigo-700"
+                    : isDark
                       ? "text-emerald-400"
                       : "text-emerald-700"
-                  }`}
+                    }`}
                 >
                   {turn.role === "assistant" ? `${activeVoiceName}:` : "Sen:"}
                 </span>
@@ -3827,16 +3783,14 @@ function SpeakingContent() {
       {/* ========================================================================= */}
       {sessionState === "active" && (
         <footer
-          className={`relative z-20 w-full px-4 pt-2 pb-1 flex items-center justify-center gap-3 border-t shrink-0 backdrop-blur-md ${
-            isDark ? "border-slate-900/70" : "border-slate-300/80"
-          }`}
+          className={`relative z-20 w-full px-4 pt-2 pb-1 flex items-center justify-center gap-3 border-t shrink-0 backdrop-blur-md ${isDark ? "border-slate-900/70" : "border-slate-300/80"
+            }`}
         >
           <span
-            className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
-              isDark
-                ? "bg-slate-900/80 border-slate-800 text-slate-300"
-                : "bg-white/90 border-slate-300 text-slate-700"
-            }`}
+            className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${isDark
+              ? "bg-slate-900/80 border-slate-800 text-slate-300"
+              : "bg-white/90 border-slate-300 text-slate-700"
+              }`}
           >
             ⏱ {formatDuration(sessionSeconds)}
           </span>
@@ -3844,11 +3798,10 @@ function SpeakingContent() {
             type="button"
             onClick={handleEndChat}
             disabled={isGeneratingSummary}
-            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full border font-bold text-sm transition active:scale-95 cursor-pointer shadow-md disabled:opacity-70 ${
-              isDark
-                ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-500/40 shadow-rose-950/40"
-                : "bg-rose-600 hover:bg-rose-700 text-white border-rose-700"
-            }`}
+            className={`inline-flex items-center gap-2 px-5 py-2 rounded-full border font-bold text-sm transition active:scale-95 cursor-pointer shadow-md disabled:opacity-70 ${isDark
+              ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-500/40 shadow-rose-950/40"
+              : "bg-rose-600 hover:bg-rose-700 text-white border-rose-700"
+              }`}
           >
             {isGeneratingSummary ? (
               <>
@@ -3912,9 +3865,8 @@ function SpeakingContent() {
                       {(item.turns || []).map((turn, tIdx) => (
                         <p key={tIdx} className="leading-snug">
                           <span
-                            className={`font-semibold mr-1 ${
-                              turn.speaker === "AI" ? "text-indigo-400" : "text-emerald-400"
-                            }`}
+                            className={`font-semibold mr-1 ${turn.speaker === "AI" ? "text-indigo-400" : "text-emerald-400"
+                              }`}
                           >
                             {turn.speaker === "AI"
                               ? `${activeVoiceName}:`
@@ -4018,11 +3970,10 @@ function SpeakingContent() {
                   return (
                     <label
                       key={item.word}
-                      className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
-                        isChecked
-                          ? "bg-slate-100 border-slate-300 dark:bg-indigo-950/40 dark:border-indigo-500/40"
-                          : "bg-slate-50 border-slate-200 dark:bg-slate-950/50 dark:border-slate-800/80 opacity-70"
-                      }`}
+                      className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${isChecked
+                        ? "bg-slate-100 border-slate-300 dark:bg-indigo-950/40 dark:border-indigo-500/40"
+                        : "bg-slate-50 border-slate-200 dark:bg-slate-950/50 dark:border-slate-800/80 opacity-70"
+                        }`}
                     >
                       <input
                         type="checkbox"
@@ -4058,11 +4009,10 @@ function SpeakingContent() {
               {wordsSavedStatus && (
                 <div
                   role="status"
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold ${
-                    wordsSavedStatus.type === "error"
-                      ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300"
-                      : "bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-200"
-                  }`}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold ${wordsSavedStatus.type === "error"
+                    ? "bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300"
+                    : "bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-200"
+                    }`}
                 >
                   {wordsSavedStatus.type === "error" ? (
                     <AlertCircle className="w-4 h-4 shrink-0" />

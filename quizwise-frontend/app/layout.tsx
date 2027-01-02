@@ -30,7 +30,7 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
+  themeColor: "#0B1222",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -80,8 +80,8 @@ export default function RootLayout({
             __html: `
               (function() {
                 try {
-                  var savedTheme = localStorage.getItem('vocaship_app_theme') || localStorage.getItem('vocaship_reader_theme') || 'dark';
-                  if (savedTheme !== 'light' && savedTheme !== 'dark' && savedTheme !== 'ocean') savedTheme = 'dark';
+                  var savedTheme = localStorage.getItem('vocaship_app_theme') || localStorage.getItem('vocaship_reader_theme') || 'ocean';
+                  if (savedTheme !== 'light' && savedTheme !== 'dark' && savedTheme !== 'ocean') savedTheme = 'ocean';
                   document.documentElement.setAttribute('data-theme', savedTheme);
                   document.documentElement.classList.toggle('dark', savedTheme === 'dark');
                 } catch (e) {}

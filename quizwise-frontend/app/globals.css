@@ -14,24 +14,24 @@ html.dark {
 }
 
 html[data-theme="ocean"] {
-  --background: #b8d0e8;
-  --foreground: #0b1f38;
-  --ocean-canvas-top: #b8d0e8;
-  --ocean-canvas-bottom: #cbe0f5;
-  --ocean-bar: rgba(15, 39, 68, 0.96);
-  --ocean-bar-dark: #122d4e;
-  --ocean-bar-border: #275182;
-  --ocean-surface: #edf4fc;
-  --ocean-surface-border: #94b6da;
-  --ocean-secondary: #dce9f7;
-  --ocean-secondary-border: #8fb2d8;
+  --background: #c9d9ee;
+  --foreground: #0f172a;
+  --ocean-canvas-top: #c9d9ee;
+  --ocean-canvas-bottom: #d6e4f2;
+  --ocean-bar: rgba(11, 18, 34, 0.96);
+  --ocean-bar-dark: #0B1222;
+  --ocean-bar-border: #1e293b;
+  --ocean-surface: #f8fbff;
+  --ocean-surface-border: #cbd5e1;
+  --ocean-secondary: #e2ecf7;
+  --ocean-secondary-border: #b6cbe2;
   --ocean-indigo: #4f46e5;
   --ocean-indigo-light: #6366f1;
   --ocean-emerald: #059669;
   --ocean-emerald-light: #10b981;
-  --ocean-text-primary: #0b1f38;
+  --ocean-text-primary: #0f172a;
   --ocean-text-body: #1e3a5f;
-  --ocean-text-muted: #3b5b82;
+  --ocean-text-muted: #475569;
 }
 
 @theme inline {
@@ -59,9 +59,9 @@ html.dark body {
 
 html[data-theme="ocean"],
 html[data-theme="ocean"] body {
-  background: linear-gradient(180deg, #b8d0e8 0%, #cbe0f5 100%) fixed !important;
-  background-color: #b8d0e8 !important;
-  color: #0b1f38 !important;
+  background: linear-gradient(180deg, #c9d9ee 0%, #d6e4f2 100%) fixed !important;
+  background-color: #c9d9ee !important;
+  color: #0f172a !important;
 }
 
 html,
@@ -241,17 +241,17 @@ html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
 /* 3. TEMA: VOCASHIP OKYANUS (OCEAN) — BELİRGİN OKYANUS MAVİSİ PALET        */
 /* ========================================================================= */
 
-/* Üst Bar & Mobil Alt Bar: Derin Okyanus Laciverti (#0F2744) + Beyaz Metin */
+/* Üst Bar & Mobil Alt Bar: Derin Lacivert (#0B1222) + Beyaz Metin */
 html[data-theme="ocean"] header.fixed.top-0 {
-  background-color: rgba(15, 39, 68, 0.96) !important;
-  border-bottom-color: #275182 !important;
+  background-color: rgba(11, 18, 34, 0.96) !important;
+  border-bottom-color: #1e293b !important;
   backdrop-filter: blur(12px) !important;
-  color: #f8fafc !important;
+  color: #ffffff !important;
 }
 
 html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] {
-  background-color: rgba(15, 39, 68, 0.96) !important;
-  border-top-color: #275182 !important;
+  background-color: rgba(11, 18, 34, 0.96) !important;
+  border-top-color: #1e293b !important;
   backdrop-filter: blur(12px) !important;
 }
 
@@ -267,43 +267,45 @@ html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] a.text-slate-40
   color: #cbd5e1 !important;
 }
 
-/* Koyu Kontrol Barları (data-theme-preserve="dark", örn. Reading Room arama/filtre barı, Classroom header) */
-html[data-theme="ocean"] [data-theme-preserve="dark"]:not(header):not(nav[data-testid="mobile-bottom-tabbar"]):not([data-reader-theme="dark"]):not([data-document-stage="true"]) {
-  background-color: #122d4e !important;
-  border-color: #275182 !important;
-  color: #f8fafc !important;
+/* Koyu Kontrol Barları & PageHeaderBanner (data-theme-preserve="dark"): #0B1222 + #FFFFFF */
+html[data-theme="ocean"] [data-theme-preserve="dark"]:not(header):not(nav[data-testid="mobile-bottom-tabbar"]):not(button):not(a):not([data-reader-theme="dark"]):not([data-document-stage="true"]) {
+  background-color: #0B1222 !important;
+  border-color: rgba(30, 41, 59, 0.85) !important;
+  color: #ffffff !important;
 }
 
 /* Koyu Kontrol Barlarındaki Input/Select/Textarea */
 html[data-theme="ocean"] [data-theme-preserve="dark"] input:not([type="checkbox"]):not([type="radio"]),
 html[data-theme="ocean"] [data-theme-preserve="dark"] select,
 html[data-theme="ocean"] [data-theme-preserve="dark"] textarea {
-  background-color: #0f2744 !important;
-  border-color: #275182 !important;
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
   color: #f8fafc !important;
 }
 
 html[data-theme="ocean"] [data-theme-preserve="dark"] input::placeholder,
 html[data-theme="ocean"] [data-theme-preserve="dark"] textarea::placeholder {
-  color: #94b6da !important;
+  color: #94a3b8 !important;
 }
 
-/* Ana Sayfa / Sekme Zeminleri (#B8D0E8 -> #CBE0F5) */
+/* Ana Sayfa / Sekme Zeminleri (#C9D9EE -> #D6E4F2) — Tüm 7 sayfada tek tip */
 html[data-theme="ocean"] :is(main, div, section):not(.inset-0):not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not(header):not(header *):not(nav):not(nav *):is(
   .bg-\[\#0B0F19\],
   [class*="bg-[#0B0F19]"],
   .bg-\[\#020617\],
   [class*="bg-[#020617]"],
+  .bg-\[\#dce3ec\],
+  [class*="bg-[#dce3ec]"],
   .bg-slate-950,
   [class*="bg-slate-950/"]
 ),
 html[data-theme="ocean"] .fixed.inset-0.z-50.bg-\[\#dce3ec\] {
-  background-color: #b8d0e8 !important;
-  background-image: linear-gradient(180deg, #b8d0e8 0%, #cbe0f5 100%) !important;
-  color: #0b1f38 !important;
+  background-color: #c9d9ee !important;
+  background-image: linear-gradient(180deg, #c9d9ee 0%, #d6e4f2 100%) !important;
+  color: #0f172a !important;
 }
 
-/* Kart, Panel, Sol Raf ve Modal Yüzeyleri (#EDF4FC + #94B6DA) */
+/* Kart, Panel, Sol Raf ve Modal Yüzeyleri (#F8FBFF + #CBD5E1) */
 html[data-theme="ocean"] :is(div, section, article, aside, form, table):not(.inset-0):not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not(header):not(header *):not(nav):not(nav *):is(
   .bg-slate-900,
   [class*="bg-slate-900/"],
@@ -311,14 +313,15 @@ html[data-theme="ocean"] :is(div, section, article, aside, form, table):not(.ins
   [class*="bg-[#111827]"],
   .bg-white:not([class*="bg-white/"]),
   .bg-slate-50,
+  .bg-\[\#f8fafc\],
   .bg-gray-900,
   .bg-zinc-900
 ) {
-  background-color: #edf4fc !important;
+  background-color: #f8fbff !important;
   background-image: none !important;
-  border-color: #94b6da !important;
-  box-shadow: 0 4px 14px rgba(15, 39, 68, 0.08) !important;
-  color: #0b1f38 !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 4px 14px rgba(15, 39, 68, 0.06) !important;
+  color: #0f172a !important;
 }
 
 /* İç Kutular & Pasif Sekme/Rozetler (#DCE9F7 + #8FB2D8) */
@@ -391,18 +394,18 @@ html[data-theme="ocean"] textarea:focus {
   border-color: #4f46e5 !important;
 }
 
-/* Yüksek Kontrastlı Metinler (#0B1F38 / #1E3A5F / #3B5B82) */
-html[data-theme="ocean"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"])):not(button[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]) *):not(button[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"])):not(button[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]) *):not(button[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"])):not(button[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"]) *):not(button[class*="bg-purple-600"]:not([class*="dark:bg-purple-600"])):not(button[class*="bg-purple-600"]:not([class*="dark:bg-purple-600"]) *):not(button[class*="bg-violet-600"]:not([class*="dark:bg-violet-600"])):not(button[class*="bg-violet-600"]:not([class*="dark:bg-violet-600"]) *):not(button[class*="bg-slate-900"]):not(button[class*="bg-slate-900"] *):not(button[class*="from-indigo-6"]):not(button[class*="from-indigo-6"] *):not(a[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"])):not(a[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]) *):not(a[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"])):not(a[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]) *):not(a[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"])):not(a[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"]) *):is(
+/* Yüksek Kontrastlı Metinler (#0F172A / #1E3A5F / #475569) — Gradyan ve renkli butonlar beyaz korunur */
+html[data-theme="ocean"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"])):not(button[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]) *):not(button[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"])):not(button[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]) *):not(button[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"])):not(button[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"]) *):not(button[class*="bg-purple-600"]:not([class*="dark:bg-purple-600"])):not(button[class*="bg-purple-600"]:not([class*="dark:bg-purple-600"]) *):not(button[class*="bg-violet-600"]:not([class*="dark:bg-violet-600"])):not(button[class*="bg-violet-600"]:not([class*="dark:bg-violet-600"]) *):not(button[class*="bg-slate-900"]):not(button[class*="bg-slate-900"] *):not(button[class*="bg-gradient-to-"]):not(button[class*="bg-gradient-to-"] *):not(a[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"])):not(a[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]) *):not(a[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"])):not(a[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]) *):not(a[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"])):not(a[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"]) *):not(a[class*="bg-gradient-to-"]):not(a[class*="bg-gradient-to-"] *):is(
   .text-white,
   .text-slate-100,
   .text-slate-200,
   .text-slate-900,
   .text-slate-800
 ) {
-  color: #0b1f38 !important;
+  color: #0f172a !important;
 }
 
-html[data-theme="ocean"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-6"]):not(button[class*="bg-indigo-6"] *):not(button[class*="bg-emerald-6"]):not(button[class*="bg-emerald-6"] *):not(button[class*="bg-rose-6"]):not(button[class*="bg-rose-6"] *):not(button[class*="bg-purple-6"]):not(button[class*="bg-purple-6"] *):not(button[class*="bg-violet-6"]):not(button[class*="bg-violet-6"] *):not(button[class*="from-"]):not(button[class*="from-"] *):not(a[class*="bg-indigo-6"]):not(a[class*="bg-indigo-6"] *):not(a[class*="bg-emerald-6"]):not(a[class*="bg-emerald-6"] *):is(
+html[data-theme="ocean"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-6"]):not(button[class*="bg-indigo-6"] *):not(button[class*="bg-emerald-6"]):not(button[class*="bg-emerald-6"] *):not(button[class*="bg-rose-6"]):not(button[class*="bg-rose-6"] *):not(button[class*="bg-purple-6"]):not(button[class*="bg-purple-6"] *):not(button[class*="bg-violet-6"]):not(button[class*="bg-violet-6"] *):not(button[class*="bg-gradient-to-"]):not(button[class*="bg-gradient-to-"] *):not(button[class*="from-"]):not(button[class*="from-"] *):not(a[class*="bg-indigo-6"]):not(a[class*="bg-indigo-6"] *):not(a[class*="bg-emerald-6"]):not(a[class*="bg-emerald-6"] *):not(a[class*="bg-gradient-to-"]):not(a[class*="bg-gradient-to-"] *):is(
   .text-slate-300,
   .text-slate-400,
   .text-slate-700,
@@ -430,8 +433,8 @@ html[data-theme="ocean"] :is(button, a):is(
 /* /speaking KONUŞMA STÜDYOSU — OCEAN TEMASI NET AYRIM KURALLARI             */
 /* ========================================================================= */
 html[data-theme="ocean"] [data-ocean-speaking="root"] {
-  background: linear-gradient(180deg, #b8d0e8 0%, #d0e3f5 100%) !important;
-  color: #0b1f38 !important;
+  background: linear-gradient(180deg, #c9d9ee 0%, #d6e4f2 100%) !important;
+  color: #0f172a !important;
 }
 
 html[data-theme="ocean"] [data-ocean-speaking="toolbar"] {
