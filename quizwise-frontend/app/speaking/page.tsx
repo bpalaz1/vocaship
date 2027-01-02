@@ -2874,6 +2874,94 @@ function SpeakingContent() {
     syncedProfile.avatarUrl.startsWith("http") ||
     syncedProfile.avatarUrl.startsWith("/");
 
+  const mentorSelector = (
+    <div
+      data-avatar-state={isAiSpeaking ? "speaking" : isListening ? "listening" : "idle"}
+      title={t("speak_select_mentor", "Nöral Mentor Seç")}
+      className={`relative flex items-center gap-1.5 pl-1.5 pr-2.5 py-1.5 sm:py-1 rounded-full border backdrop-blur-md transition-all duration-300 cursor-pointer shrink-0 whitespace-nowrap ${
+        isAiSpeaking
+          ? "bg-indigo-600/25 border-indigo-400/70 shadow-lg shadow-indigo-500/35 ring-2 ring-indigo-400/50 scale-[1.03]"
+          : isDark
+          ? "bg-slate-900/90 hover:border-indigo-400/60 border-slate-700/80"
+          : "bg-white/95 hover:border-indigo-400 border-slate-300"
+      }`}
+    >
+      <div
+        className={`relative w-6 h-6 rounded-full overflow-hidden flex items-center justify-center shrink-0 border ${
+          isAiSpeaking
+            ? "border-indigo-300 animate-pulse"
+            : isDark
+            ? "border-slate-700 bg-slate-800"
+            : "border-slate-300 bg-slate-100"
+        }`}
+      >
+        {activePersonaAvatar && !personaImgFailed ? (
+          <img
+            src={activePersonaAvatar}
+            alt={activeVoiceName}
+            onError={() => setPersonaImgFailed(true)}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <span className="text-sm leading-none">{activePersonaIcon}</span>
+        )}
+        {isAiSpeaking && (
+          <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-ping" />
+        )}
+      </div>
+
+      <span
+        className={`text-xs font-bold leading-none ${
+          isDark ? "text-white" : "text-slate-900"
+        }`}
+      >
+        {activeVoiceName}
+      </span>
+
+      {isAiSpeaking && (
+        <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
+          <span className="w-0.5 h-2 bg-indigo-400 rounded-full animate-bounce" />
+          <span
+            className="w-0.5 h-3 bg-emerald-400 rounded-full animate-bounce"
+            style={{ animationDelay: "120ms" }}
+          />
+          <span
+            className="w-0.5 h-1.5 bg-cyan-400 rounded-full animate-bounce"
+            style={{ animationDelay: "240ms" }}
+          />
+        </span>
+      )}
+
+      <ChevronDown
+        className={`w-3.5 h-3.5 shrink-0 ${
+          isDark ? "text-slate-400" : "text-slate-600"
+        }`}
+        aria-hidden="true"
+      />
+
+      <select
+        value={activeVoiceOption.id}
+        onChange={(e) => {
+          const nextVoice = e.target.value;
+          setActiveVoiceId(nextVoice);
+          setStoredNeuralVoice(nextVoice);
+        }}
+        aria-label={t("speak_select_mentor", "Nöral Mentor Seç")}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+      >
+        {NEURAL_VOICES.map((v) => (
+          <option
+            key={v.id}
+            value={v.id}
+            className="bg-slate-900 text-slate-100"
+          >
+            {v.avatar} {getNeuralVoiceShortName(v.id)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
   return (
     <div
       data-ocean-speaking="root"
@@ -2903,122 +2991,144 @@ function SpeakingContent() {
       {/* ========================================================================= */}
       <header
         data-ocean-speaking="toolbar"
-        className="relative z-30 w-full max-w-full flex items-center justify-between gap-2 flex-wrap shrink-0"
+        className="relative z-30 w-full max-w-full flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:flex-wrap shrink-0"
       >
-        {/* SOL GRUP */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0 max-w-full">
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className={`px-3 py-1.5 rounded-full border shadow-sm text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 cursor-pointer ${
-              isDark
-                ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
-                : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
-            }`}
-          >
-            {isFullscreen ? (
-              <>
-                <Minimize2 className={`w-3.5 h-3.5 ${isDark ? "text-cyan-400" : "text-cyan-700"}`} />
-                <span className="hidden sm:inline">{t("speak_exit_fullscreen", "🗗 Küçült")}</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className={`w-3.5 h-3.5 ${isDark ? "text-cyan-400" : "text-cyan-700"}`} />
-                <span className="hidden sm:inline">{t("speak_fullscreen", "⛶ Tam Ekran")}</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              loadSavedArchives();
-              setIsHistoryOpen(true);
-            }}
-            className={`px-3 py-1.5 rounded-full border shadow-sm text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 cursor-pointer ${
-              isDark
-                ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
-                : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
-            }`}
-          >
-            <History className={`w-3.5 h-3.5 ${isDark ? "text-indigo-400" : "text-indigo-700"}`} />
-            <span>{t("speak_history", "📜 Geçmiş")}</span>
-          </button>
-
-          {user && !isPro && (
-            <span
-              data-testid="speaking-quota-badge"
-              className={`hidden md:inline-flex px-3 py-1.5 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm items-center gap-1 ${
+        {/* 1. Satır (Mobilde): Sol History | Sağ Mentor + Tam Ekran İkonu — Masaüstünde Sol Grup */}
+        <div className="flex items-center justify-between gap-2 w-full md:w-auto md:justify-start min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className={`hidden md:inline-flex px-3 py-1.5 rounded-full border shadow-sm text-xs font-semibold items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 cursor-pointer ${
                 isDark
-                  ? "bg-slate-900/85 border-slate-700/70 text-slate-300"
-                  : "bg-white/90 border-slate-200/80 text-slate-800"
+                  ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
+                  : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
               }`}
             >
-              {t("speak_free_quota_badge", "🆓 {left}/1 Seans • Maks. 3 dk", {
-                left: Math.max(0, 1 - dailySpeakingUsed),
-              })}
-            </span>
-          )}
-
-          <span
-            className={`hidden sm:flex px-3 py-1.5 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm items-center gap-1.5 max-w-full truncate ${
-              isDark
-                ? "bg-indigo-950/75 border-indigo-500/35 text-indigo-200"
-                : "bg-white/90 border-indigo-200 text-indigo-800"
-            }`}
-          >
-            {activeStoryTitle
-              ? `📖 ${t("speak_story_badge", "{name} ile Hikaye Tartışması", {
-                  name: activeVoiceName,
-                })}`
-              : `✨ ${t("speak_live_badge", "{name} ile Canlı Sohbet", {
-                  name: activeVoiceName,
-                })}`}
-          </span>
-
-          {activeStoryTitle && (
-            <div
-              className={`hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium backdrop-blur-md shadow-sm ${
-                isDark
-                  ? "bg-slate-900/80 border-violet-500/30 text-violet-300"
-                  : "bg-[#f8fafc] border-violet-300 text-violet-900"
-              }`}
-            >
-              <BookOpen
-                className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-violet-400" : "text-violet-700"}`}
-              />
-              <span className="truncate max-w-[140px]">{activeStoryTitle}</span>
-              {isStoryLevelLocked && (
-                <span
-                  className={`px-1.5 py-0.5 rounded-full border text-[10px] font-bold ${
-                    isDark
-                      ? "bg-violet-500/20 border-violet-400/40 text-violet-200"
-                      : "bg-violet-100 border-violet-300 text-violet-800"
-                  }`}
-                >
-                  🔒 {activeLevel}
-                </span>
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className={`w-3.5 h-3.5 ${isDark ? "text-cyan-400" : "text-cyan-700"}`} />
+                  <span>{t("speak_exit_fullscreen", "🗗 Küçült")}</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className={`w-3.5 h-3.5 ${isDark ? "text-cyan-400" : "text-cyan-700"}`} />
+                  <span>{t("speak_fullscreen", "⛶ Tam Ekran")}</span>
+                </>
               )}
-              <button
-                type="button"
-                onClick={handleExitStoryMode}
-                className={`ml-1 text-[10px] font-bold cursor-pointer ${
-                  isDark ? "text-slate-400 hover:text-rose-300" : "text-slate-500 hover:text-rose-700"
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                loadSavedArchives();
+                setIsHistoryOpen(true);
+              }}
+              className={`px-3 py-1.5 rounded-full border shadow-sm text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-all active:scale-95 cursor-pointer shrink-0 ${
+                isDark
+                  ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
+                  : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
+              }`}
+            >
+              <History className={`w-3.5 h-3.5 ${isDark ? "text-indigo-400" : "text-indigo-700"}`} />
+              <span>{t("speak_history", "📜 Geçmiş")}</span>
+            </button>
+
+            {user && !isPro && (
+              <span
+                data-testid="speaking-quota-badge"
+                className={`hidden md:inline-flex px-3 py-1.5 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm items-center gap-1 ${
+                  isDark
+                    ? "bg-slate-900/85 border-slate-700/70 text-slate-300"
+                    : "bg-white/90 border-slate-200/80 text-slate-800"
                 }`}
               >
-                ✕
-              </button>
-            </div>
-          )}
+                {t("speak_free_quota_badge", "🆓 {left}/1 Seans • Maks. 3 dk", {
+                  left: Math.max(0, 1 - dailySpeakingUsed),
+                })}
+              </span>
+            )}
+
+            <span
+              className={`hidden md:flex px-3 py-1.5 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm items-center gap-1.5 max-w-full truncate ${
+                isDark
+                  ? "bg-indigo-950/75 border-indigo-500/35 text-indigo-200"
+                  : "bg-white/90 border-indigo-200 text-indigo-800"
+              }`}
+            >
+              {activeStoryTitle
+                ? `📖 ${t("speak_story_badge", "{name} ile Hikaye Tartışması", {
+                    name: activeVoiceName,
+                  })}`
+                : `✨ ${t("speak_live_badge", "{name} ile Canlı Sohbet", {
+                    name: activeVoiceName,
+                  })}`}
+            </span>
+
+            {activeStoryTitle && (
+              <div
+                className={`hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium backdrop-blur-md shadow-sm ${
+                  isDark
+                    ? "bg-slate-900/80 border-violet-500/30 text-violet-300"
+                    : "bg-[#f8fafc] border-violet-300 text-violet-900"
+                }`}
+              >
+                <BookOpen
+                  className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-violet-400" : "text-violet-700"}`}
+                />
+                <span className="truncate max-w-[140px]">{activeStoryTitle}</span>
+                {isStoryLevelLocked && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full border text-[10px] font-bold ${
+                      isDark
+                        ? "bg-violet-500/20 border-violet-400/40 text-violet-200"
+                        : "bg-violet-100 border-violet-300 text-violet-800"
+                    }`}
+                  >
+                    🔒 {activeLevel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleExitStoryMode}
+                  className={`ml-1 text-[10px] font-bold cursor-pointer ${
+                    isDark ? "text-slate-400 hover:text-rose-300" : "text-slate-500 hover:text-rose-700"
+                  }`}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Mobilde Sağ: Mentor Seçici + Kompakt Fullscreen İkonu */}
+          <div className="flex md:hidden items-center gap-2 shrink-0">
+            {mentorSelector}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? t("speak_exit_fullscreen", "Küçült") : t("speak_fullscreen", "Tam Ekran")}
+              className={`p-2 rounded-full border shadow-sm flex items-center justify-center backdrop-blur-md transition-all active:scale-95 cursor-pointer shrink-0 ${
+                isDark
+                  ? "bg-slate-900/85 hover:bg-slate-800 text-slate-200 border-slate-700/70"
+                  : "bg-white/90 hover:bg-white text-slate-900 border-slate-200/80"
+              }`}
+            >
+              {isFullscreen ? (
+                <Minimize2 className={`w-3.5 h-3.5 ${isDark ? "text-cyan-400" : "text-cyan-700"}`} />
+              ) : (
+                <Maximize2 className={`w-3.5 h-3.5 ${isDark ? "text-cyan-400" : "text-cyan-700"}`} />
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* SAĞ GRUP: AKIŞ • METİN • ODAK GEÇİŞİ + MENTOR SEÇİCİ */}
-        <div className="flex items-center justify-end gap-2 flex-wrap max-w-full ml-auto">
-          {/* Akış • Metin • Odak Görünüm Modu Geçişi */}
+        {/* 2. Satır (Mobilde): Tam Genişlik Flow | Text | Focus — Masaüstünde Sağ Grup + Mentor */}
+        <div className="flex items-center justify-end gap-2 w-full md:w-auto md:ml-auto">
           <div
             role="tablist"
             aria-label={t("speak_view_mode_aria", "Görünüm Modu")}
-            className={`inline-flex items-center p-0.5 rounded-full border backdrop-blur-md shadow-sm text-xs font-bold max-w-full overflow-x-auto ${
+            className={`grid grid-cols-3 w-full md:w-auto md:inline-flex items-center p-0.5 rounded-full border backdrop-blur-md shadow-sm text-xs font-bold ${
               isDark
                 ? "bg-slate-900/90 border-slate-700/80"
                 : "bg-white/90 border-slate-300"
@@ -3029,7 +3139,7 @@ function SpeakingContent() {
               role="tab"
               aria-selected={viewMode === "flow"}
               onClick={() => setViewMode("flow")}
-              className={`px-2.5 py-1.5 sm:py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
+              className={`px-2.5 py-1.5 md:py-1 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
                 viewMode === "flow"
                   ? "bg-indigo-600 text-white shadow-sm"
                   : isDark
@@ -3045,7 +3155,7 @@ function SpeakingContent() {
               role="tab"
               aria-selected={viewMode === "text"}
               onClick={() => setViewMode("text")}
-              className={`px-2.5 py-1.5 sm:py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
+              className={`px-2.5 py-1.5 md:py-1 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
                 viewMode === "text"
                   ? "bg-indigo-600 text-white shadow-sm"
                   : isDark
@@ -3061,7 +3171,7 @@ function SpeakingContent() {
               role="tab"
               aria-selected={viewMode === "focus"}
               onClick={() => setViewMode("focus")}
-              className={`px-2.5 py-1.5 sm:py-1 rounded-full flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
+              className={`px-2.5 py-1.5 md:py-1 rounded-full flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
                 viewMode === "focus"
                   ? "bg-indigo-600 text-white shadow-sm"
                   : isDark
@@ -3074,99 +3184,14 @@ function SpeakingContent() {
             </button>
           </div>
 
-          {/* Nöral Mentor Seçici Rozeti ([ Avatar / İkon ] {mentorName} ⌄) */}
-          <div
-            data-avatar-state={isAiSpeaking ? "speaking" : isListening ? "listening" : "idle"}
-            title={t("speak_select_mentor", "Nöral Mentor Seç")}
-            className={`relative flex items-center gap-1.5 pl-1.5 pr-2.5 py-1.5 sm:py-1 rounded-full border backdrop-blur-md transition-all duration-300 cursor-pointer shrink-0 whitespace-nowrap ${
-              isAiSpeaking
-                ? "bg-indigo-600/25 border-indigo-400/70 shadow-lg shadow-indigo-500/35 ring-2 ring-indigo-400/50 scale-[1.03]"
-                : isDark
-                ? "bg-slate-900/90 hover:border-indigo-400/60 border-slate-700/80"
-                : "bg-white/95 hover:border-indigo-400 border-slate-300"
-            }`}
-          >
-            <div
-              className={`relative w-6 h-6 rounded-full overflow-hidden flex items-center justify-center shrink-0 border ${
-                isAiSpeaking
-                  ? "border-indigo-300 animate-pulse"
-                  : isDark
-                  ? "border-slate-700 bg-slate-800"
-                  : "border-slate-300 bg-slate-100"
-              }`}
-            >
-              {activePersonaAvatar && !personaImgFailed ? (
-                <img
-                  src={activePersonaAvatar}
-                  alt={activeVoiceName}
-                  onError={() => setPersonaImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="text-sm leading-none">{activePersonaIcon}</span>
-              )}
-              {isAiSpeaking && (
-                <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-ping" />
-              )}
-            </div>
-
-            <span
-              className={`text-xs font-bold leading-none ${
-                isDark ? "text-white" : "text-slate-900"
-              }`}
-            >
-              {activeVoiceName}
-            </span>
-
-            {isAiSpeaking && (
-              <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
-                <span className="w-0.5 h-2 bg-indigo-400 rounded-full animate-bounce" />
-                <span
-                  className="w-0.5 h-3 bg-emerald-400 rounded-full animate-bounce"
-                  style={{ animationDelay: "120ms" }}
-                />
-                <span
-                  className="w-0.5 h-1.5 bg-cyan-400 rounded-full animate-bounce"
-                  style={{ animationDelay: "240ms" }}
-                />
-              </span>
-            )}
-
-            <ChevronDown
-              className={`w-3.5 h-3.5 shrink-0 ${
-                isDark ? "text-slate-400" : "text-slate-600"
-              }`}
-              aria-hidden="true"
-            />
-
-            <select
-              value={activeVoiceOption.id}
-              onChange={(e) => {
-                const nextVoice = e.target.value;
-                setActiveVoiceId(nextVoice);
-                setStoredNeuralVoice(nextVoice);
-              }}
-              aria-label={t("speak_select_mentor", "Nöral Mentor Seç")}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-            >
-              {NEURAL_VOICES.map((v) => (
-                <option
-                  key={v.id}
-                  value={v.id}
-                  className="bg-slate-900 text-slate-100"
-                >
-                  {v.avatar} {getNeuralVoiceShortName(v.id)}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div className="hidden md:flex shrink-0">{mentorSelector}</div>
         </div>
       </header>
 
       {/* ========================================================================= */}
       {/* MERKEZ SAHNE: AKIŞ (FLOW), METİN (TEXT) veya ODAK (FOCUS) MODU             */}
       {/* ========================================================================= */}
-      <main className="relative z-10 my-auto flex flex-col items-center justify-center gap-4 max-w-3xl mx-auto w-full max-w-full text-center min-h-0 flex-1 py-2 px-1 overflow-x-hidden overflow-y-auto">
+      <main className="relative z-10 flex flex-col items-center justify-start pt-5 md:my-auto md:justify-center md:pt-0 gap-4 sm:gap-5 max-w-3xl mx-auto w-full max-w-full text-center min-h-0 flex-1 pb-2 px-1 overflow-x-hidden overflow-y-auto">
         {micError && (
           <div
             className={`px-4 py-2 rounded-2xl border text-xs font-medium shadow-xl max-w-md shrink-0 ${
@@ -3285,8 +3310,7 @@ function SpeakingContent() {
                   className="w-32 h-32 md:w-36 md:h-36 rounded-full transition-all duration-500 flex flex-col items-center justify-center relative cursor-pointer shadow-2xl active:scale-95 bg-gradient-to-tr from-indigo-900 via-indigo-600 to-violet-500 hover:scale-105 shadow-indigo-600/40 ring-4 ring-indigo-400/30"
                 >
                   <Mic className="w-8 h-8 mb-1.5 text-white animate-bounce" />
-                  <span className="text-xs sm:text-sm font-bold text-white tracking-wide px-2 leading-tight">
-                    🎙️{" "}
+                  <span className="text-xs sm:text-sm font-bold text-white tracking-wide px-3 text-center leading-tight">
                     {t("speak_start_chat_named", "{name} ile Konuşmaya Başla", {
                       name: activeVoiceName,
                     })}
