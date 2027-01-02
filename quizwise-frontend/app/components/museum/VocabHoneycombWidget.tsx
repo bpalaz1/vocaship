@@ -16,20 +16,21 @@ interface HexCellConfig {
   minWords: number;
   maxWords: number;
   title: string;
+  labelKey: string;
   icon: string;
 }
 
 const HONEYCOMB_TIERS: HexCellConfig[] = [
-  { tier: 1, minWords: 0, maxWords: 100, title: "Tohum", icon: "🌱" },
-  { tier: 2, minWords: 100, maxWords: 200, title: "Filiz", icon: "🌿" },
-  { tier: 3, minWords: 200, maxWords: 300, title: "Bronz", icon: "🥉" },
-  { tier: 4, minWords: 300, maxWords: 400, title: "Safir I", icon: "💎" },
-  { tier: 5, minWords: 400, maxWords: 500, title: "Safir II", icon: "🔹" },
-  { tier: 6, minWords: 500, maxWords: 600, title: "Safir III", icon: "💠" },
-  { tier: 7, minWords: 600, maxWords: 700, title: "Zümrüt I", icon: "🟢" },
-  { tier: 8, minWords: 700, maxWords: 800, title: "Zümrüt II", icon: "❇️" },
-  { tier: 9, minWords: 800, maxWords: 900, title: "Üstat", icon: "⚡" },
-  { tier: 10, minWords: 900, maxWords: 1000, title: "Grandmaster", icon: "👑" },
+  { tier: 1, minWords: 0, maxWords: 100, title: "Tohum", labelKey: "rank_seed", icon: "🌱" },
+  { tier: 2, minWords: 100, maxWords: 200, title: "Filiz", labelKey: "rank_sprout", icon: "🌿" },
+  { tier: 3, minWords: 200, maxWords: 300, title: "Bronz", labelKey: "rank_bronze", icon: "🥉" },
+  { tier: 4, minWords: 300, maxWords: 400, title: "Safir I", labelKey: "rank_sapphire_1", icon: "💎" },
+  { tier: 5, minWords: 400, maxWords: 500, title: "Safir II", labelKey: "rank_sapphire_2", icon: "🔹" },
+  { tier: 6, minWords: 500, maxWords: 600, title: "Safir III", labelKey: "rank_sapphire_3", icon: "💠" },
+  { tier: 7, minWords: 600, maxWords: 700, title: "Zümrüt I", labelKey: "rank_emerald_1", icon: "🟢" },
+  { tier: 8, minWords: 700, maxWords: 800, title: "Zümrüt II", labelKey: "rank_emerald_2", icon: "❇️" },
+  { tier: 9, minWords: 800, maxWords: 900, title: "Üstat", labelKey: "rank_master", icon: "⚡" },
+  { tier: 10, minWords: 900, maxWords: 1000, title: "Grandmaster", labelKey: "rank_grandmaster", icon: "👑" },
 ];
 
 export default function VocabHoneycombWidget({
@@ -108,7 +109,7 @@ export default function VocabHoneycombWidget({
           <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
             <span>{t("honey_title", "Ustalık Peteği (1000 Kelime)")}</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono border border-amber-500/30">
-              %{overallPercent} {t("dash_completed", "Tamamlandı")}
+              {currentLang === "tr" ? `%${overallPercent}` : `${overallPercent}%`} {t("dash_completed", "Tamamlandı")}
             </span>
           </h2>
           <p className="text-xs text-slate-400 max-w-lg">
@@ -146,7 +147,7 @@ export default function VocabHoneycombWidget({
 
           <div className="p-2.5 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-0.5">
             <span className="text-[10px] text-slate-500 uppercase font-bold block flex items-center justify-center gap-1">
-              <Mic className="w-3 h-3 text-rose-400" /> Speaking
+              <Mic className="w-3 h-3 text-rose-400" /> {t("reward_stat_speaking", "SPEAKING")}
             </span>
             <span className="text-sm sm:text-base font-black text-rose-300 font-mono">
               {speakingTurnsCount} 🎙️
@@ -175,7 +176,7 @@ export default function VocabHoneycombWidget({
               {/* Başlık ve Hedef */}
               <div className="space-y-0.5 my-1">
                 <span className="text-[11px] font-black leading-tight block">
-                  {t(`honey_t${cell.tier}`, cell.title)}
+                  {t(cell.labelKey, cell.title)}
                 </span>
                 <span className="text-[9px] font-mono opacity-75 block">
                   {cell.maxWords} {t("honey_w_abbr", "K.")}

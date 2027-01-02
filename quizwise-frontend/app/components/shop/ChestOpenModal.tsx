@@ -61,21 +61,22 @@ interface MasteryTierConfig {
   minWords: number;
   maxWords: number;
   title: string;
+  labelKey: string;
   icon: string;
   rewardGold: number;
 }
 
 const MASTERY_TIERS: MasteryTierConfig[] = [
-  { tier: 1, minWords: 0, maxWords: 100, title: "Tohum", icon: "🌱", rewardGold: 100 },
-  { tier: 2, minWords: 100, maxWords: 200, title: "Filiz", icon: "🌿", rewardGold: 100 },
-  { tier: 3, minWords: 200, maxWords: 300, title: "Bronz", icon: "🥉", rewardGold: 100 },
-  { tier: 4, minWords: 300, maxWords: 400, title: "Safir I", icon: "💎", rewardGold: 250 },
-  { tier: 5, minWords: 400, maxWords: 500, title: "Safir II", icon: "🔹", rewardGold: 250 },
-  { tier: 6, minWords: 500, maxWords: 600, title: "Safir III", icon: "💠", rewardGold: 250 },
-  { tier: 7, minWords: 600, maxWords: 700, title: "Zümrüt I", icon: "🟢", rewardGold: 500 },
-  { tier: 8, minWords: 700, maxWords: 800, title: "Zümrüt II", icon: "❇️", rewardGold: 500 },
-  { tier: 9, minWords: 800, maxWords: 900, title: "Üstat", icon: "⚡", rewardGold: 500 },
-  { tier: 10, minWords: 900, maxWords: 1000, title: "Grandmaster", icon: "👑", rewardGold: 500 },
+  { tier: 1, minWords: 0, maxWords: 100, title: "Tohum", labelKey: "rank_seed", icon: "🌱", rewardGold: 100 },
+  { tier: 2, minWords: 100, maxWords: 200, title: "Filiz", labelKey: "rank_sprout", icon: "🌿", rewardGold: 100 },
+  { tier: 3, minWords: 200, maxWords: 300, title: "Bronz", labelKey: "rank_bronze", icon: "🥉", rewardGold: 100 },
+  { tier: 4, minWords: 300, maxWords: 400, title: "Safir I", labelKey: "rank_sapphire_1", icon: "💎", rewardGold: 250 },
+  { tier: 5, minWords: 400, maxWords: 500, title: "Safir II", labelKey: "rank_sapphire_2", icon: "🔹", rewardGold: 250 },
+  { tier: 6, minWords: 500, maxWords: 600, title: "Safir III", labelKey: "rank_sapphire_3", icon: "💠", rewardGold: 250 },
+  { tier: 7, minWords: 600, maxWords: 700, title: "Zümrüt I", labelKey: "rank_emerald_1", icon: "🟢", rewardGold: 500 },
+  { tier: 8, minWords: 700, maxWords: 800, title: "Zümrüt II", labelKey: "rank_emerald_2", icon: "❇️", rewardGold: 500 },
+  { tier: 9, minWords: 800, maxWords: 900, title: "Üstat", labelKey: "rank_master", icon: "⚡", rewardGold: 500 },
+  { tier: 10, minWords: 900, maxWords: 1000, title: "Grandmaster", labelKey: "rank_grandmaster", icon: "👑", rewardGold: 500 },
 ];
 
 const CLAIMED_TIERS_STORAGE_KEY = "vocaship_claimed_honeycomb_tiers";
@@ -232,7 +233,7 @@ export default function ChestOpenModal({
       );
     } catch {}
 
-    const tierLabel = t(`honey_t${cell.tier}`, cell.title);
+    const tierLabel = t(cell.labelKey, cell.title);
     showNotice(
       `🏆 ${t("honey_tier_claimed_toast", "{tier} Kademe Rozeti & +{gold} Altın kasana eklendi!", {
         tier: tierLabel,
@@ -471,7 +472,7 @@ export default function ChestOpenModal({
                 {t("honey_reward_hub_title", "Ustalık Peteği & Ödül Merkezi (1000 Kelime)")}
               </h2>
               <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono font-bold border border-amber-500/35">
-                %{sm2ProgressPct} {t("dash_completed", "Tamamlandı")}
+                {language === "tr" ? `%${sm2ProgressPct}` : `${sm2ProgressPct}%`} {t("dash_completed", "Tamamlandı")}
               </span>
             </div>
           </div>
@@ -505,7 +506,7 @@ export default function ChestOpenModal({
               <div className="px-2.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 text-center min-w-[74px] shadow-sm">
                 <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 flex items-center justify-center gap-1">
                   <Mic className="w-3 h-3 text-rose-500" />
-                  <span>SPEAKING</span>
+                  <span>{t("reward_stat_speaking", "SPEAKING")}</span>
                 </span>
                 <span className="text-sm font-black font-mono text-rose-600 block mt-0.5">
                   {stats.speakingCompletedSessions}
@@ -582,7 +583,7 @@ export default function ChestOpenModal({
 
                   <div className="space-y-0.5 my-1">
                     <span className="text-[11px] font-black leading-tight block">
-                      {t(`honey_t${cell.tier}`, cell.title)}
+                      {t(cell.labelKey, cell.title)}
                     </span>
                     <span className="text-[9px] font-mono opacity-80 block">
                       {cell.maxWords} {t("honey_w_abbr", "K.")}
@@ -629,7 +630,7 @@ export default function ChestOpenModal({
                 <Award className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
                   {claimableTiers[0].icon}{" "}
-                  {t(`honey_t${claimableTiers[0].tier}`, claimableTiers[0].title)} (
+                  {t(claimableTiers[0].labelKey, claimableTiers[0].title)} (
                   {claimableTiers[0].maxWords} {t("honey_w_abbr", "K.")}) —{" "}
                   {t("dash_completed", "Tamamlandı")}!
                 </span>
@@ -707,7 +708,7 @@ export default function ChestOpenModal({
                       {t("honey_collection_level_hdr", "GENEL KOLEKSİYON DÜZEYİ")}
                     </span>
                     <span className="text-xs font-mono font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-200">
-                      %{collectionPercent}
+                      {language === "tr" ? `%${collectionPercent}` : `${collectionPercent}%`}
                     </span>
                   </div>
 
