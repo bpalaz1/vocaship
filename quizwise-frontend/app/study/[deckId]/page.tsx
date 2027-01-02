@@ -28,6 +28,7 @@ import AddWordModal, {
 import PronunciationCoach from "../../components/PronunciationCoach";
 import MobileBottomTabbar from "../../components/layout/MobileBottomTabbar";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAppTheme } from "../../context/ThemeContext";
 import { getAuthToken } from "../../context/AuthContext";
 import { VocaShipMark } from "../../components/brand/VocaShipLogo";
 import { API_BASE } from "../../config";
@@ -75,6 +76,7 @@ export default function DeckStudyPage() {
   const params = useParams();
   const deckId = params.deckId as string;
   const { t, language } = useLanguage();
+  const { isDark, isOcean } = useAppTheme();
 
   const sm2Buttons = useMemo(() => {
     return [
@@ -888,7 +890,7 @@ export default function DeckStudyPage() {
                   type="button"
                   onClick={openAddWordForCurrentDeck}
                   disabled={availableModalDecks.length === 0}
-                  className="px-2 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-200 text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50"
+                  className="px-2 py-1.5 rounded-xl bg-indigo-100 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 dark:bg-indigo-600/25 dark:hover:bg-indigo-600/35 dark:border-indigo-500/40 dark:text-indigo-200 text-[11px] font-semibold flex items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50"
                   title={t("lib_add_word")}
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -946,12 +948,30 @@ export default function DeckStudyPage() {
                   }}
                   className={`w-full px-3 py-2 rounded-xl border text-left text-xs transition flex items-center justify-between gap-2 cursor-pointer ${
                     isActive
-                      ? "bg-indigo-600/25 border-indigo-500 text-indigo-100 font-bold shadow-xs"
-                      : "bg-slate-950/70 hover:bg-slate-800 border-slate-800 text-slate-300"
+                      ? isDark
+                        ? "bg-indigo-600/30 border-indigo-400 text-white font-bold shadow-xs"
+                        : "bg-indigo-100 border-indigo-400 text-indigo-950 font-bold shadow-xs"
+                      : isDark
+                      ? "bg-slate-800/80 hover:bg-slate-700/80 border-slate-700 hover:border-indigo-500 text-slate-100"
+                      : isOcean
+                      ? "bg-[#E5F0FB] hover:bg-[#D6E7F7] border-[#8FB2D8] hover:border-[#4F46E5] text-[#0B1F38]"
+                      : "bg-slate-100 hover:bg-slate-200/80 border-slate-300 hover:border-indigo-400 text-slate-900"
                   }`}
                 >
                   <span className="truncate">
-                    <span className="font-mono text-[11px] text-slate-500 mr-1.5">
+                    <span
+                      className={`font-mono text-[11px] mr-1.5 ${
+                        isActive
+                          ? isDark
+                            ? "text-indigo-200"
+                            : "text-indigo-700"
+                          : isDark
+                          ? "text-slate-400"
+                          : isOcean
+                          ? "text-[#3B5B82]"
+                          : "text-slate-600"
+                      }`}
+                    >
                       {idx + 1}.
                     </span>
                     <span>{card.word}</span>
@@ -992,7 +1012,8 @@ export default function DeckStudyPage() {
                 >
                   {/* ÖN YÜZ: Kelime + Sesli Telaffuz */}
                   <div
-                    className={`absolute inset-0 w-full h-full bg-slate-900 border-2 border-slate-800 hover:border-indigo-500/60 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-2xl transition-all overflow-y-auto ${
+                    data-theme-preserve="dark"
+                    className={`absolute inset-0 w-full h-full bg-[#0B1222] dark:bg-slate-900 border-2 border-slate-700/90 hover:border-indigo-400/70 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-2xl transition-all overflow-y-auto ${
                       isFlipped
                         ? "pointer-events-none z-0 opacity-0"
                         : "z-10 opacity-100"
@@ -1002,25 +1023,25 @@ export default function DeckStudyPage() {
                       WebkitBackfaceVisibility: "hidden",
                     }}
                   >
-                    <div className="flex items-center justify-between text-xs text-slate-400 shrink-0">
+                    <div className="flex items-center justify-between text-xs text-slate-300 shrink-0">
                       <div className="flex items-center gap-2">
-                        <span className="uppercase tracking-wider font-bold text-indigo-400">
+                        <span className="uppercase tracking-wider font-semibold text-indigo-300">
                           {t("label_term_word")}
                         </span>
                         {currentCard.needs_review && (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold border border-rose-500/30 flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 text-[10px] font-bold border border-rose-400/40 flex items-center gap-1">
                             🎯 {t("lib_weak_spot")}
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg text-slate-700 dark:text-slate-300 font-medium">
+                      <span className="text-[11px] bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg text-slate-200 font-medium">
                         {t("study_space_flip")}
                       </span>
                     </div>
 
                     <div className="text-center py-4 flex flex-col items-center justify-center my-auto space-y-2">
                       <div className="flex items-center justify-center gap-3 flex-wrap">
-                        <h2 className="text-3xl sm:text-5xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                        <h2 className="text-3xl sm:text-5xl font-extrabold !text-white text-white tracking-tight">
                           {cardWord}
                         </h2>
                         <button
@@ -1028,22 +1049,22 @@ export default function DeckStudyPage() {
                           onClick={(e) =>
                             speakText(cardWord, deck?.target_lang || "en", e)
                           }
-                          className="p-2.5 rounded-2xl bg-indigo-500/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/40 transition shadow-xs cursor-pointer"
+                          className="p-2.5 rounded-2xl bg-indigo-500/25 hover:bg-indigo-600 text-white border border-indigo-400/40 transition shadow-xs cursor-pointer"
                           title={t("btn_listen_tts")}
                         >
                           <Volume2 className="w-5 h-5" />
                         </button>
                       </div>
                       {cardPhonetic && (
-                        <span className="text-sm font-mono text-indigo-300 bg-indigo-500/15 px-3 py-0.5 rounded-full border border-indigo-500/30">
+                        <span className="text-sm font-mono font-medium text-indigo-200 bg-indigo-500/20 px-3 py-0.5 rounded-full border border-indigo-400/35">
                           {cardPhonetic}
                         </span>
                       )}
                     </div>
 
-                    <div className="hidden md:flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 shrink-0">
+                    <div className="hidden md:flex items-center justify-between pt-3 border-t border-slate-700/80 text-xs text-slate-300 shrink-0">
                       <span>{t("study_arrows_nav")}</span>
-                      <span className="text-indigo-600 dark:text-indigo-400 font-semibold">
+                      <span className="text-indigo-300 hover:text-indigo-200 font-semibold">
                         {t("study_see_meaning_arrow")}
                       </span>
                     </div>
@@ -1161,7 +1182,11 @@ export default function DeckStudyPage() {
                       type="button"
                       onClick={handlePrev}
                       disabled={currentIndex === 0}
-                      className="px-4 py-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs font-bold text-slate-200 disabled:opacity-35 transition flex items-center gap-1.5 shadow-xs cursor-pointer disabled:cursor-not-allowed"
+                      className={`px-4 py-3 rounded-2xl border text-xs font-bold transition flex items-center gap-1.5 shadow-xs ${
+                        currentIndex === 0
+                          ? "bg-slate-200 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 cursor-not-allowed"
+                          : "bg-slate-800 text-white border-slate-700 hover:bg-slate-700 cursor-pointer"
+                      }`}
                     >
                       <ChevronLeft className="w-4 h-4" />
                       <span>{t("btn_prev")}</span>
@@ -1179,7 +1204,7 @@ export default function DeckStudyPage() {
                     <button
                       type="button"
                       onClick={handleNext}
-                      className="px-4 py-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs font-bold text-slate-200 transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                      className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer"
                     >
                       <span>{t("btn_next")}</span>
                       <ChevronRight className="w-4 h-4" />
