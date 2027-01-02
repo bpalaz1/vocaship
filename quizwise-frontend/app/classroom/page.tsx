@@ -813,7 +813,7 @@ function ClassroomContent() {
               <GraduationCap className="w-5 h-5" />
             </span>
           }
-          title={t("cls_header_title", "Canlı Sınıflar & Konuşma Odaları")}
+          title={t("cls_header_title", "Sınıflarım")}
           badge={
             <button
               type="button"
@@ -881,8 +881,8 @@ function ClassroomContent() {
                 onClick={handleOpenCreateClass}
                 className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-4 h-4" />
-                <span>{t("cls_new_btn", "+ Yeni Sınıf Oluştur")}</span>
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{t("cls_new_btn", "Yeni Sınıf Oluştur").replace(/^\+\s*/, "")}</span>
               </button>
             </>
           }
