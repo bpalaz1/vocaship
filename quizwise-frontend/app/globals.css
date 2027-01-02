@@ -296,7 +296,8 @@ html[data-theme="ocean"] :is(main, div, section):not(.inset-0):not([data-theme-p
   [class*="bg-[#020617]"],
   .bg-slate-950,
   [class*="bg-slate-950/"]
-) {
+),
+html[data-theme="ocean"] .fixed.inset-0.z-50.bg-\[\#dce3ec\] {
   background-color: #b8d0e8 !important;
   background-image: linear-gradient(180deg, #b8d0e8 0%, #cbe0f5 100%) !important;
   color: #0b1f38 !important;

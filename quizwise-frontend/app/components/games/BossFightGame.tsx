@@ -39,6 +39,7 @@ import StreakMilestoneBar from "./StreakMilestoneBar";
 import { getEquippedMuseumBuff } from "../../data/museumItems";
 import { playArenaSound } from "../../utils/soundEffects";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAppTheme } from "../../context/ThemeContext";
 
 export interface BossFightGameProps {
   cards: Array<{ word: string; meaning: string; phonetic?: string }>;
@@ -131,6 +132,7 @@ export default function BossFightGame({
   onAwardGold,
 }: BossFightGameProps) {
   const { t } = useLanguage();
+  const { isDark, isOcean } = useAppTheme();
   const resolvedDeckTitle = deckTitle || t("game_default_deck", "Genel Deste");
   const MAX_BOSS_HP = 1000;
   const [bossHp, setBossHp] = useState(MAX_BOSS_HP);
@@ -488,7 +490,20 @@ export default function BossFightGame({
   }
 
   return (
-    <div className={`fixed inset-0 z-50 bg-[#0B0F19] text-slate-100 flex flex-col justify-between overflow-y-auto overflow-x-hidden pb-28 select-none transition-colors duration-300 ${bossState === "attack" ? "bg-rose-950/30" : ""}`}>
+    <div
+      style={
+        isOcean
+          ? { background: "linear-gradient(180deg, #B8D0E8 0%, #CBE0F5 100%)" }
+          : undefined
+      }
+      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto overflow-x-hidden pb-28 select-none transition-colors duration-300 ${
+        isDark
+          ? "bg-[#0B0F19] text-slate-100"
+          : isOcean
+          ? "text-[#0B1F38]"
+          : "bg-[#DCE3EC] text-slate-900"
+      } ${bossState === "attack" ? (isDark ? "!bg-rose-950/60" : "ring-4 ring-inset ring-rose-500/40") : ""}`}
+    >
       {/* Özel RPG Animasyon Stilleri */}
       <style jsx>{`
         @keyframes dragonFloat {
@@ -546,13 +561,28 @@ export default function BossFightGame({
         }
       `}</style>
 
-      {/* Arka Plan Atmosferik Kırmızı Parıltı */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-96 bg-gradient-to-b from-rose-600/15 via-red-900/10 to-transparent blur-3xl pointer-events-none -z-10" />
+      {/* Arka Plan Atmosferik Parıltı */}
+      <div
+        className={`absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-96 blur-3xl pointer-events-none -z-10 ${
+          isDark
+            ? "bg-gradient-to-b from-rose-600/15 via-red-900/10 to-transparent"
+            : isOcean
+            ? "bg-gradient-to-b from-[#4F46E5]/15 via-[#10B981]/10 to-transparent"
+            : "bg-gradient-to-b from-rose-400/15 via-indigo-200/10 to-transparent"
+        }`}
+      />
 
       {/* ========================================================================= */}
       {/* 1. ÜST HEADER: ÇIKIŞ, DESTE BAŞLIĞI, SKOR & SES                            */}
       {/* ========================================================================= */}
-      <header className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-2 flex items-center justify-between border-b border-slate-800/80 shrink-0">
+      <header
+        data-theme-preserve="dark"
+        className={`w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-3 flex items-center justify-between border-b shrink-0 sm:mt-2 sm:rounded-2xl ${
+          isDark
+            ? "bg-slate-900/70 border-slate-800/80 text-white"
+            : "bg-[#122D4E] border-[#275182] text-[#F8FAFC] shadow-md"
+        }`}
+      >
         <button
           onClick={onClose}
           className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs font-semibold text-slate-300 transition active:scale-95 cursor-pointer shadow-sm"
@@ -611,8 +641,16 @@ export default function BossFightGame({
         <StreakMilestoneBar streak={combo} />
 
         {/* MOBİL KOMPAKT BOSS KARTI (< sm): Solda Ejderha, Sağda Ad + BOSS Rozeti + HP */}
-        <div className="flex sm:hidden w-full items-center gap-3 p-3 rounded-2xl bg-slate-900/85 border border-rose-500/30 backdrop-blur-md shadow-[0_0_24px_rgba(244,63,94,0.18)] text-left relative overflow-hidden">
-          <div className="w-20 h-20 shrink-0 relative flex items-center justify-center rounded-xl bg-slate-950/70 border border-rose-500/20">
+        <div
+          className={`flex sm:hidden w-full items-center gap-3 p-3 rounded-2xl border backdrop-blur-md shadow-md text-left relative overflow-hidden ${
+            isDark
+              ? "bg-slate-900/75 border-rose-500/30 shadow-[0_0_24px_rgba(244,63,94,0.18)]"
+              : isOcean
+              ? "bg-[#EDF4FC]/85 border-[#94B6DA]"
+              : "bg-white/80 border-slate-300"
+          }`}
+        >
+          <div className="w-20 h-20 shrink-0 relative flex items-center justify-center rounded-xl bg-transparent">
             <img
               src="/bosses/dragon_ignis.png"
               alt={t("game_boss_name", "Antik Volkanik Ejderha Ignis")}
@@ -638,7 +676,11 @@ export default function BossFightGame({
 
           <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-black text-white truncate">
+              <h2
+                className={`text-xs font-black truncate ${
+                  isDark ? "text-emerald-400" : isOcean ? "text-[#0B1F38]" : "text-slate-900"
+                }`}
+              >
                 🐉 {t("game_boss_name", "Antik Volkanik Ejderha Ignis")}
               </h2>
               <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30 shrink-0">
@@ -664,7 +706,15 @@ export default function BossFightGame({
         </div>
 
         {/* MASAÜSTÜ SAHNE ÇERÇEVESİ (sm+) */}
-        <div className="hidden sm:flex w-full max-w-md h-44 mx-auto relative items-center justify-center rounded-3xl overflow-hidden bg-slate-900/80 border border-rose-500/30 backdrop-blur-md shadow-[0_0_40px_rgba(244,63,94,0.2)]">
+        <div
+          className={`hidden sm:flex w-full max-w-md h-44 mx-auto relative items-center justify-center rounded-3xl overflow-hidden border backdrop-blur-md ${
+            isDark
+              ? "bg-slate-900/50 border-rose-500/30 shadow-[0_0_40px_rgba(244,63,94,0.2)]"
+              : isOcean
+              ? "bg-[#EDF4FC]/80 border-[#94B6DA] shadow-lg shadow-[#0F2744]/10"
+              : "bg-white/80 border-slate-300 shadow-lg"
+          }`}
+        >
           {/* Arkasında Hafif Kızıl-Kehribar Ortam Parıltısı */}
           <div
             className="absolute inset-0 pointer-events-none"
@@ -734,14 +784,22 @@ export default function BossFightGame({
         {/* Ejderha Adı & Ünvanı (sm+) */}
         <div className="hidden sm:block space-y-0.5">
           <div className="flex items-center justify-center gap-2">
-            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-wide">
+            <h2
+              className={`text-base sm:text-lg font-black tracking-wide ${
+                isDark ? "text-emerald-400" : isOcean ? "text-[#0B1F38]" : "text-slate-900"
+              }`}
+            >
               🐉 {t("game_boss_name", "Antik Volkanik Ejderha Ignis")}
             </h2>
             <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30">
               BOSS
             </span>
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+          <p
+            className={`text-[11px] font-medium ${
+              isDark ? "text-slate-300" : isOcean ? "text-[#1E3A5F]" : "text-slate-600"
+            }`}
+          >
             {t("game_boss_sub", "Magma ve kül efendisi hazineyi savunuyor!")}
           </p>
         </div>
@@ -809,8 +867,15 @@ export default function BossFightGame({
             {/* Hedef Kelime (Yüksek Kontrastlı Koyu Saldırı Kartı) */}
             <div
               data-theme-preserve="dark"
-              style={{ backgroundColor: "#0f172a", color: "#ffffff" }}
-              className="text-center py-2.5 px-4 sm:py-4 sm:px-6 rounded-3xl bg-slate-900 border-2 border-amber-500/40 backdrop-blur-md shadow-[0_0_25px_rgba(0,0,0,0.85)] ring-1 ring-amber-500/30"
+              style={{
+                backgroundColor: isOcean ? "#122D4E" : "#0f172a",
+                color: "#ffffff",
+              }}
+              className={`text-center py-2.5 px-4 sm:py-4 sm:px-6 rounded-3xl border-2 backdrop-blur-md shadow-xl ${
+                isOcean
+                  ? "border-[#275182] ring-1 ring-indigo-400/30"
+                  : "border-amber-500/40 ring-1 ring-amber-500/30"
+              }`}
             >
               <span className="inline-block text-[10px] sm:text-[11px] uppercase font-black tracking-widest text-amber-400 font-mono bg-slate-950 px-3 py-0.5 rounded-full border border-amber-500/40 shadow-sm">
                 {t("game_boss_attack_word", "⚔️ SALDIRI KELİMESİ")}
@@ -836,8 +901,11 @@ export default function BossFightGame({
                 const isSelected = answeredIndex === idx;
                 const isCorrectOption = option.trim() === activeCard.meaning.trim();
 
-                let btnStyle =
-                  "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-200 hover:border-rose-500 hover:bg-rose-50/40 dark:hover:bg-slate-800/80 shadow-md";
+                let btnStyle = isDark
+                  ? "bg-slate-900/90 border-slate-700 text-slate-100 hover:border-rose-500 hover:bg-slate-800 shadow-md"
+                  : isOcean
+                  ? "bg-[#EDF4FC] border-[#8FB2D8] text-[#0B1F38] hover:border-indigo-500 hover:bg-[#DCE9F7] shadow-sm"
+                  : "bg-white border-slate-300 text-slate-900 hover:border-indigo-500 hover:bg-indigo-50/40 shadow-sm";
 
                 if (feedback !== null) {
                   if (isCorrectOption) {
