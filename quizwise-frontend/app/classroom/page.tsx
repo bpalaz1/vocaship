@@ -809,8 +809,8 @@ function ClassroomContent() {
         <PageHeaderBanner
           className="mb-4"
           icon={
-            <span className="w-9 h-9 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center shrink-0 shadow-inner">
-              <GraduationCap className="w-5 h-5" />
+            <span className="w-8 h-8 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center shrink-0 shadow-inner">
+              <GraduationCap className="w-4 h-4" />
             </span>
           }
           title={t("cls_header_title", "Sınıflarım")}
