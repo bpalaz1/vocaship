@@ -160,6 +160,7 @@ export default function Navbar() {
   }, [pathname]);
 
   const userDropdownRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
 
   // Dropdown dışına tıklandığında menüyü kapat
   useEffect(() => {
@@ -170,14 +171,20 @@ export default function Navbar() {
       ) {
         setIsUserDropdownOpen(false);
       }
+      if (
+        mobileMenuRef.current &&
+        !mobileMenuRef.current.contains(event.target as Node)
+      ) {
+        setMobileMenuOpen(false);
+      }
     };
-    if (isUserDropdownOpen) {
+    if (isUserDropdownOpen || mobileMenuOpen) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [isUserDropdownOpen]);
+  }, [isUserDropdownOpen, mobileMenuOpen]);
 
   // 7 Temel Menü Bağlantısı (Tüm 7 Dille %100 Senkronize)
   const navLinks = [
@@ -601,110 +608,127 @@ export default function Navbar() {
                 </div>
               )}
 
-              {/* Mobil Hamburger Menü Butonu */}
-              <button
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="md:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:scale-[1.02] active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
-                aria-label={t("nav_open_menu")}
-              >
-                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              </button>
+              {/* Mobil Hamburger Menü Butonu & Kompakt Hesap Açılır Paneli */}
+              <div className="relative md:hidden shrink-0" ref={mobileMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsUserDropdownOpen(false);
+                    setMobileMenuOpen((prev) => !prev);
+                  }}
+                  className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:scale-[1.02] active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
+                  aria-label={mobileMenuOpen ? t("lib_close", "Kapat") : t("nav_open_menu")}
+                  aria-expanded={mobileMenuOpen}
+                >
+                  {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                </button>
+
+                {mobileMenuOpen && (
+                  <div
+                    data-theme-preserve="dark"
+                    className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1rem)] h-auto max-h-fit overflow-y-auto z-[9999] rounded-2xl border border-slate-700/80 bg-slate-950/98 p-2 space-y-1 shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+                  >
+                    {/* Kompakt Kullanıcı / Logo Satırı */}
+                    <div className="px-3 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
+                      {user ? (
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-indigo-600 border border-emerald-300/40 flex items-center justify-center text-xs font-black text-white shrink-0 overflow-hidden">
+                            {isImageAvatarUrl(avatarUrl) ? (
+                              <img
+                                src={avatarUrl}
+                                alt=""
+                                className="w-full h-full object-cover rounded-full"
+                              />
+                            ) : avatarUrl ? (
+                              <span className="text-sm leading-none">{avatarUrl}</span>
+                            ) : (
+                              <span>{userInitials}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-white truncate">
+                              {userProfile.full_name || user.fullName || currentUsername}
+                            </p>
+                            <p className="text-[11px] text-slate-400 truncate font-mono">
+                              {currentUsername.replace(/^@+/, "")}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs font-black text-white truncate">VocaShip</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setMobileMenuOpen(false)}
+                        aria-label={t("lib_close", "Kapat")}
+                        className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition shrink-0 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {user && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          setIsWalletModalOpen(true);
+                        }}
+                        className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-emerald-500/15 hover:text-white transition flex items-center justify-between gap-2 cursor-pointer text-left"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Wallet className="w-4 h-4 shrink-0 text-emerald-400" />
+                          <span className="truncate">{t("wallet_title", "Cüzdan & Bakiye")}</span>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black font-mono tabular-nums shrink-0">
+                          {formatWalletAmount(walletBalance, displayWalletCurrency)}
+                        </span>
+                      </button>
+                    )}
+
+                    {user && (
+                      <Link
+                        href="/referrals"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 hover:text-emerald-200 transition flex items-center gap-2.5 cursor-pointer text-left"
+                      >
+                        <span>🎁 {t("nav_refer_and_earn", "Davet Et & Kazan")}</span>
+                      </Link>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setSettingsInitialTab("profile");
+                        setIsSettingsModalOpen(true);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition flex items-center gap-2.5 cursor-pointer text-left"
+                    >
+                      <Settings className="w-4 h-4 text-indigo-400 shrink-0" />
+                      <span>{t("nav_account_settings", "Hesap Ayarları")}</span>
+                    </button>
+
+                    {user && (
+                      <div className="pt-1 border-t border-slate-800/80">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMenuOpen(false);
+                            logout();
+                          }}
+                          className="w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition flex items-center gap-2.5 text-left cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4 text-rose-400 shrink-0" />
+                          <span>{t("nav_logout", "Çıkış Yap")}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
         </div>
-
-        {/* MOBİL MENÜ AÇILIR PANEL (Dikey kaydırmalı, Çıkış Yap dahil) */}
-        {mobileMenuOpen && (
-          <div className="md:hidden w-full max-w-full max-h-[75vh] overflow-y-auto overscroll-contain border-t border-slate-800 bg-slate-950/98 px-4 pt-3 pb-6 space-y-2 shadow-2xl">
-            <div className="space-y-1">
-              {navLinks.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
-                    item.isActive
-                      ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 font-bold"
-                      : "text-slate-300 hover:bg-slate-900"
-                  }`}
-                >
-                  <span className="text-base">{item.emoji}</span>
-                  <span>{item.name}</span>
-                </Link>
-              ))}
-            </div>
-
-            <div className="pt-2 border-t border-slate-800 space-y-1.5">
-              {user && !isPro && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setIsProCheckoutOpen(true);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <span>👑 {t("nav_upgrade_pro", "PRO'ya Yükselt")}</span>
-                </button>
-              )}
-
-              {user && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setIsWalletModalOpen(true);
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-900 text-left cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span className="truncate">{t("wallet_title", "Cüzdan & Bakiye")}</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black font-mono tabular-nums shrink-0">
-                    {formatWalletAmount(walletBalance, displayWalletCurrency)}
-                  </span>
-                </button>
-              )}
-
-              {user && (
-                <Link
-                  href="/referrals"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 text-left cursor-pointer"
-                >
-                  <span>🎁 {t("nav_refer_and_earn", "Davet Et & Kazan")}</span>
-                </Link>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setSettingsInitialTab("profile");
-                  setIsSettingsModalOpen(true);
-                }}
-                className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-900 text-left cursor-pointer"
-              >
-                <Settings className="w-4 h-4 text-indigo-400 shrink-0" />
-                <span>{t("nav_account_settings", "Hesap Ayarları")}</span>
-              </button>
-
-              {user && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    logout();
-                  }}
-                  className="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 text-left cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4 text-rose-400" />
-                  <span>🚪 {t("nav_logout", "Çıkış Yap")}</span>
-                </button>
-              )}
-            </div>
-          </div>
-        )}
       </header>
 
       {/* Global Modallar */}
