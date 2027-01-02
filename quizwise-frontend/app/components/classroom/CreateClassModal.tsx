@@ -1178,18 +1178,24 @@ export default function CreateClassModal({
                 <button
                   type="button"
                   onClick={() => setScheduleType("one_time")}
-                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                  className={`p-2.5 rounded-xl border-2 text-left transition cursor-pointer flex items-center gap-2 ${
                     scheduleType === "one_time"
-                      ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-300 ring-1 ring-indigo-500/40"
-                      : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                      ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/25 dark:border-indigo-400 dark:text-white"
+                      : "bg-slate-100 border-slate-300 text-slate-900 hover:border-indigo-400 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
-                  <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <Calendar className="w-4 h-4 text-indigo-700 dark:text-indigo-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-bold text-inherit">
+                    <div className="text-xs font-bold">
                       {t("class_schedule_single_title", "Tek Seferlik Ders")}
                     </div>
-                    <div className="text-[10px] text-inherit opacity-80">
+                    <div
+                      className={`text-[10px] ${
+                        scheduleType === "one_time"
+                          ? "text-indigo-800 dark:text-indigo-200"
+                          : "text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
                       {t("class_schedule_single_sub", "Tek tarih ve saat")}
                     </div>
                   </div>
@@ -1198,16 +1204,24 @@ export default function CreateClassModal({
                 <button
                   type="button"
                   onClick={() => setScheduleType("recurring")}
-                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                  className={`p-2.5 rounded-xl border-2 text-left transition cursor-pointer flex items-center gap-2 ${
                     scheduleType === "recurring"
-                      ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-300 ring-1 ring-indigo-500/40"
-                      : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                      ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/25 dark:border-indigo-400 dark:text-white"
+                      : "bg-slate-100 border-slate-300 text-slate-900 hover:border-indigo-400 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
-                  <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <Clock className="w-4 h-4 text-indigo-700 dark:text-indigo-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-bold text-inherit">{t("cls_cm_recurring_title", "Düzenli / Çoklu Ders")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_recurring_sub", "Haftalık tekrar serisi")}</div>
+                    <div className="text-xs font-bold">{t("cls_cm_recurring_title", "Düzenli / Çoklu Ders")}</div>
+                    <div
+                      className={`text-[10px] ${
+                        scheduleType === "recurring"
+                          ? "text-indigo-800 dark:text-indigo-200"
+                          : "text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
+                      {t("cls_cm_recurring_sub", "Haftalık tekrar serisi")}
+                    </div>
                   </div>
                 </button>
               </div>
@@ -1360,16 +1374,24 @@ export default function CreateClassModal({
                 <button
                   type="button"
                   onClick={() => setIsPaid(false)}
-                  className={`p-2.5 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
+                  className={`p-2.5 rounded-2xl border-2 text-left transition cursor-pointer flex items-center gap-2.5 ${
                     !isPaid
-                      ? "bg-emerald-100 border-emerald-500 text-emerald-950 dark:bg-emerald-600/20 dark:border-emerald-500 dark:text-emerald-300 ring-2 ring-emerald-500/40"
-                      : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                      ? "bg-emerald-100 border-emerald-500 text-emerald-950 dark:bg-emerald-600/25 dark:border-emerald-400 dark:text-white"
+                      : "bg-slate-100 border-slate-300 text-slate-900 hover:border-emerald-400 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
                   <span className="text-lg">🟢</span>
                   <div>
-                    <div className="text-xs font-bold text-inherit">{t("cls_cm_free_class", "Ücretsiz Ders")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_free_sub", "0 TL • Serbest Katılım")}</div>
+                    <div className="text-xs font-bold">{t("cls_cm_free_class", "Ücretsiz Ders")}</div>
+                    <div
+                      className={`text-[10px] ${
+                        !isPaid
+                          ? "text-emerald-800 dark:text-emerald-200"
+                          : "text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
+                      {t("cls_cm_free_sub", "0 TL • Serbest Katılım")}
+                    </div>
                   </div>
                 </button>
 
@@ -1379,16 +1401,24 @@ export default function CreateClassModal({
                     setIsPaid(true);
                     setErrorMessage(null);
                   }}
-                  className={`p-2.5 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
+                  className={`p-2.5 rounded-2xl border-2 text-left transition cursor-pointer flex items-center gap-2.5 ${
                     isPaid
-                      ? "bg-indigo-100 border-indigo-500 text-indigo-950 dark:bg-indigo-600/20 dark:border-indigo-500 dark:text-indigo-300 ring-2 ring-indigo-500/40"
-                      : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white"
+                      ? "bg-emerald-100 border-emerald-500 text-emerald-950 dark:bg-emerald-600/25 dark:border-emerald-400 dark:text-white"
+                      : "bg-slate-100 border-slate-300 text-slate-900 hover:border-emerald-400 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-300 dark:hover:text-white"
                   }`}
                 >
                   <span className="text-lg">💰</span>
                   <div>
-                    <div className="text-xs font-bold text-inherit">{t("cls_cm_paid_class", "Ücretli Ders")}</div>
-                    <div className="text-[10px] text-inherit opacity-80">{t("cls_cm_paid_sub", "Ders Başı / Aylık Gelir")}</div>
+                    <div className="text-xs font-bold">{t("cls_cm_paid_class", "Ücretli Ders")}</div>
+                    <div
+                      className={`text-[10px] ${
+                        isPaid
+                          ? "text-emerald-800 dark:text-emerald-200"
+                          : "text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
+                      {t("cls_cm_paid_sub", "Ders Başı / Aylık Gelir")}
+                    </div>
                   </div>
                 </button>
               </div>
@@ -1573,7 +1603,7 @@ export default function CreateClassModal({
               <button
                 type="submit"
                 disabled={isSubmitting || !className.trim() || Boolean(amlValidationError)}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-sm shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-sm shadow-md shadow-indigo-500/25 disabled:bg-none disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none dark:disabled:bg-slate-700 dark:disabled:text-slate-400 disabled:cursor-not-allowed transition flex items-center gap-2 cursor-pointer active:scale-95"
               >
                 {isSubmitting ? (
                   <>

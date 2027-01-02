@@ -392,7 +392,7 @@ html[data-theme="ocean"] textarea:focus {
 }
 
 /* Yüksek Kontrastlı Metinler (#0B1F38 / #1E3A5F / #3B5B82) */
-html[data-theme="ocean"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-6"]):not(button[class*="bg-indigo-6"] *):not(button[class*="bg-emerald-6"]):not(button[class*="bg-emerald-6"] *):not(button[class*="bg-rose-6"]):not(button[class*="bg-rose-6"] *):not(button[class*="bg-purple-6"]):not(button[class*="bg-purple-6"] *):not(button[class*="bg-violet-6"]):not(button[class*="bg-violet-6"] *):not(button[class*="bg-slate-900"]):not(button[class*="bg-slate-900"] *):not(button[class*="from-"]):not(button[class*="from-"] *):not(a[class*="bg-indigo-6"]):not(a[class*="bg-indigo-6"] *):not(a[class*="bg-emerald-6"]):not(a[class*="bg-emerald-6"] *):not(a[class*="bg-rose-6"]):not(a[class*="bg-rose-6"] *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-purple-6"]):not([class*="bg-violet-6"]):is(
+html[data-theme="ocean"] body :not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not(header):not(header *):not(nav):not(nav *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not(button[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"])):not(button[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]) *):not(button[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"])):not(button[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]) *):not(button[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"])):not(button[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"]) *):not(button[class*="bg-purple-600"]:not([class*="dark:bg-purple-600"])):not(button[class*="bg-purple-600"]:not([class*="dark:bg-purple-600"]) *):not(button[class*="bg-violet-600"]:not([class*="dark:bg-violet-600"])):not(button[class*="bg-violet-600"]:not([class*="dark:bg-violet-600"]) *):not(button[class*="bg-slate-900"]):not(button[class*="bg-slate-900"] *):not(button[class*="from-indigo-6"]):not(button[class*="from-indigo-6"] *):not(a[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"])):not(a[class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]) *):not(a[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"])):not(a[class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]) *):not(a[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"])):not(a[class*="bg-rose-600"]:not([class*="dark:bg-rose-600"]) *):is(
   .text-white,
   .text-slate-100,
   .text-slate-200,
@@ -415,14 +415,14 @@ html[data-theme="ocean"] body :not([data-theme-preserve="dark"]):not([data-theme
   color: #3b5b82 !important;
 }
 
-/* Birincil / İkincil Canlı Butonlarda Beyaz Yazı Güvencesi */
+/* Birincil / İkincil Canlı Butonlarda Beyaz Yazı Güvencesi (yalnızca light/ocean modda gerçekten aktif renkli bg'ye sahip butonlar) */
 html[data-theme="ocean"] :is(button, a):is(
-  [class*="bg-indigo-600"],
-  [class*="bg-emerald-600"],
-  [class*="bg-rose-600"],
-  [class*="bg-violet-600"],
-  [class*="bg-purple-600"]
-):not([class*="from-amber-"]) {
+  [class*="bg-indigo-600"]:not([class*="dark:bg-indigo-600"]):not(:disabled),
+  [class*="bg-emerald-600"]:not([class*="dark:bg-emerald-600"]):not(:disabled),
+  [class*="bg-rose-600"]:not([class*="dark:bg-rose-600"]):not(:disabled),
+  [class*="bg-violet-600"]:not([class*="dark:bg-violet-600"]):not(:disabled),
+  [class*="bg-purple-600"]:not([class*="dark:bg-purple-600"]):not(:disabled)
+):not([class*="from-amber-"]):not([class*="disabled:bg-slate-"]) {
   color: #ffffff !important;
 }
 
