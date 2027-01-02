@@ -35,14 +35,11 @@ function normalizeTheme(raw: unknown): Theme {
 function applyThemeToDocument(resolved: Theme) {
   if (typeof document === "undefined") return;
   document.documentElement.setAttribute("data-theme", resolved);
-  document.documentElement.classList.toggle(
-    "dark",
-    resolved === "dark" || resolved === "ocean"
-  );
+  document.documentElement.classList.toggle("dark", resolved === "dark");
   // PWA durum çubuğu / adres çubuğu rengini aktif temayla senkronize et
   const themeColorMap: Record<Theme, string> = {
     dark: "#020617",
-    ocean: "#152033",
+    ocean: "#D8E4F2",
     light: "#dce3ec",
   };
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -100,7 +97,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeContext.Provider
       value={{
         theme,
-        isDark: theme === "dark" || theme === "ocean",
+        isDark: theme === "dark",
         isOcean: theme === "ocean",
         setAppTheme,
         setTheme: setAppTheme,
