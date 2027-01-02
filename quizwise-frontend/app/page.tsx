@@ -2377,7 +2377,9 @@ export default function Home() {
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1 pointer-events-none">
-                      <GripVertical className={`w-4 h-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                      <span className="hidden md:flex items-center shrink-0">
+                        <GripVertical className={`w-4 h-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                      </span>
                       <span className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${isDark ? deckTheme.darkIconBg : deckTheme.lightIconBg}`}>
                         <Layers className="w-4 h-4" />
                       </span>
@@ -2538,7 +2540,9 @@ export default function Home() {
                     {/* Üst Satır: Sürükleme + Klasör Renginde İkon + Klasör Rozeti + Aksiyonlar */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0 pointer-events-none">
-                        <GripVertical className={`w-4 h-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                        <span className="hidden md:flex items-center shrink-0">
+                          <GripVertical className={`w-4 h-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity ${isDark ? "text-slate-400" : "text-slate-500"}`} />
+                        </span>
                         <span className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 group-hover:scale-105 transition ${isDark ? deckTheme.darkIconBg : deckTheme.lightIconBg}`}>
                           <Layers className="w-4 h-4" />
                         </span>

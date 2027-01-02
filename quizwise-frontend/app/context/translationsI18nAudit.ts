@@ -4686,6 +4686,27 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Altro",
     ru: "Другое",
   },
+  // =========================================================================
+  // MOBILE BOTTOM TABBAR - MORE DRAWER
+  // =========================================================================
+  mob_tab_more: {
+    tr: "Daha Fazla",
+    en: "More",
+    de: "Mehr",
+    es: "Más",
+    fr: "Plus",
+    it: "Altro",
+    ru: "Ещё",
+  },
+  mob_more_games_arena: {
+    tr: "Oyun Arenası",
+    en: "Game Arena",
+    de: "Spiel-Arena",
+    es: "Arena de Juegos",
+    fr: "Arène de Jeux",
+    it: "Arena Giochi",
+    ru: "Игровая арена",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];
