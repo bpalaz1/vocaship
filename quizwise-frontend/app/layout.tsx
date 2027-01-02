@@ -10,6 +10,7 @@ import TelemetryGeoPing from "./components/TelemetryGeoPing";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import SessionRemindersProvider from "./components/shared/SessionRemindersProvider";
 import ReferralCaptureProvider from "./components/shared/ReferralCaptureProvider";
+import AppOpenWordModal from "./components/study/AppOpenWordModal";
 import { LanguageProvider } from "./context/LanguageContext";
 import { ExperienceProvider } from "./context/ExperienceContext";
 import { PersonaProvider } from "./context/PersonaContext";
@@ -114,6 +115,9 @@ export default function RootLayout({
 
                       {/* Global Oturum Hatırlatıcıları (15 dk öncesi & başlangıç anı) */}
                       <SessionRemindersProvider />
+
+                      {/* Uygulama Açılışında Aktif Hatırlama SM-2 Kelime Kartı */}
+                      <AppOpenWordModal />
 
                       {/* Global Ortak Navbar */}
                       <Navbar />
