@@ -4707,6 +4707,45 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Arena Giochi",
     ru: "Игровая арена",
   },
+  // =========================================================================
+  // APP OPEN SM-2 WORD MODAL - FOLDER FILTER
+  // =========================================================================
+  open_word_folder_label: {
+    tr: "Klasör:",
+    en: "Folder:",
+    de: "Ordner:",
+    es: "Carpeta:",
+    fr: "Dossier :",
+    it: "Cartella:",
+    ru: "Папка:",
+  },
+  open_word_all_folders: {
+    tr: "Tüm Klasörler",
+    en: "All Folders",
+    de: "Alle Ordner",
+    es: "Todas las carpetas",
+    fr: "Tous les dossiers",
+    it: "Tutte le cartelle",
+    ru: "Все папки",
+  },
+  open_word_empty_folder: {
+    tr: "Bu klasörde henüz kart yok.",
+    en: "No cards in this folder yet.",
+    de: "In diesem Ordner gibt es noch keine Karten.",
+    es: "Aún no hay tarjetas en esta carpeta.",
+    fr: "Aucune carte dans ce dossier pour le moment.",
+    it: "Non ci sono ancora schede in questa cartella.",
+    ru: "В этой папке пока нет карточек.",
+  },
+  open_word_switch_all: {
+    tr: "Tüm Klasörleri Göster",
+    en: "Show All Folders",
+    de: "Alle Ordner anzeigen",
+    es: "Mostrar todas las carpetas",
+    fr: "Afficher tous les dossiers",
+    it: "Mostra tutte le cartelle",
+    ru: "Показать все папки",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];
