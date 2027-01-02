@@ -102,7 +102,7 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
     );
   });
   const [playbackSpeed, setPlaybackSpeed] = useState<string>(userProfile.tts_speed || "1.0x");
-  const [themeMode, setThemeMode] = useState<"dark" | "light">(userProfile.theme || "dark");
+  const [themeMode, setThemeMode] = useState<"dark" | "ocean" | "light">(userProfile.theme || "dark");
 
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
@@ -318,8 +318,12 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
       setPlaybackSpeed(storedProfile.tts_speed || userProfile.tts_speed || "1.0x");
       const currentStoredTheme = (typeof window !== "undefined"
         ? (localStorage.getItem("vocaship_app_theme") || localStorage.getItem("vocaship_reader_theme"))
-        : null) as "dark" | "light" | null;
-      setThemeMode(currentStoredTheme || storedProfile.theme || userProfile.theme || "dark");
+        : null) as "dark" | "ocean" | "light" | null;
+      setThemeMode(
+        currentStoredTheme === "light" || currentStoredTheme === "ocean" || currentStoredTheme === "dark"
+          ? currentStoredTheme
+          : storedProfile.theme || userProfile.theme || "dark"
+      );
       setSuccessToast(null);
       setShowPasswordChange(false);
       setNewPassword("");
@@ -1146,13 +1150,13 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                   </div>
                 </div>
 
-                {/* 3. Tema Geçişi */}
+                {/* 3. Tema Geçişi (Dark / VocaShip Ocean / Light) */}
                 <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800/60">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <Moon className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                     <span>{t("settings_theme_label")}</span>
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -1164,10 +1168,31 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                         : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                         }`}
                     >
-                      <Moon className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white">{t("settings_dark_mode")}</div>
-                        <div className="text-[10px] opacity-80">{t("settings_dark_desc")}</div>
+                      <span className="w-6 h-6 rounded-full bg-[#0B0F19] border border-slate-600 shrink-0 shadow-inner" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{t("settings_dark_mode")}</div>
+                        <div className="text-[10px] opacity-80 truncate">{t("settings_dark_desc")}</div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setThemeMode("ocean");
+                        setAppTheme("ocean");
+                      }}
+                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex items-center gap-2.5 ${themeMode === "ocean"
+                        ? "bg-indigo-50 border-indigo-500 text-indigo-950 dark:bg-[#22324E] dark:border-[#34D399] dark:text-[#F1F5F9] ring-2 ring-[#6366F1]/50 shadow-md shadow-[#10B981]/15"
+                        : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                        }`}
+                    >
+                      <span
+                        className="w-6 h-6 rounded-full border border-[#334A70] shrink-0 shadow-inner flex items-center justify-center gap-0.5"
+                        style={{ background: "linear-gradient(135deg, #1D2B44 0%, #6366F1 55%, #10B981 100%)" }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{t("settings_ocean_mode", "VocaShip Okyanus")}</div>
+                        <div className="text-[10px] opacity-80 truncate">{t("settings_ocean_desc", "Logo uyumlu derin indigo & zümrüt")}</div>
                       </div>
                     </button>
 
@@ -1182,10 +1207,10 @@ export default function SettingsModal({ isOpen, onClose, initialTab }: SettingsM
                         : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-900 dark:bg-slate-950/70 dark:border-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                         }`}
                     >
-                      <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white">{t("settings_light_mode")}</div>
-                        <div className="text-[10px] opacity-80">{t("settings_light_desc")}</div>
+                      <span className="w-6 h-6 rounded-full bg-[#F8FAFC] border border-slate-300 shrink-0 shadow-inner" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{t("settings_light_mode")}</div>
+                        <div className="text-[10px] opacity-80 truncate">{t("settings_light_desc")}</div>
                       </div>
                     </button>
                   </div>

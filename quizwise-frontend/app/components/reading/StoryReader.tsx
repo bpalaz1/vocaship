@@ -57,7 +57,7 @@ import {
 } from "../../utils/rewardEngine";
 
 export type ReaderViewMode = "book" | "focus";
-export type ReaderTheme = "dark" | "sepia" | "light";
+export type ReaderTheme = "dark" | "ocean" | "sepia" | "light";
 export type ReaderFontFamily = "sans" | "serif";
 export type ReaderFontSize = "base" | "lg" | "xl";
 
@@ -254,7 +254,7 @@ export default function StoryReader({
     const [readerTheme, setReaderTheme] = useState<ReaderTheme>(() => {
         if (typeof window !== "undefined") {
             const saved = localStorage.getItem("vocaship_reader_theme");
-            if (saved === "dark" || saved === "sepia" || saved === "light") return saved;
+            if (saved === "dark" || saved === "ocean" || saved === "sepia" || saved === "light") return saved;
         }
         return "dark";
     });
@@ -1304,9 +1304,23 @@ export default function StoryReader({
         setActiveSentence(sentenceText);
     };
 
-    // Tema Renk Paletleri (Dark, Sepia, Light)
+    // Tema Renk Paletleri (Dark, Ocean, Sepia, Light)
     const themeStyles = useMemo(() => {
         switch (readerTheme) {
+            case "ocean":
+                return {
+                    cardBg: "bg-[#1D2B44] border-[#334A70] text-[#F1F5F9] shadow-2xl shadow-[#152033]/60",
+                    subText: "text-[#CBD5E1]",
+                    divider: "border-[#334A70]",
+                    activeSentenceHighlight: "bg-[#6366F1]/25 text-[#F1F5F9] rounded-lg px-1.5 py-0.5 transition-colors duration-200",
+                    hoverSentence: "hover:bg-[#22324E]/80 rounded px-1",
+                    wordSaved: "bg-[#10B981]/25 text-[#A7F3D0] border-b-2 border-[#34D399] font-semibold rounded px-1 transition-colors duration-200",
+                    wordTarget:
+                        "bg-[#4F46E5]/30 text-[#E0E7FF] border-b-2 border-[#6366F1] hover:bg-[#4F46E5]/45 font-medium rounded px-1 transition-colors duration-200",
+                    wordHover: "hover:bg-[#22324E] rounded px-0.5 cursor-pointer",
+                    navBtn: "bg-[#152033] text-[#F1F5F9] hover:bg-[#22324E] border-[#334A70]",
+                    counterBadge: "bg-[#152033] text-[#CBD5E1] border-[#334A70]",
+                };
             case "sepia":
                 return {
                     cardBg: "bg-[#f4ecd8] border-[#d6c6a5] text-[#3b2f1e] shadow-2xl shadow-amber-900/10",
@@ -1559,19 +1573,19 @@ export default function StoryReader({
                                     onClick={(e) => e.stopPropagation()}
                                     className="absolute right-0 sm:left-0 top-full mt-2 z-[9999] shadow-2xl w-72 rounded-2xl p-4 bg-slate-900/95 border border-slate-700 backdrop-blur-xl space-y-4 animate-in fade-in slide-in-from-top-2 duration-150 pointer-events-auto"
                                 >
-                                    {/* Tema Seçimi (Dark, Sepia, Light) */}
+                                    {/* Tema Seçimi (Dark, Ocean, Sepia, Light) */}
                                     <div className="space-y-1.5">
                                         <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                                             {t("theme_label", "Tema")}
                                         </span>
-                                        <div className="grid grid-cols-3 gap-2">
+                                        <div className="grid grid-cols-2 gap-2">
                                             <button
                                                 type="button"
                                                 onClick={() => {
                                                     setReaderTheme("dark");
                                                     localStorage.setItem("vocaship_reader_theme", "dark");
                                                 }}
-                                                className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border transition text-xs font-semibold cursor-pointer ${readerTheme === "dark"
+                                                className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition text-[11px] font-semibold cursor-pointer ${readerTheme === "dark"
                                                         ? "bg-slate-950 text-white border-indigo-500 ring-2 ring-indigo-500/40"
                                                         : "bg-slate-800 text-slate-400 border-slate-700 hover:text-white"
                                                     }`}
@@ -1583,10 +1597,28 @@ export default function StoryReader({
                                             <button
                                                 type="button"
                                                 onClick={() => {
+                                                    setReaderTheme("ocean");
+                                                    localStorage.setItem("vocaship_reader_theme", "ocean");
+                                                }}
+                                                className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition text-[11px] font-semibold cursor-pointer ${readerTheme === "ocean"
+                                                        ? "bg-[#1D2B44] text-[#F1F5F9] border-[#34D399] ring-2 ring-[#6366F1]/50"
+                                                        : "bg-[#22324E] text-[#CBD5E1] border-[#334A70] hover:text-white"
+                                                    }`}
+                                            >
+                                                <span
+                                                    className="w-4 h-4 rounded-full border border-white/25"
+                                                    style={{ background: "linear-gradient(135deg, #1D2B44 0%, #6366F1 55%, #10B981 100%)" }}
+                                                />
+                                                <span>{t("theme_ocean", "Okyanus")}</span>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
                                                     setReaderTheme("sepia");
                                                     localStorage.setItem("vocaship_reader_theme", "sepia");
                                                 }}
-                                                className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border transition text-xs font-semibold cursor-pointer ${readerTheme === "sepia"
+                                                className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition text-[11px] font-semibold cursor-pointer ${readerTheme === "sepia"
                                                         ? "bg-[#fbf0d9] text-[#382e25] border-amber-600 ring-2 ring-amber-500/40 shadow-sm"
                                                         : "bg-[#fbf0d9]/80 text-[#382e25]/70 border-[#ecdcc0] hover:text-[#382e25]"
                                                     }`}
@@ -1601,7 +1633,7 @@ export default function StoryReader({
                                                     setReaderTheme("light");
                                                     localStorage.setItem("vocaship_reader_theme", "light");
                                                 }}
-                                                className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border transition text-xs font-semibold cursor-pointer ${readerTheme === "light"
+                                                className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition text-[11px] font-semibold cursor-pointer ${readerTheme === "light"
                                                         ? "bg-white text-slate-900 border-indigo-500 ring-2 ring-indigo-500/40 shadow-sm"
                                                         : "bg-white/80 text-slate-700 border-slate-300 hover:text-slate-950"
                                                     }`}
@@ -1740,7 +1772,7 @@ export default function StoryReader({
                         {/* Kitap Sayfası Kartı */}
                         <div
                             data-reader-theme={readerTheme}
-                            data-theme-preserve={readerTheme === "dark" ? "dark" : undefined}
+                            data-theme-preserve={readerTheme === "dark" || readerTheme === "ocean" ? "dark" : undefined}
                             className={`flex-1 rounded-3xl p-6 sm:p-10 border transition-all duration-300 min-h-[420px] flex flex-col justify-between ${themeStyles.cardBg} ${fontFamilyClass}`}
                         >
                             {/* Sayfa İçi İçerik */}

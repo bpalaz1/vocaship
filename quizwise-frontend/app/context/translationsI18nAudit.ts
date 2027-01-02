@@ -4746,6 +4746,36 @@ const ENTRIES: Record<string, SevenLangTuple> = {
     it: "Mostra tutte le cartelle",
     ru: "Показать все папки",
   },
+  // =========================================================================
+  // VOCASHIP OCEAN 3RD THEME
+  // =========================================================================
+  settings_ocean_mode: {
+    tr: "VocaShip Okyanus",
+    en: "VocaShip Ocean",
+    de: "VocaShip Ozean",
+    es: "VocaShip Océano",
+    fr: "VocaShip Océan",
+    it: "VocaShip Oceano",
+    ru: "VocaShip Океан",
+  },
+  settings_ocean_desc: {
+    tr: "Logo uyumlu derin indigo & zümrüt",
+    en: "Deep indigo & emerald logo palette",
+    de: "Tiefes Indigo & Smaragd-Logo-Palette",
+    es: "Paleta índigo profundo y esmeralda",
+    fr: "Palette indigo profond et émeraude",
+    it: "Palette indaco profondo e smeraldo",
+    ru: "Глубокий индиго и изумруд логотипа",
+  },
+  theme_ocean: {
+    tr: "Okyanus",
+    en: "Ocean",
+    de: "Ozean",
+    es: "Océano",
+    fr: "Océan",
+    it: "Oceano",
+    ru: "Океан",
+  },
 };
 
 const ALL_LANGS: Language[] = ["tr", "en", "de", "es", "fr", "it", "ru"];

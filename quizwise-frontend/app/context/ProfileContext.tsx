@@ -40,7 +40,7 @@ export interface UserProfile {
   daily_goal?: number;
   tts_voice?: string;
   tts_speed?: string;
-  theme?: "dark" | "light";
+  theme?: "dark" | "ocean" | "light";
   leaderboard_opt_in?: boolean;
   country_code?: string;
   timezone?: string;

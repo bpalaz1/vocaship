@@ -13,6 +13,24 @@ html.dark {
   --foreground: #f8fafc;
 }
 
+html[data-theme="ocean"] {
+  --background: #172136;
+  --foreground: #f1f5f9;
+  --ocean-canvas-top: #172136;
+  --ocean-canvas-bottom: #1d2b44;
+  --ocean-surface: #22324e;
+  --ocean-surface-glass: rgba(34, 50, 78, 0.88);
+  --ocean-secondary: #152033;
+  --ocean-border: #334a70;
+  --ocean-indigo: #4f46e5;
+  --ocean-indigo-light: #6366f1;
+  --ocean-emerald: #10b981;
+  --ocean-emerald-light: #34d399;
+  --ocean-text-primary: #f1f5f9;
+  --ocean-text-body: #cbd5e1;
+  --ocean-text-muted: #94a3b8;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -36,6 +54,13 @@ html.dark body {
   color: #f8fafc;
 }
 
+html[data-theme="ocean"],
+html[data-theme="ocean"] body {
+  background: linear-gradient(180deg, #172136 0%, #1d2b44 100%) fixed !important;
+  background-color: #172136 !important;
+  color: #f1f5f9 !important;
+}
+
 html,
 body {
   overflow-x: hidden;
@@ -53,17 +78,28 @@ html[data-theme="light"] nav.bg-slate-900 {
   color: #ffffff !important;
 }
 
-/* StoryReader Okuma Kartı Tema İzolasyonu (Dark / Sepia / Light) */
+/* StoryReader Okuma Kartı Tema İzolasyonu (Dark / Ocean / Sepia / Light) */
 html[data-theme="light"] [data-reader-theme="dark"],
 html[data-theme="dark"] [data-reader-theme="dark"],
+html[data-theme="ocean"] [data-reader-theme="dark"],
 [data-reader-theme="dark"] {
   background-color: #0f172a !important;
   border-color: #334155 !important;
   color: #f1f5f9 !important;
 }
 
+html[data-theme="light"] [data-reader-theme="ocean"],
+html[data-theme="dark"] [data-reader-theme="ocean"],
+html[data-theme="ocean"] [data-reader-theme="ocean"],
+[data-reader-theme="ocean"] {
+  background-color: #1d2b44 !important;
+  border-color: #334a70 !important;
+  color: #f1f5f9 !important;
+}
+
 html[data-theme="light"] [data-reader-theme="sepia"],
 html[data-theme="dark"] [data-reader-theme="sepia"],
+html[data-theme="ocean"] [data-reader-theme="sepia"],
 [data-reader-theme="sepia"] {
   background-color: #f4ecd8 !important;
   border-color: #d6c6a5 !important;
@@ -72,15 +108,17 @@ html[data-theme="dark"] [data-reader-theme="sepia"],
 
 html[data-theme="light"] [data-reader-theme="light"],
 html[data-theme="dark"] [data-reader-theme="light"],
+html[data-theme="ocean"] [data-reader-theme="light"],
 [data-reader-theme="light"] {
   background-color: #ffffff !important;
   border-color: #e2e8f0 !important;
   color: #0f172a !important;
 }
 
-/* Akıllı Tahta Doküman/PDF Sahnesi Tema İzolasyonu (Light/Dark) */
+/* Akıllı Tahta Doküman/PDF Sahnesi Tema İzolasyonu (Light/Dark/Ocean) */
 html[data-theme="light"] [data-document-stage="true"]:not(.bg-black):not([class*="bg-[#0f172a]"]),
 html[data-theme="dark"] [data-document-stage="true"]:not(.bg-black):not([class*="bg-[#0f172a]"]),
+html[data-theme="ocean"] [data-document-stage="true"]:not(.bg-black):not([class*="bg-[#0f172a]"]),
 [data-document-stage="true"]:not(.bg-black):not([class*="bg-[#0f172a]"]) {
   background-color: #ffffff !important;
   color: #0f172a !important;
@@ -194,6 +232,153 @@ html[data-theme="light"] textarea:not([data-theme-preserve="dark"] *) {
 html[data-theme="light"] select:not([data-theme-preserve="dark"] *) option {
   background-color: #ffffff !important;
   color: #0f172a !important;
+}
+
+/* ========================================================================= */
+/* 3. TEMA: VOCASHIP OKYANUS (OCEAN) — DERİN İNDİGO-SLATE & ZÜMRÜT UYUMU      */
+/* ========================================================================= */
+
+/* Üst Header (Desktop & Mobile) */
+html[data-theme="ocean"] header {
+  background-color: rgba(21, 32, 51, 0.90) !important;
+  border-bottom-color: #334a70 !important;
+  backdrop-filter: blur(12px) !important;
+}
+
+/* Mobil 7 Sekmeli Sabit Alt Bar */
+html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] {
+  background-color: rgba(21, 32, 51, 0.95) !important;
+  border-top-color: #334a70 !important;
+}
+
+html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] a.text-indigo-400 {
+  color: #34d399 !important;
+}
+
+html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] a.text-indigo-400 span.bg-indigo-400 {
+  background-color: #34d399 !important;
+}
+
+html[data-theme="ocean"] nav[data-testid="mobile-bottom-tabbar"] a.text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+/* Ana Sayfa / Sekme Zeminleri (modal backdrop .inset-0 ve document stage hariç) */
+html[data-theme="ocean"] :is(main, div, section):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):is(
+  .bg-\[\#0B0F19\],
+  [class*="bg-[#0B0F19]"],
+  .bg-\[\#020617\],
+  [class*="bg-[#020617]"]
+) {
+  background-color: #172136 !important;
+  background-image: linear-gradient(180deg, #172136 0%, #1d2b44 100%) !important;
+}
+
+/* İkincil Koyu Zeminler (bg-slate-950 düz #152033) */
+html[data-theme="ocean"] :is(main, div, section, aside, article):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *).bg-slate-950 {
+  background-color: #152033 !important;
+  background-image: none !important;
+}
+
+/* Kart, Panel, Aside ve Modal Yüzeyleri */
+html[data-theme="ocean"] :is(div, section, article, aside, form, table):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):is(
+  .bg-slate-900,
+  [class*="bg-slate-900/"],
+  .bg-\[\#111827\],
+  [class*="bg-[#111827]"],
+  .bg-gray-900,
+  .bg-zinc-900
+) {
+  background-color: rgba(34, 50, 78, 0.90) !important;
+  border-color: #334a70 !important;
+}
+
+/* İkincil İç Kutular & Açılır Menüler (bg-slate-950/*, bg-slate-800/*) */
+html[data-theme="ocean"] :is(div, section, button, span, a, li):not(.inset-0):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):is(
+  [class*="bg-slate-950/"]:not([class*="bg-slate-950/70"]),
+  .bg-slate-800,
+  [class*="bg-slate-800/"]
+):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]) {
+  background-color: #152033 !important;
+  border-color: #334a70 !important;
+}
+
+/* Ocean Modunda Dil Seçici ve Dropdown Menü Yüzeyi */
+html[data-theme="ocean"] [role="menu"],
+html[data-theme="ocean"] [data-ocean-dropdown="true"] {
+  background-color: #1d2b44 !important;
+  border-color: #334a70 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="ocean"] [role="menu"] button:hover {
+  background-color: #2a3d5e !important;
+}
+
+/* Ocean Modunda Modal Dialog Kartları */
+html[data-theme="ocean"] [role="dialog"] > div:not([data-document-stage="true"]) {
+  background-color: #22324e !important;
+  border-color: #334a70 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Ocean Modunda Saf Beyaz / Açık Zemin Sızıntılarını Kapat (Akıllı Tahta PDF ve Reader Light/Sepia Hariç) */
+html[data-theme="ocean"] :is(div, section, article, aside, table, thead, tbody):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):is(
+  .bg-white:not([class*="dark:bg-"]),
+  .bg-slate-50:not([class*="dark:bg-"]),
+  .bg-slate-100:not([class*="dark:bg-"])
+) {
+  background-color: #22324e !important;
+  border-color: #334a70 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Ocean Modunda Kenarlık Uyumu */
+html[data-theme="ocean"] :is(div, section, article, aside, header, footer, table, tr, th, td, button, a, span):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):is(
+  .border-slate-800,
+  [class*="border-slate-800/"],
+  .border-slate-700,
+  [class*="border-slate-700/"]
+) {
+  border-color: #334a70 !important;
+}
+
+/* Ocean Modunda Input / Select / Textarea */
+html[data-theme="ocean"] select:not([data-document-stage="true"] *),
+html[data-theme="ocean"] input:not([type="checkbox"]):not([type="radio"]):not([data-document-stage="true"] *),
+html[data-theme="ocean"] textarea:not([data-document-stage="true"] *) {
+  background-color: #152033 !important;
+  border-color: #334a70 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="ocean"] input::placeholder,
+html[data-theme="ocean"] textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="ocean"] select:not([data-document-stage="true"] *) option {
+  background-color: #1d2b44 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="ocean"] input:focus,
+html[data-theme="ocean"] select:focus,
+html[data-theme="ocean"] textarea:focus {
+  border-color: #6366f1 !important;
+}
+
+/* Ocean Modunda Okunabilirlik Güvencesi (Beyaz olmayan kartlarda yüksek kontrastlı metin) */
+html[data-theme="ocean"] body :not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):is(.text-slate-900:not([class*="dark:text-"]), .text-slate-800:not([class*="dark:text-"])) {
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="ocean"] body :not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):is(.text-slate-700:not([class*="dark:text-"]), .text-slate-600:not([class*="dark:text-"])) {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="ocean"] .text-slate-400 {
+  color: #94a3b8;
 }
 
 @keyframes damageFloat {
