@@ -100,3 +100,66 @@ export function normalizeTopicTag(raw: unknown): EventTopicTag {
   }
   return "general";
 }
+
+export type SubjectCategory =
+  | "mathematics"
+  | "physics"
+  | "chemistry_biology"
+  | "tech_coding"
+  | "exam_prep"
+  | "social_sciences"
+  | "literature_language"
+  | "business_finance"
+  | "health_medicine"
+  | "arts_music"
+  | "study_group"
+  | "other";
+
+export interface SubjectCategoryOption {
+  value: SubjectCategory;
+  emoji: string;
+  labelKey: string;
+  fallback: string;
+}
+
+export const SUBJECT_CATEGORIES: SubjectCategoryOption[] = [
+  { value: "mathematics", emoji: "📐", labelKey: "cat_mathematics", fallback: "Matematik & Geometri" },
+  { value: "physics", emoji: "⚛️", labelKey: "cat_physics", fallback: "Fizik" },
+  { value: "chemistry_biology", emoji: "🧪", labelKey: "cat_chemistry_biology", fallback: "Kimya & Biyoloji" },
+  { value: "tech_coding", emoji: "💻", labelKey: "cat_tech_coding", fallback: "Yazılım & Teknoloji" },
+  { value: "exam_prep", emoji: "📝", labelKey: "cat_exam_prep", fallback: "Sınav Hazırlık" },
+  { value: "social_sciences", emoji: "🏛️", labelKey: "cat_social_sciences", fallback: "Tarih & Sosyal Bilimler" },
+  { value: "literature_language", emoji: "📚", labelKey: "cat_literature_language", fallback: "Edebiyat & Yabancı Dil" },
+  { value: "business_finance", emoji: "💼", labelKey: "cat_business_finance", fallback: "İş Dünyası & Finans" },
+  { value: "health_medicine", emoji: "🩺", labelKey: "cat_health_medicine", fallback: "Sağlık & Tıp" },
+  { value: "arts_music", emoji: "🎨", labelKey: "cat_arts_music", fallback: "Sanat, Tasarım & Müzik" },
+  { value: "study_group", emoji: "👥", labelKey: "cat_study_group", fallback: "Çalışma & Ödev Grubu" },
+  { value: "other", emoji: "✨", labelKey: "cat_other", fallback: "Diğer" },
+];
+
+export const SUBJECT_CATEGORY_MAP: Record<string, SubjectCategoryOption> = SUBJECT_CATEGORIES.reduce(
+  (acc, item) => {
+    acc[item.value] = item;
+    return acc;
+  },
+  {} as Record<string, SubjectCategoryOption>
+);
+
+const LEGACY_SUBJECT_CATEGORY_ALIASES: Record<string, SubjectCategory> = {
+  "math & science": "mathematics",
+  "math and science": "mathematics",
+  "exam prep": "exam_prep",
+  "tech & coding": "tech_coding",
+  "tech and coding": "tech_coding",
+  "arts & culture": "arts_music",
+  "arts and culture": "arts_music",
+  "study group": "study_group",
+  other: "other",
+};
+
+export function resolveSubjectCategory(raw: unknown): SubjectCategoryOption | null {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (!clean) return null;
+  const mapped = LEGACY_SUBJECT_CATEGORY_ALIASES[clean] || clean;
+  return SUBJECT_CATEGORY_MAP[mapped] || null;
+}

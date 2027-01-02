@@ -45,6 +45,7 @@ import {
   EVENT_AGE_GROUPS,
   EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
+  SUBJECT_CATEGORIES,
   EventAgeGroup,
   EventItem,
   EventTopicTag,
@@ -120,15 +121,6 @@ const CLUB_CARDS_META: Array<{
 ];
 
 const CEFR_BANDS: CefrBand[] = ["A1-A2", "B1-B2", "C1-C2", "ALL"];
-
-const SUBJECT_CATEGORIES: Array<{ value: string; labelKey: string; fallback: string }> = [
-  { value: "Math & Science", labelKey: "ev_cat_math_science", fallback: "Matematik & Fen" },
-  { value: "Exam Prep", labelKey: "ev_cat_exam_prep", fallback: "Sınav Hazırlık" },
-  { value: "Tech & Coding", labelKey: "ev_cat_tech_coding", fallback: "Teknoloji & Yazılım" },
-  { value: "Arts & Culture", labelKey: "ev_cat_arts_culture", fallback: "Sanat & Kültür" },
-  { value: "Study Group", labelKey: "ev_cat_study_group", fallback: "Çalışma Grubu" },
-  { value: "Other", labelKey: "ev_cat_other", fallback: "Diğer" },
-];
 
 const AUDIENCE_LEVELS: Array<{ value: CefrBand; labelKey: string; fallback: string }> = [
   { value: "All Levels", labelKey: "ev_level_all_levels", fallback: "Tüm Seviyeler" },
@@ -935,7 +927,7 @@ export default function CreateEventModal({
                         <option value="">{t("ev_cat_none", "Kategori seçin...")}</option>
                         {SUBJECT_CATEGORIES.map((cat) => (
                           <option key={cat.value} value={cat.value}>
-                            {t(cat.labelKey, cat.fallback)}
+                            {cat.emoji} {t(cat.labelKey, cat.fallback)}
                           </option>
                         ))}
                       </select>

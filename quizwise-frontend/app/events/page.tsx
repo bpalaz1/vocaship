@@ -71,6 +71,8 @@ import {
   EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
   EVENT_TOPIC_TAG_MAP,
+  SUBJECT_CATEGORIES,
+  resolveSubjectCategory,
   EventAgeGroup,
   EventItem,
   EventTimeFilter,
@@ -637,6 +639,7 @@ export default function EventsDiscoverPage() {
 
   // Akıllı Filtre Durumları (CEFR varsayılan olarak her zaman ALL / Tüm Seviyeler başlar)
   const [clubType, setClubType] = useState<"all" | "speaking" | "reading" | "writing" | "custom">("all");
+  const [subjectCategoryFilter, setSubjectCategoryFilter] = useState<string>("all");
   const [targetLang, setTargetLang] = useState<string>("ALL");
   const [cefrLevel, setCefrLevel] = useState<CefrBand>("ALL");
   const [ageGroupFilter, setAgeGroupFilter] = useState<EventAgeGroup>("all");
@@ -1082,6 +1085,7 @@ export default function EventsDiscoverPage() {
 
   const activePillFilterCount =
     (clubType !== "all" ? 1 : 0) +
+    (subjectCategoryFilter !== "all" ? 1 : 0) +
     (targetLang !== "ALL" ? 1 : 0) +
     (cefrLevel !== "ALL" ? 1 : 0) +
     (ageGroupFilter !== "all" ? 1 : 0) +
@@ -1096,6 +1100,7 @@ export default function EventsDiscoverPage() {
 
   const resetFilters = () => {
     setClubType("all");
+    setSubjectCategoryFilter("all");
     setTargetLang("ALL");
     setCefrLevel("ALL");
     setAgeGroupFilter("all");
@@ -1172,9 +1177,14 @@ export default function EventsDiscoverPage() {
     return events.filter((ev) => {
       const st = String(ev.visibility_status || "").toLowerCase();
       if (st === "draft_invite_only" || closed.has(st)) return false;
-      return !currentUserId || ev.host_id.toLowerCase() !== currentUserId.toLowerCase();
+      if (currentUserId && ev.host_id.toLowerCase() === currentUserId.toLowerCase()) return false;
+      if (subjectCategoryFilter !== "all") {
+        const resolved = resolveSubjectCategory(ev.subject_category);
+        if (!resolved || resolved.value !== subjectCategoryFilter) return false;
+      }
+      return true;
     });
-  }, [events, currentUserId]);
+  }, [events, currentUserId, subjectCategoryFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEvents.length / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -2067,7 +2077,12 @@ export default function EventsDiscoverPage() {
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setClubType(opt.value)}
+                  onClick={() => {
+                    setClubType(opt.value);
+                    if (opt.value !== "custom" && opt.value !== "all") {
+                      setSubjectCategoryFilter("all");
+                    }
+                  }}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
                     clubType === opt.value
                       ? "bg-indigo-600 text-white shadow-xs"
@@ -2080,6 +2095,30 @@ export default function EventsDiscoverPage() {
                 </button>
               ))}
             </div>
+
+            {clubType === "custom" && (
+              <select
+                aria-label={t("ev_create_subject_category_label", "Kategori")}
+                value={subjectCategoryFilter}
+                onChange={(e) => setSubjectCategoryFilter(e.target.value)}
+                className={`px-2 py-1 rounded-lg border text-xs font-bold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[175px] ${
+                  subjectCategoryFilter !== "all"
+                    ? isDark
+                      ? "bg-fuchsia-950/70 border-fuchsia-500/60 text-fuchsia-200"
+                      : "bg-fuchsia-50 border-fuchsia-400 text-fuchsia-950"
+                    : isDark
+                    ? "bg-slate-950 border-slate-800 text-slate-200"
+                    : "bg-white border-slate-300 text-slate-900"
+                }`}
+              >
+                <option value="all">{t("cat_filter_all", "Branş: Tümü")}</option>
+                {SUBJECT_CATEGORIES.map((cat) => (
+                  <option key={cat.value} value={cat.value}>
+                    {cat.emoji} {t(cat.labelKey, cat.fallback)}
+                  </option>
+                ))}
+              </select>
+            )}
 
             {/* Hedef Dil, CEFR, Yaş Grubu & Konu Seçicileri */}
             <select

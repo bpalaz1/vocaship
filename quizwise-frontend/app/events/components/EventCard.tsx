@@ -33,6 +33,7 @@ import {
   ClubType,
   EVENT_AGE_GROUPS,
   EVENT_TOPIC_TAG_MAP,
+  resolveSubjectCategory,
   formatLocalEventDateTime,
   formatLocalEventClock,
   isEventTrulyLive,
@@ -505,6 +506,22 @@ export default function EventCard({
                 ? event.custom_club_type?.trim() || t("events_type_custom", "Özel Kulüp")
                 : t(meta.labelKey, meta.fallback)}
             </span>
+
+            {event.subject_category && (() => {
+              const catMeta = resolveSubjectCategory(event.subject_category);
+              if (!catMeta) return null;
+              return (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    isDark
+                      ? "bg-purple-500/15 border-purple-400/40 text-purple-200"
+                      : "bg-purple-100 border-purple-300 text-purple-900"
+                  }`}
+                >
+                  {catMeta.emoji} {t(catMeta.labelKey, catMeta.fallback)}
+                </span>
+              );
+            })()}
 
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${priceBadgeClass}`}

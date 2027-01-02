@@ -4,11 +4,16 @@ import {
   EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
   EVENT_TOPIC_TAG_MAP,
+  SUBJECT_CATEGORIES,
+  SUBJECT_CATEGORY_MAP,
   EventAgeGroup,
   EventClubLanguageCode,
   EventTopicTag,
+  SubjectCategory,
+  SubjectCategoryOption,
   normalizeAgeGroup,
   normalizeTopicTag,
+  resolveSubjectCategory,
 } from "./constants";
 
 export {
@@ -16,10 +21,19 @@ export {
   EVENT_CLUB_LANGUAGES,
   EVENT_TOPIC_TAGS,
   EVENT_TOPIC_TAG_MAP,
+  SUBJECT_CATEGORIES,
+  SUBJECT_CATEGORY_MAP,
   normalizeAgeGroup,
   normalizeTopicTag,
+  resolveSubjectCategory,
 };
-export type { EventAgeGroup, EventClubLanguageCode, EventTopicTag };
+export type {
+  EventAgeGroup,
+  EventClubLanguageCode,
+  EventTopicTag,
+  SubjectCategory,
+  SubjectCategoryOption,
+};
 
 export type ClubType = "speaking" | "reading" | "writing" | "custom";
 export type CefrBand =
