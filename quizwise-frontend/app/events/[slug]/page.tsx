@@ -2210,14 +2210,14 @@ function ClubLiveStage({
         >
           <div
             onMouseDown={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700/80 p-6 shadow-2xl text-slate-100 space-y-5 animate-in zoom-in-95 duration-150"
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl text-slate-900 dark:text-slate-100 space-y-5 animate-in zoom-in-95 duration-150"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <h3 className="text-base font-black text-white leading-snug">
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white leading-snug">
                   {t("ev_end_modal_title", "Oturumu Nasıl Sonlandırmak İstiyorsunuz?")}
                 </h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {t(
                     "ev_end_modal_desc",
                     "Geçici olarak ayrılabilir veya etkinliği tüm katılımcılar için kalıcı olarak bitirip arşive taşıyabilirsiniz."
@@ -2228,7 +2228,7 @@ function ClubLiveStage({
                 type="button"
                 disabled={statusLoading === "complete"}
                 onClick={() => setShowEndSessionModal(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer disabled:opacity-40"
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:hover:text-white dark:border-slate-700 transition cursor-pointer disabled:opacity-40"
                 aria-label={t("close", "Kapat")}
               >
                 <X className="w-4 h-4" />
@@ -2239,14 +2239,15 @@ function ClubLiveStage({
               {/* SEÇENEK 1: GEÇİCİ AYRIL (ETKİNLİK AÇIK KALIR) */}
               <button
                 type="button"
+                data-theme-preserve="dark"
                 disabled={statusLoading === "complete"}
                 onClick={() => void handleTemporaryLeave()}
-                className="w-full text-left p-3.5 rounded-2xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700 hover:border-indigo-400/60 transition cursor-pointer disabled:opacity-50 space-y-1"
+                className="w-full text-left p-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-indigo-400/70 transition cursor-pointer disabled:opacity-50 space-y-1"
               >
-                <div className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                <div className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
                   <span>🚪 {t("ev_end_temp_leave_btn", "Geçici Ayrıl (Etkinlik Açık Kalır)")}</span>
                 </div>
-                <p className="text-[11px] text-slate-400 leading-snug">
+                <p className="text-[11px] text-slate-300 leading-snug">
                   {t(
                     "ev_end_temp_leave_sub",
                     "Yalnızca siz odadan çıkarsınız; internet kopması veya geri dönmek için kulüp aktif kalır."
@@ -2259,17 +2260,17 @@ function ClubLiveStage({
                 type="button"
                 disabled={statusLoading === "complete"}
                 onClick={() => void handleCompleteEvent()}
-                className="w-full text-left p-3.5 rounded-2xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/50 hover:border-rose-400 transition cursor-pointer disabled:opacity-60 space-y-1"
+                className="w-full text-left p-3.5 rounded-2xl bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-950 font-bold dark:bg-rose-600/25 dark:hover:bg-rose-600/35 dark:border-rose-500/50 dark:text-rose-100 transition cursor-pointer disabled:opacity-60 space-y-1"
               >
-                <div className="text-xs sm:text-sm font-black text-rose-200 flex items-center gap-2">
+                <div className="text-xs sm:text-sm font-bold text-rose-950 dark:text-rose-100 flex items-center gap-2">
                   {statusLoading === "complete" ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-rose-300 shrink-0" />
+                    <Loader2 className="w-4 h-4 animate-spin text-rose-700 dark:text-rose-300 shrink-0" />
                   ) : (
                     <span>🛑</span>
                   )}
                   <span>{t("ev_end_all_archive_btn", "Herkes İçin Bitir & Arşivle")}</span>
                 </div>
-                <p className="text-[11px] text-rose-200/75 leading-snug">
+                <p className="text-[11px] font-medium text-rose-800 dark:text-rose-200 leading-snug">
                   {t(
                     "ev_end_all_archive_sub",
                     "Tüm katılımcıların bağlantısı kapanır, aktif kulüp kotanız boşalır ve etkinlik Pasif Arşive düşer."
@@ -2281,9 +2282,10 @@ function ClubLiveStage({
             <div className="flex justify-end pt-1">
               <button
                 type="button"
+                data-theme-preserve="dark"
                 disabled={statusLoading === "complete"}
                 onClick={() => setShowEndSessionModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer disabled:opacity-50"
               >
                 {t("ev_room_report_cancel", "Vazgeç")}
               </button>
