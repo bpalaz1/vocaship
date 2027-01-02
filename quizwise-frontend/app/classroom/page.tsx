@@ -804,8 +804,12 @@ function ClassroomContent() {
       {/* ========================================================================= */}
       {/* 1. ÜST BAR: BAŞLIK, SEKMELER VE AKSİYONLAR                                 */}
       {/* ========================================================================= */}
-      <header data-theme-preserve="dark" className="border-b border-slate-800/80 bg-[#0B0F19]/95 backdrop-blur-md text-white shadow-lg px-4 sm:px-6 lg:px-8 py-3.5 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 shrink-0">
+        <header
+          data-theme-preserve="dark"
+          className="w-full rounded-2xl border border-slate-800/80 bg-[#0B1222] dark:bg-slate-900 backdrop-blur-md text-white shadow-md px-4 py-3 sm:px-6 sm:py-3.5 mb-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
           {/* Sol: Başlık ve Sekmeler */}
           <div className="flex flex-wrap items-center gap-5">
             <div className="flex items-center gap-3">
@@ -887,13 +891,14 @@ function ClassroomContent() {
               <span>{t("cls_new_btn", "+ Yeni Sınıf Oluştur")}</span>
             </button>
           </div>
-        </div>
-      </header>
+          </div>
+        </header>
+      </div>
 
       {/* ========================================================================= */}
       {/* 2. ANA İÇERİK ALANI                                                       */}
       {/* ========================================================================= */}
-      <main className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1 w-full flex flex-col justify-between ${activeTab === "classes" && classrooms.length === 0 ? "lg:max-h-[calc(100vh-8.5rem)]" : ""}`}>
+      <main className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex-1 w-full flex flex-col justify-between ${activeTab === "classes" && classrooms.length === 0 ? "lg:max-h-[calc(100vh-8.5rem)]" : ""}`}>
         {deleteError && (
           <div className="mb-4 p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
             <span className="break-words">{deleteError}</span>
