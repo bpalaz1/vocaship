@@ -13,12 +13,12 @@ export interface WelcomeVoyageModalProps {
 }
 
 const WELCOME_LANGS: { code: Language; label: string; nativeName: string }[] = [
-  { code: "tr", label: "TR", nativeName: "Türkçe" },
   { code: "en", label: "EN", nativeName: "English" },
   { code: "de", label: "DE", nativeName: "Deutsch" },
   { code: "es", label: "ES", nativeName: "Español" },
   { code: "fr", label: "FR", nativeName: "Français" },
   { code: "it", label: "IT", nativeName: "Italiano" },
+  { code: "tr", label: "TR", nativeName: "Türkçe" },
   { code: "ru", label: "RU", nativeName: "Русский" },
 ];
 

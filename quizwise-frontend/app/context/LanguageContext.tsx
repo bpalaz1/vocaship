@@ -24,12 +24,12 @@ export interface LanguageOption {
 }
 
 export const AVAILABLE_LANGUAGES: LanguageOption[] = [
-  { code: "tr", label: "Türkçe", nativeLabel: "Türkçe", flag: "🇹🇷" },
   { code: "en", label: "İngilizce", nativeLabel: "English", flag: "🇬🇧" },
   { code: "de", label: "Almanca", nativeLabel: "Deutsch", flag: "🇩🇪" },
   { code: "es", label: "İspanyolca", nativeLabel: "Español", flag: "🇪🇸" },
   { code: "fr", label: "Fransızca", nativeLabel: "Français", flag: "🇫🇷" },
   { code: "it", label: "İtalyanca", nativeLabel: "Italiano", flag: "🇮🇹" },
+  { code: "tr", label: "Türkçe", nativeLabel: "Türkçe", flag: "🇹🇷" },
   { code: "ru", label: "Rusça", nativeLabel: "Русский", flag: "🇷🇺" },
 ];
 
