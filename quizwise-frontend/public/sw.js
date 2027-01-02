@@ -1,10 +1,10 @@
-const CACHE_NAME = "vocaship-pwa-v2";
+const CACHE_NAME = "vocaship-pwa-v3";
 const STATIC_ASSETS = [
   "/manifest.json",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/apple-touch-icon.png",
-  "/favicon.svg",
+  "/icon-192.png?v=2",
+  "/icon-512.png?v=2",
+  "/apple-touch-icon.png?v=2",
+  "/favicon.svg?v=2",
 ];
 
 const BYPASS_PREFIXES = [
