@@ -2945,22 +2945,18 @@ function SpeakingContent() {
             <span>{t("speak_history", "📜 Geçmiş")}</span>
           </button>
 
-          {user && (
+          {user && !isPro && (
             <span
               data-testid="speaking-quota-badge"
               className={`hidden md:inline-flex px-3 py-1.5 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm items-center gap-1 ${
-                isPro
-                  ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                  : isDark
+                isDark
                   ? "bg-slate-900/85 border-slate-700/70 text-slate-300"
                   : "bg-white/90 border-slate-200/80 text-slate-800"
               }`}
             >
-              {isPro
-                ? t("speak_pro_unlimited", "👑 PRO • Sınırsız")
-                : t("speak_free_quota_badge", "🆓 {left}/1 Seans • Maks. 3 dk", {
-                    left: Math.max(0, 1 - dailySpeakingUsed),
-                  })}
+              {t("speak_free_quota_badge", "🆓 {left}/1 Seans • Maks. 3 dk", {
+                left: Math.max(0, 1 - dailySpeakingUsed),
+              })}
             </span>
           )}
 
