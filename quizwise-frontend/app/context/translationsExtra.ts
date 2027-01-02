@@ -116,7 +116,7 @@ export const EXTRA_TRANSLATIONS: Partial<Record<Language, Record<string, string>
     settings_save_changes: "Değişiklikleri Kaydet",
 
     // Oyun Arenası (app/games/page.tsx & Modals)
-    games_arena_title: "VocaShip Oyun Arenası",
+    games_arena_title: "Oyun Arenası",
     games_select_active_deck: "Aktif Çalışma Destesini Seçin",
     games_default_pool: "Varsayılan Kelime Havuzu",
     games_gold_unit: "Altın",
@@ -428,7 +428,7 @@ export const EXTRA_TRANSLATIONS: Partial<Record<Language, Record<string, string>
     settings_saving: "Saving...",
     settings_save_changes: "Save Changes",
 
-    games_arena_title: "VocaShip Game Arena",
+    games_arena_title: "Game Arena",
     games_select_active_deck: "Select Active Study Deck",
     games_default_pool: "Default Vocabulary Pool",
     games_gold_unit: "Gold",
@@ -733,7 +733,7 @@ export const EXTRA_TRANSLATIONS: Partial<Record<Language, Record<string, string>
     settings_saving: "Speichern...",
     settings_save_changes: "Änderungen speichern",
 
-    games_arena_title: "VocaShip Spielarena",
+    games_arena_title: "Spielarena",
     games_select_active_deck: "Aktives Lernset wählen",
     games_default_pool: "Standard-Wortschatzpool",
     games_gold_unit: "Gold",
@@ -1038,7 +1038,7 @@ export const EXTRA_TRANSLATIONS: Partial<Record<Language, Record<string, string>
     settings_saving: "Guardando...",
     settings_save_changes: "Guardar cambios",
 
-    games_arena_title: "Arena de Juegos VocaShip",
+    games_arena_title: "Arena de Juegos",
     games_select_active_deck: "Seleccionar mazo de estudio activo",
     games_default_pool: "Banco de palabras predeterminado",
     games_gold_unit: "Oro",
@@ -1343,7 +1343,7 @@ export const EXTRA_TRANSLATIONS: Partial<Record<Language, Record<string, string>
     settings_saving: "Enregistrement...",
     settings_save_changes: "Enregistrer les modifications",
 
-    games_arena_title: "Arène de Jeux VocaShip",
+    games_arena_title: "Arène de Jeux",
     games_select_active_deck: "Choisir le paquet d'étude actif",
     games_default_pool: "Banque de mots par défaut",
     games_gold_unit: "Or",
