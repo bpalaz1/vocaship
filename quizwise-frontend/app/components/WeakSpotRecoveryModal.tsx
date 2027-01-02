@@ -16,6 +16,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
+import { useAppTheme } from "../context/ThemeContext";
 import { API_BASE } from "../config";
 import {
   syncUnifiedWeakSpots,
@@ -52,6 +53,9 @@ export default function WeakSpotRecoveryModal({
   onAllWeakSpotsCleared,
 }: WeakSpotRecoveryModalProps) {
   const { t } = useLanguage();
+  const { theme } = useAppTheme();
+  const isDark = theme === "dark";
+  const isOcean = theme === "ocean";
   const [cards, setCards] = useState<WeakSpotCard[]>([]);
   const [loading, setLoading] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -201,23 +205,62 @@ export default function WeakSpotRecoveryModal({
   const currentCard = cards[currentIndex];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-xl bg-slate-900 border-2 border-rose-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-rose-950/50 flex flex-col justify-between overflow-hidden">
-        {/* Arka plan ışıltısı */}
-        <div className="absolute -top-20 -right-20 w-60 h-60 bg-rose-600/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-20 -left-20 w-60 h-60 bg-indigo-600/15 rounded-full blur-3xl pointer-events-none" />
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 backdrop-blur-md animate-in fade-in duration-200 ${
+        isDark ? "bg-slate-950/85" : isOcean ? "bg-[#0B1F38]/55" : "bg-slate-900/50"
+      }`}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        {...(isDark ? { "data-theme-preserve": "dark" } : {})}
+        className={`relative w-full max-w-xl rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col justify-between overflow-hidden ${
+          isDark
+            ? "bg-[#0F172A] border border-slate-700/80 text-slate-100 shadow-black/60"
+            : isOcean
+            ? "bg-[#E5F0FB] border border-[#8FB2D8] text-[#0B1F38] shadow-[#0F2744]/25"
+            : "bg-[#F8FAFC] border border-slate-300 text-slate-900 shadow-slate-900/20"
+        }`}
+      >
+        {/* Arka plan ışıltısı (yalnızca koyu modda) */}
+        {isDark && (
+          <>
+            <div className="absolute -top-20 -right-20 w-60 h-60 bg-rose-600/12 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-20 -left-20 w-60 h-60 bg-indigo-600/12 rounded-full blur-3xl pointer-events-none" />
+          </>
+        )}
 
         {/* Üst Bar: Başlık ve Kapat Butonu */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800 relative z-10">
+        <header
+          className={`flex items-center justify-between pb-4 border-b relative z-10 ${
+            isDark ? "border-slate-800" : isOcean ? "border-[#94B6DA]" : "border-slate-200"
+          }`}
+        >
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center border border-rose-500/40 shadow-inner">
+            <div
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center border shadow-inner ${
+                isDark
+                  ? "bg-rose-500/20 text-rose-400 border-rose-500/40"
+                  : isOcean
+                  ? "bg-rose-100 text-rose-600 border-rose-300"
+                  : "bg-rose-100 text-rose-600 border-rose-200"
+              }`}
+            >
               <Target className="w-5 h-5 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+              <h2
+                className={`text-base sm:text-lg font-black flex items-center gap-2 ${
+                  isDark ? "text-white" : isOcean ? "text-[#0B1F38]" : "text-slate-900"
+                }`}
+              >
                 {t("weak_spot_modal_title", "🎯 Zayıf Nokta Telafi Seansı")}
               </h2>
-              <p className="text-[11px] sm:text-xs text-slate-400">
+              <p
+                className={`text-[11px] sm:text-xs ${
+                  isDark ? "text-slate-400" : isOcean ? "text-[#1E3A5F]" : "text-slate-600"
+                }`}
+              >
                 {cards.length > 0 && !sessionFinished
                   ? `${t("card_count_indicator", "Kart {cur} / {total}", { cur: currentIndex + 1, total: cards.length })} • ${t("weak_spot_auto_melt", "2 kez bilinenler otomatik eritilir")}`
                   : t("weak_spots_modal_desc", "Daha önce karıştırdığın kelimeler")}
@@ -231,36 +274,69 @@ export default function WeakSpotRecoveryModal({
               if (onRefreshNeeded) onRefreshNeeded();
               onClose();
             }}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+            aria-label={t("lib_close", "Kapat")}
+            className={`p-2 rounded-xl border transition cursor-pointer ${
+              isDark
+                ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700"
+                : isOcean
+                ? "bg-[#DCE9F7] hover:bg-[#CFE2F5] text-[#0B1F38] border-[#8FB2D8]"
+                : "bg-slate-200 hover:bg-slate-300 text-slate-700 border-slate-300"
+            }`}
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* İçerik Alanı */}
-        <div className="py-6 relative z-10">
+        <section className="py-6 relative z-10">
           {loading ? (
             <div className="py-16 text-center flex flex-col items-center justify-center space-y-3">
-              <RotateCw className="w-8 h-8 animate-spin text-rose-400" />
-              <p className="text-xs text-slate-400">{t("scanning_weak_spots", "Zayıf noktaların taranıyor...")}</p>
+              <RotateCw className={`w-8 h-8 animate-spin ${isDark ? "text-rose-400" : "text-rose-600"}`} />
+              <p
+                className={`text-xs ${
+                  isDark ? "text-slate-400" : isOcean ? "text-[#1E3A5F]" : "text-slate-600"
+                }`}
+              >
+                {t("scanning_weak_spots", "Zayıf noktaların taranıyor...")}
+              </p>
             </div>
           ) : sessionFinished || cards.length === 0 ? (
             /* SEANS BİTİŞ EKRANI */
             <div className="py-8 text-center flex flex-col items-center animate-in zoom-in-95 duration-200">
-              <div className="w-16 h-16 rounded-3xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mb-4 shadow-lg shadow-emerald-500/20">
+              <div
+                className={`w-16 h-16 rounded-3xl border flex items-center justify-center mb-4 shadow-lg ${
+                  isDark
+                    ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-emerald-500/20"
+                    : "bg-emerald-100 text-emerald-600 border-emerald-300 shadow-emerald-500/15"
+                }`}
+              >
                 <CheckCircle2 className="w-8 h-8" />
               </div>
-              <h3 className="text-xl sm:text-2xl font-black text-white mb-2">
+              <h3
+                className={`text-xl sm:text-2xl font-black mb-2 ${
+                  isDark ? "text-white" : isOcean ? "text-[#0B1F38]" : "text-slate-900"
+                }`}
+              >
                 {t("weak_spots_cleared", "Tebrikler! Seans Tamamlandı! 🎉")}
               </h3>
 
               {allClearedCelebration && (
-                <div className="my-3 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-emerald-500/20 border-2 border-emerald-500/50 text-emerald-300 font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/25 animate-bounce">
+                <div
+                  className={`my-3 px-4 py-2.5 rounded-2xl border-2 font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg animate-bounce ${
+                    isDark
+                      ? "bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-emerald-500/25"
+                      : "bg-emerald-100 border-emerald-400 text-emerald-900 shadow-emerald-500/15"
+                  }`}
+                >
                   <span>{t("all_weak_spots_cleared", "🎉 Tüm zayıf noktalarını temizledin!")}</span>
                 </div>
               )}
 
-              <p className="text-xs sm:text-sm text-slate-300 max-w-sm mb-6 leading-relaxed">
+              <p
+                className={`text-xs sm:text-sm max-w-sm mb-6 leading-relaxed ${
+                  isDark ? "text-slate-300" : isOcean ? "text-[#1E3A5F]" : "text-slate-600"
+                }`}
+              >
                 {allClearedCelebration
                   ? t("weak_spots_sealed", "Tüm zayıf noktalarını başarıyla temizleyip hafızana mühürledin! Harika bir çalışma.")
                   : clearedCount > 0
@@ -269,11 +345,12 @@ export default function WeakSpotRecoveryModal({
               </p>
               <button
                 type="button"
+                data-theme-preserve="dark"
                 onClick={() => {
                   if (onRefreshNeeded) onRefreshNeeded();
                   onClose();
                 }}
-                className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm transition shadow-lg shadow-emerald-600/30"
+                className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm transition shadow-lg shadow-emerald-600/30 cursor-pointer"
               >
                 {t("btn_back_to_library", "Kütüphaneme Dön")}
               </button>
@@ -282,7 +359,11 @@ export default function WeakSpotRecoveryModal({
             /* AKTİF FLASHCARD */
             <div className="space-y-4">
               {/* İlerleme Çubuğu */}
-              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div
+                className={`w-full h-1.5 rounded-full overflow-hidden ${
+                  isDark ? "bg-slate-800" : isOcean ? "bg-[#C6DCF2]" : "bg-slate-200"
+                }`}
+              >
                 <div
                   className="h-full bg-gradient-to-r from-rose-500 via-amber-500 to-emerald-400 transition-all duration-300"
                   style={{ width: `${Math.round(((currentIndex + 1) / cards.length) * 100)}%` }}
@@ -321,6 +402,7 @@ export default function WeakSpotRecoveryModal({
 
                 return (
                   <div
+                    data-theme-preserve="dark"
                     onClick={() => setIsFlipped(!isFlipped)}
                     className="w-full min-h-[260px] sm:min-h-[300px] cursor-pointer select-none [perspective:1000px] group"
                     style={{ perspective: "1000px" }}
@@ -335,7 +417,8 @@ export default function WeakSpotRecoveryModal({
                     >
                       {/* ÖN YÜZ (card-front) */}
                       <div
-                        className={`absolute inset-0 w-full h-full bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 border-2 border-rose-500/30 hover:border-rose-400/60 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-xl transition-colors ${
+                        data-theme-preserve="dark"
+                        className={`absolute inset-0 w-full h-full bg-[#090D16] bg-gradient-to-b from-[#090D16] via-slate-950 to-[#090D16] border-2 border-rose-500/35 hover:border-rose-400/65 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-xl transition-colors ${
                           isFlipped ? "pointer-events-none z-0 opacity-0" : "z-10 opacity-100"
                         }`}
                         style={{
@@ -346,45 +429,46 @@ export default function WeakSpotRecoveryModal({
                           WebkitBackfaceVisibility: "hidden",
                         }}
                       >
-                        <div className="flex items-center justify-between text-xs text-slate-500">
+                        <div className="flex items-center justify-between text-xs text-slate-300">
                           <span className="uppercase tracking-wider font-bold text-rose-400 flex items-center gap-1.5">
                             <Flame className="w-3.5 h-3.5" />
                             {t("label_target_word", "HEDEF KELİME")}
                           </span>
-                          <span className="text-[11px] bg-slate-800/80 px-2.5 py-1 rounded-lg text-slate-400 font-medium">
+                          <span className="text-[11px] bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg text-slate-200 font-medium">
                             {t("click_to_flip", "Çevirmek için tıkla / Boşluk")}
                           </span>
                         </div>
 
                         <div className="text-center py-6 flex flex-col items-center justify-center my-auto">
                           <div className="flex items-center justify-center space-x-3 mb-2">
-                            <h3 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+                            <h3 className="text-3xl sm:text-4xl !text-white text-white font-extrabold tracking-tight">
                               {cardWord}
                             </h3>
                             <button
                               type="button"
                               onClick={(e) => speakText(cardWord, "en", e)}
-                              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-600 text-rose-300 hover:text-white transition shadow-sm"
-                              title="Seslendir"
+                              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white transition shadow-sm cursor-pointer"
+                              title={t("listen", "Seslendir")}
                             >
                               <Volume2 className="w-4 h-4" />
                             </button>
                           </div>
                           {cardPhonetic && (
-                            <span className="text-xs sm:text-sm font-mono text-rose-300/80">
+                            <span className="text-xs sm:text-sm font-mono text-rose-300 font-medium">
                               {cardPhonetic}
                             </span>
                           )}
                         </div>
 
-                        <div className="text-center text-[11px] text-slate-500">
+                        <div className="text-center text-[11px] text-slate-300">
                           {t("flip_to_see_answer", "Cevabı görmek için kartı çevir")}
                         </div>
                       </div>
 
                       {/* ARKA YÜZ (card-back with transform: rotateY(180deg)) */}
                       <div
-                        className={`absolute inset-0 w-full h-full bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 border-2 border-emerald-500/40 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-xl transition-colors ${
+                        data-theme-preserve="dark"
+                        className={`absolute inset-0 w-full h-full bg-[#090D16] bg-gradient-to-b from-[#090D16] via-slate-950 to-[#090D16] border-2 border-emerald-500/45 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-xl transition-colors ${
                           isFlipped ? "z-20 opacity-100 ring-1 ring-emerald-500/30" : "pointer-events-none z-0 opacity-0"
                         }`}
                         style={{
@@ -396,12 +480,12 @@ export default function WeakSpotRecoveryModal({
                           transform: "rotateY(180deg)",
                         }}
                       >
-                        <div className="flex items-center justify-between text-xs text-slate-500">
+                        <div className="flex items-center justify-between text-xs text-slate-300">
                           <span className="uppercase tracking-wider font-bold text-emerald-400 flex items-center gap-1.5">
                             <Flame className="w-3.5 h-3.5" />
                             {t("ws_def_meaning_hdr", "TANIM & ANLAM")}
                           </span>
-                          <span className="text-[11px] bg-slate-800/80 px-2.5 py-1 rounded-lg text-slate-400 font-medium">
+                          <span className="text-[11px] bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg text-slate-200 font-medium">
                             {t("ws_flip_front", "Ön Yüze Dön")}
                           </span>
                         </div>
@@ -409,13 +493,13 @@ export default function WeakSpotRecoveryModal({
                         <div className="text-center py-4 flex flex-col items-center justify-center my-auto w-full">
                           <div className="space-y-3 max-w-md w-full">
                             <div className="flex items-center justify-center space-x-3">
-                              <h3 className="text-2xl sm:text-3xl font-black text-emerald-400 break-words">
+                              <h3 className="text-2xl sm:text-3xl font-extrabold text-emerald-400 break-words">
                                 {cardMeaning}
                               </h3>
                               <button
                                 type="button"
                                 onClick={(e) => speakText(cardMeaning, "tr", e)}
-                                className="p-2 rounded-xl bg-slate-800 hover:bg-emerald-600 text-emerald-300 hover:text-white transition"
+                                className="p-2 rounded-xl bg-slate-800 hover:bg-emerald-600 border border-slate-600 text-white transition cursor-pointer"
                                 title={t("listen", "Seslendir")}
                               >
                                 <Volume2 className="w-4 h-4" />
@@ -423,12 +507,12 @@ export default function WeakSpotRecoveryModal({
                             </div>
 
                             {cardExEn && (
-                              <div className="pt-2 text-left bg-slate-950/80 p-3 rounded-2xl border border-slate-800">
-                                <p className="text-xs text-slate-200 italic mb-0.5">
+                              <div className="pt-2 text-left bg-slate-900/90 p-3 rounded-2xl border border-slate-700">
+                                <p className="text-xs text-slate-100 italic mb-0.5">
                                   &quot;{cardExEn}&quot;
                                 </p>
                                 {cardExTr && (
-                                  <p className="text-[11px] text-slate-400">
+                                  <p className="text-[11px] text-slate-300">
                                     {cardExTr}
                                   </p>
                                 )}
@@ -437,7 +521,7 @@ export default function WeakSpotRecoveryModal({
                           </div>
                         </div>
 
-                        <div className="text-center text-[11px] text-slate-500">
+                        <div className="text-center text-[11px] text-slate-300">
                           {t("evaluate_word", "Kelimeni değerlendir ↓")}
                         </div>
                       </div>
@@ -452,33 +536,42 @@ export default function WeakSpotRecoveryModal({
                   <button
                     type="button"
                     onClick={() => handleAnswer(false)}
-                    className="flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl bg-rose-600/20 hover:bg-rose-600/30 border-2 border-rose-500/50 text-rose-200 font-bold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer"
+                    className={`flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl border-2 font-bold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer ${
+                      isDark
+                        ? "bg-rose-600/20 hover:bg-rose-600/30 border-rose-500/50 text-rose-200"
+                        : "bg-rose-100 hover:bg-rose-200 border-rose-400 text-rose-900"
+                    }`}
                   >
-                    <X className="w-4 h-4 text-rose-400" />
+                    <X className={`w-4 h-4 ${isDark ? "text-rose-400" : "text-rose-700"}`} />
                     <span>{t("btn_dont_know", "Bilemedim / Hatırlayamadım (✗)")}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleAnswer(true)}
-                    className="flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl bg-emerald-600/20 hover:bg-emerald-600/30 border-2 border-emerald-500/50 text-emerald-200 font-bold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer"
+                    className={`flex items-center justify-center space-x-2 py-3.5 px-4 rounded-2xl border-2 font-bold text-xs sm:text-sm transition active:scale-95 shadow-md cursor-pointer ${
+                      isDark
+                        ? "bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/50 text-emerald-200"
+                        : "bg-emerald-100 hover:bg-emerald-200 border-emerald-400 text-emerald-900"
+                    }`}
                   >
-                    <Check className="w-4 h-4 text-emerald-400" />
+                    <Check className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-700"}`} />
                     <span>{t("btn_i_know", "Biliyorum / Doğru (✓)")}</span>
                   </button>
                 </div>
               ) : (
                 <button
                   type="button"
+                  data-theme-preserve="dark"
                   onClick={() => setIsFlipped(true)}
-                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-bold text-xs sm:text-sm transition shadow-lg shadow-rose-600/25 active:scale-95 cursor-pointer"
+                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-600 via-rose-500 to-orange-500 hover:from-rose-500 hover:to-orange-400 !text-white text-white font-bold text-xs sm:text-sm transition shadow-lg shadow-rose-600/30 active:scale-95 cursor-pointer"
                 >
                   {t("btn_show_answer_space", "Cevabı Göster (Boşluk)")}
                 </button>
               )}
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
