@@ -119,7 +119,7 @@ export default function Home() {
   const router = useRouter();
   const { user, isGuest, openRegistrationGate } = useAuth();
   const { isSettingsModalOpen, setIsSettingsModalOpen } = useProfile();
-  const { isDark } = useAppTheme();
+  const { isDark, isOcean } = useAppTheme();
   const { t } = useLanguage();
 
   // Oyun Arenası ile Ortak Deste, Klasör ve Kelime Verileri
@@ -2856,19 +2856,41 @@ export default function Home() {
         >
           <div
             onMouseDown={(e) => e.stopPropagation()}
-            className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 text-slate-100 max-h-[90vh] flex flex-col"
+            className={`w-full max-w-2xl rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col border ${
+              isDark
+                ? "bg-slate-900 border-slate-800 text-slate-100"
+                : isOcean
+                ? "bg-[#EDF4FC] border-[#94B6DA] text-[#0B1F38]"
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
           >
             {/* Üst Başlık */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
+            <div
+              className={`flex items-center justify-between pb-3 border-b shrink-0 ${
+                isDark
+                  ? "border-slate-800"
+                  : isOcean
+                  ? "border-[#94B6DA]"
+                  : "border-slate-200"
+              }`}
+            >
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 flex items-center justify-center">
-                  <Sparkles className="w-4 h-4 text-amber-300" />
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-500/40 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-300" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white">
+                  <h3
+                    className={`text-base font-black ${
+                      isDark ? "text-white" : isOcean ? "text-[#0B1F38]" : "text-slate-900"
+                    }`}
+                  >
                     {t("lib_quick_study_scope")}
                   </h3>
-                  <p className="text-[11px] text-slate-400">
+                  <p
+                    className={`text-[11px] ${
+                      isDark ? "text-slate-400" : isOcean ? "text-[#3B5B82]" : "text-slate-600"
+                    }`}
+                  >
                     {t("lib_quick_study_sub")}
                   </p>
                 </div>
@@ -2876,7 +2898,13 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setIsQuickStudyModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+                className={`p-1.5 rounded-xl border transition cursor-pointer ${
+                  isDark
+                    ? "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300 hover:text-white"
+                    : isOcean
+                    ? "bg-[#DCE9F7] hover:bg-[#CBE0F5] border-[#8FB2D8] text-[#0B1F38]"
+                    : "bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 hover:text-slate-900"
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2897,7 +2925,11 @@ export default function Home() {
               {/* Klasörler Bölümü */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <span
+                    className={`text-xs font-bold uppercase tracking-wider ${
+                      isDark ? "text-slate-400" : isOcean ? "text-[#3B5B82]" : "text-slate-600"
+                    }`}
+                  >
                     {t("lib_quick_folders_hint")}
                   </span>
                   {(selectedQuickFolderIds.length > 0 ||
@@ -2909,7 +2941,7 @@ export default function Home() {
                         setSelectedQuickSubfolderIds([]);
                         setSelectedQuickDeckIds([]);
                       }}
-                      className="text-[11px] text-rose-400 hover:text-rose-300 font-semibold cursor-pointer"
+                      className="text-[11px] text-rose-500 dark:text-rose-400 hover:text-rose-600 dark:hover:text-rose-300 font-semibold cursor-pointer"
                     >
                       {t("lib_clear_selection")}
                     </button>
@@ -2928,8 +2960,14 @@ export default function Home() {
                         key={fId}
                         className={`p-3 rounded-2xl border flex items-center justify-between gap-2 cursor-pointer transition ${
                           checked
-                            ? "bg-indigo-600/20 border-indigo-400 text-white"
-                            : "bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300"
+                            ? isDark
+                              ? "bg-indigo-600/20 border-indigo-400 text-white"
+                              : "bg-indigo-100 border-indigo-500 text-indigo-950"
+                            : isDark
+                            ? "bg-slate-800/80 border-slate-700 hover:border-indigo-500 text-slate-100"
+                            : isOcean
+                            ? "bg-[#DCE9F7] border-[#8FB2D8] hover:border-[#4F46E5] text-[#0B1F38]"
+                            : "bg-slate-50 border-slate-200 hover:border-indigo-400 text-slate-900"
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -2943,7 +2981,15 @@ export default function Home() {
                             📁 {folder.name}
                           </span>
                         </div>
-                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                        <span
+                          className={`text-[10px] font-mono shrink-0 ${
+                            isDark
+                              ? "text-slate-300"
+                              : isOcean
+                              ? "text-[#3B5B82]"
+                              : "text-slate-600"
+                          }`}
+                        >
                           {deckCount} / {wordCount}
                         </span>
                       </label>
@@ -2956,7 +3002,7 @@ export default function Home() {
               {selectedQuickFolderIds.length > 0 &&
                 modalSubfolders.length > 0 && (
                   <div className="space-y-2 pt-1">
-                    <span className="text-xs font-bold uppercase tracking-wider text-amber-400/90 block">
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400/90 block">
                       {t("lib_subfolders")} ({modalSubfolders.length})
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2972,8 +3018,14 @@ export default function Home() {
                             key={subId}
                             className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2 cursor-pointer transition ${
                               checked
-                                ? "bg-amber-500/15 border-amber-400/70 text-white"
-                                : "bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300"
+                                ? isDark
+                                  ? "bg-amber-500/15 border-amber-400/70 text-white"
+                                  : "bg-amber-100 border-amber-500 text-amber-950"
+                                : isDark
+                                ? "bg-slate-800/80 border-slate-700 hover:border-indigo-500 text-slate-100"
+                                : isOcean
+                                ? "bg-[#DCE9F7] border-[#8FB2D8] hover:border-[#4F46E5] text-[#0B1F38]"
+                                : "bg-slate-50 border-slate-200 hover:border-indigo-400 text-slate-900"
                             }`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
@@ -2987,7 +3039,15 @@ export default function Home() {
                                 ↳ 📂 {sub.name}
                               </span>
                             </div>
-                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                            <span
+                              className={`text-[10px] font-mono shrink-0 ${
+                                isDark
+                                  ? "text-slate-300"
+                                  : isOcean
+                                  ? "text-[#3B5B82]"
+                                  : "text-slate-600"
+                              }`}
+                            >
                               {deckCount} / {wordCount}
                             </span>
                           </label>
@@ -3000,7 +3060,11 @@ export default function Home() {
               {/* Desteler Bölümü (Dinamik Klasör Filtreli) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                  <span
+                    className={`text-xs font-bold uppercase tracking-wider block ${
+                      isDark ? "text-slate-400" : isOcean ? "text-[#3B5B82]" : "text-slate-600"
+                    }`}
+                  >
                     {selectedQuickFolderIds.length > 0
                       ? t("lib_quick_selected_decks", undefined, { count: visibleModalDecks.length })
                       : t("lib_quick_all_decks_hdr", undefined, { count: decks.length })}
@@ -3012,7 +3076,7 @@ export default function Home() {
                         setSelectedQuickFolderIds([]);
                         setSelectedQuickSubfolderIds([]);
                       }}
-                      className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                      className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 cursor-pointer"
                     >
                       {t("lib_show_all_decks")}
                     </button>
@@ -3020,7 +3084,15 @@ export default function Home() {
                 </div>
 
                 {visibleModalDecks.length === 0 ? (
-                  <div className="p-4 rounded-2xl border border-dashed border-slate-800 bg-slate-950/50 text-center text-xs text-slate-400">
+                  <div
+                    className={`p-4 rounded-2xl border border-dashed text-center text-xs ${
+                      isDark
+                        ? "border-slate-700 bg-slate-800/50 text-slate-300"
+                        : isOcean
+                        ? "border-[#8FB2D8] bg-[#DCE9F7]/70 text-[#3B5B82]"
+                        : "border-slate-300 bg-slate-50 text-slate-600"
+                    }`}
+                  >
                     {t("lib_quick_no_decks")}
                   </div>
                 ) : (
@@ -3039,8 +3111,14 @@ export default function Home() {
                           key={deck.id}
                           className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition ${
                             checked
-                              ? "bg-emerald-500/15 border-emerald-400/70 text-white"
-                              : "bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300"
+                              ? isDark
+                                ? "bg-emerald-500/15 border-emerald-400/70 text-white"
+                                : "bg-emerald-50 border-emerald-500 text-emerald-950"
+                              : isDark
+                              ? "bg-slate-800/80 border-slate-700 hover:border-indigo-500 text-slate-100"
+                              : isOcean
+                              ? "bg-[#DCE9F7] border-[#8FB2D8] hover:border-[#4F46E5] text-[#0B1F38]"
+                              : "bg-slate-50 border-slate-200 hover:border-indigo-400 text-slate-900"
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -3054,13 +3132,29 @@ export default function Home() {
                               <span className="text-xs font-bold truncate">
                                 {deck.title}
                               </span>
-                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700 shrink-0">
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-md border shrink-0 ${
+                                  isDark
+                                    ? "bg-slate-900 text-slate-300 border-slate-600"
+                                    : isOcean
+                                    ? "bg-[#EDF4FC] text-[#3B5B82] border-[#8FB2D8]"
+                                    : "bg-white text-slate-600 border-slate-300"
+                                }`}
+                              >
                                 📁 {folderLabel}
                               </span>
                             </div>
                           </div>
 
-                          <span className="text-[11px] font-mono font-bold text-indigo-300 shrink-0">
+                          <span
+                            className={`text-[11px] font-mono font-bold shrink-0 ${
+                              isDark
+                                ? "text-indigo-300"
+                                : isOcean
+                                ? "text-[#1E3A5F]"
+                                : "text-indigo-700"
+                            }`}
+                          >
                             {wordCount} {t("lib_word_unit")}
                           </span>
                         </label>
@@ -3072,8 +3166,20 @@ export default function Home() {
             </div>
 
             {/* Alt Eylem Butonu */}
-            <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-3 shrink-0">
-              <span className="text-xs text-slate-400 font-mono">
+            <div
+              className={`pt-3 border-t flex items-center justify-between gap-3 shrink-0 ${
+                isDark
+                  ? "border-slate-800"
+                  : isOcean
+                  ? "border-[#94B6DA]"
+                  : "border-slate-200"
+              }`}
+            >
+              <span
+                className={`text-xs font-mono font-semibold ${
+                  isDark ? "text-slate-300" : isOcean ? "text-[#1E3A5F]" : "text-slate-700"
+                }`}
+              >
                 {t("lib_quick_decks_selected", undefined, { count: selectedQuickDeckIds.length })}
               </span>
               <button
@@ -3087,10 +3193,22 @@ export default function Home() {
                   selectedQuickDeckIds.length > 0 &&
                   selectedTotalWords > 0
                     ? "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-lg shadow-indigo-600/30 cursor-pointer active:scale-95"
-                    : "bg-slate-800 text-slate-500 cursor-not-allowed"
+                    : isDark
+                    ? "bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed"
+                    : isOcean
+                    ? "bg-[#DCE9F7] border border-[#8FB2D8] text-[#3B5B82] cursor-not-allowed"
+                    : "bg-slate-200 border border-slate-300 text-slate-600 cursor-not-allowed"
                 }`}
               >
-                <Sparkles className="w-4 h-4 text-amber-300" />
+                <Sparkles
+                  className={`w-4 h-4 ${
+                    selectedQuickDeckIds.length > 0 && selectedTotalWords > 0
+                      ? "text-amber-300"
+                      : isDark
+                      ? "text-slate-500"
+                      : "text-slate-500"
+                  }`}
+                />
                 <span>
                   {t("lib_quick_study_selected", undefined, { count: selectedTotalWords })}
                 </span>

@@ -321,7 +321,7 @@ html[data-theme="ocean"] :is(div, section, article, aside, form, table):not(.ins
 }
 
 /* İç Kutular & Pasif Sekme/Rozetler (#DCE9F7 + #8FB2D8) */
-html[data-theme="ocean"] :is(div, section, aside, button, span, a, li):not(.inset-0):not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not(header):not(header *):not(nav):not(nav *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-violet-6"]):not([class*="bg-purple-6"]):not([class*="from-"]):is(
+html[data-theme="ocean"] :is(div, section, aside, button, span, a, li, label):not(.inset-0):not([data-theme-preserve="dark"]):not([data-theme-preserve="dark"] *):not([data-document-stage="true"]):not([data-document-stage="true"] *):not([data-reader-theme="dark"]):not([data-reader-theme="dark"] *):not([data-reader-theme="sepia"]):not([data-reader-theme="sepia"] *):not([data-reader-theme="light"]):not([data-reader-theme="light"] *):not(header):not(header *):not(nav):not(nav *):not([class*="bg-indigo-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-violet-6"]):not([class*="bg-purple-6"]):not([class*="from-"]):is(
   .bg-slate-800,
   [class*="bg-slate-800/"],
   .bg-slate-100
