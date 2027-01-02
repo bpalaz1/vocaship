@@ -2987,6 +2987,22 @@ function SpeakingContent() {
       />
 
       {/* ========================================================================= */}
+      {/* STANDART SAYFA ÜST BAŞLIK ŞERİDİ (WORD POOL / READING / GAMES İLE UYUMLU) */}
+      {/* ========================================================================= */}
+      <div
+        data-theme-preserve="dark"
+        className="relative z-30 w-full mb-3 sm:mb-4 shrink-0 bg-[#0B1222] dark:bg-slate-900 border border-slate-800/80 rounded-2xl px-4 py-3 sm:px-6 sm:py-3.5 text-white shadow-xl flex items-center justify-between gap-3"
+      >
+        <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white whitespace-nowrap flex items-center gap-2.5 min-w-0">
+          <span className="text-xl sm:text-2xl leading-none shrink-0">🎙️</span>
+          <span className="truncate">{t("nav_speaking_studio", "Konuşma Stüdyosu")}</span>
+        </h1>
+        <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/90 border border-slate-700/80 text-xs font-bold text-slate-100 whitespace-nowrap shrink-0">
+          {activeVoiceName}
+        </span>
+      </div>
+
+      {/* ========================================================================= */}
       {/* ÜST BAR: SOL (TAM EKRAN + GEÇMİŞ + HİKAYE) & SAĞ (AKIŞ•METİN + AVATARLAR) */}
       {/* ========================================================================= */}
       <header
@@ -3191,7 +3207,7 @@ function SpeakingContent() {
       {/* ========================================================================= */}
       {/* MERKEZ SAHNE: AKIŞ (FLOW), METİN (TEXT) veya ODAK (FOCUS) MODU             */}
       {/* ========================================================================= */}
-      <main className="relative z-10 flex flex-col items-center justify-start pt-5 md:my-auto md:justify-center md:pt-0 gap-4 sm:gap-5 max-w-3xl mx-auto w-full max-w-full text-center min-h-0 flex-1 pb-2 px-1 overflow-x-hidden overflow-y-auto">
+      <main className="relative z-10 flex flex-col items-center justify-start pt-3 md:my-auto md:justify-center md:pt-0 gap-3 sm:gap-4 max-w-3xl mx-auto w-full max-w-full text-center min-h-0 flex-1 pb-2 px-1 overflow-x-hidden overflow-y-auto">
         {micError && (
           <div
             className={`px-4 py-2 rounded-2xl border text-xs font-medium shadow-xl max-w-md shrink-0 ${
