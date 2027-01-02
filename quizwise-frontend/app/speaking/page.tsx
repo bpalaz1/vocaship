@@ -3095,17 +3095,6 @@ function SpeakingContent() {
             <span>{t("speak_history", "📜 Geçmiş")}</span>
           </button>
 
-          {/* Live Chat with Mentor */}
-          <span className="inline-flex px-3 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 hover:bg-indigo-500/30 text-[11px] font-bold items-center gap-1.5 whitespace-nowrap shrink-0 transition">
-            {activeStoryTitle
-              ? `📖 ${t("speak_story_badge", "{name} ile Hikaye Tartışması", {
-                  name: activeVoiceName,
-                })}`
-              : `✨ ${t("speak_live_badge", "{name} ile Canlı Sohbet", {
-                  name: activeVoiceName,
-                })}`}
-          </span>
-
           {/* Fullscreen (xl altında sadece ikon, xl+ ikon + yazı) */}
           <button
             type="button"
