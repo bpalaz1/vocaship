@@ -211,7 +211,7 @@ export function normalizeEventItem(raw: any): EventItem {
     host_completed_events_count: Number(
       raw?.host_completed_events_count ?? hostObj?.completed_events_count ?? 0
     ),
-    title: String(raw?.title || "Dil Kulübü"),
+    title: String(raw?.title || "Kulüp"),
     description: raw?.description ?? null,
     topic: raw?.topic ?? null,
     club_type,

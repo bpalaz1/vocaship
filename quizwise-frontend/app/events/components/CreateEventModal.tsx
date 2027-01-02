@@ -388,7 +388,7 @@ export default function CreateEventModal({
         mode="pro_plan"
         reasonMessage={t(
           "ev_create_pro_reason",
-          "Küresel dil kulübü açmak ve canlı oturum yönetmek için PRO üyeliğe geçin."
+          "Kulüp açmak ve canlı oturum yönetmek için PRO üyeliğe geçin."
         )}
       />
     );
@@ -616,7 +616,7 @@ export default function CreateEventModal({
               )
         );
       } else if (res.status === 403 && rawDetail === "PRO_REQUIRED") {
-        setErrorMsg(t("ev_create_err_pro", "Yeni bir dil kulübü açabilmek için PRO üyelik gereklidir."));
+        setErrorMsg(t("ev_create_err_pro", "Yeni bir kulüp açabilmek için PRO üyelik gereklidir."));
       } else if (rawDetail === "EVENT_SAVE_FAILED" || res.status >= 500) {
         setErrorMsg(
           t(
@@ -667,7 +667,7 @@ export default function CreateEventModal({
     ? `https://wa.me/?text=${encodeURIComponent(
         t(
           "ev_share_wa_text",
-          "🌍 \"{title}\" dil kulübüme katıl! Seviye: {level} • Dil: {lang}\nDavet linki: {url}"
+          "🌍 \"{title}\" kulübüme katıl! Seviye: {level} • Dil: {lang}\nDavet linki: {url}"
         )
           .replace("{title}", createdEvent.title)
           .replace("{level}", createdEvent.cefr_level)
@@ -725,7 +725,7 @@ export default function CreateEventModal({
               <h2 className={`text-base sm:text-lg font-black truncate ${isDark ? "text-white" : "text-slate-900"}`}>
                 {step === 4
                   ? `${t("ev_create_title_ready", "Kulübünüz Hazır!")} 🎉`
-                  : t("ev_create_title", "Yeni Dil Kulübü Oluştur")}
+                  : t("ev_create_title", "Yeni Kulüp Oluştur")}
               </h2>
               <p className={`text-[11px] ${isDark ? "text-slate-400" : "text-slate-600"}`}>
                 {step === 1 && t("ev_create_step1_sub", "Adım 1/3 • Format, Seviye ve Yerel Zaman")}

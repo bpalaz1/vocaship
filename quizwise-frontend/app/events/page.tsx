@@ -1074,7 +1074,7 @@ export default function EventsDiscoverPage() {
       openRegistrationGate(
         t(
           "events_reg_gate_create",
-          "Yeni bir küresel dil kulübü açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
+          "Yeni bir kulüp açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
         )
       );
       return;
@@ -1396,7 +1396,7 @@ export default function EventsDiscoverPage() {
                   openRegistrationGate(
                     t(
                       "events_reg_gate_create",
-                      "Yeni bir küresel dil kulübü açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
+                      "Yeni bir kulüp açmak için ücretsiz hesabını oluşturup PRO'ya geçebilirsin."
                     )
                   );
                   return;
@@ -2010,7 +2010,7 @@ export default function EventsDiscoverPage() {
                 >
                   {t(
                     "events_managed_empty",
-                    "Henüz açtığın aktif bir kulüp yok. Kendi dil kulübünü oluşturup topluluğu yönetmeye başlayabilirsin."
+                    "Henüz açtığın aktif bir kulüp yok. Kendi kulübünü oluşturup topluluğu yönetmeye başlayabilirsin."
                   )}
                 </p>
                 <button
@@ -2483,7 +2483,7 @@ export default function EventsDiscoverPage() {
                       {hasActiveFilters
                         ? t(
                             "events_empty_filtered_desc",
-                            "Farklı bir seviye, dil veya zaman filtresi deneyebilir ya da kendi dil kulübünü hemen başlatabilirsin."
+                            "Farklı bir seviye, dil veya zaman filtresi deneyebilir ya da kendi kulübünü hemen başlatabilirsin."
                           )
                         : t(
                             "events_empty_desc",

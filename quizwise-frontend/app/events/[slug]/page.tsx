@@ -2505,7 +2505,7 @@ export default function EventRoomPage() {
     setJoinError(null);
     if (!user && isGuest) {
       openRegistrationGate(
-        t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
+        t("cls_reg_gate", "Sınıfa veya kulübe katılmak için ücretsiz hesabını oluştur.")
       );
       return;
     }
@@ -2647,7 +2647,7 @@ export default function EventRoomPage() {
 
     if (!user && isGuest) {
       openRegistrationGate(
-        t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
+        t("cls_reg_gate", "Sınıfa veya kulübe katılmak için ücretsiz hesabını oluştur.")
       );
       return;
     }
@@ -3485,7 +3485,7 @@ export default function EventRoomPage() {
                         onClick={() => {
                           if (!user && isGuest) {
                             openRegistrationGate(
-                              t("cls_reg_gate", "Sınıfa veya dil kulübüne katılmak için ücretsiz hesabını oluştur.")
+                              t("cls_reg_gate", "Sınıfa veya kulübe katılmak için ücretsiz hesabını oluştur.")
                             );
                             return;
                           }
