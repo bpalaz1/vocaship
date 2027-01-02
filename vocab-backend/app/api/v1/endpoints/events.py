@@ -603,28 +603,46 @@ async def create_event(
     elif resolved_topic_tag != "general" and resolved_topic_tag not in resolved_topic_tags:
         resolved_topic_tags = [resolved_topic_tag, *resolved_topic_tags][:3]
 
+    allowed_currencies = ("TRY", "USD", "EUR")
+    safe_currency = str(payload.currency or "USD").strip().upper()
+    if safe_currency not in allowed_currencies:
+        safe_currency = "USD"
+
+    allowed_age_groups = ("all", "kids", "teens", "adults")
+    safe_age_group = str(payload.age_group or "all").strip().lower()
+    if safe_age_group not in allowed_age_groups:
+        safe_age_group = "all"
+
+    allowed_club_types = ("speaking", "reading", "writing", "custom")
+    safe_club_type = str(payload.club_type or "speaking").strip().lower()
+    if safe_club_type not in allowed_club_types:
+        safe_club_type = "speaking"
+
+    safe_target_lang = str(payload.target_lang or "EN").strip().upper()[:16] or "EN"
+    safe_cefr_level = normalize_event_cefr_level(payload.cefr_level)
+
     event_record: Dict[str, Any] = {
         "id": event_id,
         "host_id": payload.host_id,
         "title": payload.title,
         "description": payload.description,
-        "club_type": payload.club_type,
-        "custom_club_type": payload.custom_club_type if payload.club_type == "custom" else None,
-        "subject_category": payload.subject_category if payload.club_type == "custom" else None,
-        "target_lang": payload.target_lang,
-        "cefr_level": normalize_event_cefr_level(payload.cefr_level),
-        "age_group": payload.age_group,
+        "club_type": safe_club_type,
+        "custom_club_type": payload.custom_club_type if safe_club_type == "custom" else None,
+        "subject_category": payload.subject_category if safe_club_type == "custom" else None,
+        "target_lang": safe_target_lang,
+        "cefr_level": safe_cefr_level,
+        "age_group": safe_age_group,
         "topic_tag": resolved_topic_tag,
         "topic_tags": resolved_topic_tags,
         "scheduled_at": payload.scheduled_at.isoformat(),
-        "duration_minutes": payload.duration_minutes,
+        "duration_minutes": max(15, min(60, int(payload.duration_minutes))),
         "is_recurring": bool(payload.is_recurring),
-        "max_participants": payload.max_participants,
+        "max_participants": max(2, min(20, int(payload.max_participants))),
         "discussion_prompts": payload.discussion_prompts,
         "reading_text": payload.reading_text,
         "target_vocabulary": payload.target_vocabulary,
         "price": validated_price,
-        "currency": payload.currency,
+        "currency": safe_currency,
         "linked_class_id": payload.linked_class_id,
         "invite_slug": invite_slug,
         "visibility_status": "public_listed",
@@ -634,12 +652,37 @@ async def create_event(
 
     write_db = get_write_db() or db
     try:
-        created = _safe_insert_row(write_db, "events", event_record)
+        try:
+            created = _safe_insert_row(write_db, "events", event_record)
+        except Exception as inner_exc:
+            inner_msg = str(inner_exc)
+            # If Supabase events_club_type_check hasn't been migrated to include 'custom' yet, retry safely as 'speaking'
+            if "events_club_type_check" in inner_msg and event_record.get("club_type") == "custom":
+                print(
+                    f"[Events] events_club_type_check rejected 'custom'; retrying as 'speaking' for {event_id}",
+                    flush=True,
+                )
+                logger.warning(
+                    "[Events] events_club_type_check rejected 'custom'; retrying as 'speaking' for %s",
+                    event_id,
+                )
+                fallback_record = dict(event_record)
+                fallback_record["club_type"] = "speaking"
+                created = _safe_insert_row(write_db, "events", fallback_record)
+            else:
+                raise
     except Exception as exc:
-        logger.error(f"[Events] Insert error: {exc}", exc_info=True)
+        print(
+            f"[Events] Insert error: {exc!r} | club_type={safe_club_type} | cefr_level={safe_cefr_level} "
+            f"| target_lang={safe_target_lang} | age_group={safe_age_group} | topic_tag={resolved_topic_tag} "
+            f"| currency={safe_currency} | visibility_status=public_listed | duration={event_record['duration_minutes']} "
+            f"| max_participants={event_record['max_participants']}",
+            flush=True,
+        )
+        logger.exception(f"[Events] Insert error: {exc}")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={"code": "EVENT_SAVE_FAILED", "message": "Could not save event."},
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="EVENT_SAVE_FAILED",
         )
 
     _EVENT_TAGS_FALLBACK[str(created.get("id") or event_id)] = {
